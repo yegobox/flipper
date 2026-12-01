@@ -282,8 +282,26 @@ void _tursoWorkerIsolate(SendPort initReplyPort) {
   int? downloaded; // changes handle waiting for a moment with no transaction
   final pullWaiters = <SendPort>[];
   final pushWaiters = <SendPort>[];
+  final connectWaiters = <SendPort>[];
 
   bool pullBusy() => downloading || downloaded != null;
+
+  // connect() takes the sync engine lock, which a download holds for as long
+  // as the network takes; run on this isolate meanwhile it would block every
+  // query behind it. Queue it until the pull is done, as push is.
+  void runConnectsIfIdle() {
+    if (pullBusy() || connectWaiters.isEmpty) return;
+    final waiters = List.of(connectWaiters);
+    connectWaiters.clear();
+    for (final w in waiters) {
+      try {
+        conn = db!.connect();
+        w.send(true);
+      } catch (e) {
+        w.send(Exception(e.toString()));
+      }
+    }
+  }
 
   void runPushesIfIdle() {
     if (pullBusy() || pushWaiters.isEmpty) return;
@@ -306,6 +324,7 @@ void _tursoWorkerIsolate(SendPort initReplyPort) {
     for (final w in waiters) {
       w.send(result);
     }
+    runConnectsIfIdle();
     runPushesIfIdle();
   }
 
@@ -358,8 +377,8 @@ void _tursoWorkerIsolate(SendPort initReplyPort) {
           db = turso.connectSync(cmd.config);
           reply.send(true);
         case _DbConnectCmd _:
-          conn = db!.connect();
-          reply.send(true);
+          connectWaiters.add(reply);
+          runConnectsIfIdle();
         case _DbPullCmd _:
           startPull(reply);
         case _DbPushCmd _:

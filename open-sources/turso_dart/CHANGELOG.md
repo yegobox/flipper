@@ -3,7 +3,8 @@
   holds the database to apply, between commands and with no transaction open.
   Before, the blocking native pull ran on the one worker isolate, so every
   local read waited for Turso Cloud. Overlapping pulls share one download, and
-  `push()` waits for a pull in flight.
+  `push()` and `connect()` wait for a pull in flight (both take the sync
+  engine lock the download holds).
 
 ## 0.1.0+flipper.1
 - Fix Android 16 KB ELF alignment: pass max-page-size via
