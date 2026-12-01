@@ -485,23 +485,25 @@ Future<List<Configurations>> loadTaxConfigurations({
     return _sortedByTaxType(local);
   }
 
-  // Read per row, right before it is written: an offline save made while
-  // this refresh runs must not be overwritten by the older server value.
-  Future<PendingTaxRate?> pendingFor(String? id) async {
-    if (readPending == null || id == null) return null;
-    try {
-      return (await readPending())[id];
-    } catch (e) {
-      log?.call('Reading offline-saved tax rates failed: $e');
-      return null;
-    }
-  }
-
   final clock = now ?? DateTime.now;
 
   final configs = <Configurations>[];
   for (final remote in rows.map(configurationFromSupabaseRow)) {
-    final local = await pendingFor(remote.id);
+    // Read per row, right before it is written: an offline save made while
+    // this refresh runs must not be overwritten by the older server value.
+    PendingTaxRate? local;
+    if (readPending != null && remote.id != null) {
+      try {
+        local = (await readPending())[remote.id];
+      } catch (e) {
+        // Unknown whether this rate was saved offline: show the server's
+        // value but keep the Ditto copy, which may be that unsent save.
+        if (throwOnCacheWriteFailure) rethrow;
+        log?.call('Reading offline-saved tax rates failed, kept Ditto: $e');
+        configs.add(remote);
+        continue;
+      }
+    }
     // A rate saved offline is still queued for Supabase: keep it until the
     // server shows it, or until it is too old to trust (the write failed).
     if (local != null &&

@@ -323,6 +323,36 @@ void main() {
       expect(configs.single.taxPercentage, 18);
     });
 
+    test('a row whose pending lookup fails keeps its Ditto copy', () async {
+      final written = <Configurations>[];
+      var lookups = 0;
+      final configs = await loadTaxConfigurations(
+        localMode: false,
+        fetchRemote: () async => [_row('a', 'A', 0), _row('b', 'B', 18)],
+        // A's lookup works; B's fails, and B may hold an unsent 16 %.
+        readPending: () async {
+          if (++lookups == 2) throw StateError('ditto busy');
+          return const <String, PendingTaxRate>{};
+        },
+        writeLocal: (config) async => written.add(config),
+      );
+      expect(written.map((c) => c.id), ['a']);
+      expect(configs.map((c) => c.taxPercentage), [0, 18]);
+    });
+
+    test('boot hydration surfaces a failed pending lookup', () async {
+      await expectLater(
+        loadTaxConfigurations(
+          localMode: false,
+          fetchRemote: () async => [_row('b', 'B', 18)],
+          readPending: () async => throw StateError('ditto busy'),
+          throwOnCacheWriteFailure: true,
+          writeLocal: (_) async {},
+        ),
+        throwsStateError,
+      );
+    });
+
     test('boot hydration surfaces a cache that did not warm', () async {
       await expectLater(
         loadTaxConfigurations(
