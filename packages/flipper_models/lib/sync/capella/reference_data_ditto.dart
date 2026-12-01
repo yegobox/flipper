@@ -492,7 +492,7 @@ Future<List<Configurations>> loadTaxConfigurations({
     // Read per row, right before it is written: an offline save made while
     // this refresh runs must not be overwritten by the older server value.
     PendingTaxRate? local;
-    if (readPending != null && remote.id != null) {
+    if (readPending != null) {
       try {
         local = (await readPending())[remote.id];
       } catch (e) {
