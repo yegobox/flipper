@@ -3666,8 +3666,9 @@ class CoreSync extends AiStrategyImpl
         where: [
           Where('conversationId').isExactly(conversationId),
           if (startDate != null)
-            Where('timestamp')
-                .isGreaterThanOrEqualTo(startDate.toIso8601String()),
+            Where(
+              'timestamp',
+            ).isGreaterThanOrEqualTo(startDate.toIso8601String()),
           if (endDate != null)
             Where('timestamp').isLessThanOrEqualTo(endDate.toIso8601String()),
         ],
