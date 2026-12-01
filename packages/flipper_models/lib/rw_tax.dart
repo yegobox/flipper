@@ -29,7 +29,7 @@ import 'package:flipper_models/sync/utils/rra_stock_reporting.dart';
 import 'package:flipper_models/sync/utils/pos_catalog_stock_filter.dart';
 import 'package:flipper_models/tax_api.dart';
 import 'package:flipper_models/sync/capella/reference_data_ditto.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
+import 'package:flipper_web/core/local_mode/local_mode.dart';
 import 'package:supabase_models/brick/models/all_models.dart' as models;
 // ignore: unused_import
 import 'package:flipper_models/view_models/mixins/riverpod_states.dart';
@@ -2109,17 +2109,20 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     required String branchId,
   }) async {
     try {
-      return await hydrateTaxConfigurationsIntoDitto(
-        ditto: DittoService.instance.dittoInstance,
-        branchId: branchId,
-        fetchRows: () async {
-          final rows = await Supabase.instance.client
-              .from('configurations')
-              .select()
-              .eq('branch_id', branchId);
-          return (rows as List)
-              .map((r) => Map<String, dynamic>.from(r as Map))
-              .toList();
+      final ditto = DittoService.instance.dittoInstance;
+      // No Ditto fallback: boot must know when hydration failed.
+      return await loadTaxConfigurations(
+        localMode: LocalMode.isOn,
+        fetchRemote: () => fetchTaxConfigurationRows(branchId),
+        remoteTimeout: const Duration(seconds: 30),
+        log: talker.warning,
+        writeLocal: (config) async {
+          if (ditto == null) return;
+          await upsertReferenceDoc(
+            ditto,
+            configurationsCollection,
+            configurationToDittoDoc(config),
+          );
         },
       );
     } catch (e) {

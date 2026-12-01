@@ -15,6 +15,7 @@ import 'package:ditto_live/ditto_live.dart';
 import 'package:flipper_models/sync/dql_for_sync_subscription.dart';
 import 'package:supabase_models/brick/models/all_models.dart';
 import 'package:supabase_models/sync/shared_sync_subscriptions.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as sb show Supabase;
 
 const String colorsCollection = 'colors';
 const String unitsCollection = 'units';
@@ -266,23 +267,208 @@ Configurations configurationFromDittoDoc(Map<String, dynamic> doc) =>
       branchId: doc['branchId']?.toString(),
     );
 
-/// Pull every `configurations` row for [branchId] from Supabase and seed the
-/// Ditto cache. Returns what it fetched.
-Future<List<Configurations>> hydrateTaxConfigurationsIntoDitto({
-  required Ditto? ditto,
-  required String branchId,
-  required Future<List<Map<String, dynamic>>> Function() fetchRows,
+/// How long [loadTaxConfigurations] waits for Supabase before it falls back to
+/// the Ditto copy. Short: Tax Settings is waiting on it.
+/// Every Supabase `configurations` row for [branchId].
+Future<List<Map<String, dynamic>>> fetchTaxConfigurationRows(
+  String branchId,
+) async {
+  final rows = await sb.Supabase.instance.client
+      .from(configurationsCollection)
+      .select()
+      .eq('branch_id', branchId);
+  return (rows as List)
+      .map((r) => Map<String, dynamic>.from(r as Map))
+      .toList();
+}
+
+/// Sets `tax_percentage` on one Supabase row and returns the row, or null when
+/// there is no row [configId]. Only the rate is written.
+Future<Map<String, dynamic>?> updateTaxPercentageRow(
+  String configId,
+  double taxPercentage,
+) async {
+  final row = await sb.Supabase.instance.client
+      .from(configurationsCollection)
+      .update({'tax_percentage': taxPercentage})
+      .eq('id', configId)
+      .select()
+      .maybeSingle();
+  return row == null ? null : Map<String, dynamic>.from(row);
+}
+
+/// The Ditto copy of [branchId]'s tax rates.
+Future<List<Configurations>> readTaxConfigurationsFromDitto(
+  Ditto ditto,
+  String branchId,
+) async {
+  final result = await ditto.store.execute(
+    'SELECT * FROM $configurationsCollection WHERE branchId = :branchId',
+    arguments: {'branchId': branchId},
+  );
+  return result.items
+      .map(
+        (item) =>
+            configurationFromDittoDoc(Map<String, dynamic>.from(item.value)),
+      )
+      .toList();
+}
+
+/// The Ditto copy of one tax rate, or null.
+Future<Configurations?> readTaxConfigurationFromDitto(
+  Ditto ditto,
+  String configId,
+) async {
+  final result = await ditto.store.execute(
+    'SELECT * FROM $configurationsCollection WHERE _id = :id LIMIT 1',
+    arguments: {'id': configId},
+  );
+  if (result.items.isEmpty) return null;
+  return configurationFromDittoDoc(
+    Map<String, dynamic>.from(result.items.first.value),
+  );
+}
+
+const Duration taxConfigsRemoteTimeout = Duration(seconds: 4);
+
+/// How long [saveTaxRate] waits for the Supabase update before it saves the
+/// rate locally and queues the server write instead.
+const Duration taxRateSaveRemoteTimeout = Duration(seconds: 12);
+
+List<Configurations> _sortedByTaxType(List<Configurations> configs) =>
+    configs..sort((a, b) => (a.taxType ?? '').compareTo(b.taxType ?? ''));
+
+/// The branch's tax rates, sorted by tax type.
+///
+/// Supabase first: `configurations` has no Ditto subscription, so the Ditto
+/// copy only changes when this device fetches, and a rate edited on another
+/// device would stay stale if Ditto were read first. Every row Supabase
+/// returns is written back through [writeLocal], so the sale path
+/// (`getByTaxType`, which reads Ditto) sees it too.
+///
+/// [readLocal] (the Ditto copy) is the fallback when Supabase fails or takes
+/// longer than [remoteTimeout]. With no [readLocal] the remote error is
+/// rethrown; the boot hydration wants that. When the local copy is empty too,
+/// the remote error is rethrown, so the caller can tell "offline" from "no
+/// rates".
+///
+/// In [localMode] Supabase is never called: the device keeps its data in
+/// Ditto only.
+Future<List<Configurations>> loadTaxConfigurations({
+  required bool localMode,
+  required Future<List<Map<String, dynamic>>> Function() fetchRemote,
+  required Future<void> Function(Configurations config) writeLocal,
+  Future<List<Configurations>> Function()? readLocal,
+  Duration remoteTimeout = taxConfigsRemoteTimeout,
+  void Function(String message)? log,
 }) async {
-  final rows = await fetchRows();
+  if (localMode) {
+    return _sortedByTaxType(readLocal == null ? [] : await readLocal());
+  }
+
+  final List<Map<String, dynamic>> rows;
+  try {
+    rows = await fetchRemote().timeout(remoteTimeout);
+  } catch (remoteError, remoteStack) {
+    if (readLocal == null) rethrow;
+    log?.call('Supabase tax configs read failed, using Ditto: $remoteError');
+    final List<Configurations> local;
+    try {
+      local = await readLocal();
+    } catch (e) {
+      log?.call('Ditto tax configs read failed: $e');
+      Error.throwWithStackTrace(remoteError, remoteStack);
+    }
+    if (local.isEmpty) Error.throwWithStackTrace(remoteError, remoteStack);
+    return _sortedByTaxType(local);
+  }
+
   final configs = rows.map(configurationFromSupabaseRow).toList();
-  if (ditto != null) {
-    for (final config in configs) {
-      await upsertReferenceDoc(
-        ditto,
-        configurationsCollection,
-        configurationToDittoDoc(config),
-      );
+  for (final config in configs) {
+    try {
+      await writeLocal(config);
+    } catch (e) {
+      // The read succeeded; a failed cache write must not hide the rates.
+      log?.call('Seeding tax config ${config.id} into Ditto failed: $e');
     }
   }
-  return configs;
+  return _sortedByTaxType(configs);
+}
+
+/// Changes one rate, keeping the row's tax type, branch and business.
+///
+/// Online: only `tax_percentage` is sent ([updateRemote], which returns the
+/// updated row, or null when there is no such row), and the returned row
+/// replaces the Ditto copy.
+///
+/// When that update fails or times out, the rate still saves: the full row
+/// from Ditto ([readLocal]) with the new rate is queued for the server through
+/// Brick ([queueRemote], which retries until it lands) and written to Ditto.
+/// Every field is sent, so the queued upsert can't clobber the tax type the
+/// way the old Brick path did (it wrote `taxType: 'vat'` with no branch).
+///
+/// In [localMode] Supabase is never called and nothing is queued: only the
+/// Ditto doc changes.
+Future<Configurations> saveTaxRate({
+  required String configId,
+  required double taxPercentage,
+  required bool localMode,
+  required Future<Configurations?> Function() readLocal,
+  required Future<Map<String, dynamic>?> Function() updateRemote,
+  required Future<void> Function(Configurations config) writeLocal,
+  required Future<void> Function(Configurations config) queueRemote,
+  Duration remoteTimeout = taxRateSaveRemoteTimeout,
+  void Function(String message)? log,
+}) async {
+  Future<Configurations> withNewRate() async {
+    final existing = await readLocal();
+    if (existing == null) {
+      throw StateError('No tax configuration $configId');
+    }
+    return Configurations(
+      id: existing.id,
+      taxType: existing.taxType,
+      taxPercentage: taxPercentage,
+      businessId: existing.businessId,
+      branchId: existing.branchId,
+    );
+  }
+
+  if (localMode) {
+    final config = await withNewRate();
+    await writeLocal(config);
+    return config;
+  }
+
+  Map<String, dynamic>? row;
+  Object? remoteError;
+  StackTrace? remoteStack;
+  try {
+    row = await updateRemote().timeout(remoteTimeout);
+  } catch (e, st) {
+    remoteError = e;
+    remoteStack = st;
+  }
+
+  if (remoteError == null) {
+    if (row == null) {
+      // Supabase answered and has no such row: nothing to queue.
+      throw StateError('No tax configuration $configId');
+    }
+    final config = configurationFromSupabaseRow(row);
+    await writeLocal(config);
+    return config;
+  }
+
+  log?.call('Supabase tax rate update failed, queueing it: $remoteError');
+  final Configurations config;
+  try {
+    config = await withNewRate();
+  } catch (_) {
+    // Without the full row there is nothing safe to queue.
+    Error.throwWithStackTrace(remoteError, remoteStack!);
+  }
+  await queueRemote(config);
+  await writeLocal(config);
+  return config;
 }
