@@ -391,9 +391,12 @@ abstract class DatabaseSyncInterface extends AiStrategy
 
   Stream<Tenant?> authState({required String branchId});
 
+  /// [localOnly]: only this device's cache, never the network (null on a
+  /// miss). The PIN step uses it so a new device asks for the code first.
   Future<IPin?> getPin({
     required String pinString,
     required HttpClientInterface flipperHttpClient,
+    bool localOnly = false,
   });
   FutureOr<Pin?> getPinLocal({
     String? userId,

@@ -32,6 +32,9 @@ class _PinScreenState extends ConsumerState<PinScreen>
   bool _hasError = false;
   String _errorMsg = '';
   late bool _isPinVerified;
+
+  /// Masked phone or email the code went to; null shows the generic line.
+  String? _otpDestination;
   _OtpType _otpType = _OtpType.authenticator;
 
   late AnimationController _fadeCtrl;
@@ -128,7 +131,10 @@ class _PinScreenState extends ConsumerState<PinScreen>
         final success = await auth.verifyPin(pin);
         if (mounted) {
           if (success) {
-            setState(() => _isPinVerified = true);
+            setState(() {
+              _isPinVerified = true;
+              _otpDestination = auth.lastOtpDestination;
+            });
             _otpFocus.requestFocus();
           } else {
             setState(() {
@@ -281,7 +287,11 @@ class _PinScreenState extends ConsumerState<PinScreen>
             Text(
               _isPinVerified
                   ? (_otpType == _OtpType.sms
-                        ? context.flipperL10n.webPinEnterSmsCode
+                        ? (_otpDestination == null
+                              ? context.flipperL10n.webPinEnterSmsCode
+                              : context.flipperL10n.loginOtpSentTo(
+                                  _otpDestination!,
+                                ))
                         : context.flipperL10n.webPinEnterAuthCode)
                   : context.flipperL10n.webPinEnterPinSubtitle,
               style: context.siText(

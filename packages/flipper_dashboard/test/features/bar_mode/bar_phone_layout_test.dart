@@ -139,6 +139,7 @@ class _PendingPinSync extends Fake implements DatabaseSyncInterface {
   Future<IPin?> getPin({
     required String pinString,
     required HttpClientInterface flipperHttpClient,
+    bool localOnly = false,
   }) => pending.future;
 }
 

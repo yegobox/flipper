@@ -141,6 +141,7 @@ class CoreSync extends CoreSyncBase
   Future<IPin?> getPin({
     required String pinString,
     required HttpClientInterface flipperHttpClient,
+    bool localOnly = false,
   }) {
     // TODO: implement getPin
     throw UnimplementedError();

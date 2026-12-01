@@ -22913,6 +22913,11 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get loginSmsCode => 'Code SMS';
 
   @override
+  String loginOtpSentTo(String destination) {
+    return 'Saisissez le code envoyé à $destination.';
+  }
+
+  @override
   String get loginPinEntryCells => 'Cases de saisie du PIN';
 
   @override
