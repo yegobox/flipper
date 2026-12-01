@@ -1,5 +1,9 @@
 import 'package:ditto_live/ditto_live.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/sync/utils/branch_ebm_identity.dart';
+
+export 'package:flipper_models/sync/utils/branch_ebm_identity.dart'
+    show applyBranchEbmIdentity;
 import 'package:flipper_models/sync/utils/rra_sar_sequence.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:supabase_models/brick/models/transactionItemUtil.dart';
@@ -40,27 +44,6 @@ Future<T> retryTransientRraCall<T>(Future<T> Function() action) async {
     }
   }
   throw lastError ?? Exception('RRA call failed');
-}
-
-/// Stamps [variant] with the TIN and branch ID (`bhfId`) of the branch's EBM
-/// before it goes to RRA, replacing whatever it carried. The VSDC signs items
-/// only for the device initialized under that TIN and branch ID; anything else
-/// is "900 Missing Header Information". The device-level `bhfId` cached in
-/// local storage starts as "00" at login and is only corrected by a sale or
-/// System Configuration, so a variant built from it can carry the wrong one.
-/// Returns true when anything changed.
-bool applyBranchEbmIdentity(Variant variant, Ebm ebm) {
-  var changed = false;
-  if (variant.tin != ebm.tinNumber) {
-    variant.tin = ebm.tinNumber;
-    changed = true;
-  }
-  final bhfId = ebm.bhfId.trim();
-  if (bhfId.isNotEmpty && variant.bhfId != bhfId) {
-    variant.bhfId = bhfId;
-    changed = true;
-  }
-  return changed;
 }
 
 void _mirrorRraProgress(Variant source, Variant target) {
