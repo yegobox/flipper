@@ -95,6 +95,30 @@ void main() {
     expect(after.single['n'], 2);
   });
 
+  test('a connect during a pull waits for it without blocking queries', () async {
+    final (db, conn) = await open();
+    stall = true;
+    final pull = db.pull();
+    unawaited(pull.then((_) {}, onError: (_) {}));
+    await pullReachedServer.future.timeout(const Duration(seconds: 10));
+
+    var connected = false;
+    final second = db.connect()..then((_) => connected = true).ignore();
+    final rows = await conn
+        .query('SELECT count(*) AS n FROM t')
+        .timeout(const Duration(seconds: 5));
+    expect(rows.single['n'], 1);
+    expect(connected, isFalse);
+
+    for (final socket in heldSockets) {
+      socket.destroy();
+    }
+    await expectLater(pull, throwsA(isA<Exception>()));
+    final other = await second.timeout(const Duration(seconds: 10));
+    final viaOther = await other.query('SELECT count(*) AS n FROM t');
+    expect(viaOther.single['n'], 1);
+  });
+
   test('overlapping pulls share one download', () async {
     final (db, _) = await open();
     stall = true;
