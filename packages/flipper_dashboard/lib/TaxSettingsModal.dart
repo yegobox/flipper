@@ -22,6 +22,10 @@ class TaxSettingsModal extends ConsumerStatefulWidget {
   ConsumerState<TaxSettingsModal> createState() => _TaxSettingsModalState();
 }
 
+/// How long Tax Settings waits for the rates before showing an error.
+@visibleForTesting
+Duration taxRatesLoadTimeout = const Duration(seconds: 15);
+
 /// Screen width under which a tax rate being edited moves below its label.
 const double _stackedEditBelow = 480;
 
@@ -42,10 +46,12 @@ class _TaxSettingsModalState extends ConsumerState<TaxSettingsModal> {
   }
 
   void _loadTaxConfigurations() {
+    // Capped so a stuck read shows an error instead of an endless spinner.
     _taxConfigsFuture = ref
         .read(branchServicesProvider)
         .strategy
-        .taxes(branchId: widget.branchId);
+        .taxes(branchId: widget.branchId)
+        .timeout(taxRatesLoadTimeout);
   }
 
   Future<void> _saveTaxConfiguration(

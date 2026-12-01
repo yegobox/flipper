@@ -5,6 +5,7 @@ use std::{
 };
 
 use tokio::runtime::Runtime;
+use turso_sync_sdk_kit::rsapi::TursoDatabaseSyncChanges;
 
 use crate::{
     connection::Connection,
@@ -143,6 +144,52 @@ pub extern "C" fn database_push(db_ptr: *mut c_void) -> FFIResponse {
             Err(e) => return FFIResponse::err(e),
         },
         _ => FFIResponse::err(Error::new("not a sync db")),
+    }
+}
+
+/// Downloads remote changes without touching the main database. Safe to call
+/// from another thread while the database's connection runs statements.
+/// `ptr` is the changes handle for [database_apply_changes], or null when
+/// there is nothing new.
+#[unsafe(no_mangle)]
+pub extern "C" fn database_wait_changes(db_ptr: *mut c_void) -> FFIResponse {
+    let handle = unsafe { &*(db_ptr as *mut DbHandle) };
+    match handle {
+        DbHandle::Sync(db) => match runtime().block_on(db.wait_changes()) {
+            Ok(Some(changes)) => FFIResponse::ok(Box::into_raw(changes) as *mut c_void),
+            Ok(None) => FFIResponse::ok(std::ptr::null_mut()),
+            Err(e) => FFIResponse::err(e),
+        },
+        _ => FFIResponse::err(Error::new("not a sync db")),
+    }
+}
+
+/// Applies (and frees) a changes handle from [database_wait_changes]. No other
+/// statement or transaction may use the database while this runs.
+#[unsafe(no_mangle)]
+pub extern "C" fn database_apply_changes(
+    db_ptr: *mut c_void,
+    changes_ptr: *mut c_void,
+) -> FFIResponse {
+    if changes_ptr.is_null() {
+        return FFIResponse::ok(std::ptr::null_mut());
+    }
+    let changes = unsafe { Box::from_raw(changes_ptr as *mut TursoDatabaseSyncChanges) };
+    let handle = unsafe { &*(db_ptr as *mut DbHandle) };
+    match handle {
+        DbHandle::Sync(db) => match runtime().block_on(db.apply_changes(changes)) {
+            Ok(()) => FFIResponse::ok(std::ptr::null_mut()),
+            Err(e) => FFIResponse::err(e),
+        },
+        _ => FFIResponse::err(Error::new("not a sync db")),
+    }
+}
+
+/// Frees a changes handle that will not be applied.
+#[unsafe(no_mangle)]
+pub extern "C" fn changes_dispose(changes_ptr: *mut c_void) {
+    if !changes_ptr.is_null() {
+        let _ = unsafe { Box::from_raw(changes_ptr as *mut TursoDatabaseSyncChanges) };
     }
 }
 

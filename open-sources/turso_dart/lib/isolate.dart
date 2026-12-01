@@ -55,7 +55,15 @@ class Database with _Sender {
     return Connection._(_commandPort);
   }
 
+  /// Pulls remote changes into the local replica; true when there were any.
+  ///
+  /// The download runs on its own isolate, so queries keep running while the
+  /// network is slow. Only the apply step holds the database, and it waits
+  /// until no transaction is open. Pulls that overlap share one download.
   Future<bool> pull() => _sendCmd(_DbPullCmd.new);
+
+  /// Pushes local writes. Waits for a pull in flight, which holds the sync
+  /// engine until its download ends.
   Future<void> push() => _sendCmd(_DbPushCmd.new);
 }
 
@@ -248,6 +256,16 @@ class _TxRollbackCmd implements _IsolateCmd {
   final int txId;
 }
 
+/// Downloads remote changes for the database at [address] on a short-lived
+/// isolate. The worker isolate stays free for queries meanwhile: the download
+/// is a blocking native call that can take as long as the network does.
+///
+/// Top level so the closure captures only [address].
+Future<int> _downloadChanges(int address) => Isolate.run(
+  () => turso.Database.waitChangesAt(address),
+  debugName: 'turso-pull',
+);
+
 void _tursoWorkerIsolate(SendPort initReplyPort) {
   final commandPort = ReceivePort();
   initReplyPort.send(commandPort.sendPort);
@@ -258,6 +276,93 @@ void _tursoWorkerIsolate(SendPort initReplyPort) {
   var nextId = 1;
   final statements = <int, turso.Statement>{};
   final transactions = <int, turso.Transaction>{};
+
+  // Pull state. One download at a time; callers that pull meanwhile share it.
+  var downloading = false;
+  int? downloaded; // changes handle waiting for a moment with no transaction
+  final pullWaiters = <SendPort>[];
+  final pushWaiters = <SendPort>[];
+  final connectWaiters = <SendPort>[];
+
+  bool pullBusy() => downloading || downloaded != null;
+
+  // connect() takes the sync engine lock, which a download holds for as long
+  // as the network takes; run on this isolate meanwhile it would block every
+  // query behind it. Queue it until the pull is done, as push is.
+  void runConnectsIfIdle() {
+    if (pullBusy() || connectWaiters.isEmpty) return;
+    final waiters = List.of(connectWaiters);
+    connectWaiters.clear();
+    for (final w in waiters) {
+      try {
+        conn = db!.connect();
+        w.send(true);
+      } catch (e) {
+        w.send(Exception(e.toString()));
+      }
+    }
+  }
+
+  void runPushesIfIdle() {
+    if (pullBusy() || pushWaiters.isEmpty) return;
+    final waiters = List.of(pushWaiters);
+    pushWaiters.clear();
+    Object result = true;
+    try {
+      db!.push();
+    } catch (e) {
+      result = Exception(e.toString());
+    }
+    for (final w in waiters) {
+      w.send(result);
+    }
+  }
+
+  void finishPull(Object result) {
+    final waiters = List.of(pullWaiters);
+    pullWaiters.clear();
+    for (final w in waiters) {
+      w.send(result);
+    }
+    runConnectsIfIdle();
+    runPushesIfIdle();
+  }
+
+  // Applying makes the database unsafe to read, and would break a transaction
+  // spread over several commands. Commands run one at a time on this isolate,
+  // so applying here between commands, with no transaction open, is safe.
+  void applyIfIdle() {
+    final changes = downloaded;
+    if (changes == null || transactions.isNotEmpty) return;
+    downloaded = null;
+    try {
+      db!.applyChanges(changes);
+      finishPull(true);
+    } catch (e) {
+      finishPull(Exception(e.toString()));
+    }
+  }
+
+  void startPull(SendPort reply) {
+    pullWaiters.add(reply);
+    if (pullBusy()) return;
+    downloading = true;
+    _downloadChanges(db!.address).then(
+      (changes) {
+        downloading = false;
+        if (changes == 0) {
+          finishPull(false);
+        } else {
+          downloaded = changes;
+          applyIfIdle();
+        }
+      },
+      onError: (Object e) {
+        downloading = false;
+        finishPull(Exception(e.toString()));
+      },
+    );
+  }
 
   commandPort.listen((message) {
     if (message is! _IsolateCmd) return;
@@ -272,13 +377,13 @@ void _tursoWorkerIsolate(SendPort initReplyPort) {
           db = turso.connectSync(cmd.config);
           reply.send(true);
         case _DbConnectCmd _:
-          conn = db!.connect();
-          reply.send(true);
+          connectWaiters.add(reply);
+          runConnectsIfIdle();
         case _DbPullCmd _:
-          reply.send(db!.pull());
+          startPull(reply);
         case _DbPushCmd _:
-          db!.push();
-          reply.send(true);
+          pushWaiters.add(reply);
+          runPushesIfIdle();
 
         case final _ConnQueryCmd cmd:
           reply.send(conn!.query(cmd.sql, params: cmd.params));
@@ -317,5 +422,7 @@ void _tursoWorkerIsolate(SendPort initReplyPort) {
     } catch (e) {
       reply.send(Exception(e.toString()));
     }
+    // A pull that downloaded during a transaction applies once it closes.
+    applyIfIdle();
   });
 }

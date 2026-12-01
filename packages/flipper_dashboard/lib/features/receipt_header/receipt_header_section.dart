@@ -33,6 +33,11 @@ bool isValidReceiptPhone(String value) {
   return trimmed.replaceAll(RegExp(r'[^0-9]'), '').length >= 9;
 }
 
+/// How long the header waits for the business's own phone and email before
+/// showing empty fields instead.
+@visibleForTesting
+Duration businessLookupTimeout = const Duration(seconds: 3);
+
 bool isValidReceiptEmail(String value) =>
     RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value.trim());
 
@@ -100,9 +105,11 @@ class _ReceiptHeaderSectionState extends ConsumerState<ReceiptHeaderSection> {
     String? businessPhone;
     String? businessEmail;
     try {
-      final business = await services.strategy.getBusiness(
-        businessId: services.box.getBusinessId(),
-      );
+      // A local read, but one that can wait behind a Turso Cloud pull: cap it
+      // so a slow sync never leaves the header spinning.
+      final business = await services.strategy
+          .getBusiness(businessId: services.box.getBusinessId())
+          .timeout(businessLookupTimeout);
       businessPhone = business?.phoneNumber;
       businessEmail = business?.email;
     } catch (_) {

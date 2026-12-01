@@ -35,6 +35,22 @@ external FFIResponse database_push(
   ffi.Pointer<ffi.Void> db_ptr,
 );
 
+@ffi.Native<FFIResponse Function(ffi.Pointer<ffi.Void>)>()
+external FFIResponse database_wait_changes(
+  ffi.Pointer<ffi.Void> db_ptr,
+);
+
+@ffi.Native<FFIResponse Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>)>()
+external FFIResponse database_apply_changes(
+  ffi.Pointer<ffi.Void> db_ptr,
+  ffi.Pointer<ffi.Void> changes_ptr,
+);
+
+@ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Void>)>()
+external void changes_dispose(
+  ffi.Pointer<ffi.Void> changes_ptr,
+);
+
 @ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Void>)>()
 external void database_dispose(
   ffi.Pointer<ffi.Void> db_ptr,

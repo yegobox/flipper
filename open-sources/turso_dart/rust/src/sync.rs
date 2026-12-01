@@ -7,7 +7,10 @@ use std::{
 
 use bytes::Bytes;
 use serde::Deserialize;
-use turso_sync_sdk_kit::rsapi::PartialSyncOpts;
+use turso_sync_sdk_kit::{
+    rsapi::{PartialSyncOpts, TursoDatabaseSyncChanges},
+    turso_async_operation::TursoAsyncOperationResult,
+};
 
 use crate::{
     connection::Connection,
@@ -211,26 +214,38 @@ impl SyncDatabase for SyncDb {
     }
 
     async fn pull(&self) -> Result<bool> {
-        // First, wait for changes...
+        match self.wait_changes().await? {
+            Some(changes) => {
+                self.apply_changes(changes).await?;
+                Ok(true)
+            }
+            None => Ok(false),
+        }
+    }
+}
+
+impl SyncDb {
+    /// Downloads remote changes into a side file without touching the main
+    /// database, so it can run on another thread while queries go on.
+    /// `None` when the remote has nothing new.
+    pub async fn wait_changes(&self) -> Result<Option<Box<TursoDatabaseSyncChanges>>> {
         let op = self.sync.wait_changes();
         let result = drive_operation_result(op, self.io.clone()).await?;
-        let mut has_changes = false;
-
-        if let Some(
-            turso_sync_sdk_kit::turso_async_operation::TursoAsyncOperationResult::Changes {
-                changes,
-            },
-        ) = result
-        {
-            if !changes.empty() {
-                has_changes = true;
-                // Then, apply them.
-                let op_apply = self.sync.apply_changes(changes);
-                drive_operation_result(op_apply, self.io.clone()).await?;
+        match result {
+            Some(TursoAsyncOperationResult::Changes { changes }) if !changes.empty() => {
+                Ok(Some(changes))
             }
+            _ => Ok(None),
         }
+    }
 
-        Ok(has_changes)
+    /// Writes changes from [Self::wait_changes] into the main database. The
+    /// database is unsafe to read while this runs, so callers must keep every
+    /// other statement and transaction off it until it returns.
+    pub async fn apply_changes(&self, changes: Box<TursoDatabaseSyncChanges>) -> Result<()> {
+        let op = self.sync.apply_changes(changes);
+        drive_operation_result(op, self.io.clone()).await?;
+        Ok(())
     }
 }
 
