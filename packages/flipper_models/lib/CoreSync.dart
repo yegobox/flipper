@@ -1,8 +1,10 @@
 import 'package:flipper_models/sync/utils/composite_ditto.dart';
+
 import 'dart:convert';
 import 'dart:math';
 import 'dart:isolate';
 import 'dart:ui';
+
 import 'package:amplify_flutter/amplify_flutter.dart' as amplify;
 import 'package:flipper_models/account_mode/account_mode_store.dart';
 import 'package:flipper_models/sku/sku_service.dart';
@@ -58,6 +60,7 @@ import 'package:flipper_models/helperModels/pin.dart';
 import 'package:flipper_models/Booting.dart';
 import 'package:flipper_models/ebm_helper.dart';
 import 'package:supabase_models/brick/models/credit.model.dart';
+
 import 'dart:async';
 
 import 'package:flipper_models/services/loan_customer_linker.dart';
@@ -69,7 +72,9 @@ import 'package:supabase_models/brick/models/all_models.dart' as models;
 import 'package:supabase_models/brick/repository.dart' as brick;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:brick_offline_first/brick_offline_first.dart';
+
 import 'dart:typed_data';
+
 import 'package:supabase_models/brick/models/all_models.dart';
 import 'package:flipper_models/flipper_http_client.dart';
 import 'package:flutter/foundation.dart' as foundation;
@@ -3621,7 +3626,7 @@ class CoreSync extends AiStrategyImpl
     required String bhfId,
     required String dvcSrlNo,
   }) async {
-    final URI = await ProxyService.box.getServerUrl();
+    // `initApi` reads the tax server URL from the branch's EBM row.
 
     // if (foundation.kDebugMode) {
     //   // Mock response in debug mode
@@ -3638,7 +3643,6 @@ class CoreSync extends AiStrategyImpl
       tinNumber: tin,
       bhfId: bhfId,
       dvcSrlNo: dvcSrlNo,
-      URI: URI!,
     );
     return initialisable;
     // }

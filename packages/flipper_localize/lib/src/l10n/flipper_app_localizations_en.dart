@@ -2820,6 +2820,18 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get ebmReinitialize => 'Re-initialize';
 
   @override
+  String get ebmReinitSubtitle =>
+      'Connect this till to RRA again with the branch\'s TIN and device.';
+
+  @override
+  String get ebmInitUnreachable =>
+      'Couldn\'t reach the EBM server. Check the connection and try again.';
+
+  @override
+  String get ebmInitFailedGeneric =>
+      'Couldn\'t initialize EBM. Check this branch\'s EBM settings and try again.';
+
+  @override
   String ebmInitFailed(String error) {
     return 'Failed to initialize EBM: $error';
   }

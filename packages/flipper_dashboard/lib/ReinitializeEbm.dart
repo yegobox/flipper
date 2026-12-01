@@ -1,438 +1,336 @@
-import 'package:flipper_localize/flipper_localize.dart';
-import 'package:flipper_services/proxy.dart';
-import 'package:flutter/material.dart';
+import 'dart:async';
 
-class ReInitializeEbmDialog extends StatefulWidget {
-  const ReInitializeEbmDialog({Key? key}) : super(key: key);
+import 'package:flipper_dashboard/features/branch_location/branch_services.dart';
+import 'package:flipper_dashboard/features/config/system_config_tokens.dart';
+import 'package:flipper_dashboard/features/config/widgets/config_chrome.dart';
+import 'package:flipper_localize/flipper_localize.dart';
+import 'package:flipper_models/ebm_init_errors.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:supabase_models/brick/models/BusinessInfo.dart';
+
+/// How long the dialog waits for the branch's saved EBM details before
+/// showing empty fields instead.
+@visibleForTesting
+Duration ebmPrefillTimeout = const Duration(seconds: 5);
+
+/// Re-initialize EBM: asks RRA's VSDC again for this branch's device details
+/// (TIN, BHF ID, device serial), in the same chrome as System Configuration.
+/// On success the taxpayer and branch RRA returned replace the form.
+class ReInitializeEbmDialog extends ConsumerStatefulWidget {
+  const ReInitializeEbmDialog({super.key});
 
   @override
-  _ReInitializeEbmDialogState createState() => _ReInitializeEbmDialogState();
+  ConsumerState<ReInitializeEbmDialog> createState() =>
+      _ReInitializeEbmDialogState();
 }
 
-class _ReInitializeEbmDialogState extends State<ReInitializeEbmDialog> {
+class _ReInitializeEbmDialogState extends ConsumerState<ReInitializeEbmDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _tinController = TextEditingController();
-  final _bhfIdController = TextEditingController();
-  final _dvcSrlNoController = TextEditingController();
-  bool _isLoading = false;
-  bool _isInitializing = true;
-  String? _errorMessage;
+  final _tin = TextEditingController();
+  final _bhfId = TextEditingController();
+  final _serial = TextEditingController();
+
+  bool _loading = true;
+  bool _noBranch = false;
+  bool _submitting = false;
+  String? _error;
+  BusinessInfo? _result;
 
   @override
   void initState() {
     super.initState();
-    _loadExistingEbmData();
-  }
-
-  Future<void> _loadExistingEbmData() async {
-    try {
-      final branchId = ProxyService.box.getBranchId();
-      if (branchId == null) {
-        setState(() {
-          _isInitializing = false;
-          _errorMessage = context.flipperL10n.ebmNoActiveBranch;
-        });
-        return;
-      }
-
-      final ebm = await ProxyService.strategy.ebm(branchId: branchId);
-      if (ebm != null) {
-        _tinController.text = ebm.tinNumber.toString();
-        _bhfIdController.text = ebm.bhfId;
-        _dvcSrlNoController.text = ebm.dvcSrlNo;
-      }
-    } catch (e) {
-      // Silently handle errors - it's okay if we can't pre-fill the form
-      debugPrint('Error loading EBM data: $e');
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isInitializing = false;
-        });
-      }
-    }
+    _prefill();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      elevation: 0,
-      backgroundColor: Colors.transparent,
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black26,
-              blurRadius: 10.0,
-              offset: const Offset(0.0, 10.0),
-            ),
-          ],
-        ),
-        child: _isInitializing
-            ? const Center(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24.0),
-                  child: CircularProgressIndicator(),
-                ),
-              )
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.refresh, color: theme.colorScheme.primary),
-                      const SizedBox(width: 12),
-                      Text(
-                        context.flipperL10n.reinitializeEbm,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  Form(
-                    key: _formKey,
-                    child: Column(
-                      children: [
-                        _buildTextField(
-                          controller: _tinController,
-                          labelText: 'TIN',
-                          prefixIcon: Icons.numbers,
-                          validator: (value) => value?.isEmpty ?? true
-                              ? context.flipperL10n.ebmTinRequired
-                              : null,
-                        ),
-                        const SizedBox(height: 16),
-                        _buildTextField(
-                          controller: _bhfIdController,
-                          labelText: 'BHF ID',
-                          prefixIcon: Icons.business,
-                          validator: (value) => value?.isEmpty ?? true
-                              ? context.flipperL10n.ebmBhfIdRequired
-                              : null,
-                        ),
-                        const SizedBox(height: 16),
-                        _buildTextField(
-                          controller: _dvcSrlNoController,
-                          labelText: context.flipperL10n.ebmDeviceSerial,
-                          prefixIcon: Icons.devices,
-                          validator: (value) => value?.isEmpty ?? true
-                              ? context.flipperL10n.ebmDeviceSerialRequired
-                              : null,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  if (_errorMessage != null)
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.errorContainer,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.error_outline,
-                            color: theme.colorScheme.error,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              _errorMessage!,
-                              style: TextStyle(color: theme.colorScheme.error),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: 24),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: <Widget>[
-                      TextButton(
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
-                        ),
-                        onPressed: _isLoading
-                            ? null
-                            : () {
-                                Navigator.of(context).pop();
-                              },
-                        child: Text(
-                          context.flipperL10n.cancel,
-                          style: TextStyle(
-                            color: theme.colorScheme.onSurface.withValues(
-                              alpha: 0.7,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: theme.colorScheme.primary,
-                          foregroundColor: theme.colorScheme.onPrimary,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
-                          elevation: 0,
-                        ),
-                        onPressed: _isLoading ? null : _handleReInitialize,
-                        child: _isLoading
-                            ? Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: theme.colorScheme.onPrimary,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(context.flipperL10n.ebmProcessing),
-                                ],
-                              )
-                            : Text(context.flipperL10n.ebmReinitialize),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-      ),
-    );
+  void dispose() {
+    _tin.dispose();
+    _bhfId.dispose();
+    _serial.dispose();
+    super.dispose();
   }
 
-  Widget _buildTextField({
-    required TextEditingController controller,
-    required String labelText,
-    required IconData prefixIcon,
-    String? Function(String?)? validator,
-  }) {
-    return TextFormField(
-      controller: controller,
-      decoration: InputDecoration(
-        labelText: labelText,
-        prefixIcon: Icon(prefixIcon),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-        filled: true,
-        fillColor: Colors.grey.shade50,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 16,
-        ),
-      ),
-      validator: validator,
-    );
-  }
-
-  Future<void> _handleReInitialize() async {
-    if (!(_formKey.currentState?.validate() ?? false)) {
+  Future<void> _prefill() async {
+    final services = ref.read(branchServicesProvider);
+    final branchId = services.box.getBranchId();
+    if (branchId == null) {
+      // Runs from initState, so no context lookups here: build says it.
+      _noBranch = true;
+      _loading = false;
       return;
     }
-
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    final tin = _tinController.text;
-    final bhfId = _bhfIdController.text;
-    final dvcSrlNo = _dvcSrlNoController.text;
-
     try {
-      final businessInfo = await ProxyService.strategy.initializeEbm(
-        tin: tin,
-        bhfId: bhfId,
-        dvcSrlNo: dvcSrlNo,
-      );
-
-      setState(() {
-        _isLoading = false;
-      });
-
-      if (!mounted) return;
-
-      // Show an improved success dialog
-      showDialog(
-        context: context,
-        builder: (BuildContext context) {
-          return _buildSuccessDialog(context, businessInfo);
-        },
-      );
+      final ebm = await services.strategy
+          .ebm(branchId: branchId)
+          .timeout(ebmPrefillTimeout);
+      if (ebm != null) {
+        _tin.text = ebm.tinNumber.toString();
+        _bhfId.text = ebm.bhfId;
+        _serial.text = ebm.dvcSrlNo;
+      }
     } catch (e) {
+      // Nothing to pre-fill: the fields stay empty for the cashier to type.
+      debugPrint('Re-initialize EBM: could not load saved details: $e');
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _submit() async {
+    if (_submitting || !(_formKey.currentState?.validate() ?? false)) return;
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      final info = await ref
+          .read(branchServicesProvider)
+          .strategy
+          .initializeEbm(
+            tin: _tin.text.trim(),
+            bhfId: _bhfId.text.trim(),
+            dvcSrlNo: _serial.text.trim(),
+          );
+      if (!mounted) return;
       setState(() {
-        _isLoading = false;
-        // If the error message is already user-friendly (from our API handling), use it as is
-        // Otherwise, prepend a generic error message
-        final errorMessage = e.toString();
-        _errorMessage = errorMessage.startsWith('Exception: ')
-            ? errorMessage.substring('Exception: '.length)
-            : context.flipperL10n.ebmInitFailed(errorMessage);
+        _submitting = false;
+        _result = info;
+      });
+    } catch (e, st) {
+      debugPrint('Re-initialize EBM failed: $e\n$st');
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = _messageFor(e);
       });
     }
   }
 
-  Widget _buildSuccessDialog(BuildContext context, dynamic businessInfo) {
-    final theme = Theme.of(context);
+  /// Only RRA's own refusal is shown word for word; internal errors (missing
+  /// EBM row, HTTP status, HTML bodies) get a plain localized line.
+  String _messageFor(Object error) {
+    final l10n = context.flipperL10n;
+    switch (classifyEbmInitError(error)) {
+      case EbmInitFailure.rejected:
+        final message = (error as EbmInitRejected).message;
+        return message.isEmpty ? l10n.ebmInitFailedGeneric : message;
+      case EbmInitFailure.unreachable:
+        return l10n.ebmInitUnreachable;
+      case EbmInitFailure.noBranch:
+        return l10n.ebmNoActiveBranch;
+      case EbmInitFailure.other:
+        return l10n.ebmInitFailedGeneric;
+    }
+  }
 
+  String? _required(String? value, String message) =>
+      (value?.trim().isEmpty ?? true) ? message : null;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.flipperL10n;
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      elevation: 0,
       backgroundColor: Colors.transparent,
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black26,
-              blurRadius: 10.0,
-              offset: const Offset(0.0, 10.0),
-            ),
-          ],
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConfigDialogCard(
+        maxWidth: 520,
+        header: ConfigHeader(
+          icon: Icons.sync,
+          title: l10n.reinitializeEbm,
+          subtitle: l10n.ebmReinitSubtitle,
+          onClose: _submitting ? null : () => Navigator.of(context).maybePop(),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer.withValues(
-                  alpha: 0.3,
-                ),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.check_circle,
-                color: theme.colorScheme.primary,
-                size: 48,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              context.flipperL10n.ebmInitSuccess,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: theme.colorScheme.primary,
-              ),
-            ),
-            const SizedBox(height: 24),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildInfoRow(
-                    context,
-                    label: context.flipperL10n.ebmTaxpayerName,
-                    value: businessInfo.taxprNm,
-                    icon: Icons.person_outline,
-                  ),
-                  const Divider(height: 24),
-                  _buildInfoRow(
-                    context,
-                    label: context.flipperL10n.branchesName,
-                    value: businessInfo.bhfNm,
-                    icon: Icons.store_outlined,
-                  ),
-                  // Add more info rows as needed
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: theme.colorScheme.primary,
-                  foregroundColor: theme.colorScheme.onPrimary,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+        body: _loading
+            ? const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Center(
+                  child: SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: SystemConfigTokens.accent,
+                    ),
                   ),
                 ),
-                onPressed: () {
-                  // Close both dialogs
-                  Navigator.of(context).pop();
-                  Navigator.of(context).pop();
-                },
-                child: Text(context.flipperL10n.done),
-              ),
-            ),
-          ],
-        ),
+              )
+            : _result != null
+            ? _Success(info: _result!)
+            : _buildForm(context),
       ),
     );
   }
 
-  Widget _buildInfoRow(
-    BuildContext context, {
-    required String label,
-    required String value,
-    required IconData icon,
-  }) {
-    final theme = Theme.of(context);
+  Widget _buildForm(BuildContext context) {
+    final l10n = context.flipperL10n;
+    final digitsOnly = [FilteringTextInputFormatter.digitsOnly];
+    return Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ConfigTextField(
+            fieldKey: const ValueKey('ebmTin'),
+            controller: _tin,
+            label: 'TIN',
+            prefixIcon: Icons.tag,
+            keyboardType: TextInputType.number,
+            inputFormatters: digitsOnly,
+            validator: (v) => _required(v, l10n.ebmTinRequired),
+          ),
+          const SizedBox(height: 14),
+          ConfigTextField(
+            fieldKey: const ValueKey('ebmBhfId'),
+            controller: _bhfId,
+            label: 'BHF ID',
+            prefixIcon: Icons.store_outlined,
+            keyboardType: TextInputType.number,
+            inputFormatters: digitsOnly,
+            validator: (v) => _required(v, l10n.ebmBhfIdRequired),
+          ),
+          const SizedBox(height: 14),
+          ConfigTextField(
+            fieldKey: const ValueKey('ebmDeviceSerial'),
+            controller: _serial,
+            label: l10n.ebmDeviceSerial,
+            prefixIcon: Icons.point_of_sale_outlined,
+            validator: (v) => _required(v, l10n.ebmDeviceSerialRequired),
+            onFieldSubmitted: (_) => _submit(),
+          ),
+          if (_noBranch) ...[
+            const SizedBox(height: 16),
+            ConfigNotice(
+              key: const ValueKey('ebmReinitNoBranch'),
+              tone: ConfigNoticeTone.warning,
+              message: l10n.ebmNoActiveBranch,
+            ),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 16),
+            ConfigNotice(
+              key: const ValueKey('ebmReinitError'),
+              tone: ConfigNoticeTone.error,
+              message: _error!,
+              onDismiss: _submitting
+                  ? null
+                  : () => setState(() => _error = null),
+            ),
+          ],
+          const SizedBox(height: 20),
+          Align(
+            alignment: Alignment.centerRight,
+            child: ConfigActionButton(
+              key: const ValueKey('ebmReinitSubmit'),
+              label: _submitting ? l10n.ebmProcessing : l10n.ebmReinitialize,
+              icon: Icons.sync,
+              busy: _submitting,
+              onPressed: _submitting || _noBranch ? null : _submit,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+/// What RRA returned: the taxpayer and branch this till now signs for.
+class _Success extends StatelessWidget {
+  const _Success({required this.info});
+
+  final BusinessInfo info;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.flipperL10n;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Icon(
-          icon,
-          size: 20,
-          color: theme.colorScheme.primary.withValues(alpha: 0.7),
+        ConfigNotice(
+          key: const ValueKey('ebmReinitSuccess'),
+          tone: ConfigNoticeTone.success,
+          message: l10n.ebmInitSuccess,
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant.withValues(
-                    alpha: 0.7,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                value,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
+        const SizedBox(height: 16),
+        ConfigGroup(
+          children: [
+            _InfoRow(
+              first: true,
+              icon: Icons.person_outline,
+              label: l10n.ebmTaxpayerName,
+              value: info.taxprNm,
+            ),
+            _InfoRow(
+              icon: Icons.store_outlined,
+              label: l10n.branchesName,
+              value: '${info.bhfNm} (${info.bhfId})',
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Align(
+          alignment: Alignment.centerRight,
+          child: ConfigActionButton(
+            key: const ValueKey('ebmReinitDone'),
+            label: l10n.done,
+            onPressed: () => Navigator.of(context).maybePop(),
           ),
         ),
       ],
     );
   }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.first = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool first;
 
   @override
-  void dispose() {
-    _tinController.dispose();
-    _bhfIdController.dispose();
-    _dvcSrlNoController.dispose();
-    super.dispose();
+  Widget build(BuildContext context) {
+    return ConfigGroupRow(
+      first: first,
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: SystemConfigTokens.accent),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: GoogleFonts.outfit(
+                    fontSize: 12,
+                    color: SystemConfigTokens.muted,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: GoogleFonts.outfit(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                    color: SystemConfigTokens.ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
