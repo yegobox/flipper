@@ -39,6 +39,9 @@ class PinOtpStep<P> {
 /// 3. Otherwise [requestOtp] goes out at once, and [fetchPin] runs beside it
 ///    instead of before it.
 ///
+/// The code request gets [requestTimeout] (20 s, like the PIN lookup it used
+/// to follow). Without it a stalled network waited out the HTTP client's 60 s.
+///
 /// If the code request fails and the PIN lookup failed too, the lookup's
 /// error is thrown (an unknown PIN is `NeedSignUpException`), so the user sees
 /// the same message as before this reordering.
@@ -47,6 +50,7 @@ Future<PinOtpStep<P>> requestPinOtp<P>({
   required Future<bool> Function(P pin) shouldForceOffline,
   required Future<Map<String, dynamic>> Function() requestOtp,
   required Future<P?> Function() fetchPin,
+  Duration requestTimeout = const Duration(seconds: 20),
 }) async {
   P? local;
   try {
@@ -65,7 +69,13 @@ Future<PinOtpStep<P>> requestPinOtp<P>({
 
   final Map<String, dynamic> reply;
   try {
-    reply = await requestOtp();
+    reply = await requestOtp().timeout(
+      requestTimeout,
+      onTimeout: () => throw TimeoutException(
+        'The Flipper server took too long to send the code.',
+        requestTimeout,
+      ),
+    );
   } catch (_) {
     await pinRecord;
     rethrow;

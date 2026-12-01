@@ -13,6 +13,15 @@ void main() {
       );
     });
 
+    test('uses the real country code, not the first three digits', () {
+      expect(maskOtpPhone('447911123789'), '+44 ••• ••• 789');
+      expect(maskOtpPhone('+14155550199'), '+1 ••• ••• 199');
+    });
+
+    test('an unknown country code shows only the last digits', () {
+      expect(maskOtpPhone('9997911123789'), '••• ••• 789');
+    });
+
     test('a leading + or spaces change nothing', () {
       expect(maskOtpPhone('+250 788 123 456'), '+250 ••• ••• 456');
     });

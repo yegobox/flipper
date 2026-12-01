@@ -10,6 +10,7 @@ import 'package:flipper_models/sync/utils/local_store_retention.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_payments/flipper_payments.dart' show BillingCadence;
 import 'package:flipper_models/cache/utility_cash_variant_cache.dart';
+import 'package:flipper_models/helpers/login_pin_lookup.dart';
 import 'package:flipper_models/helpers/cash_movement_utility_variant.dart';
 import 'package:flipper_models/helperModels/iuser.dart';
 import 'package:flipper_models/helperModels/talker.dart';
@@ -1023,41 +1024,33 @@ class CoreSync extends AiStrategyImpl
     required HttpClientInterface flipperHttpClient,
     bool localOnly = false,
   }) async {
-    if (localOnly) return _findLocalPinForLogin(pinString);
     final Uri uri = Uri.parse("$apihub/v2/api/pin/$pinString");
-
-    try {
-      final local = await _findLocalPinForLogin(pinString);
-      if (local != null) {
-        return local;
-      }
-
+    return lookupLoginPin<ext.IPin>(
+      localOnly: localOnly,
+      findLocal: () => _findLocalPinForLogin(pinString),
       // No local cache — always ask the API. Do not return null on a
       // connectivity-probe "offline": probes misreport on mobile carriers,
       // and null surfaces as "Invalid PIN" for a correct PIN. A real network
-      // failure throws below so the UI can say what actually went wrong.
-      final response = await flipperHttpClient
-          .get(uri)
-          .timeout(
-            const Duration(seconds: 20),
-            onTimeout: () => throw TimeoutException(
-              'The Flipper server took too long to answer.',
-            ),
-          );
+      // failure throws so the UI can say what actually went wrong.
+      fetchRemote: () async {
+        final response = await flipperHttpClient
+            .get(uri)
+            .timeout(
+              const Duration(seconds: 20),
+              onTimeout: () => throw TimeoutException(
+                'The Flipper server took too long to answer.',
+              ),
+            );
 
-      if (response.statusCode == 200) {
-        return IPin.fromJson(json.decode(response.body));
-      } else if (response.statusCode == 404) {
-        throw NeedSignUpException(term: "User does not exist needs signup.");
-      } else {
-        throw PinError(term: "HTTP ${response.statusCode}");
-      }
-    } catch (e) {
-      // Offline / network failure: reuse a previously cached PIN if present.
-      final local = await _findLocalPinForLogin(pinString);
-      if (local != null) return local;
-      rethrow;
-    }
+        if (response.statusCode == 200) {
+          return IPin.fromJson(json.decode(response.body));
+        } else if (response.statusCode == 404) {
+          throw NeedSignUpException(term: "User does not exist needs signup.");
+        } else {
+          throw PinError(term: "HTTP ${response.statusCode}");
+        }
+      },
+    );
   }
 
   /// Resolves a cached [Pin] for offline (and online cache-hit) login.

@@ -1,3 +1,5 @@
+import 'package:flipper_models/helperModels/signup_countries.dart';
+
 /// Where the sign-in code went, masked for the OTP screen.
 ///
 /// The PIN login reply (`POST /v2/api/login/pin`) carries either `email` or
@@ -16,15 +18,17 @@ String? maskOtpDestination(Map<String, dynamic>? reply) {
   return null;
 }
 
-/// `250788123456` / `+250788123456` → `+250 ••• ••• 456`.
+/// `250788123456` → `+250 ••• ••• 456`, `447911123789` → `+44 ••• ••• 789`.
 ///
-/// Null when there are too few digits to hide anything.
+/// The country code comes from the signup dial-code table (longest match), so
+/// `+1` and `+44` numbers aren't cut at three digits. An unknown code shows
+/// only the last digits. Null when there are too few digits to hide anything.
 String? maskOtpPhone(String raw) {
   final digits = raw.replaceAll(RegExp(r'\D'), '');
   if (digits.length < 7) return null;
-  final head = digits.substring(0, 3);
   final tail = digits.substring(digits.length - 3);
-  return '+$head ••• ••• $tail';
+  final dialCode = matchLeadingDialCode('+$digits');
+  return dialCode == null ? '••• ••• $tail' : '$dialCode ••• ••• $tail';
 }
 
 /// `richard@gmail.com` → `r•••@g•••.com`. Null when it isn't an address.

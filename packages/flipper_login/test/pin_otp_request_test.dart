@@ -154,6 +154,45 @@ void main() {
     );
   });
 
+  test('a stalled code request gives up after its timeout', () async {
+    final never = Completer<Map<String, dynamic>>();
+
+    await expectLater(
+      requestPinOtp<String>(
+        localPin: () async => null,
+        shouldForceOffline: (_) async => false,
+        requestOtp: () => never.future,
+        fetchPin: () async => 'remote-pin',
+        requestTimeout: const Duration(milliseconds: 50),
+      ),
+      throwsA(isA<TimeoutException>()),
+    );
+  });
+
+  test('the code request is bounded at 20 s by default', () async {
+    final timers = <Duration>[];
+    await runZoned(
+      () => requestPinOtp<String>(
+        localPin: () async => null,
+        shouldForceOffline: (_) async => false,
+        // Still pending when the timeout is attached, so it arms a timer.
+        requestOtp: () {
+          final reply = Completer<Map<String, dynamic>>();
+          scheduleMicrotask(() => reply.complete({'requiresOtp': true}));
+          return reply.future;
+        },
+        fetchPin: () async => 'remote-pin',
+      ),
+      zoneSpecification: ZoneSpecification(
+        createTimer: (self, parent, zone, duration, callback) {
+          timers.add(duration);
+          return parent.createTimer(zone, duration, callback);
+        },
+      ),
+    );
+    expect(timers, contains(const Duration(seconds: 20)));
+  });
+
   test('a failed lookup nobody reads is not an unhandled error', () async {
     final errors = <Object>[];
     await runZonedGuarded(() async {
