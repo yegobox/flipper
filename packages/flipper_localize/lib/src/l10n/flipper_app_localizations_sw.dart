@@ -2843,6 +2843,14 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       'Unganisha tena kifaa hiki na RRA kwa TIN na kifaa cha tawi.';
 
   @override
+  String get ebmInitUnreachable =>
+      'Imeshindwa kufikia seva ya EBM. Angalia muunganisho na ujaribu tena.';
+
+  @override
+  String get ebmInitFailedGeneric =>
+      'Imeshindwa kuanzisha EBM. Angalia mipangilio ya EBM ya tawi hili na ujaribu tena.';
+
+  @override
   String ebmInitFailed(String error) {
     return 'Imeshindwa kuanzisha EBM: $error';
   }

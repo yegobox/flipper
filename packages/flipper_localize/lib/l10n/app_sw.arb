@@ -2454,6 +2454,8 @@
   "ebmProcessing": "Inashughulikiwa...",
   "ebmReinitialize": "Anzisha upya",
   "ebmReinitSubtitle": "Unganisha tena kifaa hiki na RRA kwa TIN na kifaa cha tawi.",
+  "ebmInitUnreachable": "Imeshindwa kufikia seva ya EBM. Angalia muunganisho na ujaribu tena.",
+  "ebmInitFailedGeneric": "Imeshindwa kuanzisha EBM. Angalia mipangilio ya EBM ya tawi hili na ujaribu tena.",
   "ebmInitFailed": "Imeshindwa kuanzisha EBM: {error}",
   "ebmInitSuccess": "EBM imeanzishwa kwa mafanikio",
   "ebmTaxpayerName": "Jina la mlipakodi",

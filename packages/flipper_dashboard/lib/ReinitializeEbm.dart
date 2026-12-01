@@ -4,6 +4,7 @@ import 'package:flipper_dashboard/features/branch_location/branch_services.dart'
 import 'package:flipper_dashboard/features/config/system_config_tokens.dart';
 import 'package:flipper_dashboard/features/config/widgets/config_chrome.dart';
 import 'package:flipper_localize/flipper_localize.dart';
+import 'package:flipper_models/ebm_init_errors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -97,17 +98,30 @@ class _ReInitializeEbmDialogState extends ConsumerState<ReInitializeEbmDialog> {
         _submitting = false;
         _result = info;
       });
-    } catch (e) {
+    } catch (e, st) {
+      debugPrint('Re-initialize EBM failed: $e\n$st');
       if (!mounted) return;
-      // RRA's own messages arrive as "Exception: <resultMsg>"; show those as
-      // they are and wrap anything else.
-      final message = e.toString();
       setState(() {
         _submitting = false;
-        _error = message.startsWith('Exception: ')
-            ? message.substring('Exception: '.length)
-            : context.flipperL10n.ebmInitFailed(message);
+        _error = _messageFor(e);
       });
+    }
+  }
+
+  /// Only RRA's own refusal is shown word for word; internal errors (missing
+  /// EBM row, HTTP status, HTML bodies) get a plain localized line.
+  String _messageFor(Object error) {
+    final l10n = context.flipperL10n;
+    switch (classifyEbmInitError(error)) {
+      case EbmInitFailure.rejected:
+        final message = (error as EbmInitRejected).message;
+        return message.isEmpty ? l10n.ebmInitFailedGeneric : message;
+      case EbmInitFailure.unreachable:
+        return l10n.ebmInitUnreachable;
+      case EbmInitFailure.noBranch:
+        return l10n.ebmNoActiveBranch;
+      case EbmInitFailure.other:
+        return l10n.ebmInitFailedGeneric;
     }
   }
 

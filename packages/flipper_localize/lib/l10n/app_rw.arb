@@ -2446,6 +2446,8 @@
   "ebmProcessing": "Biri gukorwa...",
   "ebmReinitialize": "Ongera utangize",
   "ebmReinitSubtitle": "Ongera uhuze iyi mashini na RRA ukoresheje TIN n'igikoresho by'ishami.",
+  "ebmInitUnreachable": "Ntibyashobotse kugera kuri seriveri ya EBM. Reba interineti wongere ugerageze.",
+  "ebmInitFailedGeneric": "Gutangiza EBM ntibyakunze. Reba igenamiterere rya EBM ry'iri shami wongere ugerageze.",
   "ebmInitFailed": "Gutangiza EBM ntibyakunze: {error}",
   "ebmInitSuccess": "EBM yatangijwe neza",
   "ebmTaxpayerName": "Izina ry'usora",

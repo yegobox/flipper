@@ -3626,10 +3626,7 @@ class CoreSync extends AiStrategyImpl
     required String bhfId,
     required String dvcSrlNo,
   }) async {
-    // `initApi` reads the tax server URL from the branch's EBM row; this
-    // device-level copy is only set once System Configuration or a sale has
-    // saved it, so it may still be empty on a till being set up.
-    final URI = await ProxyService.box.getServerUrl() ?? '';
+    // `initApi` reads the tax server URL from the branch's EBM row.
 
     // if (foundation.kDebugMode) {
     //   // Mock response in debug mode
@@ -3646,7 +3643,6 @@ class CoreSync extends AiStrategyImpl
       tinNumber: tin,
       bhfId: bhfId,
       dvcSrlNo: dvcSrlNo,
-      URI: URI,
     );
     return initialisable;
     // }

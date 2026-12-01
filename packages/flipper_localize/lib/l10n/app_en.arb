@@ -2777,6 +2777,14 @@
     "@ebmReinitSubtitle": {
         "description": "Subtitle of the Re-initialize EBM dialog"
     },
+    "ebmInitUnreachable": "Couldn't reach the EBM server. Check the connection and try again.",
+    "@ebmInitUnreachable": {
+        "description": "Re-initialize EBM: the EBM row or RRA's VSDC did not answer, or the connection failed"
+    },
+    "ebmInitFailedGeneric": "Couldn't initialize EBM. Check this branch's EBM settings and try again.",
+    "@ebmInitFailedGeneric": {
+        "description": "Re-initialize EBM failed for a reason other than RRA refusing or the network (no EBM row, HTTP error, unreadable reply)"
+    },
     "ebmInitFailed": "Failed to initialize EBM: {error}",
     "@ebmInitFailed": {
         "placeholders": {

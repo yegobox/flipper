@@ -861,6 +861,8 @@
     "ebmProcessing": "Traitement...",
     "ebmReinitialize": "Réinitialiser",
     "ebmReinitSubtitle": "Reconnecter cette caisse à la RRA avec le NIF et l'appareil de la succursale.",
+    "ebmInitUnreachable": "Impossible de joindre le serveur EBM. Vérifiez la connexion et réessayez.",
+    "ebmInitFailedGeneric": "Impossible d'initialiser l'EBM. Vérifiez les paramètres EBM de cette succursale et réessayez.",
     "ebmInitFailed": "Échec de l'initialisation de l'EBM : {error}",
     "ebmInitSuccess": "EBM initialisé avec succès",
     "ebmTaxpayerName": "Nom du contribuable",

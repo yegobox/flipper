@@ -5,6 +5,7 @@ import 'package:flipper_dashboard/features/branch_location/branch_services.dart'
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/ebm_init_errors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -161,7 +162,10 @@ void main() {
   testWidgets("RRA's own error is shown as it is", (tester) async {
     final db = _Db()
       ..saved = _savedEbm()
-      ..initError = Exception('Invalid device');
+      ..initError = const EbmInitRejected(
+        resultCd: '901',
+        message: 'Invalid device',
+      );
     await _open(tester, db);
 
     await tester.tap(find.byKey(const ValueKey('ebmReinitSubmit')));
@@ -172,19 +176,59 @@ void main() {
     expect(find.byKey(const ValueKey('ebmTin')), findsOneWidget);
   });
 
-  testWidgets('any other failure is wrapped, not shown raw', (tester) async {
+  testWidgets('a VSDC that does not answer says to check the connection', (
+    tester,
+  ) async {
     final db = _Db()
       ..saved = _savedEbm()
-      ..initError = StateError('boom');
+      ..initError = TimeoutException('no answer', const Duration(seconds: 30));
     await _open(tester, db);
 
     await tester.tap(find.byKey(const ValueKey('ebmReinitSubmit')));
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Failed to initialize EBM: Bad state: boom'),
+      find.text(
+        "Couldn't reach the EBM server. Check the connection and try again.",
+      ),
       findsOneWidget,
     );
+    expect(find.textContaining('TimeoutException'), findsNothing);
+  });
+
+  testWidgets('internal errors are not shown as if RRA said them', (
+    tester,
+  ) async {
+    final db = _Db()
+      ..saved = _savedEbm()
+      ..initError = Exception('Ebm not found for branch br');
+    await _open(tester, db);
+
+    await tester.tap(find.byKey(const ValueKey('ebmReinitSubmit')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        "Couldn't initialize EBM. Check this branch's EBM settings and try "
+        'again.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Ebm not found'), findsNothing);
+  });
+
+  testWidgets('a branch lost mid-way says there is no active branch', (
+    tester,
+  ) async {
+    final db = _Db()
+      ..saved = _savedEbm()
+      ..initError = const EbmNoActiveBranch();
+    await _open(tester, db);
+
+    await tester.tap(find.byKey(const ValueKey('ebmReinitSubmit')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No active branch found'), findsOneWidget);
   });
 
   testWidgets('empty fields are refused before calling RRA', (tester) async {

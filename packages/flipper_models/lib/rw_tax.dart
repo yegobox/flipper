@@ -5,10 +5,12 @@ import 'dart:developer';
 import 'package:flipper_accounting/accounting_settings.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/ebm_helper.dart';
+import 'package:flipper_models/ebm_init_errors.dart';
 import 'package:flipper_models/helpers/rra_top_message.dart';
 import 'package:flipper_models/services/branch_document_settings_service.dart';
 import 'package:flipper_models/helpers/sale_exchange.dart'
     show markExchangeReturnSigned, notifyExchangeReturnSigned;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:flipper_models/view_models/mixins/_transaction.dart';
 import 'package:supabase_models/brick/models/all_models.dart' as odm;
@@ -197,6 +199,19 @@ Future<bool> _branchMaySendTourismTaxFields(Variant variant) async {
 /// calls (item registration, stock sync): a cashier is blocked on this one.
 const Duration _saleSignRequestTimeout = Duration(seconds: 20);
 
+/// How long Re-initialize EBM waits for the branch's EBM row.
+@visibleForTesting
+Duration ebmRowLookupTimeout = const Duration(seconds: 10);
+
+/// How long Re-initialize EBM waits for the VSDC to answer, and then for its
+/// body.
+@visibleForTesting
+Duration ebmInitRequestTimeout = const Duration(seconds: 30);
+
+/// The client `initApi` sends `selectInitInfo` with; closed after each call.
+@visibleForTesting
+http.Client Function() ebmInitHttpClient = http.Client.new;
+
 class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
   static final Map<String, Configurations> _taxConfigByBranchAndType = {};
   String itemPrefix = "flip-";
@@ -239,17 +254,14 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     required String tinNumber,
     required String bhfId,
     required String dvcSrlNo,
-    required String URI, // You're not currently using this URI parameter
   }) async {
     final token = ProxyService.box.readString(key: 'bearerToken');
     final branchId = ProxyService.box.getBranchId();
-    if (branchId == null) {
-      throw Exception('No active branch: sign in to a branch first.');
-    }
-    models.Ebm? ebm = await ProxyService.strategy.ebm(
-      branchId: branchId,
-      fetchRemote: true,
-    );
+    if (branchId == null) throw const EbmNoActiveBranch();
+    // The dialog cannot be closed while this runs, so the lookup must end.
+    models.Ebm? ebm = await ProxyService.strategy
+        .ebm(branchId: branchId, fetchRemote: true)
+        .timeout(ebmRowLookupTimeout);
     if (ebm == null) {
       throw Exception("Ebm not found for branch $branchId");
     }
@@ -280,12 +292,19 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     request.headers.addAll(headers);
 
     // A VSDC that never answers must not leave the dialog spinning.
-    http.StreamedResponse streamedResponse = await request.send().timeout(
-      const Duration(seconds: 30),
-    );
-    String responseBody = await streamedResponse.stream.bytesToString().timeout(
-      const Duration(seconds: 30),
-    );
+    final client = ebmInitHttpClient();
+    final http.StreamedResponse streamedResponse;
+    final String responseBody;
+    try {
+      streamedResponse = await client
+          .send(request)
+          .timeout(ebmInitRequestTimeout);
+      responseBody = await streamedResponse.stream.bytesToString().timeout(
+        ebmInitRequestTimeout,
+      );
+    } finally {
+      client.close();
+    }
 
     // Parse the response body to check for error messages
     try {
@@ -296,9 +315,11 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
       if (jsonResponse is Map<String, dynamic> &&
           jsonResponse.containsKey('resultCd') &&
           !isEbmInitSuccess(jsonResponse['resultCd'])) {
-        // This is an error response from the API
-        final errorMessage = jsonResponse['resultMsg'] ?? 'Unknown error';
-        throw Exception(errorMessage);
+        // RRA's own refusal: the dialog shows its resultMsg as it is.
+        throw EbmInitRejected(
+          resultCd: jsonResponse['resultCd']?.toString(),
+          message: (jsonResponse['resultMsg'] ?? '').toString().trim(),
+        );
       }
 
       // If we get here, it's a successful response
