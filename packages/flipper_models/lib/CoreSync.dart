@@ -325,8 +325,12 @@ class CoreSync extends AiStrategyImpl
 
     if (!offlineLogin) {
       // Perform online-specific configuration
-      await firebaseLogin();
-      await SupabaseSessionService.ensureAccessToken();
+      // Independent sign-ins, run together: one after the other they added
+      // two round trips to every online login before the business screen.
+      await Future.wait([
+        firebaseLogin(),
+        SupabaseSessionService.ensureAccessToken(),
+      ]);
 
       // Trim sales history past the retention window. Only on an online login:
       // history that has not reached the cloud exists nowhere else, and this
@@ -1017,7 +1021,9 @@ class CoreSync extends AiStrategyImpl
   Future<ext.IPin?> getPin({
     required String pinString,
     required HttpClientInterface flipperHttpClient,
+    bool localOnly = false,
   }) async {
+    if (localOnly) return _findLocalPinForLogin(pinString);
     final Uri uri = Uri.parse("$apihub/v2/api/pin/$pinString");
 
     try {

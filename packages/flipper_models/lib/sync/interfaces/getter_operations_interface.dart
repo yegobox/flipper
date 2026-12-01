@@ -5,8 +5,10 @@ import 'package:flipper_models/helperModels/pin.dart';
 import 'package:flipper_services/constants.dart';
 
 abstract class GetterOperationsInterface {
-  Future<Device?> getDevice(
-      {required String phone, required String linkingCode});
+  Future<Device?> getDevice({
+    required String phone,
+    required String linkingCode,
+  });
   Future<Device?> getDeviceById({required int id});
   Future<List<Device>> getDevices({required String businessId});
   Future<Favorite?> getFavoriteById({required String favId});
@@ -16,23 +18,30 @@ abstract class GetterOperationsInterface {
   Future<List<Favorite>> getFavorites();
   Future<String> getFirebaseToken();
   FutureOr<FlipperSaleCompaign?> getLatestCompaign();
-  FutureOr<List<TransactionPaymentRecord>> getPaymentType(
-      {required String transactionId});
-  Future<IPin?> getPin(
-      {required String pinString,
-      required HttpClientInterface flipperHttpClient});
+  FutureOr<List<TransactionPaymentRecord>> getPaymentType({
+    required String transactionId,
+  });
+  Future<IPin?> getPin({
+    required String pinString,
+    required HttpClientInterface flipperHttpClient,
+    bool localOnly = false,
+  });
   FutureOr<Pin?> getPinLocal({
     String? userId,
     String? phoneNumber,
     required bool alwaysHydrate,
   });
   Future<String?> getPlatformDeviceId();
-  Future<List<Product>> getProducts(
-      {String? key, int? prodIndex, required String branchId});
+  Future<List<Product>> getProducts({
+    String? key,
+    int? prodIndex,
+    required String branchId,
+  });
   Future<Receipt?> getReceipt({required String transactionId});
   FutureOr<Tenant?> getTenant({String? userId, int? pin});
-  FutureOr<({double income, double expense})> getTransactionsAmountsSum(
-      {required String period});
+  FutureOr<({double income, double expense})> getTransactionsAmountsSum({
+    required String period,
+  });
   Future<Plan?> getPaymentPlan({
     required String businessId,
     bool? fetchOnline,

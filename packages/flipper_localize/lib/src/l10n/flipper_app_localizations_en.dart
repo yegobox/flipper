@@ -22545,6 +22545,11 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get loginSmsCode => 'SMS code';
 
   @override
+  String loginOtpSentTo(String destination) {
+    return 'Enter the code sent to $destination.';
+  }
+
+  @override
   String get loginPinEntryCells => 'PIN entry cells';
 
   @override

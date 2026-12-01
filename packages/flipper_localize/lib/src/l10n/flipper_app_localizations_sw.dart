@@ -22680,6 +22680,11 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get loginSmsCode => 'Kodi ya SMS';
 
   @override
+  String loginOtpSentTo(String destination) {
+    return 'Weka msimbo uliotumwa kwa $destination.';
+  }
+
+  @override
   String get loginPinEntryCells => 'Visanduku vya kuweka PIN';
 
   @override

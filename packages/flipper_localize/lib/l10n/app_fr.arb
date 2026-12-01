@@ -6255,6 +6255,7 @@
     "loginAuthenticator": "Authentificateur",
     "loginAuthenticatorCode": "Code d'authentification",
     "loginSmsCode": "Code SMS",
+    "loginOtpSentTo": "Saisissez le code envoyé à {destination}.",
     "loginPinEntryCells": "Cases de saisie du PIN",
     "loginVerifiedOpening": "Vérifié — ouverture de {business}…",
     "loginShowOrHidePin": "Afficher ou masquer le PIN",

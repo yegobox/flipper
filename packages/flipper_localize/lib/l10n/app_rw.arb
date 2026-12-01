@@ -7840,6 +7840,7 @@
   "loginAuthenticator": "Authenticator",
   "loginAuthenticatorCode": "Kode ya Authenticator",
   "loginSmsCode": "Kode ya SMS",
+  "loginOtpSentTo": "Andika kode yoherejwe kuri {destination}.",
   "loginPinEntryCells": "Udusanduku two kwandikamo PIN",
   "loginVerifiedOpening": "Byemejwe — turi gufungura {business}…",
   "loginShowOrHidePin": "Erekana cyangwa uhishe PIN",
