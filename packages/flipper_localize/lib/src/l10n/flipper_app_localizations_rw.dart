@@ -22777,6 +22777,11 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get loginSmsCode => 'Kode ya SMS';
 
   @override
+  String loginOtpSentTo(String destination) {
+    return 'Andika kode yoherejwe kuri $destination.';
+  }
+
+  @override
   String get loginPinEntryCells => 'Udusanduku two kwandikamo PIN';
 
   @override

@@ -37514,6 +37514,12 @@ abstract class FlipperAppLocalizations {
   /// **'SMS code'**
   String get loginSmsCode;
 
+  /// OTP step subtitle; destination is the masked phone or email the code went to, e.g. +250 ••• ••• 456
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the code sent to {destination}.'**
+  String loginOtpSentTo(String destination);
+
   /// No description provided for @loginPinEntryCells.
   ///
   /// In en, this message translates to:

@@ -2,6 +2,12 @@
 - Look at the old feature implementation improve it but do not ever break it
 - Document change in knowlege.md
 
+## 2026-12-01: PIN → code field is one request again
+- **Symptom:** on a new machine the code field took a long time to appear after the PIN, and verifying was slow. It used to be instant.
+- **Root cause:** waits piled up in front of `requestSmsOtp` in `pin_login.dart`: the QR-teardown wait (≤2 s, #545), a server PIN lookup + connectivity probe (07-23 fix below, then #684 made the lookup always hit `/v2/api/pin` on a cache miss), and on submit a second `/v2/api/pin`. `configureSystem` also ran `firebaseLogin()` and `ensureAccessToken()` one after the other. turbo replied only after 4 Supabase reads and the SMS send.
+- **Fix:** `pin_otp_request.dart` `requestPinOtp`: local-only PIN lookup (`getPin(localOnly: true)`); probe only when a PIN is cached (offline login unchanged); otherwise the code request goes out at once with the server lookup beside it, reused on submit (`_pinRecordForSubmit`). Teardown waits only before an actual sign-in. `configureSystem` runs both sign-ins together.
+- **Regression prevention:** `flipper_login/test/pin_otp_request_test.dart` fails if anything is awaited before the code request on a new device, or if a cached PIN offline stops signing in without a code. Don't put a lookup, probe or delay in front of `requestSmsOtp`; start it beside the request instead. Keep the unknown-PIN error (`NeedSignUpException` from the lookup) winning when the code request fails.
+
 ## 2026-07-23: Offline PIN Login Regression Fix
 - **Root cause:** Local `getPin` looked up Brick `pins` by `userId == typedPin`, but users type `pins.pin` digits. After identity realignment, `userId` is the API user id, so offline cache misses fell through to HTTP and failed.
 - **Also:** PIN MFA login never reliably cached the PIN digits for reuse; offline auth only read Ditto `user_access` (often missing after logout); MFA/TOTP always required network.

@@ -17647,6 +17647,15 @@
     },
     "loginAuthenticatorCode": "Authenticator code",
     "loginSmsCode": "SMS code",
+    "loginOtpSentTo": "Enter the code sent to {destination}.",
+    "@loginOtpSentTo": {
+        "description": "OTP step subtitle; destination is the masked phone or email the code went to, e.g. +250 ••• ••• 456",
+        "placeholders": {
+            "destination": {
+                "type": "String"
+            }
+        }
+    },
     "loginPinEntryCells": "PIN entry cells",
     "loginVerifiedOpening": "Verified — opening {business}…",
     "@loginVerifiedOpening": {

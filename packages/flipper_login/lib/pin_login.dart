@@ -25,6 +25,8 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flipper_login/pin_login_optimistic_signin.dart';
+import 'package:flipper_login/pin_otp_request.dart';
+import 'package:flipper_models/helpers/otp_destination.dart';
 import 'package:flipper_login/pin_login_signin_text.dart';
 import 'package:stacked/stacked.dart';
 import 'package:stacked_services/stacked_services.dart';
@@ -62,6 +64,14 @@ class _PinLoginState extends State<PinLogin>
   String _errorMessage = '';
   bool _showOtpField = false;
   Pin? _localPin;
+
+  /// The PIN record looked up during the PIN step, for the PIN in
+  /// [_pinRecordFor]. Code submit reuses it instead of a second server lookup.
+  Future<IPin?>? _pinRecordFuture;
+  String? _pinRecordFor;
+
+  /// Masked phone or email the code went to (from the code request's reply).
+  String? _otpDestination;
 
   AuthMethod _authMethod = AuthMethod.authenticator;
   final MfaProvider _mfa = const MfaProvider();
@@ -325,10 +335,11 @@ class _PinLoginState extends State<PinLogin>
     HapticFeedback.lightImpact();
 
     try {
-      await _ensureQrLoginTeardownComplete();
-
       if (_showOtpField) {
-        final pinRecord = await _getPin();
+        // Only signing in touches Ditto; asking for a code doesn't, so the
+        // PIN step no longer waits on this (up to 2 s).
+        await _ensureQrLoginTeardownComplete();
+        final pinRecord = await _pinRecordForSubmit();
         if (_authMethod == AuthMethod.authenticator) {
           final otpCode = _otpController.text;
 
@@ -394,15 +405,30 @@ class _PinLoginState extends State<PinLogin>
         }
       } else {
         if (_authMethod == AuthMethod.sms) {
-          final pinRecord = await _getPin();
-          if (pinRecord != null && await _shouldForceOfflineLogin(pinRecord)) {
-            await _loginWithCachedPin(pinRecord, forceOffline: true);
+          final startedAt = DateTime.now();
+          final pinString = _pinController.text;
+          final step = await requestPinOtp<IPin>(
+            localPin: () => _getPin(localOnly: true),
+            shouldForceOffline: _shouldForceOfflineLogin,
+            requestOtp: () => _mfa.requestSmsOtp(pinString: pinString),
+            fetchPin: _getPin,
+          );
+          if (step.isOffline) {
+            await _loginWithCachedPin(step.offlinePin!, forceOffline: true);
             return;
           }
-          final response =
-              await _mfa.requestSmsOtp(pinString: _pinController.text);
+          _rememberPinRecord(pinString, step.pinRecord!);
+          final response = step.reply!;
+          talker.info(
+            'PIN step: code request answered in '
+            '${DateTime.now().difference(startedAt).inMilliseconds}ms',
+          );
+          final pinRecord = response['requiresOtp'] == true
+              ? null
+              : await _pinRecordForSubmit();
           if (response['requiresOtp'] == true) {
             setState(() {
+              _otpDestination = maskOtpDestination(response);
               _showOtpField = true;
               _otpFocusNode.requestFocus();
             });
@@ -429,6 +455,7 @@ class _PinLoginState extends State<PinLogin>
             _playPinShake();
             return;
           }
+          _rememberPinRecord(_pinController.text, Future.value(pinRecord));
           final userId = pinRecord.userId;
           if (userId != null && userId.isNotEmpty) {
             // First authenticator sign-in on this device: seed the secret so
@@ -454,14 +481,36 @@ class _PinLoginState extends State<PinLogin>
     }
   }
 
-  Future<IPin?> _getPin() async {
+  void _rememberPinRecord(String pinString, Future<IPin?> record) {
+    _pinRecordFor = pinString.trim();
+    _pinRecordFuture = record;
+  }
+
+  /// The PIN step's record for the PIN still on screen, else a fresh lookup.
+  Future<IPin?> _pinRecordForSubmit() async {
+    final pending = _pinRecordFuture;
+    if (pending != null && _pinRecordFor == _pinController.text.trim()) {
+      try {
+        final record = await pending;
+        if (record != null) return record;
+      } catch (_) {
+        // Look again below; that surfaces the real failure.
+      }
+    }
+    return _getPin();
+  }
+
+  /// [localOnly]: this device's cache only, null on a miss, never throws.
+  Future<IPin?> _getPin({bool localOnly = false}) async {
     final pinString = _pinController.text.trim();
     try {
       return await ProxyService.strategy.getPin(
         pinString: pinString,
         flipperHttpClient: ProxyService.http,
+        localOnly: localOnly,
       );
     } catch (e) {
+      if (localOnly) return _iPinFromCachedLocal(pinString);
       // Network/DNS failures must not block offline login when a local PIN
       // matches what the user typed.
       final fallback = _iPinFromCachedLocal(pinString);
@@ -532,6 +581,7 @@ class _PinLoginState extends State<PinLogin>
     IPin pinRecord, {
     required bool forceOffline,
   }) async {
+    await _ensureQrLoginTeardownComplete();
     await signInOptimistically(
       setSignedIn: (signedIn) {
         if (mounted) setState(() => _isDone = signedIn);
@@ -619,12 +669,27 @@ class _PinLoginState extends State<PinLogin>
       if (!mounted) return;
 
       if (response['requiresOtp'] == true) {
-        setState(() => _showOtpField = true);
+        setState(() {
+          _otpDestination = maskOtpDestination(response);
+          _showOtpField = true;
+        });
         _otpFocusNode.requestFocus();
       }
     } catch (e, s) {
       if (mounted) await _handleLoginError(e, s);
     }
+  }
+
+  /// Once the code step shows, say where the code went (web says the same).
+  String _subtitle(FlipperAppLocalizations l10n) {
+    if (!_showOtpField) return l10n.loginPinSubtitle;
+    if (_authMethod == AuthMethod.authenticator) {
+      return l10n.webPinEnterAuthCode;
+    }
+    final destination = _otpDestination;
+    return destination == null
+        ? l10n.webPinEnterSmsCode
+        : l10n.loginOtpSentTo(destination);
   }
 
   void _showHelpDialog() {
@@ -723,7 +788,7 @@ class _PinLoginState extends State<PinLogin>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                l10n.welcomeBack,
+                _showOtpField ? l10n.webPinVerifyIdentity : l10n.welcomeBack,
                 style: context.signInText(
                   fontSize: compact ? 32 : 40,
                   fontWeight: FontWeight.w800,
@@ -732,7 +797,7 @@ class _PinLoginState extends State<PinLogin>
               ),
               const SizedBox(height: 10),
               Text(
-                l10n.loginPinSubtitle,
+                _subtitle(l10n),
                 style: context.signInText(
                   fontSize: compact ? 15 : 16,
                   height: 1.5,
@@ -1014,7 +1079,11 @@ class _PinLoginState extends State<PinLogin>
             ),
           ),
           Expanded(
-            child: _buildToggleItem('SMS', AuthMethod.sms, compact),
+            child: _buildToggleItem(
+              context.flipperL10n.webPinSmsEmail,
+              AuthMethod.sms,
+              compact,
+            ),
           ),
         ],
       ),
@@ -1073,7 +1142,9 @@ class _PinLoginState extends State<PinLogin>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          isAuthenticator ? l10n.loginAuthenticatorCode : l10n.loginSmsCode,
+          isAuthenticator
+              ? l10n.loginAuthenticatorCode
+              : l10n.webPinSmsEmailCode,
           style: context.signInText(
             fontSize: compact ? 13 : 14,
             fontWeight: FontWeight.w700,
@@ -1084,8 +1155,9 @@ class _PinLoginState extends State<PinLogin>
         Semantics(
           key: const Key(LoginMaestroIds.otpField),
           identifier: LoginMaestroIds.otpField,
-          label:
-              isAuthenticator ? l10n.loginAuthenticatorCode : l10n.loginSmsCode,
+          label: isAuthenticator
+              ? l10n.loginAuthenticatorCode
+              : l10n.webPinSmsEmailCode,
           textField: true,
           enabled: true,
           child: TextFormField(

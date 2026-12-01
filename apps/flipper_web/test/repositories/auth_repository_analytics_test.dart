@@ -120,4 +120,39 @@ void main() {
     expect(analytics.identified, isEmpty);
     expect(analytics.tracked, [AnalyticsEvents.loginSuccess]);
   });
+
+  group('PIN reply names where the code went', () {
+    AuthRepository repositoryAnsweringRaw(String body) => http.runWithClient(
+      () => container.read(authRepositoryProvider),
+      () => MockClient((_) async => http.Response(body, 200)),
+    );
+
+    test('a phone number is kept masked for the OTP screen', () async {
+      final repo = repositoryAnswering({
+        'requiresOtp': true,
+        'phoneNumber': '250788123456',
+      });
+
+      expect(await repo.verifyPin('123456'), isTrue);
+      expect(repo.lastOtpDestination, '+250 ••• ••• 456');
+    });
+
+    test('an email address is kept masked for the OTP screen', () async {
+      final repo = repositoryAnswering({
+        'requiresOtp': true,
+        'email': 'richard@gmail.com',
+      });
+
+      expect(await repo.verifyPin('123456'), isTrue);
+      expect(repo.lastOtpDestination, 'r•••@g•••.com');
+    });
+
+    test('a reply that is not a JSON object leaves it unknown', () async {
+      for (final body in ['not json', '[1, 2]']) {
+        final repo = repositoryAnsweringRaw(body);
+        expect(await repo.verifyPin('123456'), isTrue);
+        expect(repo.lastOtpDestination, isNull, reason: body);
+      }
+    });
+  });
 }

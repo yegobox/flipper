@@ -1,9 +1,12 @@
 import 'package:flipper_localize/flipper_localize.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flipper_analytics/flipper_analytics.dart';
 import 'package:flipper_models/helperModels/sale_device_id.dart';
+import 'package:flipper_models/helpers/otp_destination.dart';
 import 'package:flipper_web/core/api_login_key.dart';
 import 'package:flipper_web/core/analytics/analytics_provider.dart';
 import 'package:flipper_web/core/business_selection_persistence.dart';
@@ -34,12 +37,27 @@ class AuthRepository {
   final Ref _ref;
   late final http.Client _httpClient;
 
+  /// Masked phone or email the last PIN's code went to (`r•••@g•••.com`), from
+  /// the server's reply; null when it named neither.
+  String? lastOtpDestination;
+
   AuthRepository(this._supabase, this._userRepository, this._ref) {
     // Ensure HTTP overrides (e.g. badCertificateCallback) are installed
     // before creating the `http.Client` so its underlying HttpClient
     // picks up the overrides on non-web platforms.
     initializeCriticalDependencies();
     _httpClient = http.Client();
+  }
+
+  static String? _otpDestinationFrom(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      return decoded is Map<String, dynamic>
+          ? maskOtpDestination(decoded)
+          : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<bool> verifyPin(String pin) async {
@@ -61,6 +79,7 @@ class AuthRepository {
           .timeout(const Duration(seconds: 30));
 
       if (response.statusCode == 200) {
+        lastOtpDestination = _otpDestinationFrom(response.body);
         unawaited(
           _ref
               .read(productAnalyticsProvider)

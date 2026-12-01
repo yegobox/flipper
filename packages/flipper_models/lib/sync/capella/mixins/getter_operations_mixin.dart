@@ -24,7 +24,10 @@ mixin CapellaGetterOperationsMixin implements GetterOperationsInterface {
     required String phone,
     required String linkingCode,
   }) async {
-    return ProxyService.legacyStrategy.getDevice(phone: phone, linkingCode: linkingCode);
+    return ProxyService.legacyStrategy.getDevice(
+      phone: phone,
+      linkingCode: linkingCode,
+    );
   }
 
   // TODO(ditto-migration): port `getDeviceById` to Ditto.
@@ -154,8 +157,13 @@ mixin CapellaGetterOperationsMixin implements GetterOperationsInterface {
   Future<IPin?> getPin({
     required String pinString,
     required HttpClientInterface flipperHttpClient,
+    bool localOnly = false,
   }) async {
-    return ProxyService.legacyStrategy.getPin(pinString: pinString, flipperHttpClient: flipperHttpClient);
+    return ProxyService.legacyStrategy.getPin(
+      pinString: pinString,
+      flipperHttpClient: flipperHttpClient,
+      localOnly: localOnly,
+    );
   }
 
   @override
@@ -174,7 +182,11 @@ mixin CapellaGetterOperationsMixin implements GetterOperationsInterface {
     int? prodIndex,
     required String branchId,
   }) async {
-    return ProxyService.legacyStrategy.getProducts(key: key, prodIndex: prodIndex, branchId: branchId);
+    return ProxyService.legacyStrategy.getProducts(
+      key: key,
+      prodIndex: prodIndex,
+      branchId: branchId,
+    );
   }
 
   @override
@@ -183,8 +195,7 @@ mixin CapellaGetterOperationsMixin implements GetterOperationsInterface {
     // identically (no regression).
     return (await repository.get<Receipt>(
       query: Query(where: [Where('transactionId').isExactly(transactionId)]),
-    ))
-        .firstOrNull;
+    )).firstOrNull;
   }
 
   // TODO(ditto-migration): port `getTenant` to Ditto.
@@ -198,7 +209,9 @@ mixin CapellaGetterOperationsMixin implements GetterOperationsInterface {
   Future<({double expense, double income})> getTransactionsAmountsSum({
     required String period,
   }) async {
-    return ProxyService.legacyStrategy.getTransactionsAmountsSum(period: period);
+    return ProxyService.legacyStrategy.getTransactionsAmountsSum(
+      period: period,
+    );
   }
 
   // getBusinessById() is implemented by CapellaBusinessMixin (do not stub here
@@ -227,7 +240,24 @@ mixin CapellaGetterOperationsMixin implements GetterOperationsInterface {
     List<String>? receiptNumber,
     String? customerId,
   }) async {
-    return ProxyService.legacyStrategy.transactions(startDate: startDate, endDate: endDate, status: status, skipOriginalTransactionCheck: skipOriginalTransactionCheck, transactionType: transactionType, isCashOut: isCashOut, fetchRemote: fetchRemote, id: id, isExpense: isExpense, filterType: filterType, branchId: branchId, includeZeroSubTotal: includeZeroSubTotal, includePending: includePending, forceRealData: forceRealData, receiptNumber: receiptNumber, customerId: customerId);
+    return ProxyService.legacyStrategy.transactions(
+      startDate: startDate,
+      endDate: endDate,
+      status: status,
+      skipOriginalTransactionCheck: skipOriginalTransactionCheck,
+      transactionType: transactionType,
+      isCashOut: isCashOut,
+      fetchRemote: fetchRemote,
+      id: id,
+      isExpense: isExpense,
+      filterType: filterType,
+      branchId: branchId,
+      includeZeroSubTotal: includeZeroSubTotal,
+      includePending: includePending,
+      forceRealData: forceRealData,
+      receiptNumber: receiptNumber,
+      customerId: customerId,
+    );
   }
 }
 
