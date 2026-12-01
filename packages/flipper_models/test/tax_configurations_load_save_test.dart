@@ -290,6 +290,29 @@ void main() {
       expect(configs.single.taxPercentage, 18);
     });
 
+    test(
+      'an offline save made during the refresh is not overwritten',
+      () async {
+        final written = <Configurations>[];
+        var saved = false;
+        final configs = await loadTaxConfigurations(
+          localMode: false,
+          fetchRemote: () async => [_row('a', 'A', 0), _row('b', 'B', 18)],
+          // B is saved offline (16 %) while A is being written.
+          readPending: () async => saved
+              ? {'b': PendingTaxRate(_config('b', 'B', 16), now)}
+              : const <String, PendingTaxRate>{},
+          writeLocal: (config) async {
+            written.add(config);
+            if (config.id == 'a') saved = true;
+          },
+          now: () => now,
+        );
+        expect(written.map((c) => c.id), ['a']);
+        expect(configs.firstWhere((c) => c.id == 'b').taxPercentage, 16);
+      },
+    );
+
     test('an unreadable pending list does not block the refresh', () async {
       final configs = await loadTaxConfigurations(
         localMode: false,
@@ -373,6 +396,33 @@ void main() {
 
       expect(TaxConfigCache.get('branch-1', 'B'), isNull);
       expect(TaxConfigCache.get('branch-2', 'B'), isNotNull);
+    });
+
+    test('a read that started before a forget is not cached', () {
+      final before = TaxConfigCache.generation;
+      TaxConfigCache.forgetBranch('branch-1');
+      expect(
+        TaxConfigCache.putIfCurrent(
+          'branch-1',
+          'B',
+          _config('b', 'B', 18),
+          before,
+        ),
+        isFalse,
+      );
+      expect(TaxConfigCache.get('branch-1', 'B'), isNull);
+
+      final now = TaxConfigCache.generation;
+      expect(
+        TaxConfigCache.putIfCurrent(
+          'branch-1',
+          'B',
+          _config('b', 'B', 18),
+          now,
+        ),
+        isTrue,
+      );
+      expect(TaxConfigCache.get('branch-1', 'B'), isNotNull);
     });
 
     test('forgetting with no branch clears everything', () {

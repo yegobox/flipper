@@ -274,6 +274,12 @@ class TaxConfigCache {
   TaxConfigCache._();
 
   static final Map<String, Configurations> _byKey = {};
+  static int _generation = 0;
+
+  /// Bumped by every [forgetBranch]. A reader takes it before reading Ditto
+  /// and passes it to [putIfCurrent], so a read that started before a save
+  /// can't refill the cache with the rate the save replaced.
+  static int get generation => _generation;
 
   static String _key(String branchId, String taxType) => '$branchId|$taxType';
 
@@ -283,8 +289,22 @@ class TaxConfigCache {
   static void put(String branchId, String taxType, Configurations config) =>
       _byKey[_key(branchId, taxType)] = config;
 
+  /// Caches [config] only when nothing was forgotten since [readGeneration]
+  /// (taken from [generation] before the read). Returns whether it cached.
+  static bool putIfCurrent(
+    String branchId,
+    String taxType,
+    Configurations config,
+    int readGeneration,
+  ) {
+    if (readGeneration != _generation) return false;
+    put(branchId, taxType, config);
+    return true;
+  }
+
   /// Drops [branchId]'s entries, or every entry when it is null.
   static void forgetBranch(String? branchId) {
+    _generation++;
     if (branchId == null) {
       _byKey.clear();
     } else {
@@ -465,19 +485,23 @@ Future<List<Configurations>> loadTaxConfigurations({
     return _sortedByTaxType(local);
   }
 
-  var pending = const <String, PendingTaxRate>{};
-  if (readPending != null) {
+  // Read per row, right before it is written: an offline save made while
+  // this refresh runs must not be overwritten by the older server value.
+  Future<PendingTaxRate?> pendingFor(String? id) async {
+    if (readPending == null || id == null) return null;
     try {
-      pending = await readPending();
+      return (await readPending())[id];
     } catch (e) {
       log?.call('Reading offline-saved tax rates failed: $e');
+      return null;
     }
   }
+
   final clock = now ?? DateTime.now;
 
   final configs = <Configurations>[];
   for (final remote in rows.map(configurationFromSupabaseRow)) {
-    final local = pending[remote.id];
+    final local = await pendingFor(remote.id);
     // A rate saved offline is still queued for Supabase: keep it until the
     // server shows it, or until it is too old to trust (the write failed).
     if (local != null &&

@@ -1350,6 +1350,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     final branchId = ProxyService.box.getBranchId()!;
     final cached = TaxConfigCache.get(branchId, taxType);
     if (cached != null) return cached;
+    final generation = TaxConfigCache.generation;
 
     // Read through Capella's Ditto-backed cache — populated at boot by
     // `taxConfigs` — rather than Brick, so a sale on a fresh device with no
@@ -1360,7 +1361,8 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     if (config == null) {
       throw Exception('Failed to get tax config for $taxType');
     }
-    TaxConfigCache.put(branchId, taxType, config);
+    // Not cached if a save or refresh replaced this branch's rates meanwhile.
+    TaxConfigCache.putIfCurrent(branchId, taxType, config, generation);
     return config;
   }
 
