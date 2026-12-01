@@ -29,10 +29,14 @@ class _Box implements LocalStorage {
 }
 
 class _Db implements DatabaseSyncInterface {
-  _Db({this.business, this.businessThrows = false});
+  _Db({this.business, this.businessThrows = false, this.businessHangs = false});
 
   final Business? business;
   final bool businessThrows;
+
+  /// Never answers, like a Brick read stuck behind a Turso Cloud pull.
+  final bool businessHangs;
+  bool taxesHang = false;
   bool saveThrows = false;
   Future<void>? saveGate;
   bool taxesThrow = false;
@@ -44,12 +48,14 @@ class _Db implements DatabaseSyncInterface {
   @override
   Future<Business?> getBusiness({String? businessId}) async {
     if (businessThrows) throw StateError('offline');
+    if (businessHangs) return Completer<Business?>().future;
     return business;
   }
 
   @override
   Future<List<Configurations>> taxes({required String branchId}) async {
     if (taxesThrow) throw StateError('offline');
+    if (taxesHang) return Completer<List<Configurations>>().future;
     return taxRows;
   }
 
@@ -379,6 +385,36 @@ void main() {
     testWidgets('a failed rate lookup is shown, not a spinner', (tester) async {
       await _pump(tester, _Store(), _Db()..taxesThrow = true);
       expect(find.textContaining('offline'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
+    testWidgets('a business lookup that never answers still opens the form', (
+      tester,
+    ) async {
+      final previous = businessLookupTimeout;
+      businessLookupTimeout = const Duration(milliseconds: 200);
+      addTearDown(() => businessLookupTimeout = previous);
+
+      await _pump(tester, _Store(), _Db(businessHangs: true));
+
+      expect(find.byKey(const ValueKey('receiptHeaderPhone')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('receiptHeaderMissing')),
+        findsOneWidget,
+      );
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
+    testWidgets('rates that never load end in an error, not a spinner', (
+      tester,
+    ) async {
+      final previous = taxRatesLoadTimeout;
+      taxRatesLoadTimeout = const Duration(milliseconds: 200);
+      addTearDown(() => taxRatesLoadTimeout = previous);
+
+      await _pump(tester, _Store(), _Db()..taxesHang = true);
+
+      expect(find.textContaining('TimeoutException'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
     });
 

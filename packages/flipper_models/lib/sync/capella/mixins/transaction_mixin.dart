@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
 import 'package:ditto_live/ditto_live.dart' show QueryResult;
 import 'package:flipper_models/sync/utils/cart_line_doc_cache.dart';
@@ -1208,22 +1209,85 @@ mixin CapellaTransactionMixin implements TransactionInterface {
     await repository.upsert(transaction, skipDittoSync: true);
   }
 
-  // TODO(ditto-migration): port `taxes` to Ditto.
+  /// The branch's tax rates, from the Ditto cache `taxConfigs` warms at boot
+  /// (the one the sale path reads through [getByTaxType]). Supabase only when
+  /// the cache is empty. Never Brick: a Brick read can wait behind a Turso
+  /// Cloud pull, which left Tax Settings spinning.
   @override
   Future<List<Configurations>> taxes({required String branchId}) async {
-    return ProxyService.legacyStrategy.taxes(branchId: branchId);
+    final ditto = dittoService.dittoInstance;
+    if (ditto != null) {
+      try {
+        final cached = await ditto.store.execute(
+          'SELECT * FROM $configurationsCollection WHERE branchId = :branchId',
+          arguments: {'branchId': branchId},
+        );
+        if (cached.items.isNotEmpty) {
+          return _byTaxType(
+            cached.items
+                .map(
+                  (item) => configurationFromDittoDoc(
+                    Map<String, dynamic>.from(item.value),
+                  ),
+                )
+                .toList(),
+          );
+        }
+      } catch (e) {
+        talker.warning('Ditto tax configs read failed: $e');
+      }
+    }
+
+    // `configurations` is server-owned: ask Supabase and seed Ditto.
+    final configs = await hydrateTaxConfigurationsIntoDitto(
+      ditto: ditto,
+      branchId: branchId,
+      fetchRows: () async {
+        final rows = await Supabase.instance.client
+            .from(configurationsCollection)
+            .select()
+            .eq('branch_id', branchId)
+            .timeout(const Duration(seconds: 10));
+        return (rows as List)
+            .map((r) => Map<String, dynamic>.from(r as Map))
+            .toList();
+      },
+    );
+    return _byTaxType(configs);
   }
 
-  // TODO(ditto-migration): port `saveTax` to Ditto.
+  List<Configurations> _byTaxType(List<Configurations> configs) =>
+      configs..sort((a, b) => (a.taxType ?? '').compareTo(b.taxType ?? ''));
+
+  /// Changes one rate. Only `tax_percentage` is written: the Brick path this
+  /// replaces upserted the row as `taxType: 'vat'` with no branch, which
+  /// overwrote the tax code. The Ditto copy is refreshed so [taxes] and the
+  /// sale path see the new rate at once.
   @override
   Future<Configurations> saveTax({
     required String configId,
     required double taxPercentage,
   }) async {
-    return ProxyService.legacyStrategy.saveTax(
-      configId: configId,
-      taxPercentage: taxPercentage,
-    );
+    final row = await Supabase.instance.client
+        .from(configurationsCollection)
+        .update({'tax_percentage': taxPercentage})
+        .eq('id', configId)
+        .select()
+        .maybeSingle()
+        .timeout(const Duration(seconds: 12));
+    if (row == null) {
+      throw StateError('No tax configuration $configId');
+    }
+    final config = configurationFromSupabaseRow(Map<String, dynamic>.from(row));
+    final ditto = dittoService.dittoInstance;
+    if (ditto != null) {
+      await upsertReferenceDoc(
+        ditto,
+        configurationsCollection,
+        configurationToDittoDoc(config),
+      );
+    }
+    return config;
   }
 
   @override
