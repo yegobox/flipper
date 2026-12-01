@@ -42,6 +42,27 @@ Future<T> retryTransientRraCall<T>(Future<T> Function() action) async {
   throw lastError ?? Exception('RRA call failed');
 }
 
+/// Stamps [variant] with the TIN and branch ID (`bhfId`) of the branch's EBM
+/// before it goes to RRA, replacing whatever it carried. The VSDC signs items
+/// only for the device initialized under that TIN and branch ID; anything else
+/// is "900 Missing Header Information". The device-level `bhfId` cached in
+/// local storage starts as "00" at login and is only corrected by a sale or
+/// System Configuration, so a variant built from it can carry the wrong one.
+/// Returns true when anything changed.
+bool applyBranchEbmIdentity(Variant variant, Ebm ebm) {
+  var changed = false;
+  if (variant.tin != ebm.tinNumber) {
+    variant.tin = ebm.tinNumber;
+    changed = true;
+  }
+  final bhfId = ebm.bhfId.trim();
+  if (bhfId.isNotEmpty && variant.bhfId != bhfId) {
+    variant.bhfId = bhfId;
+    changed = true;
+  }
+  return changed;
+}
+
 void _mirrorRraProgress(Variant source, Variant target) {
   target.ebmSynced = source.ebmSynced;
   target.stockSynchronized = source.stockSynchronized;
@@ -71,19 +92,11 @@ Future<void> registerVariantWithRraForAdd({
     variantToSave.rsdQty = stockQty;
   }
 
-  if (variantToSave.tin == null || variantToSave.tin == 0) {
-    variantToSave.tin = ebm.tinNumber;
-  }
-  if (variantToSave.bhfId == null || variantToSave.bhfId!.trim().isEmpty) {
-    variantToSave.bhfId = ebm.bhfId;
-  }
+  applyBranchEbmIdentity(variantToSave, ebm);
 
   if (!rraItemsRegisteredLocally(variantToSave)) {
     final saveResp = await retryTransientRraCall(
-      () => ProxyService.tax.saveItem(
-        variation: variantToSave,
-        URI: serverUrl,
-      ),
+      () => ProxyService.tax.saveItem(variation: variantToSave, URI: serverUrl),
     );
     if (saveResp.resultCd != '000') {
       throw Exception(
