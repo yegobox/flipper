@@ -4,11 +4,20 @@ import 'abstractions/location.dart';
 
 /// Shared by every [FlipperLocation] implementation: geolocator covers
 /// Android, iOS, macOS, Windows and web.
+///
+/// Never throws: callers run it unawaited (the branch location picker's
+/// initState), so an error here would reach the global handler. A build
+/// without location permissions in its manifest throws
+/// PermissionDefinitionsNotFoundException; that means "no permission".
 Future<bool> geolocatorHasPermission() async {
-  if (!await Geolocator.isLocationServiceEnabled()) return false;
-  final permission = await Geolocator.checkPermission();
-  return permission == LocationPermission.always ||
-      permission == LocationPermission.whileInUse;
+  try {
+    if (!await Geolocator.isLocationServiceEnabled()) return false;
+    final permission = await Geolocator.checkPermission();
+    return permission == LocationPermission.always ||
+        permission == LocationPermission.whileInUse;
+  } catch (_) {
+    return false;
+  }
 }
 
 /// A remembered position older than this may be from somewhere else, and
