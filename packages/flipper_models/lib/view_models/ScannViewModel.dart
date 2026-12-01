@@ -336,12 +336,16 @@ class ScannViewModel extends ProductViewModel with RRADEFAULTS {
   String? _selectedItemTyCd;
 
   /// Ditto/RRA reject null, empty, or literal "null" for [Variant.bhfId].
+  ///
+  /// The branch's EBM row wins: the box value is device-level and starts as
+  /// "00" at login, and a variant sent to RRA under the wrong branch ID gets
+  /// "900 Missing Header Information".
   String _coerceBhfId(
     String? fromBox,
     String? fromEbm,
     String? existingOnVariant,
   ) {
-    for (final candidate in <String?>[fromBox, fromEbm, existingOnVariant]) {
+    for (final candidate in <String?>[fromEbm, fromBox, existingOnVariant]) {
       if (candidate == null) continue;
       final t = candidate.trim();
       if (t.isEmpty) continue;
@@ -491,8 +495,12 @@ class ScannViewModel extends ProductViewModel with RRADEFAULTS {
   }) async {
     String businessId = ProxyService.box.getBusinessId()!;
     String branchId = ProxyService.box.getBranchId()!;
-    String bhfid = (await ProxyService.box.bhfId()) ?? "00";
     final ebm = await ProxyService.strategy.ebm(branchId: branchId);
+    final bhfid = _coerceBhfId(
+      await ProxyService.box.bhfId(),
+      ebm?.bhfId,
+      null,
+    );
     final tin = ebm?.tinNumber;
     return await ProxyService.strategy.createProduct(
       skipRRaCall: false,

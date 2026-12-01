@@ -25,6 +25,7 @@ import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/mail_log.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/sync/utils/hotel_room_rra.dart';
+import 'package:flipper_models/sync/utils/branch_ebm_identity.dart';
 import 'package:flipper_models/sync/utils/rra_bcd.dart';
 import 'package:flipper_models/sync/utils/combo_stock_lines.dart';
 import 'package:flipper_models/sync/utils/rra_stock_reporting.dart';
@@ -158,18 +159,29 @@ bool _variantTinMissing(Variant variant) =>
     variant.tin == null || variant.tin == 0;
 
 /// Fills [Variant.tin] / [Variant.bhfId] from branch EBM when missing (product add path).
+/// Aligns [variant]'s TIN and branch ID with its branch's EBM row before it
+/// goes to RRA (`saveItems`, `saveStockMaster`): the VSDC signs only for the
+/// device initialized under that TIN and branch ID, and a variant saved under
+/// the login default "00" otherwise gets "900 Missing Header Information" on
+/// every edit. The variant's own branch is used so a branch transfer reports
+/// the destination under the destination's branch ID. Ditto first (no network
+/// unless the row is missing); a failed lookup keeps the variant's values.
 Future<bool> _hydrateVariantEbmFields(Variant variant) async {
-  final needsTin = _variantTinMissing(variant);
-  final needsBhf = variant.bhfId == null || variant.bhfId!.trim().isEmpty;
-  if (!needsTin && !needsBhf) return true;
-
-  final branchId = ProxyService.box.getBranchId();
-  if (branchId == null) return false;
-  final ebm = await ProxyService.strategy.ebm(branchId: branchId);
-  if (ebm == null) return false;
-
-  if (needsTin) variant.tin = ebm.tinNumber;
-  if (needsBhf) variant.bhfId = ebm.bhfId;
+  final ownBranch = variant.branchId.trim();
+  final branchId = ownBranch.isNotEmpty
+      ? ownBranch
+      : ProxyService.box.getBranchId();
+  if (branchId != null) {
+    try {
+      final ebm = await ProxyService.strategy.ebm(
+        branchId: branchId,
+        fetchRemote: false,
+      );
+      if (ebm != null) applyBranchEbmIdentity(variant, ebm);
+    } catch (e) {
+      talker.warning('EBM lookup for ${variant.id} failed: $e');
+    }
+  }
   return !_variantTinMissing(variant);
 }
 

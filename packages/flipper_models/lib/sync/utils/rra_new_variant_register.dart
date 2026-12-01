@@ -1,5 +1,9 @@
 import 'package:ditto_live/ditto_live.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/sync/utils/branch_ebm_identity.dart';
+
+export 'package:flipper_models/sync/utils/branch_ebm_identity.dart'
+    show applyBranchEbmIdentity;
 import 'package:flipper_models/sync/utils/rra_sar_sequence.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:supabase_models/brick/models/transactionItemUtil.dart';
@@ -71,19 +75,11 @@ Future<void> registerVariantWithRraForAdd({
     variantToSave.rsdQty = stockQty;
   }
 
-  if (variantToSave.tin == null || variantToSave.tin == 0) {
-    variantToSave.tin = ebm.tinNumber;
-  }
-  if (variantToSave.bhfId == null || variantToSave.bhfId!.trim().isEmpty) {
-    variantToSave.bhfId = ebm.bhfId;
-  }
+  applyBranchEbmIdentity(variantToSave, ebm);
 
   if (!rraItemsRegisteredLocally(variantToSave)) {
     final saveResp = await retryTransientRraCall(
-      () => ProxyService.tax.saveItem(
-        variation: variantToSave,
-        URI: serverUrl,
-      ),
+      () => ProxyService.tax.saveItem(variation: variantToSave, URI: serverUrl),
     );
     if (saveResp.resultCd != '000') {
       throw Exception(
