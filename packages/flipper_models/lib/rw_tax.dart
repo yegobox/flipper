@@ -59,9 +59,8 @@ Future<void> persistCapellaCountersInvcNo(int invcNo) async {
     return;
   }
 
-  final counters = await ProxyService.getStrategy(
-    Strategy.capella,
-  ).getCounters(branchId: branchId, fetchRemote: false);
+  final counters = await ProxyService.getStrategy(Strategy.capella)
+      .getCounters(branchId: branchId, fetchRemote: false);
   final now = DateTime.now().toUtc();
   for (final counter in counters) {
     if (counter.branchId == null) continue;
@@ -241,8 +240,11 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     required String dvcSrlNo,
     required String URI, // You're not currently using this URI parameter
   }) async {
-    String? token = ProxyService.box.readString(key: 'bearerToken');
-    final branchId = ProxyService.box.getBranchId()!;
+    final token = ProxyService.box.readString(key: 'bearerToken');
+    final branchId = ProxyService.box.getBranchId();
+    if (branchId == null) {
+      throw Exception('No active branch: sign in to a branch first.');
+    }
     models.Ebm? ebm = await ProxyService.strategy.ebm(
       branchId: branchId,
       fetchRemote: true,
@@ -259,7 +261,12 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     if (taxUrl == null || taxUrl.isEmpty) {
       throw Exception("Ebm tax server URL not configured for branch $branchId");
     }
-    var headers = {'Authorization': token!, 'Content-Type': 'application/json'};
+    // The VSDC does not need the token (no other RRA call sends one); send it
+    // only when this session has one instead of failing on a null.
+    var headers = {
+      if (token != null && token.isNotEmpty) 'Authorization': token,
+      'Content-Type': 'application/json',
+    };
     var request = http.Request(
       'POST',
       Uri.parse(taxUrl + 'initializer/selectInitInfo'),
@@ -271,8 +278,13 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     });
     request.headers.addAll(headers);
 
-    http.StreamedResponse streamedResponse = await request.send();
-    String responseBody = await streamedResponse.stream.bytesToString();
+    // A VSDC that never answers must not leave the dialog spinning.
+    http.StreamedResponse streamedResponse = await request.send().timeout(
+      const Duration(seconds: 30),
+    );
+    String responseBody = await streamedResponse.stream.bytesToString().timeout(
+      const Duration(seconds: 30),
+    );
 
     // Parse the response body to check for error messages
     try {
@@ -364,9 +376,9 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
       );
     }
     try {
-      final url = Uri.parse(
-        URI,
-      ).replace(path: Uri.parse(URI).path + 'stock/saveStockItems').toString();
+      final url = Uri.parse(URI)
+          .replace(path: Uri.parse(URI).path + 'stock/saveStockItems')
+          .toString();
 
       /// Filter out service items as they cannot be saved in IO
       items = items.where((item) => !isServiceItemType(item.itemTyCd)).toList();
@@ -427,9 +439,8 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
         for (var item in items) {
           final vid = item.variantId;
           if (vid == null) continue;
-          Variant? variant = await ProxyService.getStrategy(
-            Strategy.capella,
-          ).getVariant(id: vid);
+          Variant? variant = await ProxyService.getStrategy(Strategy.capella)
+              .getVariant(id: vid);
           if (variant != null) {
             await saveStockMaster(variant: variant, URI: URI);
           }
@@ -621,9 +632,9 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
         resultMsg: "Skipped localhost call on mobile",
       );
     }
-    final url = Uri.parse(
-      URI,
-    ).replace(path: Uri.parse(URI).path + 'items/saveItems').toString();
+    final url = Uri.parse(URI)
+        .replace(path: Uri.parse(URI).path + 'items/saveItems')
+        .toString();
 
     try {
       await _hydrateVariantEbmFields(variation);
@@ -723,9 +734,9 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     if (ebm == null) {
       return false;
     }
-    final url = Uri.parse(
-      URI,
-    ).replace(path: Uri.parse(URI).path + 'items/selectItems').toString();
+    final url = Uri.parse(URI)
+        .replace(path: Uri.parse(URI).path + 'items/selectItems')
+        .toString();
 
     final data = {"tin": tinNumber, "bhfId": bhfId, "lastReqDt": lastReqDt};
 
@@ -834,9 +845,8 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
         final bizId = ProxyService.box.getBusinessId();
         Setting? bizSetting;
         if (bizId != null && bizId.isNotEmpty) {
-          bizSetting = await ProxyService.getStrategy(
-            Strategy.capella,
-          ).getSetting(businessId: bizId);
+          bizSetting = await ProxyService.getStrategy(Strategy.capella)
+              .getSetting(businessId: bizId);
         }
         final snapshot = decodeRraSaleStockSnapshot(
           ProxyService.box.readString(key: snapshotKey),
@@ -928,9 +938,8 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
           final stockId = variant.stockId;
           if (stockId == null || stockId.isEmpty) continue;
 
-          final Stock? stock = await ProxyService.getStrategy(
-            Strategy.capella,
-          ).getStockById(id: stockId);
+          final Stock? stock = await ProxyService.getStrategy(Strategy.capella)
+              .getStockById(id: stockId);
           if (stock == null) continue;
           final remainingQty = math.max(
             0.0,
@@ -1128,9 +1137,9 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
 
     try {
       // Send request
-      final url = Uri.parse(
-        URI,
-      ).replace(path: Uri.parse(URI).path + 'trnsSales/saveSales').toString();
+      final url = Uri.parse(URI)
+          .replace(path: Uri.parse(URI).path + 'trnsSales/saveSales')
+          .toString();
 
       RwApiResponse? successData;
       for (var saveAttempt = 0; saveAttempt < 3; saveAttempt++) {
@@ -1307,9 +1316,8 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
       );
       final vid = line.variantId;
       if (vid == null) continue;
-      final variant = await ProxyService.getStrategy(
-        Strategy.capella,
-      ).getVariant(id: vid);
+      final variant = await ProxyService.getStrategy(Strategy.capella)
+          .getVariant(id: vid);
       if (variant == null) continue;
       variant.qtyUnitCd = 'U';
       variant.lastTouched = DateTime.now().toUtc();
@@ -1334,9 +1342,8 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
       }
       final vid = line.variantId;
       if (vid == null) continue;
-      final variant = await ProxyService.getStrategy(
-        Strategy.capella,
-      ).getVariant(id: vid);
+      final variant = await ProxyService.getStrategy(Strategy.capella)
+          .getVariant(id: vid);
       if (variant == null) continue;
       final safeVariantBcd = rraSafeBcd(variant.bcd);
       if (safeVariantBcd == null || safeVariantBcd == variant.bcd) continue;
@@ -1356,9 +1363,8 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     // Read through Capella's Ditto-backed cache — populated at boot by
     // `taxConfigs` — rather than Brick, so a sale on a fresh device with no
     // network doesn't block `mapItemToJson` waiting on a remote round trip.
-    final config = await ProxyService.getStrategy(
-      Strategy.capella,
-    ).getByTaxType(taxtype: taxType);
+    final config = await ProxyService.getStrategy(Strategy.capella)
+        .getByTaxType(taxtype: taxType);
     if (config == null) {
       throw Exception('Failed to get tax config for $taxType');
     }
@@ -2077,9 +2083,9 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     required String sarTyCd,
   }) async {
     talker.warning("Processing stockIn");
-    final url = Uri.parse(
-      URI,
-    ).replace(path: Uri.parse(URI).path + 'stock/saveStockItems').toString();
+    final url = Uri.parse(URI)
+        .replace(path: Uri.parse(URI).path + 'stock/saveStockItems')
+        .toString();
     await sendPostRequest(url, json);
     return true;
   }
@@ -2091,9 +2097,9 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     required String sarTyCd,
   }) async {
     talker.warning("Processing stockOut");
-    final url = Uri.parse(
-      URI,
-    ).replace(path: Uri.parse(URI).path + 'stock/saveStockItems').toString();
+    final url = Uri.parse(URI)
+        .replace(path: Uri.parse(URI).path + 'stock/saveStockItems')
+        .toString();
     await sendPostRequest(url, json);
     return true;
   }
@@ -2136,9 +2142,9 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
   @override
   Future<List<Notice>> fetchNotices({required String URI}) async {
     talker.warning("Processing stockOut");
-    final url = Uri.parse(
-      URI,
-    ).replace(path: Uri.parse(URI).path + 'notices/selectNotices').toString();
+    final url = Uri.parse(URI)
+        .replace(path: Uri.parse(URI).path + 'notices/selectNotices')
+        .toString();
     final data = {
       "tin": (await ProxyService.strategy.ebm(
         branchId: ProxyService.box.getBranchId()!,

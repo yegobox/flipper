@@ -2773,6 +2773,10 @@
     "ebmDeviceSerialRequired": "Device Serial Number is required",
     "ebmProcessing": "Processing...",
     "ebmReinitialize": "Re-initialize",
+    "ebmReinitSubtitle": "Connect this till to RRA again with the branch's TIN and device.",
+    "@ebmReinitSubtitle": {
+        "description": "Subtitle of the Re-initialize EBM dialog"
+    },
     "ebmInitFailed": "Failed to initialize EBM: {error}",
     "@ebmInitFailed": {
         "placeholders": {

@@ -2851,6 +2851,10 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get ebmReinitialize => 'Ongera utangize';
 
   @override
+  String get ebmReinitSubtitle =>
+      'Ongera uhuze iyi mashini na RRA ukoresheje TIN n\'igikoresho by\'ishami.';
+
+  @override
   String ebmInitFailed(String error) {
     return 'Gutangiza EBM ntibyakunze: $error';
   }

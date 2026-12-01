@@ -2453,6 +2453,7 @@
   "ebmDeviceSerialRequired": "Nambari ya mfululizo ya kifaa inahitajika",
   "ebmProcessing": "Inashughulikiwa...",
   "ebmReinitialize": "Anzisha upya",
+  "ebmReinitSubtitle": "Unganisha tena kifaa hiki na RRA kwa TIN na kifaa cha tawi.",
   "ebmInitFailed": "Imeshindwa kuanzisha EBM: {error}",
   "ebmInitSuccess": "EBM imeanzishwa kwa mafanikio",
   "ebmTaxpayerName": "Jina la mlipakodi",

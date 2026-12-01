@@ -5147,6 +5147,12 @@ abstract class FlipperAppLocalizations {
   /// **'Re-initialize'**
   String get ebmReinitialize;
 
+  /// Subtitle of the Re-initialize EBM dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Connect this till to RRA again with the branch\'s TIN and device.'**
+  String get ebmReinitSubtitle;
+
   /// No description provided for @ebmInitFailed.
   ///
   /// In en, this message translates to:

@@ -860,6 +860,7 @@
     "ebmDeviceSerialRequired": "Le numéro de série de l'appareil est obligatoire",
     "ebmProcessing": "Traitement...",
     "ebmReinitialize": "Réinitialiser",
+    "ebmReinitSubtitle": "Reconnecter cette caisse à la RRA avec le NIF et l'appareil de la succursale.",
     "ebmInitFailed": "Échec de l'initialisation de l'EBM : {error}",
     "ebmInitSuccess": "EBM initialisé avec succès",
     "ebmTaxpayerName": "Nom du contribuable",

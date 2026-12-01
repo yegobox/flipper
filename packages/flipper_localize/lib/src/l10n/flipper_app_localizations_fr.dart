@@ -2866,6 +2866,10 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get ebmReinitialize => 'Réinitialiser';
 
   @override
+  String get ebmReinitSubtitle =>
+      'Reconnecter cette caisse à la RRA avec le NIF et l\'appareil de la succursale.';
+
+  @override
   String ebmInitFailed(String error) {
     return 'Échec de l\'initialisation de l\'EBM : $error';
   }

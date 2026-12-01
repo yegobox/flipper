@@ -2839,6 +2839,10 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get ebmReinitialize => 'Anzisha upya';
 
   @override
+  String get ebmReinitSubtitle =>
+      'Unganisha tena kifaa hiki na RRA kwa TIN na kifaa cha tawi.';
+
+  @override
   String ebmInitFailed(String error) {
     return 'Imeshindwa kuanzisha EBM: $error';
   }
