@@ -61,16 +61,17 @@ void main() {
         branchId: any(named: 'branchId'),
         fetchRemote: any(named: 'fetchRemote'),
       ),
-    ).thenAnswer(
-      (inv) async => _ebm(inv.namedArguments[#branchId] as String),
-    );
+    ).thenAnswer((inv) async => _ebm(inv.namedArguments[#branchId] as String));
   });
 
   tearDown(() async => getIt.reset());
 
   test('saveStockMaster (an edit) sends the branch EBM branch ID', () async {
     final variant = _savedUnderLoginDefault();
-    await RWTax().saveStockMaster(variant: variant, URI: 'https://tax.example/');
+    await RWTax().saveStockMaster(
+      variant: variant,
+      URI: 'https://tax.example/',
+    );
     expect(variant.bhfId, '04');
     expect(variant.tin, 122010961);
   });
@@ -90,7 +91,10 @@ void main() {
       ),
     ).thenAnswer((_) async => _ebm('b2', bhfId: '07'));
     final variant = _savedUnderLoginDefault(branchId: 'b2');
-    await RWTax().saveStockMaster(variant: variant, URI: 'https://tax.example/');
+    await RWTax().saveStockMaster(
+      variant: variant,
+      URI: 'https://tax.example/',
+    );
     expect(variant.bhfId, '07');
     verify(() => db.ebm(branchId: 'b2', fetchRemote: false)).called(1);
   });
@@ -103,7 +107,10 @@ void main() {
       ),
     ).thenThrow(StateError('ditto closed'));
     final variant = _savedUnderLoginDefault();
-    await RWTax().saveStockMaster(variant: variant, URI: 'https://tax.example/');
+    await RWTax().saveStockMaster(
+      variant: variant,
+      URI: 'https://tax.example/',
+    );
     expect(variant.bhfId, '00');
   });
 }
