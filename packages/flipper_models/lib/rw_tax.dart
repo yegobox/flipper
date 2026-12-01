@@ -198,7 +198,6 @@ Future<bool> _branchMaySendTourismTaxFields(Variant variant) async {
 const Duration _saleSignRequestTimeout = Duration(seconds: 20);
 
 class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
-  static final Map<String, Configurations> _taxConfigByBranchAndType = {};
   String itemPrefix = "flip-";
   Dio? _dio;
   Talker? _talker;
@@ -1349,8 +1348,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
   // Helper function to map TransactionItem to JSON
   Future<Configurations> _taxConfigForType(String taxType) async {
     final branchId = ProxyService.box.getBranchId()!;
-    final cacheKey = '$branchId|$taxType';
-    final cached = _taxConfigByBranchAndType[cacheKey];
+    final cached = TaxConfigCache.get(branchId, taxType);
     if (cached != null) return cached;
 
     // Read through Capella's Ditto-backed cache — populated at boot by
@@ -1362,7 +1360,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     if (config == null) {
       throw Exception('Failed to get tax config for $taxType');
     }
-    _taxConfigByBranchAndType[cacheKey] = config;
+    TaxConfigCache.put(branchId, taxType, config);
     return config;
   }
 
@@ -2116,13 +2114,11 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
         fetchRemote: () => fetchTaxConfigurationRows(branchId),
         remoteTimeout: const Duration(seconds: 30),
         log: talker.warning,
+        // Boot hydration: a cache that did not warm must surface.
+        throwOnCacheWriteFailure: true,
         writeLocal: (config) async {
           if (ditto == null) return;
-          await upsertReferenceDoc(
-            ditto,
-            configurationsCollection,
-            configurationToDittoDoc(config),
-          );
+          await writeTaxConfigurationToDitto(ditto, config);
         },
       );
     } catch (e) {

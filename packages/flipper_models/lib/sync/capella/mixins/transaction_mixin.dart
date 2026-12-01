@@ -1223,13 +1223,12 @@ mixin CapellaTransactionMixin implements TransactionInterface {
       readLocal: () async => ditto == null
           ? const <Configurations>[]
           : readTaxConfigurationsFromDitto(ditto, branchId),
+      readPending: () async => ditto == null
+          ? const <String, PendingTaxRate>{}
+          : readPendingTaxRatesFromDitto(ditto, branchId),
       writeLocal: (config) async {
         if (ditto == null) return;
-        await upsertReferenceDoc(
-          ditto,
-          configurationsCollection,
-          configurationToDittoDoc(config),
-        );
+        await writeTaxConfigurationToDitto(ditto, config);
       },
       log: talker.warning,
     );
@@ -1253,10 +1252,14 @@ mixin CapellaTransactionMixin implements TransactionInterface {
       updateRemote: () => updateTaxPercentageRow(configId, taxPercentage),
       writeLocal: (config) async {
         if (ditto == null) return;
-        await upsertReferenceDoc(
+        await writeTaxConfigurationToDitto(ditto, config);
+      },
+      writeLocalPending: (config) async {
+        if (ditto == null) return;
+        await writeTaxConfigurationToDitto(
           ditto,
-          configurationsCollection,
-          configurationToDittoDoc(config),
+          config,
+          pendingSince: DateTime.now(),
         );
       },
       queueRemote: (config) async {
@@ -1306,11 +1309,7 @@ mixin CapellaTransactionMixin implements TransactionInterface {
         Map<String, dynamic>.from(row),
       );
       if (ditto != null) {
-        await upsertReferenceDoc(
-          ditto,
-          configurationsCollection,
-          configurationToDittoDoc(config),
-        );
+        await writeTaxConfigurationToDitto(ditto, config);
       }
       return config;
     } catch (e, st) {

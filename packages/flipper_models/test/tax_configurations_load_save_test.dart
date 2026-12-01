@@ -231,4 +231,154 @@ void main() {
       },
     );
   });
+
+  group('offline-saved rates and refresh', () {
+    final now = DateTime.utc(2026, 12, 1, 16);
+
+    test(
+      'a refresh keeps a rate saved offline until Supabase has it',
+      () async {
+        final written = <Configurations>[];
+        final configs = await loadTaxConfigurations(
+          localMode: false,
+          // Supabase still has the old 18 %: the queued write hasn't landed.
+          fetchRemote: () async => [_row('b', 'B', 18), _row('a', 'A', 0)],
+          readPending: () async => {
+            'b': PendingTaxRate(
+              _config('b', 'B', 16),
+              now.subtract(const Duration(minutes: 5)),
+            ),
+          },
+          writeLocal: (config) async => written.add(config),
+          now: () => now,
+        );
+
+        expect(configs.firstWhere((c) => c.id == 'b').taxPercentage, 16);
+        // The pending Ditto copy is not overwritten; A is refreshed as usual.
+        expect(written.map((c) => c.id), ['a']);
+      },
+    );
+
+    test('once Supabase shows the saved rate, the copy is refreshed', () async {
+      final written = <Configurations>[];
+      await loadTaxConfigurations(
+        localMode: false,
+        fetchRemote: () async => [_row('b', 'B', 16)],
+        readPending: () async => {
+          'b': PendingTaxRate(_config('b', 'B', 16), now),
+        },
+        writeLocal: (config) async => written.add(config),
+        now: () => now,
+      );
+      // Rewritten without the pending mark.
+      expect(written.single.taxPercentage, 16);
+    });
+
+    test('a pending rate older than the TTL gives way to Supabase', () async {
+      final configs = await loadTaxConfigurations(
+        localMode: false,
+        fetchRemote: () async => [_row('b', 'B', 18)],
+        readPending: () async => {
+          'b': PendingTaxRate(
+            _config('b', 'B', 16),
+            now.subtract(pendingTaxRateTtl + const Duration(minutes: 1)),
+          ),
+        },
+        writeLocal: (_) async {},
+        now: () => now,
+      );
+      expect(configs.single.taxPercentage, 18);
+    });
+
+    test('an unreadable pending list does not block the refresh', () async {
+      final configs = await loadTaxConfigurations(
+        localMode: false,
+        fetchRemote: () async => [_row('b', 'B', 18)],
+        readPending: () async => throw StateError('ditto closed'),
+        writeLocal: (_) async {},
+      );
+      expect(configs.single.taxPercentage, 18);
+    });
+
+    test('boot hydration surfaces a cache that did not warm', () async {
+      await expectLater(
+        loadTaxConfigurations(
+          localMode: false,
+          fetchRemote: () async => [_row('b', 'B', 18)],
+          throwOnCacheWriteFailure: true,
+          writeLocal: (_) async => throw StateError('ditto closed'),
+        ),
+        throwsStateError,
+      );
+    });
+
+    test('offline save writes the pending copy, after the queue', () async {
+      final order = <String>[];
+      await saveTaxRate(
+        configId: 'b',
+        taxPercentage: 16,
+        localMode: false,
+        readLocal: () async => _config('b', 'B', 18),
+        updateRemote: () async => throw Exception('offline'),
+        writeLocal: (_) async => fail('offline must write the pending copy'),
+        writeLocalPending: (config) async => order.add('pending'),
+        queueRemote: (config) async => order.add('queue'),
+      );
+      expect(order, ['queue', 'pending']);
+    });
+
+    test('a slow queue still saves the rate locally', () async {
+      final never = Completer<void>();
+      final pending = <Configurations>[];
+      final saved = await saveTaxRate(
+        configId: 'b',
+        taxPercentage: 16,
+        localMode: false,
+        readLocal: () async => _config('b', 'B', 18),
+        updateRemote: () async => throw Exception('offline'),
+        writeLocal: (_) async {},
+        writeLocalPending: (config) async => pending.add(config),
+        queueRemote: (_) => never.future,
+        queueTimeout: const Duration(milliseconds: 20),
+      );
+      expect(saved.taxPercentage, 16);
+      expect(pending.single.taxType, 'B');
+    });
+
+    test('a queue that refuses the write changes nothing locally', () async {
+      await expectLater(
+        saveTaxRate(
+          configId: 'b',
+          taxPercentage: 16,
+          localMode: false,
+          readLocal: () async => _config('b', 'B', 18),
+          updateRemote: () async => throw Exception('offline'),
+          writeLocal: (_) async => fail('nothing to write'),
+          writeLocalPending: (_) async => fail('nothing to write'),
+          queueRemote: (_) async => throw StateError('queue closed'),
+        ),
+        throwsStateError,
+      );
+    });
+  });
+
+  group('TaxConfigCache', () {
+    tearDown(() => TaxConfigCache.forgetBranch(null));
+
+    test('forgetting a branch drops only its rates', () {
+      TaxConfigCache.put('branch-1', 'B', _config('b', 'B', 18));
+      TaxConfigCache.put('branch-2', 'B', _config('b2', 'B', 18));
+
+      TaxConfigCache.forgetBranch('branch-1');
+
+      expect(TaxConfigCache.get('branch-1', 'B'), isNull);
+      expect(TaxConfigCache.get('branch-2', 'B'), isNotNull);
+    });
+
+    test('forgetting with no branch clears everything', () {
+      TaxConfigCache.put('branch-1', 'B', _config('b', 'B', 18));
+      TaxConfigCache.forgetBranch(null);
+      expect(TaxConfigCache.get('branch-1', 'B'), isNull);
+    });
+  });
 }

@@ -11,6 +11,8 @@
 /// seeds Ditto from it rather than showing the user an empty list.
 library;
 
+import 'dart:async';
+
 import 'package:ditto_live/ditto_live.dart';
 import 'package:flipper_models/sync/dql_for_sync_subscription.dart';
 import 'package:supabase_models/brick/models/all_models.dart';
@@ -249,14 +251,90 @@ Configurations configurationFromSupabaseRow(Map<String, dynamic> row) =>
       branchId: row['branch_id']?.toString(),
     );
 
-Map<String, dynamic> configurationToDittoDoc(Configurations config) => {
+/// [pendingSince] marks a rate saved offline whose server write is still
+/// queued; a refresh keeps it over Supabase's older value (see
+/// [loadTaxConfigurations]). Writing without it clears the mark.
+Map<String, dynamic> configurationToDittoDoc(
+  Configurations config, {
+  DateTime? pendingSince,
+}) => {
   '_id': config.id,
   'id': config.id,
   'taxType': config.taxType,
   'taxPercentage': config.taxPercentage,
   'businessId': config.businessId,
   'branchId': config.branchId,
+  'pendingSyncAt': pendingSince?.toUtc().toIso8601String(),
 };
+
+/// Tax rates by branch and tax type for the sale path (`RWTax`), shared so
+/// every write of a branch's configurations can drop its entries: without
+/// that a refreshed or saved rate reached sales only after a restart.
+class TaxConfigCache {
+  TaxConfigCache._();
+
+  static final Map<String, Configurations> _byKey = {};
+
+  static String _key(String branchId, String taxType) => '$branchId|$taxType';
+
+  static Configurations? get(String branchId, String taxType) =>
+      _byKey[_key(branchId, taxType)];
+
+  static void put(String branchId, String taxType, Configurations config) =>
+      _byKey[_key(branchId, taxType)] = config;
+
+  /// Drops [branchId]'s entries, or every entry when it is null.
+  static void forgetBranch(String? branchId) {
+    if (branchId == null) {
+      _byKey.clear();
+    } else {
+      _byKey.removeWhere((key, _) => key.startsWith('$branchId|'));
+    }
+  }
+}
+
+/// Writes [config] to Ditto and drops its branch from [TaxConfigCache].
+Future<void> writeTaxConfigurationToDitto(
+  Ditto ditto,
+  Configurations config, {
+  DateTime? pendingSince,
+}) async {
+  await upsertReferenceDoc(
+    ditto,
+    configurationsCollection,
+    configurationToDittoDoc(config, pendingSince: pendingSince),
+  );
+  TaxConfigCache.forgetBranch(config.branchId);
+}
+
+/// A rate saved offline whose server write has not landed yet.
+class PendingTaxRate {
+  const PendingTaxRate(this.config, this.since);
+
+  final Configurations config;
+  final DateTime since;
+}
+
+/// [branchId]'s rates saved offline and still waiting for the server, by id.
+Future<Map<String, PendingTaxRate>> readPendingTaxRatesFromDitto(
+  Ditto ditto,
+  String branchId,
+) async {
+  final result = await ditto.store.execute(
+    'SELECT * FROM $configurationsCollection '
+    'WHERE branchId = :branchId AND pendingSyncAt IS NOT NULL',
+    arguments: {'branchId': branchId},
+  );
+  final pending = <String, PendingTaxRate>{};
+  for (final item in result.items) {
+    final doc = Map<String, dynamic>.from(item.value);
+    final since = DateTime.tryParse('${doc['pendingSyncAt']}');
+    final config = configurationFromDittoDoc(doc);
+    if (since == null || config.id == null) continue;
+    pending[config.id!] = PendingTaxRate(config, since);
+  }
+  return pending;
+}
 
 Configurations configurationFromDittoDoc(Map<String, dynamic> doc) =>
     Configurations(
@@ -359,7 +437,11 @@ Future<List<Configurations>> loadTaxConfigurations({
   required Future<List<Map<String, dynamic>>> Function() fetchRemote,
   required Future<void> Function(Configurations config) writeLocal,
   Future<List<Configurations>> Function()? readLocal,
+  Future<Map<String, PendingTaxRate>> Function()? readPending,
+  bool throwOnCacheWriteFailure = false,
   Duration remoteTimeout = taxConfigsRemoteTimeout,
+  Duration pendingTtl = pendingTaxRateTtl,
+  DateTime Function()? now,
   void Function(String message)? log,
 }) async {
   if (localMode) {
@@ -383,17 +465,47 @@ Future<List<Configurations>> loadTaxConfigurations({
     return _sortedByTaxType(local);
   }
 
-  final configs = rows.map(configurationFromSupabaseRow).toList();
-  for (final config in configs) {
+  var pending = const <String, PendingTaxRate>{};
+  if (readPending != null) {
     try {
-      await writeLocal(config);
+      pending = await readPending();
     } catch (e) {
-      // The read succeeded; a failed cache write must not hide the rates.
-      log?.call('Seeding tax config ${config.id} into Ditto failed: $e');
+      log?.call('Reading offline-saved tax rates failed: $e');
+    }
+  }
+  final clock = now ?? DateTime.now;
+
+  final configs = <Configurations>[];
+  for (final remote in rows.map(configurationFromSupabaseRow)) {
+    final local = pending[remote.id];
+    // A rate saved offline is still queued for Supabase: keep it until the
+    // server shows it, or until it is too old to trust (the write failed).
+    if (local != null &&
+        local.config.taxPercentage != remote.taxPercentage &&
+        clock().difference(local.since) < pendingTtl) {
+      configs.add(local.config);
+      continue;
+    }
+    configs.add(remote);
+    try {
+      await writeLocal(remote);
+    } catch (e) {
+      // Boot hydration must know the cache is not warm; Tax Settings must
+      // still show the rates it read.
+      if (throwOnCacheWriteFailure) rethrow;
+      log?.call('Seeding tax config ${remote.id} into Ditto failed: $e');
     }
   }
   return _sortedByTaxType(configs);
 }
+
+/// How long a rate saved offline wins over Supabase on refresh before the
+/// server's value is trusted again (its queued write must have failed).
+const Duration pendingTaxRateTtl = Duration(hours: 24);
+
+/// How long [saveTaxRate] waits for Brick to accept the queued write. Past
+/// that it is treated as queued: Brick keeps going in the background.
+const Duration taxRateQueueTimeout = Duration(seconds: 10);
 
 /// Changes one rate, keeping the row's tax type, branch and business.
 ///
@@ -417,7 +529,9 @@ Future<Configurations> saveTaxRate({
   required Future<Map<String, dynamic>?> Function() updateRemote,
   required Future<void> Function(Configurations config) writeLocal,
   required Future<void> Function(Configurations config) queueRemote,
+  Future<void> Function(Configurations config)? writeLocalPending,
   Duration remoteTimeout = taxRateSaveRemoteTimeout,
+  Duration queueTimeout = taxRateQueueTimeout,
   void Function(String message)? log,
 }) async {
   Future<Configurations> withNewRate() async {
@@ -468,7 +582,16 @@ Future<Configurations> saveTaxRate({
     // Without the full row there is nothing safe to queue.
     Error.throwWithStackTrace(remoteError, remoteStack!);
   }
-  await queueRemote(config);
-  await writeLocal(config);
+  // Queue first: if Brick refuses it, nothing changes locally. A queue that
+  // is merely slow (Brick can wait behind a Turso Cloud pull) still lands.
+  try {
+    await queueRemote(config).timeout(queueTimeout);
+  } on TimeoutException {
+    log?.call(
+      'Queueing tax rate ${config.id} is slow; it continues in the background',
+    );
+  }
+  // Marked pending, so a refresh before the queue flushes keeps this rate.
+  await (writeLocalPending ?? writeLocal)(config);
   return config;
 }
