@@ -32,7 +32,6 @@ import 'package:flipper_models/helperModels/sale_device_id.dart';
 import 'package:flipper_models/sync/utils/rra_sar_sequence.dart';
 import 'package:flipper_models/sync/utils/sale_line_pricing.dart';
 import 'package:flipper_models/sync/utils/ticket_reference_sequence.dart';
-import 'package:brick_offline_first/brick_offline_first.dart';
 import 'package:flipper_models/helpers/sale_exchange.dart';
 import 'package:supabase_models/sync/shared_sync_subscriptions.dart';
 
