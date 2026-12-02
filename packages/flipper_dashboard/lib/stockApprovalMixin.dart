@@ -45,6 +45,8 @@ mixin StockRequestApprovalLogic {
     // bulk bar and a row, must not both pass the status check below and move
     // stock twice.
     if (!_approving.add(request.id)) {
+      // Not a failure: another approval of it is under way here.
+      report?.needsAttention = true;
       if (context.mounted) {
         _showSnackBar(
           message: context.flipperL10n.stockApprovalAlreadyHandled,
@@ -83,6 +85,8 @@ mixin StockRequestApprovalLogic {
         requestId: request.id,
       )).firstOrNull;
       if (fresh != null && !isApprovableRequestStatus(fresh.status)) {
+        // Not a failure: it was approved, rejected or voided elsewhere.
+        report?.needsAttention = true;
         if (context.mounted) {
           _showSnackBar(
             message: context.flipperL10n.stockApprovalAlreadyHandled,
@@ -187,6 +191,8 @@ mixin StockRequestApprovalLogic {
       if (!anyProcessed &&
           !_atLeastOneItemApproved(approvedItems) &&
           !_atLeastOneItemApproved(items)) {
+        // Not a failure: no line has stock to send yet.
+        report?.needsAttention = true;
         _showSnackBar(
           message: context.flipperL10n.stockApprovalAtLeastOne,
           context: context,

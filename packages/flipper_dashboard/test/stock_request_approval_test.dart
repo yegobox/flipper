@@ -423,6 +423,31 @@ void main() {
       ).called(1);
     });
 
+    testWidgets('bulk mode: no stock at all is attention, not failure', (
+      tester,
+    ) async {
+      when(() => capella.getVariant(id: 'vSrc')).thenAnswer(
+        (_) async =>
+            _src()
+              ..stock = Stock(id: _srcStockId, branchId: 'A', currentStock: 0),
+      );
+      // Nothing sent yet and nothing on hand: nothing can move.
+      stored = _request(status: RequestStatus.pending, approved: 0);
+      final context = await host(tester);
+      final report = ApprovalReport();
+      final results = await settle(tester, [
+        _Approver().approveRequest(
+          request: stored,
+          context: context,
+          suppressCompletionSnackbars: true,
+          askForPartial: false,
+          report: report,
+        ),
+      ]);
+      expect(results.single, isFalse);
+      expect(report.needsAttention, isTrue);
+    });
+
     testWidgets('a request another device already approved moves nothing', (
       tester,
     ) async {

@@ -96,10 +96,12 @@ class BulkActionBar extends HookConsumerWidget with StockRequestApprovalLogic {
                       askForPartial: false,
                       report: report,
                     );
-                    if (!ok) {
-                      failed++;
-                    } else if (report.needsAttention) {
+                    // Needs attention first: no stock yet, or handled by
+                    // someone else, is not a failure even when nothing moved.
+                    if (report.needsAttention) {
                       attention++;
+                    } else if (!ok) {
+                      failed++;
                     } else {
                       approved++;
                     }
