@@ -6002,6 +6002,9 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   }
 
   @override
+  String get stockApprovalInProgress => 'Iki cyifuzo kiri kwemezwa';
+
+  @override
   String get exportDataTotalLabel => 'Igiteranyo:';
 
   @override

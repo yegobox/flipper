@@ -10287,6 +10287,12 @@ abstract class FlipperAppLocalizations {
   /// **'{count, plural, =1{Stock transfer: 1 item is on the way from another branch (#{requestId}). Confirm it in Orders when it arrives.} other{Stock transfer: {count} items are on the way from another branch (#{requestId}). Confirm them in Orders when they arrive.}}'**
   String branchTransferSmsOnTheWay(int count, String requestId);
 
+  /// No description provided for @stockApprovalInProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'This request is already being approved'**
+  String get stockApprovalInProgress;
+
   /// No description provided for @exportDataTotalLabel.
   ///
   /// In en, this message translates to:
@@ -26621,7 +26627,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @incomingOrdersBulkSummary.
   ///
   /// In en, this message translates to:
-  /// **'{approved} approved · {attention} need your attention · {failed} failed'**
+  /// **'{approved} approved · {attention, plural, =1{1 needs your attention} other{{attention} need your attention}} · {failed} failed'**
   String incomingOrdersBulkSummary(int approved, int attention, int failed);
 
   /// No description provided for @incomingOrdersNoApprovePermission.

@@ -140,10 +140,15 @@ String destinationTransferStockId(String destVariantId) =>
 /// `currentStockMilli` COUNTER increment (`appending: true`), not a
 /// read-then-absolute-write: an absolute `base + qty` write would silently drop
 /// any sale the destination till rang up between the read and the write.
+///
+/// [onApplied] runs with the stock id right after the units land, before the
+/// value refresh, so a caller can record that the credit happened before
+/// anything else can fail.
 Future<Stock> applyDestinationStockDelta({
   required Variant destVariant,
   required String destinationBranchId,
   required int approvedQuantity,
+  Future<void> Function(String stockId)? onApplied,
 }) async {
   if (approvedQuantity < 1) {
     throw ArgumentError.value(approvedQuantity, 'approvedQuantity');
@@ -180,8 +185,8 @@ Future<Stock> applyDestinationStockDelta({
   }
 
   final now = DateTime.now().toUtc();
-  final unitPrice =
-      (destVariant.retailPrice ?? destVariant.supplyPrice ?? 0).toDouble();
+  final unitPrice = (destVariant.retailPrice ?? destVariant.supplyPrice ?? 0)
+      .toDouble();
 
   if (resolved != null) {
     final base = resolved.currentStock ?? 0;
@@ -192,6 +197,7 @@ Future<Stock> applyDestinationStockDelta({
       lastTouched: now,
       ebmSynced: false,
     );
+    await onApplied?.call(resolved.id);
     // Re-read so `value` and the returned Stock carry the merged counter rather
     // than this device's estimate of it.
     final after = await capella.getStockById(id: resolved.id);
@@ -222,6 +228,7 @@ Future<Stock> applyDestinationStockDelta({
     variantId: destVariant.id,
     branchId: destinationBranchId,
   );
+  await onApplied?.call(created.id);
   talker.info(
     'Branch transfer stock create: variant=${destVariant.id} '
     'stockId=${created.id} qty=$qty',
@@ -270,9 +277,7 @@ Future<Map<String, TransferOnHand>> resolveCapellaOnHandByVariantIds(
       final v = await capella.getVariant(id: id);
       if (v != null) variantsMap[id] = v;
     } catch (e, st) {
-      talker.warning(
-        'resolveCapellaOnHand: getVariant($id) failed: $e\n$st',
-      );
+      talker.warning('resolveCapellaOnHand: getVariant($id) failed: $e\n$st');
     }
   }
 
@@ -287,8 +292,7 @@ Future<Map<String, TransferOnHand>> resolveCapellaOnHandByVariantIds(
       : await capella.batchGetStocksByIds(stockIds.toList());
 
   for (final sid in stockIds) {
-    if (stocksMap.containsKey(sid) &&
-        isAuthenticCapellaStock(stocksMap[sid])) {
+    if (stocksMap.containsKey(sid) && isAuthenticCapellaStock(stocksMap[sid])) {
       continue;
     }
     try {

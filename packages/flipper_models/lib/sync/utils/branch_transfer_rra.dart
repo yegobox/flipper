@@ -451,10 +451,15 @@ Future<TransferRraLeg> _postGuarded({
   Future<Ebm?> Function(String businessId)? resolveEbm,
   Future<Variant?> Function(String id)? resolveVariant,
 }) async {
-  if (leg.isSynced) return leg;
+  if (leg.isDone) return leg;
   final now = DateTime.now().toUtc();
   if (leg.isLeased(now) || !_legsInFlight.add(leg.id)) return leg;
   try {
+    // Post what is stored now, not the caller's copy: lines may have been
+    // taken out of it ([trimUnpostedTransferLeg]) since that was read.
+    final stored = await _storedLeg(request.id, leg) ?? leg;
+    if (stored.isDone || stored.isLeased(now)) return stored;
+    leg = stored;
     await saveTransferRraLeg(
       requestId: request.id,
       leg: leg.copyWith(status: TransferRraLeg.posting, attemptedAt: now),
@@ -470,6 +475,79 @@ Future<TransferRraLeg> _postGuarded({
     return posted;
   } finally {
     _legsInFlight.remove(leg.id);
+  }
+}
+
+/// [leg] as it is stored on the request now, or null if it is not stored.
+Future<TransferRraLeg?> _storedLeg(String requestId, TransferRraLeg leg) async {
+  final current = (await ProxyService.getStrategy(
+    Strategy.capella,
+  ).requests(requestId: requestId)).firstOrNull;
+  if (current == null) return null;
+  return transferLegsOf(
+    current,
+    leg.kind,
+  ).where((l) => l.id == leg.id).firstOrNull;
+}
+
+/// Takes [qty] of [itemId] out of the unposted leg [legId], so RRA never
+/// hears of units that were taken back before the leg went out. A leg left
+/// with no lines is marked [TransferRraLeg.dropped] (its SAR number is never
+/// used).
+///
+/// Returns false when it cannot be done now: the leg is being posted (here or
+/// under another device's lease) or has already reached RRA. The caller tries
+/// again later, and for a posted leg sends a `16` instead.
+Future<bool> trimUnpostedTransferLeg({
+  required String requestId,
+  required String kind,
+  required String legId,
+  required String itemId,
+  required int qty,
+}) async {
+  if (!_legsInFlight.add(legId)) return false;
+  try {
+    final current = (await ProxyService.getStrategy(
+      Strategy.capella,
+    ).requests(requestId: requestId)).firstOrNull;
+    if (current == null) return true;
+    final leg = transferLegsOf(
+      current,
+      kind,
+    ).where((l) => l.id == legId).firstOrNull;
+    if (leg == null || leg.status == TransferRraLeg.dropped) return true;
+    if (leg.isSynced || leg.isLeased(DateTime.now().toUtc())) return false;
+    final lines = <TransferRraLegLine>[];
+    var left = qty;
+    for (final line in leg.lines) {
+      if (line.itemId != itemId || left == 0) {
+        lines.add(line);
+        continue;
+      }
+      final take = line.qty < left ? line.qty : left;
+      left -= take;
+      if (line.qty - take > 0) {
+        lines.add(
+          TransferRraLegLine(
+            itemId: line.itemId,
+            variantId: line.variantId,
+            qty: line.qty - take,
+            name: line.name,
+          ),
+        );
+      }
+    }
+    await saveTransferRraLeg(
+      requestId: requestId,
+      leg: leg.copyWith(
+        lines: lines,
+        status: lines.isEmpty ? TransferRraLeg.dropped : leg.status,
+        error: leg.error,
+      ),
+    );
+    return true;
+  } finally {
+    _legsInFlight.remove(legId);
   }
 }
 
@@ -544,7 +622,7 @@ Future<int> retryPendingTransferLegs({
         ).stockRequestsForBranch(branchId: branchId);
     for (final request in list) {
       for (final leg in [...request.rraOutLegs, ...request.rraInLegs]) {
-        if (leg.isSynced || leg.branchId != branchId) continue;
+        if (leg.isDone || leg.branchId != branchId) continue;
         final posted = await _postGuarded(
           request: request,
           leg: leg,

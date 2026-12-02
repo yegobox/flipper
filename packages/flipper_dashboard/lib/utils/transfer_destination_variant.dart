@@ -118,18 +118,15 @@ Future<Variant> creditTransferDestination({
   required Variant destVariant,
   required String destinationBranchId,
   required int qty,
+  Future<void> Function(String stockId)? onApplied,
 }) async {
   final stock = await applyDestinationStockDelta(
     destVariant: destVariant,
     destinationBranchId: destinationBranchId,
     approvedQuantity: qty,
+    onApplied: onApplied,
   );
-  destVariant
-    ..stock = stock
-    ..stockId = stock.id;
-  await ProxyService.getStrategy(
-    Strategy.capella,
-  ).updateVariant(updatables: [destVariant]);
+  await linkTransferDestination(destVariant: destVariant, stock: stock);
   talker.info(
     'Branch transfer credit: destVariant=${destVariant.id} '
     'branch=$destinationBranchId +$qty -> ${stock.currentStock}',
@@ -137,25 +134,55 @@ Future<Variant> creditTransferDestination({
   return destVariant;
 }
 
+/// Points [destVariant] at [stock] (or the stock with [stockId]). Moves no
+/// units, so running it again is harmless.
+Future<void> linkTransferDestination({
+  required Variant destVariant,
+  Stock? stock,
+  String? stockId,
+}) async {
+  final capella = ProxyService.getStrategy(Strategy.capella);
+  final linked =
+      stock ??
+      (stockId == null ? null : await capella.getStockById(id: stockId));
+  if (linked == null) {
+    throw StateError('Transfer stock ${stockId ?? '?'} not found');
+  }
+  destVariant
+    ..stock = linked
+    ..stockId = linked.id;
+  await capella.updateVariant(updatables: [destVariant]);
+}
+
 /// Takes [qty] back out of [destVariant]'s stock (a duplicate receive another
 /// device already credited). An atomic counter decrement, like the credit.
+///
+/// [stockId] is the stock the credit went into; without it (claims saved
+/// before it was recorded) the variant's stock is used.
 Future<void> debitTransferDestination({
-  required Variant destVariant,
   required int qty,
+  String? stockId,
+  Variant? destVariant,
 }) async {
   if (qty < 1) return;
-  final stockId = (destVariant.stockId?.trim().isNotEmpty ?? false)
-      ? destVariant.stockId!
-      : destinationTransferStockId(destVariant.id);
+  final target = (stockId?.trim().isNotEmpty ?? false)
+      ? stockId!
+      : (destVariant?.stockId?.trim().isNotEmpty ?? false)
+      ? destVariant!.stockId!
+      : destVariant != null
+      ? destinationTransferStockId(destVariant.id)
+      : throw ArgumentError(
+          'debitTransferDestination needs a stock or variant',
+        );
   await ProxyService.getStrategy(Strategy.capella).updateStock(
-    stockId: stockId,
+    stockId: target,
     currentStock: -qty.toDouble(),
     appending: true,
     lastTouched: DateTime.now().toUtc(),
     ebmSynced: false,
   );
   talker.info(
-    'Branch transfer duplicate taken back: destVariant=${destVariant.id} '
-    'stock=$stockId -$qty',
+    'Branch transfer duplicate taken back: destVariant=${destVariant?.id} '
+    'stock=$target -$qty',
   );
 }

@@ -36,7 +36,7 @@ Each branch writes only its own fields, so the two never overwrite each other:
 | `receiptRequired` | sender | Set before the first stock moves. Requests without it were approved before the receive step existed: their receiver was credited at approval, and they can never be received again |
 | `destVariants` | sender | `{lineId: receiver's variantId}`. Prepared at dispatch on the sender's device, because the receiver's device may not have the sender's variants |
 | `rraOutLegs` | sender | RRA `13` movements |
-| `receipts` | receiver | `{lineId: {received, lost}}` |
+| `rc_<claimId>` | receiver | One field per line per Receive (`TransferReceiptClaim`): `received`, `lost`, the device, the batch, and its progress (`credited`, `stockId`, `linked`, `voided`, `rraSettled`). Summed per line into `receipts`, which is never stored |
 | `receivedAt`, `receivedBy`, `customerReceivedOrder` | receiver | Set on Receive |
 | `rraInLegs` | receiver | RRA `04` movements |
 
@@ -83,6 +83,41 @@ Each side posts its own leg, and only when **its own** branch is on EBM
   `retryPendingTransferLegs`. That runs, without being awaited, when Orders
   opens, and from **Retry EBM sync** on the request.
 - Out legs are retried by the sender, in legs by the receiver.
+
+## Receiving: crashes and two phones
+
+Code: `flipper_dashboard/lib/stock_transfer_receive_logic.dart`. Each step
+saves its own progress on the claim, so a crash at any point is finished by the
+sweep that runs when Orders opens (`finishTransferReceipts`), and nothing runs
+twice:
+
+1. The claim is saved before any stock moves.
+2. The units go in with one counter increment. In the same moment the claim is
+   saved `credited` with its `stockId`, before anything else can fail.
+3. The receiving variant is pointed at that stock (`linked`). This moves no
+   units; if it fails, the sweep does it again.
+4. The `04` (`in_<batch>`) is opened and posted.
+
+**Two phones, same units.** Ditto has no cross-device lock, so two phones at
+the receiving branch that are out of sync can both receive the same transfer.
+Their claims merge rather than overwrite. Once synced, the phone whose claim
+came second (by time, then id) takes its own back:
+
+- The units come out, and the claim is saved `voided` straight after, so the
+  debit never runs twice.
+- RRA is settled as its own step (`rraSettled`). If that phone's `04` has not
+  reached RRA, the line is taken out of it (`trimUnpostedTransferLeg`), and a
+  leg left empty is `dropped`; its SAR number is never used. If the `04` has
+  reached RRA, a `16` (`rev_<claim>`) goes out with `orgSarNo` = the `04`'s
+  SAR. If the `04` is being posted right now, the next sweep decides.
+
+**Until then the stock is overstated.** The second phone takes its duplicate
+back only when it next opens Orders. Until it does, the receiving branch shows
+the duplicated units as on hand, and they can be sold.
+
+**Not confirmed with RRA:** whether VSDC accepts `custBhfId` on a `16`
+(it is sent as on a `13`, naming the sending branch). The `16` is only used for this rare
+case; if RRA rejects it, the leg stays `failed` and is retried.
 
 ## Older app versions
 
