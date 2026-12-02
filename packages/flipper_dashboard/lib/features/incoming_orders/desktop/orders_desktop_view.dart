@@ -469,9 +469,26 @@ class _Toolbar extends StatelessWidget {
               selected: tab.value == selected,
               onTap: () => onSelect(tab.value),
             ),
-          const Spacer(),
-          if (trailing.isNotEmpty)
-            Row(mainAxisSize: MainAxisSize.min, children: trailing),
+          // Trailing controls take what is left and scroll sideways on the
+          // narrowest desktops instead of overflowing the toolbar.
+          if (trailing.isEmpty)
+            const Spacer()
+          else ...[
+            const SizedBox(width: 12),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  reverse: true,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: trailing,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -574,7 +591,8 @@ class _TabState extends State<_Tab> {
   }
 }
 
-/// Compact Pending / Approved switch for the toolbar.
+/// Compact status switch for the toolbar (Pending / Approved / In transit /
+/// Fulfilled).
 class _StatusFilter extends StatelessWidget {
   const _StatusFilter({required this.value, required this.onChanged});
 
@@ -587,6 +605,8 @@ class _StatusFilter extends StatelessWidget {
     final options = [
       (OrderStatus.pending, l10n.incomingOrdersStatusPending),
       (OrderStatus.approved, l10n.approved),
+      (OrderStatus.inTransit, l10n.incomingOrdersStatusInTransit),
+      (OrderStatus.fulfilled, l10n.incomingOrdersStatusFulfilled),
     ];
     return Container(
       height: PosTokens.controlHeightSm,

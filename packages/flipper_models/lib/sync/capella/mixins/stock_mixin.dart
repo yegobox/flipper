@@ -841,12 +841,7 @@ mixin CapellaStockMixin implements StockInterface {
     // Add status filter if provided
     // When 'pending' is selected, include 'pending', 'processing' (in
     // production, modified UI) and 'partiallyApproved' (lines still to send).
-    if (filter == RequestStatus.pending) {
-      query +=
-          " AND (status = '${RequestStatus.pending}' OR status = '${RequestStatus.processing}' OR status = '${RequestStatus.partiallyApproved}')";
-    } else if (filter != 'all') {
-      query += ' AND status = :status';
-    }
+    query += stockRequestStatusClause(filter, openIncludesPartial: true);
 
     // Add ordering and limit
     query += ' ORDER BY createdAt DESC LIMIT :limit';
@@ -932,14 +927,11 @@ mixin CapellaStockMixin implements StockInterface {
     // Add status filter if provided
     // 'pending' is everything still open for the requester: pending,
     // processing, partly sent, and sent but not yet received (in transit).
-    if (filter == RequestStatus.pending) {
-      query +=
-          " AND (status = '${RequestStatus.pending}' OR status = '${RequestStatus.processing}'"
-          " OR status = '${RequestStatus.partiallyApproved}'"
-          " OR (status = '${RequestStatus.approved}' AND receiptRequired = true))";
-    } else if (filter != 'all') {
-      query += ' AND status = :status';
-    }
+    query += stockRequestStatusClause(
+      filter,
+      openIncludesPartial: true,
+      openIncludesInTransit: true,
+    );
 
     // Add ordering and limit
     query += ' ORDER BY createdAt DESC LIMIT :limit';
@@ -1025,12 +1017,7 @@ mixin CapellaStockMixin implements StockInterface {
       'limit': limit,
     };
 
-    if (status == RequestStatus.pending) {
-      query +=
-          " AND (status = '${RequestStatus.pending}' OR status = '${RequestStatus.processing}')";
-    } else if (status != 'all') {
-      query += ' AND status = :status';
-    }
+    query += stockRequestStatusClause(status);
 
     // For bounded (date-window) reports, apply the window to ALL candidates
     // before limiting, otherwise LIMIT would drop older in-window transfers.

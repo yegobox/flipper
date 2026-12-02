@@ -11,6 +11,7 @@ import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
 
 /// Right-hand pane of the desktop Orders page: one request in full, with its
 /// actions pinned to the bottom so Approve is always in reach however long
@@ -62,7 +63,7 @@ class OrdersRequestDetail extends StatelessWidget {
                       ),
                     ),
                   ),
-                  OrdersStatusChip(status: request.status),
+                  OrdersStatusChip(status: transferDisplayStatus(request)),
                 ],
               ),
               const SizedBox(height: 12),

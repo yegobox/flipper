@@ -13,6 +13,8 @@ import 'package:flipper_services/proxy.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
 
 /// HQ report: transfers / stock requests to a selected destination branch.
 /// Visual design matches `assets/Transfers Report (standalone).html`.
@@ -596,6 +598,16 @@ class _Toolbar extends StatelessWidget {
           label: context.flipperL10n.transfersReportStatusPending,
           icon: Icons.schedule,
         ),
+        OmSegOption(
+          value: RequestStatus.inTransit,
+          label: context.flipperL10n.transfersReportStatusInTransit,
+          icon: Icons.local_shipping_outlined,
+        ),
+        OmSegOption(
+          value: RequestStatus.fulfilled,
+          label: context.flipperL10n.transfersReportStatusFulfilled,
+          icon: Icons.inventory_2_outlined,
+        ),
       ],
     );
 
@@ -615,7 +627,11 @@ class _Toolbar extends StatelessWidget {
                 const SizedBox(height: 14),
                 dateBtn,
                 const SizedBox(height: 14),
-                statusSeg,
+                // Five options: scroll sideways rather than overflow a phone.
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: statusSeg,
+                ),
               ],
             )
           : Row(
@@ -655,10 +671,16 @@ class _TransferCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final status = transfer.status ?? RequestStatus.pending;
-    final approved = status == RequestStatus.approved;
+    final status = transferDisplayStatus(transfer);
+    final approved =
+        status == RequestStatus.approved || status == RequestStatus.fulfilled;
     final stamp = transfer.approvedAt ?? transfer.createdAt;
     final when = stamp != null ? dateTimeFmt.format(stamp.toLocal()) : '—';
+    // "Received on" is the receiver's confirmation when there is one.
+    final receivedAt = transfer.receivedAt;
+    final receivedWhen = receivedAt != null
+        ? dateTimeFmt.format(receivedAt.toLocal())
+        : when;
     final short = transfer.id.length > 8
         ? transfer.id.substring(0, 8).toUpperCase()
         : transfer.id.toUpperCase();
@@ -832,7 +854,13 @@ class _TransferCard extends StatelessWidget {
                       children: [
                         for (var i = 0; i < items.length; i++) ...[
                           if (i > 0) const SizedBox(height: 8),
-                          _ItemRow(item: items[i]),
+                          _ItemRow(
+                            item: items[i],
+                            receipt: transfer.receiptRequired == true
+                                ? (transfer.receipts[items[i].id] ??
+                                      const TransferLineReceipt())
+                                : null,
+                          ),
                         ],
                       ],
                     ),
@@ -873,7 +901,7 @@ class _TransferCard extends StatelessWidget {
                           iconBg: OmTokens.dateWash,
                           iconColor: OmTokens.dateIcon,
                           label: context.flipperL10n.transfersReportReceivedOn,
-                          value: when,
+                          value: receivedWhen,
                           valueColor: OmTokens.ink,
                         ),
                       ];
@@ -1025,9 +1053,12 @@ class _FlowStrip extends StatelessWidget {
 }
 
 class _ItemRow extends StatelessWidget {
-  const _ItemRow({required this.item});
+  const _ItemRow({required this.item, this.receipt});
 
   final TransactionItem item;
+
+  /// What the receiver confirmed, for two-step transfers; null otherwise.
+  final TransferLineReceipt? receipt;
 
   @override
   Widget build(BuildContext context) {
@@ -1043,9 +1074,33 @@ class _ItemRow extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              item.name,
-              style: OmTokens.text(fontSize: 14.5, fontWeight: FontWeight.w700),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.name,
+                  style: OmTokens.text(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (receipt != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      context.flipperL10n.transfersReportLineReceipt(
+                        receipt!.received,
+                        receipt!.lost,
+                      ),
+                      style: OmTokens.text(
+                        fontSize: 12.5,
+                        color: receipt!.lost > 0
+                            ? OmTokens.amber
+                            : OmTokens.muted,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
           Text(
@@ -1140,10 +1195,19 @@ class _StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final approved = status == RequestStatus.approved;
-    final bg = approved ? OmTokens.greenWash : OmTokens.amberWash;
-    final fg = approved ? OmTokens.greenStrong : OmTokens.amber;
-    final dot = approved ? OmTokens.green : OmTokens.amberDot;
+    final (bg, fg, dot) = switch (status) {
+      RequestStatus.approved || RequestStatus.fulfilled => (
+        OmTokens.greenWash,
+        OmTokens.greenStrong,
+        OmTokens.green,
+      ),
+      RequestStatus.inTransit => (
+        PosTokens.blueTint,
+        PosTokens.blue,
+        PosTokens.blue,
+      ),
+      _ => (OmTokens.amberWash, OmTokens.amber, OmTokens.amberDot),
+    };
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

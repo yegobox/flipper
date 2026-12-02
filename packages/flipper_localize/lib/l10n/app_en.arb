@@ -12266,6 +12266,19 @@
     "transfersReportStatusRejected": "Rejected",
     "transfersReportStatusFulfilled": "Fulfilled",
     "transfersReportStatusVoided": "Voided",
+    "transfersReportStatusInTransit": "In transit",
+    "transfersReportLineReceipt": "Received {received} · Lost {lost}",
+    "@transfersReportLineReceipt": {
+        "placeholders": {
+            "received": {
+                "type": "int"
+            },
+            "lost": {
+                "type": "int"
+            }
+        }
+    },
+    "transfersReportLostInTransit": "Lost in transit",
     "transfersReportItemCount": "{count, plural, =1{1 item} other{{count} items}}",
     "@transfersReportItemCount": {
         "placeholders": {
@@ -13732,6 +13745,7 @@
     "incomingOrdersStatusRejected": "Rejected",
     "incomingOrdersStatusFulfilled": "Fulfilled",
     "incomingOrdersStatusVoided": "Voided",
+    "incomingOrdersStatusInTransit": "In transit",
     "incomingOrdersOrderNoteHeading": "ORDER NOTE",
     "incomingOrdersProduce": "Produce",
     "incomingOrdersVoid": "Void",

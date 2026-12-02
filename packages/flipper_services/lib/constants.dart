@@ -45,8 +45,7 @@ class StockInOutType {
   static const String stockMovementOut = "13"; // Outgoing-Stock Movement
   static const String processingOut = "14"; // Outgoing-Processing
   static const String discarding = "15"; // Outgoing-Discarding
-  static const String adjustmentOut =
-      "16"; // Outgoing-Adjustment, this can be used when marking if item is damaged etc...
+  static const String adjustmentOut = "16"; // Outgoing-Adjustment, this can be used when marking if item is damaged etc...
 }
 
 class SalesSttsCd {
@@ -68,6 +67,10 @@ class RequestStatus {
   static const String fulfilled = 'fulfilled';
 
   static const voided = 'voided';
+
+  /// Display and filter value only, never stored: sent but not yet fully
+  /// received (see `transferDisplayStatus`).
+  static const String inTransit = 'inTransit';
 }
 
 /// Modules shown in User Management permission matrix (no "Custom Amount" — legacy product only).

@@ -42,7 +42,9 @@ import 'package:flipper_ui/flipper_ui.dart';
 /// overlay inset on desktop checkout.
 const double _kDesktopCheckoutBodyTopInset = 0.0;
 
-enum OrderStatus { pending, approved }
+/// Orders status filter. [inTransit] and [fulfilled] are the two-step
+/// transfer states (sent, not yet received / everything received).
+enum OrderStatus { pending, approved, inTransit, fulfilled }
 
 class CheckOut extends StatefulHookConsumerWidget {
   const CheckOut({Key? key, this.isBigScreen = false}) : super(key: key);

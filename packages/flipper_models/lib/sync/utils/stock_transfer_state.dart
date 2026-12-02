@@ -1,4 +1,5 @@
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_services/constants.dart';
 
 /// Read-only views over a transfer's dispatch and receipt state.
 ///
@@ -79,4 +80,37 @@ extension StockTransferDocFields on InventoryRequest {
     rraOutLegs = TransferRraLeg.parseAll(data['rraOutLegs']);
     rraInLegs = TransferRraLeg.parseAll(data['rraInLegs']);
   }
+}
+
+/// The status to show for [request]: [RequestStatus.inTransit] while any line
+/// is on the road, otherwise the stored status (pending when unset).
+String transferDisplayStatus(InventoryRequest request) =>
+    isTransferInTransit(request)
+    ? RequestStatus.inTransit
+    : (request.status ?? RequestStatus.pending);
+
+/// The ` AND …` status clause of a `stock_requests` query.
+///
+/// [filter] is `'all'`, a stored status (bound as `:status`),
+/// [RequestStatus.inTransit] (sent under the two-step flow and not marked
+/// fulfilled), or [RequestStatus.pending], meaning everything still open:
+/// pending and processing, plus partly sent ([openIncludesPartial]) and sent
+/// but not received ([openIncludesInTransit]).
+String stockRequestStatusClause(
+  String filter, {
+  bool openIncludesPartial = false,
+  bool openIncludesInTransit = false,
+}) {
+  const sent =
+      "(status = '${RequestStatus.approved}' "
+      "OR status = '${RequestStatus.partiallyApproved}')";
+  if (filter == 'all') return '';
+  if (filter == RequestStatus.inTransit) {
+    return ' AND receiptRequired = true AND $sent';
+  }
+  if (filter != RequestStatus.pending) return ' AND status = :status';
+  return " AND (status = '${RequestStatus.pending}'"
+      " OR status = '${RequestStatus.processing}'"
+      "${openIncludesPartial ? " OR status = '${RequestStatus.partiallyApproved}'" : ''}"
+      "${openIncludesInTransit ? " OR (status = '${RequestStatus.approved}' AND receiptRequired = true)" : ''})";
 }

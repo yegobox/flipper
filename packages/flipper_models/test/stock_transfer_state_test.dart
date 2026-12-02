@@ -1,5 +1,6 @@
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
+import 'package:flipper_services/constants.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 TransactionItem _line(String id, {int requested = 5, int approved = 5}) =>
@@ -151,6 +152,71 @@ void main() {
       expect(next.receipts.keys, ['a']);
       expect(r.receipts, isEmpty);
       expect(next.receiptRequired, isTrue);
+    });
+  });
+
+  group('transferDisplayStatus', () {
+    test('in transit while anything is on the road', () {
+      expect(transferDisplayStatus(_request()), RequestStatus.inTransit);
+    });
+
+    test('otherwise the stored status, pending when unset', () {
+      final received = _request(
+        items: [_line('a')],
+        receipts: {'a': const TransferLineReceipt(received: 5)},
+      )..status = RequestStatus.fulfilled;
+      expect(transferDisplayStatus(received), RequestStatus.fulfilled);
+      expect(
+        transferDisplayStatus(_request(receiptRequired: false)),
+        RequestStatus.pending,
+      );
+    });
+  });
+
+  group('stockRequestStatusClause', () {
+    test('all adds nothing; a stored status binds :status', () {
+      expect(stockRequestStatusClause('all'), '');
+      expect(
+        stockRequestStatusClause(RequestStatus.approved),
+        ' AND status = :status',
+      );
+    });
+
+    test('in transit = two-step and sent', () {
+      final clause = stockRequestStatusClause(RequestStatus.inTransit);
+      expect(clause, contains('receiptRequired = true'));
+      expect(clause, contains("status = 'approved'"));
+      expect(clause, contains("status = 'partiallyApproved'"));
+      expect(clause, isNot(contains(':status')));
+    });
+
+    test('pending widens per list', () {
+      final report = stockRequestStatusClause(RequestStatus.pending);
+      expect(report, contains("status = 'pending'"));
+      expect(report, contains("status = 'processing'"));
+      expect(report, isNot(contains('partiallyApproved')));
+      expect(report, isNot(contains('receiptRequired')));
+
+      final sender = stockRequestStatusClause(
+        RequestStatus.pending,
+        openIncludesPartial: true,
+      );
+      expect(sender, contains("status = 'partiallyApproved'"));
+      expect(sender, isNot(contains('receiptRequired')));
+
+      final requester = stockRequestStatusClause(
+        RequestStatus.pending,
+        openIncludesPartial: true,
+        openIncludesInTransit: true,
+      );
+      expect(
+        requester,
+        contains("(status = 'approved' AND receiptRequired = true)"),
+      );
+      expect(
+        '('.allMatches(requester).length,
+        ')'.allMatches(requester).length,
+      );
     });
   });
 }
