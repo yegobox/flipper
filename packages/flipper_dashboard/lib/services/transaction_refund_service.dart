@@ -79,7 +79,14 @@ class TransactionRefundService {
   /// ([ITransaction.purchaseCodeSkipped]); a sale signed before that was
   /// recorded follows the branch's current setting. Like Pay, it never asks
   /// when EBM won't sign the refund.
-  Future<bool> needsPurchaseCodeFor(ITransaction transaction) async {
+  ///
+  /// [ebmWillSign] is the signing state the caller already settled: the RRA
+  /// refund path passes true, so a failed signing lookup can't skip the code
+  /// on a refund that RRA signs anyway. Left out, it is looked up.
+  Future<bool> needsPurchaseCodeFor(
+    ITransaction transaction, {
+    bool? ebmWillSign,
+  }) async {
     // A phone saved as the TIN (older customers) is no TIN.
     final tin = rraBuyerTin(
       transaction.customerTin,
@@ -89,7 +96,7 @@ class TransactionRefundService {
     // A training refund is not fiscal: RWTax signs it without the buyer's
     // TIN or code, so a training sale never asks (older ones included).
     if (transaction.receiptType?.trim().toUpperCase() == 'TS') return false;
-    if (!await _ebmWillSign()) return false;
+    if (!(ebmWillSign ?? await _ebmWillSign())) return false;
     final skipped = transaction.purchaseCodeSkipped;
     if (skipped != null) return !skipped;
     return _purchaseCodeRequired();
@@ -295,7 +302,9 @@ class TransactionRefundService {
     BuildContext? context,
   }) async {
     final transaction = request.transaction;
-    if (await needsPurchaseCodeFor(transaction)) {
+    // [execute] only comes here with EBM on (read by [requireEbmStatus],
+    // which blocks when unknown): this refund is signed.
+    if (await needsPurchaseCodeFor(transaction, ebmWillSign: true)) {
       final gotCode = requestPurchaseCode != null
           ? await requestPurchaseCode()
           : (context != null ? await showPurchaseCodeDialog(context) : false);
