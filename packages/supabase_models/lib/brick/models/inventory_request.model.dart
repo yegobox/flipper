@@ -122,12 +122,12 @@ class InventoryRequest {
     this.handedOverBy,
     this.handoverOverrideBy,
     this.handoverOverrideReason,
-  }) : id = id ?? const Uuid().v4(),
-       destVariants = destVariants ?? {},
-       receipts = receipts ?? {},
-       receiptClaims = receiptClaims ?? [],
-       rraOutLegs = rraOutLegs ?? [],
-       rraInLegs = rraInLegs ?? [];
+  })  : id = id ?? const Uuid().v4(),
+        destVariants = destVariants ?? {},
+        receipts = receipts ?? {},
+        receiptClaims = receiptClaims ?? [],
+        rraOutLegs = rraOutLegs ?? [],
+        rraInLegs = rraInLegs ?? [];
 
   Future<InventoryRequest> copyWith({
     Branch? branch,
