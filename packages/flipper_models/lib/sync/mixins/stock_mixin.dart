@@ -12,6 +12,7 @@ import 'package:talker/talker.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:supabase_models/brick/models/all_models.dart' as models;
+
 // import 'package:cbl/cbl.dart'
 //     if (dart.library.html) 'package:flipper_services/DatabaseProvider.dart';
 
@@ -58,7 +59,8 @@ mixin StockMixin implements StockInterface {
   Future<Stock?> _healMissingStockDocument(String stockId) async {
     Variant? variant;
     try {
-      variant = await ProxyService.legacyStrategy.getVariant(stockId: stockId) ??
+      variant =
+          await ProxyService.legacyStrategy.getVariant(stockId: stockId) ??
           await ProxyService.getStrategy(
             Strategy.capella,
           ).getVariant(stockId: stockId);
@@ -163,9 +165,7 @@ mixin StockMixin implements StockInterface {
         lastTouched: stock.lastTouched,
       );
     } catch (e, st) {
-      talker.warning(
-        'updateStock Capella mirror failed for $stockId: $e\n$st',
-      );
+      talker.warning('updateStock Capella mirror failed for $stockId: $e\n$st');
     }
   }
 
@@ -245,9 +245,9 @@ mixin StockMixin implements StockInterface {
     if (requestId == null || requestId.isEmpty) {
       return [];
     }
-    return ProxyService.getStrategy(Strategy.capella).requests(
-      requestId: requestId,
-    );
+    return ProxyService.getStrategy(
+      Strategy.capella,
+    ).requests(requestId: requestId);
   }
 
   @override
@@ -310,6 +310,10 @@ mixin StockMixin implements StockInterface {
     required String requestId,
     required String transactionItemId,
     int? quantityApproved,
+
+    /// Added to the stored quantityApproved, read inside the same
+    /// read-modify-write, so a second approval never overwrites the first.
+    int? addQuantityApproved,
     int? quantityRequested,
     bool? ignoreForReport,
   }) async {
@@ -317,6 +321,7 @@ mixin StockMixin implements StockInterface {
       requestId: requestId,
       transactionItemId: transactionItemId,
       quantityApproved: quantityApproved,
+      addQuantityApproved: addQuantityApproved,
       quantityRequested: quantityRequested,
       ignoreForReport: ignoreForReport,
     );

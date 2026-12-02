@@ -5903,6 +5903,13 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get stockApprovalProcessFailed => 'Gutunganya kwemeza ntibyakunze';
 
   @override
+  String get stockApprovalAlreadyHandled =>
+      'Iki cyifuzo cyamaze kwemezwa cyangwa gufungwa';
+
+  @override
+  String get stockApprovalInProgress => 'Iki cyifuzo kiri kwemezwa';
+
+  @override
   String get exportDataTotalLabel => 'Igiteranyo:';
 
   @override
@@ -16120,6 +16127,11 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   @override
   String incomingOrdersSelectedCount(int count) {
     return '$count byatoranyijwe';
+  }
+
+  @override
+  String incomingOrdersBulkSummary(int approved, int attention, int failed) {
+    return '$approved byemejwe · $attention bikeneye kurebwa · $failed byanze';
   }
 
   @override

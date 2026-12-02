@@ -5857,6 +5857,14 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get stockApprovalProcessFailed => 'Failed to process approval';
 
   @override
+  String get stockApprovalAlreadyHandled =>
+      'This request was already approved or closed';
+
+  @override
+  String get stockApprovalInProgress =>
+      'This request is already being approved';
+
+  @override
   String get exportDataTotalLabel => 'Total:';
 
   @override
@@ -15972,6 +15980,17 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   @override
   String incomingOrdersSelectedCount(int count) {
     return '$count selected';
+  }
+
+  @override
+  String incomingOrdersBulkSummary(int approved, int attention, int failed) {
+    String _temp0 = intl.Intl.pluralLogic(
+      attention,
+      locale: localeName,
+      other: '$attention need your attention',
+      one: '1 needs your attention',
+    );
+    return '$approved approved · $_temp0 · $failed failed';
   }
 
   @override

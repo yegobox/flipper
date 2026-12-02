@@ -34,9 +34,12 @@ class ActionRow extends ConsumerWidget
     final isFullyApproved = request.status == RequestStatus.approved;
     final isProcessing = request.status == RequestStatus.processing;
     final isPending = request.status == RequestStatus.pending;
+    // A partly approved request still has lines to send, so it keeps Approve
+    // (Void stays off: some stock already moved).
+    final isPartial = request.status == RequestStatus.partiallyApproved;
 
     // Approved history / non-actionable: no footer (handoff §6).
-    if (isFullyApproved || (!isPending && !isProcessing)) {
+    if (isFullyApproved || (!isPending && !isProcessing && !isPartial)) {
       return const SizedBox.shrink();
     }
 
