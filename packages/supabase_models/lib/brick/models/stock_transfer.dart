@@ -29,17 +29,18 @@ class TransferLineReceipt {
     int? received,
     int? lost,
     String? destVariantId,
-  }) => TransferLineReceipt(
-    received: received ?? this.received,
-    lost: lost ?? this.lost,
-    destVariantId: destVariantId ?? this.destVariantId,
-  );
+  }) =>
+      TransferLineReceipt(
+        received: received ?? this.received,
+        lost: lost ?? this.lost,
+        destVariantId: destVariantId ?? this.destVariantId,
+      );
 
   Map<String, dynamic> toMap() => {
-    'received': received,
-    'lost': lost,
-    if (destVariantId != null) 'destVariantId': destVariantId,
-  };
+        'received': received,
+        'lost': lost,
+        if (destVariantId != null) 'destVariantId': destVariantId,
+      };
 
   static TransferLineReceipt fromMap(Map<dynamic, dynamic> map) =>
       TransferLineReceipt(
@@ -131,36 +132,37 @@ class TransferReceiptClaim {
     String? stockId,
     bool? linked,
     bool? rraSettled,
-  }) => TransferReceiptClaim(
-    id: id,
-    lineId: lineId,
-    received: received,
-    lost: lost,
-    device: device,
-    batch: batch,
-    at: at,
-    credited: credited ?? this.credited,
-    voided: voided ?? this.voided,
-    destVariantId: destVariantId ?? this.destVariantId,
-    stockId: stockId ?? this.stockId,
-    linked: linked ?? this.linked,
-    rraSettled: rraSettled ?? this.rraSettled,
-  );
+  }) =>
+      TransferReceiptClaim(
+        id: id,
+        lineId: lineId,
+        received: received,
+        lost: lost,
+        device: device,
+        batch: batch,
+        at: at,
+        credited: credited ?? this.credited,
+        voided: voided ?? this.voided,
+        destVariantId: destVariantId ?? this.destVariantId,
+        stockId: stockId ?? this.stockId,
+        linked: linked ?? this.linked,
+        rraSettled: rraSettled ?? this.rraSettled,
+      );
 
   Map<String, dynamic> toMap() => {
-    'line': lineId,
-    'received': received,
-    'lost': lost,
-    'device': device,
-    'batch': batch,
-    'at': at.toIso8601String(),
-    'credited': credited,
-    'voided': voided,
-    if (destVariantId != null) 'destVariantId': destVariantId,
-    if (stockId != null) 'stockId': stockId,
-    'linked': linked,
-    'rraSettled': rraSettled,
-  };
+        'line': lineId,
+        'received': received,
+        'lost': lost,
+        'device': device,
+        'batch': batch,
+        'at': at.toIso8601String(),
+        'credited': credited,
+        'voided': voided,
+        if (destVariantId != null) 'destVariantId': destVariantId,
+        if (stockId != null) 'stockId': stockId,
+        'linked': linked,
+        'rraSettled': rraSettled,
+      };
 
   static TransferReceiptClaim? fromField(String field, dynamic value) {
     if (!field.startsWith(fieldPrefix) || value is! Map) return null;
@@ -173,8 +175,7 @@ class TransferReceiptClaim {
       lost: (value['lost'] as num?)?.toInt() ?? 0,
       device: value['device']?.toString() ?? '',
       batch: value['batch']?.toString() ?? '',
-      at:
-          DateTime.tryParse(value['at']?.toString() ?? '') ??
+      at: DateTime.tryParse(value['at']?.toString() ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       credited: value['credited'] == true,
       voided: value['voided'] == true,
@@ -237,11 +238,11 @@ class TransferRraLegLine {
   final String name;
 
   Map<String, dynamic> toMap() => {
-    'itemId': itemId,
-    'variantId': variantId,
-    'qty': qty,
-    'name': name,
-  };
+        'itemId': itemId,
+        'variantId': variantId,
+        'qty': qty,
+        'name': name,
+      };
 
   static TransferRraLegLine fromMap(Map<dynamic, dynamic> map) =>
       TransferRraLegLine(
@@ -322,52 +323,53 @@ class TransferRraLeg {
     String? error,
     DateTime? attemptedAt,
     List<TransferRraLegLine>? lines,
-  }) => TransferRraLeg(
-    id: id,
-    kind: kind,
-    branchId: branchId,
-    sarNo: sarNo,
-    orgSarNo: orgSarNo,
-    lines: lines ?? this.lines,
-    status: status ?? this.status,
-    error: error,
-    attemptedAt: attemptedAt ?? this.attemptedAt,
-  );
+  }) =>
+      TransferRraLeg(
+        id: id,
+        kind: kind,
+        branchId: branchId,
+        sarNo: sarNo,
+        orgSarNo: orgSarNo,
+        lines: lines ?? this.lines,
+        status: status ?? this.status,
+        error: error,
+        attemptedAt: attemptedAt ?? this.attemptedAt,
+      );
 
   Map<String, dynamic> toMap() => {
-    'id': id,
-    'kind': kind,
-    'branchId': branchId,
-    'sarNo': sarNo,
-    if (orgSarNo != null) 'orgSarNo': orgSarNo,
-    'lines': [for (final l in lines) l.toMap()],
-    'status': status,
-    if (error != null) 'error': error,
-    if (attemptedAt != null) 'attemptedAt': attemptedAt!.toIso8601String(),
-  };
+        'id': id,
+        'kind': kind,
+        'branchId': branchId,
+        'sarNo': sarNo,
+        if (orgSarNo != null) 'orgSarNo': orgSarNo,
+        'lines': [for (final l in lines) l.toMap()],
+        'status': status,
+        if (error != null) 'error': error,
+        if (attemptedAt != null) 'attemptedAt': attemptedAt!.toIso8601String(),
+      };
 
   static TransferRraLeg fromMap(Map<dynamic, dynamic> map) => TransferRraLeg(
-    id: map['id']?.toString() ?? '',
-    kind: map['kind']?.toString() ?? outKind,
-    branchId: map['branchId']?.toString() ?? '',
-    sarNo: (map['sarNo'] as num?)?.toInt() ?? 0,
-    orgSarNo: (map['orgSarNo'] as num?)?.toInt(),
-    lines: [
-      if (map['lines'] is List)
-        for (final l in map['lines'] as List)
-          if (l is Map) TransferRraLegLine.fromMap(l),
-    ],
-    status: map['status']?.toString() ?? pending,
-    error: map['error']?.toString(),
-    attemptedAt: map['attemptedAt'] == null
-        ? null
-        : DateTime.tryParse(map['attemptedAt'].toString()),
-  );
+        id: map['id']?.toString() ?? '',
+        kind: map['kind']?.toString() ?? outKind,
+        branchId: map['branchId']?.toString() ?? '',
+        sarNo: (map['sarNo'] as num?)?.toInt() ?? 0,
+        orgSarNo: (map['orgSarNo'] as num?)?.toInt(),
+        lines: [
+          if (map['lines'] is List)
+            for (final l in map['lines'] as List)
+              if (l is Map) TransferRraLegLine.fromMap(l),
+        ],
+        status: map['status']?.toString() ?? pending,
+        error: map['error']?.toString(),
+        attemptedAt: map['attemptedAt'] == null
+            ? null
+            : DateTime.tryParse(map['attemptedAt'].toString()),
+      );
 
   /// Parses an `rraOutLegs` / `rraInLegs` field; bad entries are skipped.
   static List<TransferRraLeg> parseAll(dynamic raw) => [
-    if (raw is List)
-      for (final l in raw)
-        if (l is Map) fromMap(l),
-  ];
+        if (raw is List)
+          for (final l in raw)
+            if (l is Map) fromMap(l),
+      ];
 }
