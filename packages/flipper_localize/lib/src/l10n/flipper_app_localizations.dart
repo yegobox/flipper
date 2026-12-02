@@ -6503,6 +6503,18 @@ abstract class FlipperAppLocalizations {
   /// **'Let customers bring items back from a completed sale and take others. Stock, sales and the books stay correct.'**
   String get adminSaleExchangeSubtitle;
 
+  /// No description provided for @adminOwnBranchesOnlyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Only show my own branches'**
+  String get adminOwnBranchesOnlyTitle;
+
+  /// No description provided for @adminOwnBranchesOnlySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'When ordering stock, list only the branches of this business. Turn off to also find branches of other businesses on Flipper.'**
+  String get adminOwnBranchesOnlySubtitle;
+
   /// No description provided for @exchangeItemButton.
   ///
   /// In en, this message translates to:

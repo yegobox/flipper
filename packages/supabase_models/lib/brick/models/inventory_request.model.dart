@@ -91,12 +91,12 @@ class InventoryRequest {
     this.receivedBy,
     List<TransferRraLeg>? rraOutLegs,
     List<TransferRraLeg>? rraInLegs,
-  }) : id = id ?? const Uuid().v4(),
-       destVariants = destVariants ?? {},
-       receipts = receipts ?? {},
-       receiptClaims = receiptClaims ?? [],
-       rraOutLegs = rraOutLegs ?? [],
-       rraInLegs = rraInLegs ?? [];
+  })  : id = id ?? const Uuid().v4(),
+        destVariants = destVariants ?? {},
+        receipts = receipts ?? {},
+        receiptClaims = receiptClaims ?? [],
+        rraOutLegs = rraOutLegs ?? [],
+        rraInLegs = rraInLegs ?? [];
 
   Future<InventoryRequest> copyWith({
     Branch? branch,

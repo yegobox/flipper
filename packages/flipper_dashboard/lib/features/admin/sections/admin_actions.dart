@@ -56,6 +56,12 @@ abstract final class AdminActions {
   static Future<void> setSaleExchange(bool value) => _settings
       .toggleSaleExchange(enabled: value, businessId: _box.getBusinessId()!);
 
+  static Future<void> setShowOnlyOwnBranches(bool value) =>
+      _settings.toggleShowOnlyOwnBranches(
+        enabled: value,
+        businessId: _box.getBusinessId()!,
+      );
+
   /// Turning the PIN on sets one first if there is none; turning it off asks
   /// for the current one.
   static Future<void> setAdminPinEnabled(
