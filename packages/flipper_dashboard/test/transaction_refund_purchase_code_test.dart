@@ -74,6 +74,19 @@ void main() {
     },
   );
 
+  test('a training sale never asks, even with a TIN on it', () async {
+    final training = _sale(customerTin: '999941411')..receiptType = 'TS';
+    expect(
+      await _service(required: true).needsPurchaseCodeFor(training),
+      isFalse,
+    );
+    training.purchaseCodeSkipped = false;
+    expect(
+      await _service(required: true).needsPurchaseCodeFor(training),
+      isFalse,
+    );
+  });
+
   test('never asks when EBM will not sign the refund', () async {
     // Pay skips the code when EBM won't sign; the refund and copy match it.
     expect(

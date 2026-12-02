@@ -2331,6 +2331,9 @@ bool purchaseCodeRequiredFor(
   Ebm? ebm, {
   String? receiptType,
 }) {
+  // A training refund is not fiscal and never asks for the code, so it never
+  // sends one either (not even one an earlier refund left in the box).
+  if (receiptType == 'TR') return false;
   final branchRequires = ebm?.requiresPurchaseCode ?? true;
   if (_saleReceiptTypes.contains(receiptType)) return branchRequires;
   return switch (transaction.purchaseCodeSkipped) {

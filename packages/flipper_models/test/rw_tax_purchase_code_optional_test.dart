@@ -126,6 +126,33 @@ void main() {
     });
   });
 
+  group('purchaseCodeRequiredFor a training refund', () {
+    test('never sends the code, whatever the sale or branch says', () {
+      for (final skipped in [null, false, true]) {
+        expect(
+          purchaseCodeRequiredFor(
+            _sale(purchaseCodeSkipped: skipped),
+            _ebm(),
+            receiptType: 'TR',
+          ),
+          isFalse,
+          reason: 'purchaseCodeSkipped=$skipped',
+        );
+      }
+    });
+
+    test('a normal refund still follows the sale', () {
+      expect(
+        purchaseCodeRequiredFor(
+          _sale(purchaseCodeSkipped: false),
+          _ebm(purchaseCodeRequired: false),
+          receiptType: 'NR',
+        ),
+        isTrue,
+      );
+    });
+  });
+
   group('purchaseCodeRequiredFor a sale', () {
     test('a sale follows the branch now, not a shape a failed sign left', () {
       // A first attempt recorded "skipped" in memory, RRA failed, and the

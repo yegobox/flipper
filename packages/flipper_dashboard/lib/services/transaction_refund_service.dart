@@ -81,6 +81,9 @@ class TransactionRefundService {
   Future<bool> needsPurchaseCodeFor(ITransaction transaction) async {
     final tin = transaction.customerTin?.trim() ?? '';
     if (tin.isEmpty) return false;
+    // A training refund is not fiscal: RWTax signs it without the buyer's
+    // TIN or code, so a training sale never asks (older ones included).
+    if (transaction.receiptType?.trim().toUpperCase() == 'TS') return false;
     if (!await _ebmWillSign()) return false;
     final skipped = transaction.purchaseCodeSkipped;
     if (skipped != null) return !skipped;
