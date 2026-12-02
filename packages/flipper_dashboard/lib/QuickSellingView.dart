@@ -1413,7 +1413,7 @@ class _QuickSellingViewState extends ConsumerState<QuickSellingView>
       final destName = dest.name ?? context.flipperL10n.branch;
       showSuccessNotification(
         context,
-        context.flipperL10n.transferredItemsToBranch(items.length, destName),
+        context.flipperL10n.sentItemsToBranch(items.length, destName),
       );
 
       ref.read(checkoutCartModeProvider.notifier).state = CheckoutCartMode.sale;

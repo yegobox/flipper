@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // ignore_for_file: unused_result
 
 import 'package:flipper_localize/flipper_localize.dart';
@@ -12,6 +14,7 @@ import 'package:flipper_dashboard/features/incoming_orders/widgets/request_card.
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/providers/active_branch_provider.dart';
 import 'package:flipper_models/providers/orders_provider.dart';
+import 'package:flipper_models/sync/utils/branch_transfer_rra.dart';
 import 'package:flipper_models/view_models/mixins/riverpod_states.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flutter/material.dart';
@@ -47,6 +50,18 @@ class IncomingOrdersScreen extends HookConsumerWidget {
       outgoingStockRequestsProvider(status: status, search: search),
     );
     final branchAsync = ref.watch(activeBranchProvider);
+    // Re-send this branch's transfer RRA legs that never went through, once
+    // per opening of Orders (and per branch). Never awaited: the screen does
+    // not wait on the tax server.
+    // The active branch's id is the one requests carry as mainBranchId /
+    // subBranchId; the effect re-runs when the branch changes.
+    final sweepBranchId = branchAsync.value?.id;
+    useEffect(() {
+      if (sweepBranchId != null && sweepBranchId.isNotEmpty) {
+        unawaited(retryPendingTransferLegs(branchId: sweepBranchId));
+      }
+      return null;
+    }, [sweepBranchId]);
 
     final shopAvailable = ref.watch(onlineShopAvailableProvider);
     // The Online tab goes away when the shop does (e.g. the business turned

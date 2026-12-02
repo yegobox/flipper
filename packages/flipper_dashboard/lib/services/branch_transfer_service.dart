@@ -10,11 +10,12 @@ import 'package:flipper_services/proxy.dart';
 import 'package:flipper_services/sms/sms_notification_service.dart';
 import 'package:flutter/material.dart';
 
-/// Creates an outgoing branch transfer from the POS sale cart and auto-approves
-/// so source stock decrements and destination stock increases.
+/// Creates an outgoing branch transfer from the POS sale cart and dispatches it
+/// at once: source stock decrements now, and the destination's stock goes up
+/// when that branch confirms receipt ([StockTransferReceiveLogic]).
 ///
-/// Missing destination variants are created via [StockRequestApprovalLogic]
-/// (`VariantBranch` + new [Variant] + [Stock]).
+/// Missing destination variants are prepared at dispatch via
+/// [StockRequestApprovalLogic] (`VariantBranch` + new [Variant]).
 class BranchTransferService with StockRequestApprovalLogic {
   /// Clamps each line to `1…on-hand`, creates [InventoryRequest]
   /// (`main` = source, `sub` = destination), then auto-approves.
@@ -165,7 +166,7 @@ class BranchTransferService with StockRequestApprovalLogic {
     return requestId;
   }
 
-  /// Destination SMS only. Source UI uses the POS bottom snackbar — do not fire
+  /// Destination SMS (stock on the way). Source UI uses the POS bottom snackbar — do not fire
   /// an in-app stock-transfer banner here (that was stacking on the snackbar).
   Future<void> _notifyTransferCompleted({
     required String requestId,
@@ -182,7 +183,7 @@ class BranchTransferService with StockRequestApprovalLogic {
       final sourcePhone = sourceConfig?.smsPhoneNumber ?? '';
       await SmsNotificationService.sendOrderRequestNotification(
         receiverBranchId: destinationBranchId,
-        orderDetails: l10n.branchTransferSmsReceived(itemCount, requestId),
+        orderDetails: l10n.branchTransferSmsOnTheWay(itemCount, requestId),
         requesterPhone: sourcePhone,
       );
     } catch (e, s) {

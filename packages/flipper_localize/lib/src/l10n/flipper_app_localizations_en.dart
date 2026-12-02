@@ -5861,6 +5861,101 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       'This request was already approved or closed';
 
   @override
+  String get stockApprovalDispatched =>
+      'Stock sent. The other branch confirms it when it arrives.';
+
+  @override
+  String stockApprovalSmsDispatched(String reference) {
+    return 'Your stock request #$reference is on the way. Confirm it in Orders when it arrives.';
+  }
+
+  @override
+  String get transferReceive => 'Receive';
+
+  @override
+  String get transferReceiveTitle => 'Confirm what arrived';
+
+  @override
+  String get transferReceiveHint =>
+      'Enter how many of each item arrived. Anything missing is recorded as lost in transit.';
+
+  @override
+  String transferReceiveSent(int count) {
+    return 'Sent: $count';
+  }
+
+  @override
+  String get transferReceiveArrived => 'Arrived';
+
+  @override
+  String transferReceiveLost(int count) {
+    return 'Lost in transit: $count';
+  }
+
+  @override
+  String get transferReceiveConfirm => 'Confirm receipt';
+
+  @override
+  String transferReceived(int count) {
+    return 'Received $count item(s)';
+  }
+
+  @override
+  String transferReceivedWithLoss(int received, int lost) {
+    return 'Received $received; $lost recorded as lost in transit';
+  }
+
+  @override
+  String get transferNothingToReceive =>
+      'Nothing left to receive on this transfer';
+
+  @override
+  String get transferReceivePartialFailure =>
+      'Some items could not be received. Try again.';
+
+  @override
+  String get transferRetryEbm => 'Retry EBM sync';
+
+  @override
+  String get transferEbmSynced => 'EBM sync done';
+
+  @override
+  String get transferEbmStillFailing =>
+      'EBM sync still failing. It will retry later.';
+
+  @override
+  String stockTransferSmsReceivedRef(String reference) {
+    return 'Transfer #$reference';
+  }
+
+  @override
+  String stockTransferSmsReceivedWithLoss(
+    String reference,
+    int received,
+    int lost,
+  ) {
+    return 'Transfer #$reference ($received received, $lost lost in transit)';
+  }
+
+  @override
+  String sentItemsToBranch(int count, String branch) {
+    return 'Sent $count item(s) to $branch. They confirm when it arrives.';
+  }
+
+  @override
+  String branchTransferSmsOnTheWay(int count, String requestId) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Stock transfer: $count items are on the way from another branch (#$requestId). Confirm them in Orders when they arrive.',
+      one:
+          'Stock transfer: 1 item is on the way from another branch (#$requestId). Confirm it in Orders when it arrives.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get exportDataTotalLabel => 'Total:';
 
   @override

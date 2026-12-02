@@ -5907,6 +5907,101 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       'Iki cyifuzo cyamaze kwemezwa cyangwa gufungwa';
 
   @override
+  String get stockApprovalDispatched =>
+      'Ibicuruzwa byoherejwe. Irindi shami rizemeza ko byageze.';
+
+  @override
+  String stockApprovalSmsDispatched(String reference) {
+    return 'Icyifuzo cyawe cy\'ibicuruzwa #$reference kiri mu nzira. Kemeze muri Orders nikigera.';
+  }
+
+  @override
+  String get transferReceive => 'Akira';
+
+  @override
+  String get transferReceiveTitle => 'Emeza ibyageze';
+
+  @override
+  String get transferReceiveHint =>
+      'Andika umubare wa buri gicuruzwa cyageze. Ibibura byandikwa nk\'ibyabuze mu nzira.';
+
+  @override
+  String transferReceiveSent(int count) {
+    return 'Byoherejwe: $count';
+  }
+
+  @override
+  String get transferReceiveArrived => 'Byageze';
+
+  @override
+  String transferReceiveLost(int count) {
+    return 'Byabuze mu nzira: $count';
+  }
+
+  @override
+  String get transferReceiveConfirm => 'Emeza ko byageze';
+
+  @override
+  String transferReceived(int count) {
+    return 'Byakiriwe: $count';
+  }
+
+  @override
+  String transferReceivedWithLoss(int received, int lost) {
+    return 'Byakiriwe $received; $lost byanditswe nk\'ibyabuze mu nzira';
+  }
+
+  @override
+  String get transferNothingToReceive =>
+      'Nta kindi gisigaye cyo kwakira kuri iri yoherezwa';
+
+  @override
+  String get transferReceivePartialFailure =>
+      'Ibicuruzwa bimwe ntibyakiriwe. Ongera ugerageze.';
+
+  @override
+  String get transferRetryEbm => 'Ongera wohereze kuri EBM';
+
+  @override
+  String get transferEbmSynced => 'Byoherejwe kuri EBM';
+
+  @override
+  String get transferEbmStillFailing =>
+      'Kohereza kuri EBM biracyanga. Bizongera kugeragezwa nyuma.';
+
+  @override
+  String stockTransferSmsReceivedRef(String reference) {
+    return 'Iyoherezwa #$reference';
+  }
+
+  @override
+  String stockTransferSmsReceivedWithLoss(
+    String reference,
+    int received,
+    int lost,
+  ) {
+    return 'Iyoherezwa #$reference ($received byakiriwe, $lost byabuze mu nzira)';
+  }
+
+  @override
+  String sentItemsToBranch(int count, String branch) {
+    return 'Byoherejwe kuri $branch: $count. Bazemeza nibigera.';
+  }
+
+  @override
+  String branchTransferSmsOnTheWay(int count, String requestId) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Iyoherezwa: ibicuruzwa $count biri mu nzira bivuye mu rindi shami (#$requestId). Byemeze muri Orders nibigera.',
+      one:
+          'Iyoherezwa: igicuruzwa 1 kiri mu nzira kivuye mu rindi shami (#$requestId). Cyemeze muri Orders nikigera.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get exportDataTotalLabel => 'Igiteranyo:';
 
   @override

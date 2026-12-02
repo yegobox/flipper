@@ -1,5 +1,6 @@
 import 'package:supabase_models/brick/models/branch.model.dart';
 import 'package:supabase_models/brick/models/financing.model.dart';
+import 'package:supabase_models/brick/models/stock_transfer.dart';
 import 'package:supabase_models/brick/models/transactionItem.model.dart';
 import 'package:uuid/uuid.dart';
 
@@ -37,6 +38,24 @@ class InventoryRequest {
   Branch? branch;
   // the requester same as subBranchId but this will use uuid representation of the subBranchId
   String? branchId;
+
+  // --- two-step transfer (see stock_transfer.dart) -------------------------
+  // Sender-owned: set at the first dispatch. Without it (requests approved
+  // before the receive step existed) the receiver was credited at approval.
+  bool? receiptRequired;
+
+  /// Sender-owned: request line id -> the receiver's own variant id, prepared
+  /// at dispatch so the receiving device never needs the sender's variants.
+  Map<String, String> destVariants;
+
+  /// Receiver-owned: request line id -> what arrived / was lost.
+  Map<String, TransferLineReceipt> receipts;
+  DateTime? receivedAt;
+  String? receivedBy;
+
+  /// RRA stock movements: `13` legs posted by the sender, `04` by the receiver.
+  List<TransferRraLeg> rraOutLegs;
+  List<TransferRraLeg> rraInLegs;
   InventoryRequest({
     String? id,
     this.mainBranchId,
@@ -60,12 +79,24 @@ class InventoryRequest {
     this.financing,
     this.approvedBy,
     this.approvedAt,
-  }) : id = id ?? const Uuid().v4();
+    this.receiptRequired,
+    Map<String, String>? destVariants,
+    Map<String, TransferLineReceipt>? receipts,
+    this.receivedAt,
+    this.receivedBy,
+    List<TransferRraLeg>? rraOutLegs,
+    List<TransferRraLeg>? rraInLegs,
+  }) : id = id ?? const Uuid().v4(),
+       destVariants = destVariants ?? {},
+       receipts = receipts ?? {},
+       rraOutLegs = rraOutLegs ?? [],
+       rraInLegs = rraInLegs ?? [];
 
-  Future<InventoryRequest> copyWith(
-      {Branch? branch,
-      Financing? financing,
-      List<TransactionItem>? transactionItems}) async {
+  Future<InventoryRequest> copyWith({
+    Branch? branch,
+    Financing? financing,
+    List<TransactionItem>? transactionItems,
+  }) async {
     return InventoryRequest(
       id: id,
       mainBranchId: mainBranchId,
@@ -89,6 +120,36 @@ class InventoryRequest {
       branch: branch ?? this.branch,
       approvedBy: approvedBy,
       approvedAt: approvedAt,
+      receiptRequired: receiptRequired,
+      destVariants: Map.of(destVariants),
+      receipts: Map.of(receipts),
+      receivedAt: receivedAt,
+      receivedBy: receivedBy,
+      rraOutLegs: List.of(rraOutLegs),
+      rraInLegs: List.of(rraInLegs),
     );
   }
+
+  /// A copy with [next] as its receipts, for working out receipt state
+  /// (status, lines, legs and branch ids; not financing or delivery fields).
+  InventoryRequest copyWithReceipts(Map<String, TransferLineReceipt> next) =>
+      InventoryRequest(
+        id: id,
+        mainBranchId: mainBranchId,
+        subBranchId: subBranchId,
+        branchId: branchId,
+        createdAt: createdAt,
+        status: status,
+        transactionItems: transactionItems,
+        updatedAt: updatedAt,
+        approvedBy: approvedBy,
+        approvedAt: approvedAt,
+        receiptRequired: receiptRequired,
+        destVariants: destVariants,
+        receipts: next,
+        receivedAt: receivedAt,
+        receivedBy: receivedBy,
+        rraOutLegs: rraOutLegs,
+        rraInLegs: rraInLegs,
+      );
 }

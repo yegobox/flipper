@@ -105,6 +105,7 @@ void main() {
     late MockSyncStrategy strategy;
     late MockBox box;
     late InventoryRequest stored;
+    late List<Map<String, dynamic>> fieldWrites;
 
     setUpAll(() {
       registerFallbackValue(<Variant>[]);
@@ -194,6 +195,17 @@ void main() {
           approvedAt: any(named: 'approvedAt'),
         ),
       ).thenAnswer((_) async {});
+      fieldWrites = [];
+      when(
+        () => capella.updateStockRequestFields(
+          requestId: any(named: 'requestId'),
+          fields: any(named: 'fields'),
+        ),
+      ).thenAnswer((inv) async {
+        fieldWrites.add(
+          Map<String, dynamic>.from(inv.namedArguments[#fields] as Map),
+        );
+      });
     });
 
     tearDown(() async => getIt.reset());
@@ -266,6 +278,65 @@ void main() {
         ).called(1);
       },
     );
+
+    testWidgets(
+      'a new request sends the stock: sender down, receiver waits for Receive',
+      (tester) async {
+        stored = _request(status: RequestStatus.pending, approved: 0);
+
+        final ok = await run(tester, stored);
+        expect(ok, isTrue);
+
+        // Two-step flow starts before any stock moves.
+        expect(fieldWrites.first, {'receiptRequired': true});
+        // Sender's 5 leave now.
+        verify(
+          () => capella.updateStock(
+            stockId: _srcStockId,
+            currentStock: -5,
+            appending: true,
+            lastTouched: any(named: 'lastTouched'),
+            ebmSynced: false,
+          ),
+        ).called(1);
+        // The receiver's stock is not touched at dispatch.
+        verifyNever(() => capella.getStockById(id: _dstStockId));
+        verifyNever(
+          () => capella.updateStock(
+            stockId: _dstStockId,
+            currentStock: any(named: 'currentStock'),
+            appending: any(named: 'appending'),
+            lastTouched: any(named: 'lastTouched'),
+            ebmSynced: any(named: 'ebmSynced'),
+          ),
+        );
+        // Its variant is recorded so its device can receive.
+        expect(
+          fieldWrites.any((w) => w['destVariants']?['line-1'] == 'vDst'),
+          isTrue,
+        );
+      },
+    );
+
+    testWidgets('an old half-approved request finishes the one-step way', (
+      tester,
+    ) async {
+      // approved 3 and no receiptRequired: an older app already gave the
+      // receiver those 3. The rest goes straight to the receiver too.
+      final ok = await run(tester, _request(approved: 3));
+      expect(ok, isTrue);
+
+      expect(fieldWrites.any((w) => w.containsKey('receiptRequired')), isFalse);
+      verify(
+        () => capella.updateStock(
+          stockId: _dstStockId,
+          currentStock: 2,
+          appending: true,
+          lastTouched: any(named: 'lastTouched'),
+          ebmSynced: false,
+        ),
+      ).called(1);
+    });
 
     testWidgets('lines are approved one at a time, never in parallel', (
       tester,

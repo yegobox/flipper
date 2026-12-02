@@ -5891,6 +5891,101 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       'Ombi hili tayari limeidhinishwa au kufungwa';
 
   @override
+  String get stockApprovalDispatched =>
+      'Bidhaa zimetumwa. Tawi lingine litathibitisha zikifika.';
+
+  @override
+  String stockApprovalSmsDispatched(String reference) {
+    return 'Ombi lako la bidhaa #$reference liko njiani. Lithibitishe kwenye Orders likifika.';
+  }
+
+  @override
+  String get transferReceive => 'Pokea';
+
+  @override
+  String get transferReceiveTitle => 'Thibitisha kilichofika';
+
+  @override
+  String get transferReceiveHint =>
+      'Weka idadi ya kila bidhaa iliyofika. Kinachokosekana kinarekodiwa kama kilichopotea njiani.';
+
+  @override
+  String transferReceiveSent(int count) {
+    return 'Zilizotumwa: $count';
+  }
+
+  @override
+  String get transferReceiveArrived => 'Zilizofika';
+
+  @override
+  String transferReceiveLost(int count) {
+    return 'Zilizopotea njiani: $count';
+  }
+
+  @override
+  String get transferReceiveConfirm => 'Thibitisha upokeaji';
+
+  @override
+  String transferReceived(int count) {
+    return 'Zimepokelewa: $count';
+  }
+
+  @override
+  String transferReceivedWithLoss(int received, int lost) {
+    return 'Zimepokelewa $received; $lost zimerekodiwa kama zilizopotea njiani';
+  }
+
+  @override
+  String get transferNothingToReceive =>
+      'Hakuna kilichobaki kupokea kwenye uhamisho huu';
+
+  @override
+  String get transferReceivePartialFailure =>
+      'Baadhi ya bidhaa hazikupokelewa. Jaribu tena.';
+
+  @override
+  String get transferRetryEbm => 'Jaribu tena kusawazisha EBM';
+
+  @override
+  String get transferEbmSynced => 'EBM imesawazishwa';
+
+  @override
+  String get transferEbmStillFailing =>
+      'Usawazishaji wa EBM bado unashindwa. Utajaribiwa tena baadaye.';
+
+  @override
+  String stockTransferSmsReceivedRef(String reference) {
+    return 'Uhamisho #$reference';
+  }
+
+  @override
+  String stockTransferSmsReceivedWithLoss(
+    String reference,
+    int received,
+    int lost,
+  ) {
+    return 'Uhamisho #$reference ($received zimepokelewa, $lost zimepotea njiani)';
+  }
+
+  @override
+  String sentItemsToBranch(int count, String branch) {
+    return 'Bidhaa $count zimetumwa kwa $branch. Watathibitisha zikifika.';
+  }
+
+  @override
+  String branchTransferSmsOnTheWay(int count, String requestId) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Uhamisho: bidhaa $count ziko njiani kutoka tawi lingine (#$requestId). Zithibitishe kwenye Orders zikifika.',
+      one:
+          'Uhamisho: bidhaa 1 iko njiani kutoka tawi lingine (#$requestId). Ithibitishe kwenye Orders ikifika.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get exportDataTotalLabel => 'Jumla:';
 
   @override

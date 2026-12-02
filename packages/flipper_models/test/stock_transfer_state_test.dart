@@ -1,0 +1,156 @@
+import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+TransactionItem _line(String id, {int requested = 5, int approved = 5}) =>
+    TransactionItem(
+      id: id,
+      name: id,
+      qty: requested,
+      price: 1,
+      discount: 0,
+      prc: 1,
+      ttCatCd: 'B',
+      quantityRequested: requested,
+      quantityApproved: approved,
+    );
+
+InventoryRequest _request({
+  bool? receiptRequired = true,
+  List<TransactionItem>? items,
+  Map<String, TransferLineReceipt>? receipts,
+}) => InventoryRequest(
+  id: 'r',
+  branchId: 'B',
+  receiptRequired: receiptRequired,
+  transactionItems: items ?? [_line('a'), _line('b', approved: 2)],
+  receipts: receipts,
+);
+
+void main() {
+  group('transferOutstanding', () {
+    test('sent minus received minus lost', () {
+      final r = _request(
+        receipts: {'a': const TransferLineReceipt(received: 3, lost: 1)},
+      );
+      expect(transferOutstanding(r, r.transactionItems![0]), 1);
+      expect(transferOutstanding(r, r.transactionItems![1]), 2);
+    });
+
+    test('a request from before the receive step has nothing outstanding', () {
+      final r = _request(receiptRequired: false);
+      expect(transferOutstanding(r, r.transactionItems![0]), 0);
+      expect(isTransferInTransit(r), isFalse);
+    });
+
+    test('never negative', () {
+      final r = _request(
+        receipts: {'a': const TransferLineReceipt(received: 9)},
+      );
+      expect(transferOutstanding(r, r.transactionItems![0]), 0);
+    });
+  });
+
+  group('isTransferFullyReceived', () {
+    test('needs every line fully sent and accounted for', () {
+      final partlySent = _request(
+        receipts: {
+          'a': const TransferLineReceipt(received: 5),
+          'b': const TransferLineReceipt(received: 2),
+        },
+      );
+      expect(isTransferInTransit(partlySent), isFalse);
+      expect(isTransferFullyReceived(partlySent), isFalse, reason: 'b: 2/5');
+
+      final done = _request(
+        items: [_line('a'), _line('b')],
+        receipts: {
+          'a': const TransferLineReceipt(received: 4, lost: 1),
+          'b': const TransferLineReceipt(received: 5),
+        },
+      );
+      expect(isTransferFullyReceived(done), isTrue);
+      expect(transferLostUnits(done), 1);
+      expect(transferReceivedUnits(done), 9);
+    });
+
+    test('not for old one-step or empty requests', () {
+      expect(
+        isTransferFullyReceived(_request(receiptRequired: false)),
+        isFalse,
+      );
+      expect(isTransferFullyReceived(_request(items: [])), isFalse);
+    });
+  });
+
+  group('usesTransferReceiptStep', () {
+    test('new requests and requests already in it', () {
+      expect(
+        usesTransferReceiptStep(
+          _request(receiptRequired: false, items: [_line('a', approved: 0)]),
+        ),
+        isTrue,
+      );
+      expect(usesTransferReceiptStep(_request()), isTrue);
+    });
+
+    test('an old half-approved request finishes the one-step way', () {
+      expect(
+        usesTransferReceiptStep(
+          _request(receiptRequired: false, items: [_line('a', approved: 2)]),
+        ),
+        isFalse,
+      );
+    });
+  });
+
+  group('stored shapes', () {
+    test('receipts and legs round-trip and skip bad entries', () {
+      final receipts = TransferLineReceipt.parseAll({
+        'a': const TransferLineReceipt(
+          received: 2,
+          lost: 1,
+          destVariantId: 'vd',
+        ).toMap(),
+        'bad': 'nope',
+      });
+      expect(receipts.keys, ['a']);
+      expect(receipts['a']!.lost, 1);
+      expect(receipts['a']!.destVariantId, 'vd');
+      expect(TransferLineReceipt.parseAll(null), isEmpty);
+
+      final leg = TransferRraLeg(
+        id: 'l',
+        kind: TransferRraLeg.inKind,
+        branchId: 'B',
+        sarNo: 7,
+        orgSarNo: 3,
+        status: TransferRraLeg.failed,
+        error: 'down',
+        attemptedAt: DateTime.utc(2026, 12, 2),
+        lines: const [
+          TransferRraLegLine(itemId: 'a', variantId: 'v', qty: 2, name: 'A'),
+        ],
+      );
+      final back = TransferRraLeg.parseAll([leg.toMap(), 'junk']).single;
+      expect(back.kind, TransferRraLeg.inKind);
+      expect(back.sarNo, 7);
+      expect(back.orgSarNo, 3);
+      expect(back.error, 'down');
+      expect(back.attemptedAt, DateTime.utc(2026, 12, 2));
+      expect(back.lines.single.qty, 2);
+      expect(back.copyWith(status: TransferRraLeg.synced).error, isNull);
+      expect(TransferRraLeg.parseAll(null), isEmpty);
+    });
+
+    test('copyWithReceipts swaps only the receipts', () {
+      final r = _request();
+      final next = r.copyWithReceipts({
+        'a': const TransferLineReceipt(received: 1),
+      });
+      expect(next.receipts.keys, ['a']);
+      expect(r.receipts, isEmpty);
+      expect(next.receiptRequired, isTrue);
+    });
+  });
+}

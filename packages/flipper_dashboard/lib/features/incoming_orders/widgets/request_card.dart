@@ -85,9 +85,7 @@ class RequestCard extends HookConsumerWidget {
             Container(
               width: double.infinity,
               decoration: const BoxDecoration(
-                border: Border(
-                  top: BorderSide(color: OmTokens.line),
-                ),
+                border: Border(top: BorderSide(color: OmTokens.line)),
               ),
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
               child: Column(
@@ -110,6 +108,7 @@ class RequestCard extends HookConsumerWidget {
                     const SizedBox(height: 4),
                     ActionRow(request: request),
                   ],
+                  TransferFollowUpRow(request: request, isIncoming: isIncoming),
                 ],
               ),
             ),

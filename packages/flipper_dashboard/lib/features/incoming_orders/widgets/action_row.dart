@@ -8,11 +8,15 @@ import 'package:flipper_dashboard/features/production_output/services/production
 import 'package:flipper_dashboard/features/production_output/widgets/work_order_bottom_sheet.dart';
 import 'package:flipper_dashboard/features/production_output/widgets/work_order_form.dart';
 import 'package:flipper_dashboard/providers/navigation_providers.dart';
+import 'package:flipper_dashboard/features/incoming_orders/widgets/receive_transfer_dialog.dart';
 import 'package:flipper_dashboard/stockApprovalMixin.dart';
+import 'package:flipper_dashboard/stock_transfer_receive_logic.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/providers/orders_provider.dart';
+import 'package:flipper_models/sync/utils/branch_transfer_rra.dart';
+import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
 import 'package:flipper_models/view_models/mixins/riverpod_states.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/proxy.dart';
@@ -449,6 +453,143 @@ class ActionRow extends ConsumerWidget
         search: stringValue?.isNotEmpty == true ? stringValue : null,
       ),
     );
+  }
+}
+
+/// Transfer actions after dispatch, for either side of a request:
+/// **Receive** (requester, while anything is in transit) and **Retry EBM sync**
+/// (whichever side has an RRA leg that has not gone through).
+class TransferFollowUpRow extends ConsumerStatefulWidget {
+  const TransferFollowUpRow({
+    super.key,
+    required this.request,
+    required this.isIncoming,
+    this.padding = EdgeInsets.zero,
+  });
+
+  final InventoryRequest request;
+
+  /// True on the sender's (Incoming) side; false on the requester's.
+  final bool isIncoming;
+
+  /// Applied only when the row shows anything.
+  final EdgeInsetsGeometry padding;
+
+  @override
+  ConsumerState<TransferFollowUpRow> createState() =>
+      _TransferFollowUpRowState();
+}
+
+class _TransferFollowUpRowState extends ConsumerState<TransferFollowUpRow>
+    with StockTransferReceiveLogic {
+  bool _busy = false;
+
+  String? get _myBranchId => widget.isIncoming
+      ? widget.request.mainBranchId
+      : widget.request.subBranchId;
+
+  List<TransferRraLeg> get _unsyncedLegs => [
+    for (final leg in [
+      ...widget.request.rraOutLegs,
+      ...widget.request.rraInLegs,
+    ])
+      if (!leg.isSynced && leg.branchId == _myBranchId) leg,
+  ];
+
+  Future<void> _receive() async {
+    final l10n = context.flipperL10n;
+    if (!ref.read(sideMenuShowIncomingOrdersProvider)) {
+      showErrorNotification(context, l10n.incomingOrdersNoApprovePermission);
+      return;
+    }
+    final arrived = await ReceiveTransferDialog.show(context, widget.request);
+    if (arrived == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final result = await receiveTransfer(
+        requestId: widget.request.id,
+        receivedByItemId: arrived,
+        userId: ProxyService.box.getUserId()?.toString(),
+      );
+      if (!mounted) return;
+      if (!result.didAnything && result.failedLines == 0) {
+        showWarningNotification(context, l10n.transferNothingToReceive);
+      } else if (result.failedLines > 0) {
+        showErrorNotification(context, l10n.transferReceivePartialFailure);
+      } else if (!result.rra.succeeded) {
+        showWarningNotification(
+          context,
+          result.rra.message ?? userFacingBranchTransferRraFailure(),
+        );
+      } else {
+        showSuccessNotification(
+          context,
+          result.lostUnits > 0
+              ? l10n.transferReceivedWithLoss(
+                  result.receivedUnits,
+                  result.lostUnits,
+                )
+              : l10n.transferReceived(result.receivedUnits),
+        );
+      }
+    } catch (e, s) {
+      talker.error('Transfer receive failed', e, s);
+      if (mounted) {
+        showErrorNotification(context, l10n.transferReceivePartialFailure);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _retryEbm() async {
+    final branchId = _myBranchId;
+    if (branchId == null) return;
+    final l10n = context.flipperL10n;
+    setState(() => _busy = true);
+    try {
+      final before = _unsyncedLegs.length;
+      final synced = await retryPendingTransferLegs(
+        branchId: branchId,
+        requests: [widget.request],
+      );
+      if (!mounted) return;
+      if (synced >= before) {
+        showSuccessNotification(context, l10n.transferEbmSynced);
+      } else {
+        showWarningNotification(context, l10n.transferEbmStillFailing);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canReceive =
+        !widget.isIncoming && isTransferInTransit(widget.request);
+    final canRetry = _unsyncedLegs.isNotEmpty;
+    if (!canReceive && !canRetry) return const SizedBox.shrink();
+    final l10n = context.flipperL10n;
+    final bar = _ActionsBar(
+      children: [
+        if (canRetry)
+          _OmBtn(
+            onPressed: _busy ? null : _retryEbm,
+            icon: Icons.sync,
+            label: l10n.transferRetryEbm,
+            variant: _OmBtnVariant.ghost,
+          ),
+        if (canReceive)
+          _OmBtn(
+            onPressed: _busy ? null : _receive,
+            icon: Icons.inventory_2_outlined,
+            label: l10n.transferReceive,
+            variant: _OmBtnVariant.primary,
+          ),
+      ],
+    );
+    return Padding(padding: widget.padding, child: bar);
   }
 }
 

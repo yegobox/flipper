@@ -1,6 +1,7 @@
 import 'package:brick_offline_first/brick_offline_first.dart';
 import 'package:meta/meta.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/ebm_helper.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/sync/utils/rra_new_variant_register.dart';
@@ -10,23 +11,9 @@ import 'package:flipper_services/proxy.dart';
 import 'package:flipper_web/services/ditto_service.dart';
 import 'package:supabase_models/brick/models/sars.model.dart';
 import 'package:supabase_models/brick/repository.dart';
+import 'package:uuid/uuid.dart';
 
-/// One line stock-moved during a branch-transfer approval (local Capella already applied).
-class BranchTransferApprovedLine {
-  const BranchTransferApprovedLine({
-    required this.sourceVariant,
-    required this.destVariant,
-    required this.approvedQty,
-    required this.itemName,
-  });
-
-  final Variant sourceVariant;
-  final Variant destVariant;
-  final int approvedQty;
-  final String itemName;
-}
-
-/// Result of attempting RRA report (never throws into callers for soft failures).
+/// Result of posting one transfer leg (never throws into callers).
 class BranchTransferRraResult {
   const BranchTransferRraResult({
     required this.attempted,
@@ -51,7 +38,8 @@ class BranchTransferRraResult {
 /// Maps tax-server / network failures to a short message suitable for UI.
 ///
 /// Full exception text is for logs only ([talker]); do not show [error.toString]
-/// to cashiers.
+/// to cashiers. A failed leg is kept on the request and re-sent by
+/// [retryPendingTransferLegs], so "will retry" is true.
 String userFacingBranchTransferRraFailure([Object? error]) {
   const fallback =
       'Stock was saved locally, but tax (EBM) sync failed. '
@@ -86,309 +74,338 @@ String userFacingBranchTransferRraFailure([Object? error]) {
   return fallback;
 }
 
-/// Whether a branch-transfer destination should post RRA StockIO / StockMaster.
+/// Whether [branchEbm]'s branch reports its side of a transfer to RRA.
 ///
-/// Transfers into non-VAT / non-EBM branches are local Capella/Ditto only; the
-/// tax server has nothing to reconcile on the receiving side.
-bool destinationBranchRequiresTransferRra(Ebm? destEbm) {
-  return destEbm?.isEbmOn == true;
+/// Each branch posts only its own leg: the sender its `13` when it is on EBM,
+/// the receiver its `04` when it is on EBM. A branch off EBM moves stock
+/// locally only.
+bool branchRequiresTransferRra(Ebm? branchEbm) => branchEbm?.isEbmOn == true;
+
+/// The RRA field that holds [kind]'s legs on a `stock_requests` document.
+String transferLegField(String kind) =>
+    kind == TransferRraLeg.inKind ? 'rraInLegs' : 'rraOutLegs';
+
+/// The legs of [kind] already on [request].
+List<TransferRraLeg> transferLegsOf(InventoryRequest request, String kind) =>
+    kind == TransferRraLeg.inKind ? request.rraInLegs : request.rraOutLegs;
+
+/// The SAR number an `in` leg links to: the newest out leg that sent any of
+/// [itemIds], else the newest out leg, else none.
+int? linkedOutSarNo(InventoryRequest request, Iterable<String> itemIds) {
+  final outs = request.rraOutLegs;
+  if (outs.isEmpty) return null;
+  final ids = itemIds.toSet();
+  for (final leg in outs.reversed) {
+    if (leg.lines.any((l) => ids.contains(l.itemId))) return leg.sarNo;
+  }
+  return outs.last.sarNo;
 }
 
-/// Posts RRA StockIO OUT (`13`) / IN (`04`) + dual StockMaster after a branch transfer.
+/// Reserves a SAR number and builds a pending leg for [kind], or null when
+/// that side's branch is not on EBM or nothing moved.
 ///
-/// Skips when the **destination** branch is non-VAT/non-EBM. When both branches
-/// are VAT-enabled, per-branch `bhfId` comes from each branch's EBM row and
-/// business tin/URL from any vat-enabled EBM for [businessId].
-Future<BranchTransferRraResult> reportBranchTransferToRra({
+/// The caller saves the returned leg (pending) **before** posting it, so a
+/// crash or failed post leaves a record [retryPendingTransferLegs] can re-send
+/// with the same SAR number.
+Future<TransferRraLeg?> openTransferRraLeg({
   required InventoryRequest request,
-  required List<BranchTransferApprovedLine> lines,
-  String? businessId,
-
-  /// Test seams: default to the production singletons.
-  @visibleForTesting Future<Ebm?> Function(String businessId)? resolveEbm,
+  required String kind,
+  required List<TransferRraLegLine> lines,
   @visibleForTesting Future<Sar> Function(String branchId)? nextBranchSar,
 }) async {
-  if (lines.isEmpty) return BranchTransferRraResult.skipped;
+  final branchId = kind == TransferRraLeg.inKind
+      ? request.subBranchId
+      : request.mainBranchId;
+  if (branchId == null || branchId.isEmpty) return null;
 
-  final mainBranchId = request.mainBranchId;
-  final subBranchId = request.subBranchId;
-  if (mainBranchId == null ||
-      mainBranchId.isEmpty ||
-      subBranchId == null ||
-      subBranchId.isEmpty) {
-    talker.warning(
-      'BranchTransferRra: skip — missing mainBranchId/subBranchId on request',
-    );
-    return BranchTransferRraResult.skipped;
-  }
+  final moved = lines.where((l) => l.qty > 0).toList();
+  if (moved.isEmpty) return null;
 
-  final destEbm = await ProxyService.strategy.ebm(
-    branchId: subBranchId,
+  final ebm = await ProxyService.strategy.ebm(
+    branchId: branchId,
     fetchRemote: false,
   );
-  if (!destinationBranchRequiresTransferRra(destEbm)) {
+  if (!branchRequiresTransferRra(ebm)) {
     talker.info(
-      'BranchTransferRra: skip — destination branch $subBranchId is non-VAT/non-EBM',
+      'BranchTransferRra: $kind leg skipped, branch $branchId is not on EBM',
     );
-    return BranchTransferRraResult.skipped;
+    return null;
   }
 
-  final resolvedBusinessId = businessId ?? ProxyService.box.getBusinessId();
-  if (resolvedBusinessId == null || resolvedBusinessId.isEmpty) {
-    talker.warning('BranchTransferRra: skip — no businessId');
-    return BranchTransferRraResult.skipped;
-  }
+  final sar =
+      await (nextBranchSar?.call(branchId) ??
+          incrementAndPersistBranchSar(
+            repository: Repository(),
+            branchId: branchId,
+            ditto: DittoService.instance.dittoInstance,
+          ));
 
-  final businessEbm = await (resolveEbm ?? resolveBusinessEbm)(
-    resolvedBusinessId,
+  return TransferRraLeg(
+    id: const Uuid().v4(),
+    kind: kind,
+    branchId: branchId,
+    sarNo: sar.sarNo,
+    orgSarNo: kind == TransferRraLeg.inKind
+        ? linkedOutSarNo(request, moved.map((l) => l.itemId))
+        : null,
+    lines: moved,
   );
-  if (businessEbm == null) {
-    return BranchTransferRraResult.skipped;
-  }
+}
 
-  final taxUrl = businessEbm.taxServerUrl?.trim();
-  if (taxUrl == null || taxUrl.isEmpty) {
-    return BranchTransferRraResult.skipped;
-  }
-
-  final sourceEbm = await ProxyService.strategy.ebm(branchId: mainBranchId);
-  final destBhfId = destEbm?.bhfId.trim();
-  final sourceBhfId = sourceEbm?.bhfId.trim();
-  if (sourceBhfId == null ||
-      sourceBhfId.isEmpty ||
-      destBhfId == null ||
-      destBhfId.isEmpty) {
-    talker.warning(
-      'BranchTransferRra: skip — missing bhfId '
-      '(source=$sourceBhfId dest=$destBhfId)',
-    );
-    return BranchTransferRraResult(
-      attempted: false,
-      succeeded: false,
-      message: userFacingBranchTransferRraFailure(
-        'EBM branch codes missing for transfer',
-      ),
+/// Posts [leg] to RRA: `saveStockItems` (`13` out / `04` in) under the posting
+/// branch's `bhfId`, then `saveStockMaster` with each item's on-hand at that
+/// branch. Returns [leg] marked [TransferRraLeg.synced] or
+/// [TransferRraLeg.failed]; never throws.
+Future<TransferRraLeg> postTransferRraLeg({
+  required InventoryRequest request,
+  required TransferRraLeg leg,
+  String? businessId,
+  @visibleForTesting Future<Ebm?> Function(String businessId)? resolveEbm,
+  @visibleForTesting Future<Variant?> Function(String id)? resolveVariant,
+}) async {
+  final now = DateTime.now().toUtc();
+  TransferRraLeg fail(Object reason) {
+    talker.error('BranchTransferRra ${leg.kind} leg ${leg.id} failed: $reason');
+    return leg.copyWith(
+      status: TransferRraLeg.failed,
+      error: userFacingBranchTransferRraFailure(reason),
+      attemptedAt: now,
     );
   }
-
-  final tin = businessEbm.tinNumber.toString();
-  final now = DateTime.now();
-  // A line with no tax code takes its own branch's default: D where the
-  // branch is on EBM without VAT registration.
-  final sourceVat = sourceEbm?.vatEnabled == true;
-  final destVat = destEbm?.vatEnabled == true;
-
-  // OUT reports the source branch's item identity; IN reports the destination
-  // branch's (its own itemCd / units may differ from the source's).
-  final outItems = <TransactionItem>[];
-  final inItems = <TransactionItem>[];
-  double outTotalSupply = 0;
-  double outTotalAmount = 0;
-  double inTotalSupply = 0;
-  double inTotalAmount = 0;
-  for (final line in lines) {
-    if (line.approvedQty <= 0) continue;
-    final qty = line.approvedQty.toDouble();
-
-    final source = line.sourceVariant;
-    outTotalSupply += (source.supplyPrice ?? source.retailPrice ?? 0) * qty;
-    outTotalAmount += (source.retailPrice ?? source.supplyPrice ?? 0) * qty;
-    outItems.add(
-      _transferLineItem(
-        line.itemName,
-        source,
-        qty,
-        mainBranchId,
-        vatEnabled: sourceVat,
-      ),
-    );
-
-    final dest = line.destVariant;
-    inTotalSupply += (dest.supplyPrice ?? dest.retailPrice ?? 0) * qty;
-    inTotalAmount += (dest.retailPrice ?? dest.supplyPrice ?? 0) * qty;
-    inItems.add(
-      _transferLineItem(
-        line.itemName,
-        dest,
-        qty,
-        subBranchId,
-        vatEnabled: destVat,
-      ),
-    );
-  }
-
-  if (outItems.isEmpty) return BranchTransferRraResult.skipped;
 
   try {
-    Future<Sar> bumpSar(String branchId) =>
-        nextBranchSar?.call(branchId) ??
-        incrementAndPersistBranchSar(
-          repository: Repository(),
-          branchId: branchId,
-          ditto: DittoService.instance.dittoInstance,
-        );
+    final isIn = leg.kind == TransferRraLeg.inKind;
+    final otherBranchId = isIn ? request.mainBranchId : request.subBranchId;
 
-    final sourceSar = await bumpSar(mainBranchId);
-    final sourceSarNo = sourceSar.sarNo;
+    final resolvedBusinessId = businessId ?? ProxyService.box.getBusinessId();
+    if (resolvedBusinessId == null || resolvedBusinessId.isEmpty) {
+      return fail('No business for EBM');
+    }
+    final businessEbm = await (resolveEbm ?? resolveBusinessEbm)(
+      resolvedBusinessId,
+    );
+    final taxUrl = businessEbm?.taxServerUrl?.trim();
+    if (businessEbm == null || taxUrl == null || taxUrl.isEmpty) {
+      return fail('EBM setup not found');
+    }
 
-    final outResp = await retryTransientRraCall(
+    final ownEbm = await ProxyService.strategy.ebm(branchId: leg.branchId);
+    final ownBhfId = ownEbm?.bhfId.trim();
+    if (ownBhfId == null || ownBhfId.isEmpty) {
+      return fail('EBM branch code missing');
+    }
+    final otherEbm = (otherBranchId == null || otherBranchId.isEmpty)
+        ? null
+        : await ProxyService.strategy.ebm(
+            branchId: otherBranchId,
+            fetchRemote: false,
+          );
+    // The other side's branch code only when it is on EBM itself.
+    final otherBhfId = branchRequiresTransferRra(otherEbm)
+        ? otherEbm!.bhfId.trim()
+        : null;
+
+    Future<Variant?> variantOf(String id) =>
+        resolveVariant?.call(id) ??
+        ProxyService.getStrategy(Strategy.capella).getVariant(id: id);
+
+    final ownVat = ownEbm?.vatEnabled == true;
+    final items = <TransactionItem>[];
+    final variants = <Variant>[];
+    double totalSupply = 0;
+    double totalAmount = 0;
+    for (final line in leg.lines) {
+      final variant = await variantOf(line.variantId);
+      if (variant == null) return fail('Item not found: ${line.name}');
+      final qty = line.qty.toDouble();
+      totalSupply += (variant.supplyPrice ?? variant.retailPrice ?? 0) * qty;
+      totalAmount += (variant.retailPrice ?? variant.supplyPrice ?? 0) * qty;
+      items.add(
+        _transferLineItem(
+          line.name,
+          variant,
+          qty,
+          leg.branchId,
+          vatEnabled: ownVat,
+        ),
+      );
+      variants.add(variant);
+    }
+
+    final tin = businessEbm.tinNumber.toString();
+    final otherLabel = otherBhfId ?? 'another branch';
+    final resp = await retryTransientRraCall(
       () => ProxyService.tax.saveStockItems(
-        items: outItems,
+        items: items,
         updateMaster: false,
         tinNumber: tin,
-        bhFId: sourceBhfId,
-        sarTyCd: StockInOutType.stockMovementOut,
-        isStockIn: false,
-        customerName: 'Stock transfer to $destBhfId',
+        bhFId: ownBhfId,
+        sarTyCd: isIn
+            ? StockInOutType.stockMovementIn
+            : StockInOutType.stockMovementOut,
+        isStockIn: isIn,
+        customerName: isIn
+            ? 'Stock received from $otherLabel'
+            : 'Stock transfer to $otherLabel',
         custTin: tin,
-        custBhfId: destBhfId,
+        custBhfId: otherBhfId,
+        includeCustomerFields: isIn,
         regTyCd: 'M',
-        totalSupplyPrice: outTotalSupply,
+        totalSupplyPrice: totalSupply,
         totalvat: 0,
-        totalAmount: outTotalAmount,
-        remark: 'Stock transfer to branch $destBhfId',
+        totalAmount: totalAmount,
+        remark: isIn
+            ? 'Stock received from branch $otherLabel'
+            : 'Stock transfer to branch $otherLabel',
         ocrnDt: now,
-        sarNo: sourceSarNo.toString(),
-        invoiceNumber: sourceSarNo,
+        sarNo: leg.sarNo.toString(),
+        // orgSarNo: an out leg links to itself; an in leg to the out leg.
+        invoiceNumber: isIn ? (leg.orgSarNo ?? 0) : leg.sarNo,
         URI: taxUrl,
       ),
     );
-
-    if (outResp.resultCd != '000') {
-      talker.error(
-        'BranchTransferRra OUT failed: ${outResp.resultCd} ${outResp.resultMsg}',
-      );
-      return BranchTransferRraResult(
-        attempted: true,
-        succeeded: false,
-        message: userFacingBranchTransferRraFailure(
-          outResp.resultMsg.isEmpty
-              ? 'Stock OUT to EBM failed'
-              : outResp.resultMsg,
-        ),
+    if (resp.resultCd != '000') {
+      return fail(
+        resp.resultMsg.isEmpty
+            ? 'Stock ${leg.kind} to EBM failed'
+            : resp.resultMsg,
       );
     }
 
-    final destSar = await bumpSar(subBranchId);
-    final destSarNo = destSar.sarNo;
-
-    final inResp = await retryTransientRraCall(
-      () => ProxyService.tax.saveStockItems(
-        items: inItems,
-        updateMaster: false,
-        tinNumber: tin,
-        bhFId: destBhfId,
-        sarTyCd: StockInOutType.stockMovementIn,
-        isStockIn: true,
-        customerName: 'Stock received from $sourceBhfId',
-        custTin: tin,
-        custBhfId: sourceBhfId,
-        includeCustomerFields: true,
-        regTyCd: 'M',
-        totalSupplyPrice: inTotalSupply,
-        totalvat: 0,
-        totalAmount: inTotalAmount,
-        remark: 'Stock received from branch $sourceBhfId',
-        ocrnDt: now,
-        sarNo: destSarNo.toString(),
-        invoiceNumber: sourceSarNo, // orgSarNo links to A's OUT
-        URI: taxUrl,
-      ),
-    );
-
-    if (inResp.resultCd != '000') {
-      talker.error(
-        'BranchTransferRra IN failed: ${inResp.resultCd} ${inResp.resultMsg}',
-      );
-      return BranchTransferRraResult(
-        attempted: true,
-        succeeded: false,
-        message: userFacingBranchTransferRraFailure(
-          inResp.resultMsg.isEmpty
-              ? 'Stock IN to EBM failed'
-              : inResp.resultMsg,
+    // Stock masters with this branch's absolute on-hand, read fresh.
+    var mastersOk = true;
+    for (final variant in variants) {
+      final fresh = await variantOf(variant.id) ?? variant;
+      final stock = fresh.stock;
+      final qty = (stock?.rsdQty ?? stock?.currentStock)?.toDouble();
+      if (qty == null) continue;
+      final master = await retryTransientRraCall(
+        () => ProxyService.tax.saveStockMaster(
+          variant: fresh,
+          URI: taxUrl,
+          stockMasterQty: qty,
         ),
       );
-    }
-
-    // Stock masters with absolute on-hand after local move. StockIO already
-    // succeeded, so a master failure is a partial sync: leave that stock's
-    // ebmSynced false and report the transfer as not fully reconciled.
-    var mastersSucceeded = true;
-    for (final line in lines) {
-      final sourceStock = line.sourceVariant.stock;
-      final destStock = line.destVariant.stock;
-      final sourceQty = (sourceStock?.rsdQty ?? sourceStock?.currentStock)
-          ?.toDouble();
-      final destQty = (destStock?.rsdQty ?? destStock?.currentStock)
-          ?.toDouble();
-
-      if (sourceQty != null) {
-        final masterResp = await retryTransientRraCall(
-          () => ProxyService.tax.saveStockMaster(
-            variant: line.sourceVariant,
-            URI: taxUrl,
-            stockMasterQty: sourceQty,
-          ),
-        );
-        if (masterResp.resultCd == '000') {
-          if (sourceStock != null) {
-            await ProxyService.strategy.updateStock(
-              stockId: sourceStock.id,
-              ebmSynced: true,
-            );
-          }
-        } else {
-          mastersSucceeded = false;
-          talker.error(
-            'BranchTransferRra source master failed: '
-            '${masterResp.resultCd} ${masterResp.resultMsg}',
+      if (master.resultCd == '000') {
+        if (stock != null) {
+          await ProxyService.strategy.updateStock(
+            stockId: stock.id,
+            ebmSynced: true,
           );
         }
-      }
-      if (destQty != null) {
-        final masterResp = await retryTransientRraCall(
-          () => ProxyService.tax.saveStockMaster(
-            variant: line.destVariant,
-            URI: taxUrl,
-            stockMasterQty: destQty,
-          ),
+      } else {
+        mastersOk = false;
+        talker.error(
+          'BranchTransferRra master failed: '
+          '${master.resultCd} ${master.resultMsg}',
         );
-        if (masterResp.resultCd == '000') {
-          if (destStock != null) {
-            await ProxyService.strategy.updateStock(
-              stockId: destStock.id,
-              ebmSynced: true,
-            );
-          }
-        } else {
-          mastersSucceeded = false;
-          talker.error(
-            'BranchTransferRra dest master failed: '
-            '${masterResp.resultCd} ${masterResp.resultMsg}',
-          );
-        }
       }
     }
+    if (!mastersOk) return fail('EBM stock master sync incomplete');
 
-    if (!mastersSucceeded) {
-      return BranchTransferRraResult(
-        attempted: true,
-        succeeded: false,
-        message: userFacingBranchTransferRraFailure(
-          'EBM stock master sync incomplete',
-        ),
-      );
-    }
-    return const BranchTransferRraResult(attempted: true, succeeded: true);
+    return leg.copyWith(status: TransferRraLeg.synced, attemptedAt: now);
   } catch (e, s) {
-    talker.error('BranchTransferRra failed', e, s);
+    talker.error('BranchTransferRra ${leg.kind} leg crashed', e, s);
+    return fail(e);
+  }
+}
+
+/// Writes [leg] into its field on the request (replacing a leg with the same
+/// id), re-reading the document first so other legs are kept.
+Future<void> saveTransferRraLeg({
+  required String requestId,
+  required TransferRraLeg leg,
+}) async {
+  final capella = ProxyService.getStrategy(Strategy.capella);
+  final current = (await capella.requests(requestId: requestId)).firstOrNull;
+  final legs = current == null
+      ? <TransferRraLeg>[]
+      : List.of(transferLegsOf(current, leg.kind));
+  final at = legs.indexWhere((l) => l.id == leg.id);
+  if (at >= 0) {
+    legs[at] = leg;
+  } else {
+    legs.add(leg);
+  }
+  await capella.updateStockRequestFields(
+    requestId: requestId,
+    fields: {
+      transferLegField(leg.kind): [for (final l in legs) l.toMap()],
+    },
+  );
+}
+
+/// Opens, saves, posts and saves one leg. Returns [BranchTransferRraResult.skipped]
+/// when this side is not on EBM.
+Future<BranchTransferRraResult> reportTransferLeg({
+  required InventoryRequest request,
+  required String kind,
+  required List<TransferRraLegLine> lines,
+}) async {
+  try {
+    final leg = await openTransferRraLeg(
+      request: request,
+      kind: kind,
+      lines: lines,
+    );
+    if (leg == null) return BranchTransferRraResult.skipped;
+
+    await saveTransferRraLeg(requestId: request.id, leg: leg);
+    final posted = await postTransferRraLeg(request: request, leg: leg);
+    await saveTransferRraLeg(requestId: request.id, leg: posted);
+    return BranchTransferRraResult(
+      attempted: true,
+      succeeded: posted.isSynced,
+      message: posted.isSynced ? null : posted.error,
+    );
+  } catch (e, s) {
+    talker.error('BranchTransferRra $kind report failed', e, s);
     return BranchTransferRraResult(
       attempted: true,
       succeeded: false,
       message: userFacingBranchTransferRraFailure(e),
     );
   }
+}
+
+/// Re-posts this branch's legs that never reached RRA (pending or failed),
+/// with their stored SAR numbers. Out legs are re-sent by the sender, in legs
+/// by the receiver. Returns how many legs are synced now.
+///
+/// [requests] limits the sweep to those (a "Retry EBM sync" button on one
+/// request); by default it covers this branch's recent requests.
+Future<int> retryPendingTransferLegs({
+  required String branchId,
+  List<InventoryRequest>? requests,
+  String? businessId,
+  @visibleForTesting Future<Ebm?> Function(String businessId)? resolveEbm,
+  @visibleForTesting Future<Variant?> Function(String id)? resolveVariant,
+}) async {
+  var synced = 0;
+  try {
+    final list =
+        requests ??
+        await ProxyService.getStrategy(
+          Strategy.capella,
+        ).stockRequestsForBranch(branchId: branchId);
+    for (final request in list) {
+      for (final leg in [...request.rraOutLegs, ...request.rraInLegs]) {
+        if (leg.isSynced || leg.branchId != branchId) continue;
+        final posted = await postTransferRraLeg(
+          request: request,
+          leg: leg,
+          businessId: businessId,
+          resolveEbm: resolveEbm,
+          resolveVariant: resolveVariant,
+        );
+        await saveTransferRraLeg(requestId: request.id, leg: posted);
+        if (posted.isSynced) synced++;
+      }
+    }
+  } catch (e, s) {
+    talker.error('BranchTransferRra retry sweep failed', e, s);
+  }
+  return synced;
 }
 
 /// One `saveStockItems` line for [variant] at [branchId], moving [qty] units.

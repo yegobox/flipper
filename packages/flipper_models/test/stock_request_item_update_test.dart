@@ -106,4 +106,80 @@ void main() {
     expect(found.single.transactionItems, hasLength(2));
     expect(found.single.transactionItems!.first.quantityApproved, 3);
   });
+
+  test('two-step transfer fields are read back', () async {
+    await sync.updateStockRequestFields(
+      requestId: 'req-1',
+      fields: {
+        'receiptRequired': true,
+        'destVariants': {'line-1': 'vDst'},
+        'receipts': {
+          'line-1': {'received': 2, 'lost': 1},
+        },
+        'receivedAt': '2026-12-02T10:00:00.000Z',
+        'receivedBy': 'u1',
+        'rraOutLegs': [
+          {
+            'id': 'o1',
+            'kind': 'out',
+            'branchId': 'A',
+            'sarNo': 10,
+            'status': 'synced',
+            'lines': [
+              {
+                'itemId': 'line-1',
+                'variantId': 'vSrc',
+                'qty': 3,
+                'name': 'Tea',
+              },
+            ],
+          },
+        ],
+      },
+    );
+
+    final r = (await sync.requests(requestId: 'req-1')).single;
+    expect(r.receiptRequired, isTrue);
+    expect(r.destVariants, {'line-1': 'vDst'});
+    expect(r.receipts['line-1']!.received, 2);
+    expect(r.receipts['line-1']!.lost, 1);
+    expect(r.receivedAt, DateTime.utc(2026, 12, 2, 10));
+    expect(r.receivedBy, 'u1');
+    expect(r.rraOutLegs.single.sarNo, 10);
+    expect(r.rraInLegs, isEmpty);
+    expect(r.status, 'partiallyApproved', reason: 'other fields kept');
+  });
+
+  test('a request with none of them reads as one-step', () async {
+    final r = (await sync.requests(requestId: 'req-1')).single;
+    expect(r.receiptRequired, isFalse);
+    expect(r.receipts, isEmpty);
+    expect(r.destVariants, isEmpty);
+    expect(r.rraOutLegs, isEmpty);
+  });
+
+  test('updateStockRequestFields with nothing writes nothing', () async {
+    final before = ditto.store.executed.length;
+    await sync.updateStockRequestFields(requestId: 'req-1', fields: const {});
+    expect(ditto.store.executed.length, before);
+  });
+
+  test('stockRequestsForBranch lists both directions once each', () async {
+    ditto.store.seed('stock_requests', {
+      ..._request(),
+      '_id': 'req-2',
+      'mainBranchId': 'B',
+      'subBranchId': 'C',
+    });
+    ditto.store.seed('stock_requests', {
+      ..._request(),
+      '_id': 'req-3',
+      'mainBranchId': 'X',
+      'subBranchId': 'Y',
+    });
+
+    final forB = await sync.stockRequestsForBranch(branchId: 'B');
+    expect(forB.map((r) => r.id).toSet(), {'req-1', 'req-2'});
+    expect(await sync.stockRequestsForBranch(branchId: ''), isEmpty);
+  });
 }
