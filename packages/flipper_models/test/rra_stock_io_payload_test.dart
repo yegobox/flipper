@@ -258,6 +258,20 @@ void main() {
     });
   });
 
+  group('rraReceiptMovesStock', () {
+    test('training and proforma receipts never move stock at RRA', () {
+      for (final type in ['TS', 'TR', 'PS', ' ts ']) {
+        expect(rraReceiptMovesStock(type), isFalse, reason: type);
+      }
+    });
+
+    test('normal sales and refunds still do', () {
+      for (final type in ['NS', 'NR', null]) {
+        expect(rraReceiptMovesStock(type), isTrue, reason: '$type');
+      }
+    });
+  });
+
   group('resolveRraStockIoSarTyCd', () {
     test('post-sale NS must not default to stock-in 06', () {
       expect(resolveRraStockIoSarTyCd(receiptType: 'NS'), StockInOutType.sale);

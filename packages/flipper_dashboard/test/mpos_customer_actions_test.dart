@@ -24,6 +24,7 @@ class _FakeCapella implements DatabaseSyncInterface {
   Future<void> assignCustomerToTransaction({
     required Customer customer,
     required ITransaction transaction,
+    bool includeTin = true,
   }) async {
     assigned = customer;
   }

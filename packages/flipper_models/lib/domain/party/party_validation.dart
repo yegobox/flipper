@@ -78,3 +78,26 @@ bool partyPhonesMatch(String? a, String? b) {
   if (na.isEmpty || nb.isEmpty) return false;
   return na == nb;
 }
+
+/// Rwandan mobile numbers without the leading 0 (MTN 78/79, Airtel 72/73):
+/// nine digits, so they pass a plain length check for a TIN.
+final _rwMobileWithoutZero = RegExp(r'^7[2389]\d{7}$');
+
+/// The buyer's TIN when [tin] is one RRA will accept, else null.
+///
+/// Customers made through `PartyDraft` used to get `tin ?? phone`, so many
+/// have their phone saved as the TIN. That is not a TIN: RRA rejects it
+/// ("Must be a valid TIN") and it must never make a sale, refund or copy ask
+/// for a purchase code. A value that is not 9 digits, is the customer's own
+/// [phone] (or the sale's, [otherPhone]), or is shaped like a Rwandan mobile
+/// number counts as no TIN. Pay and RWTax pass both phones, so the prompt and
+/// the saveSales payload always agree on whether the buyer has a TIN.
+String? rraBuyerTin(String? tin, {String? phone, String? otherPhone}) {
+  final t = tin?.trim() ?? '';
+  if (!RegExp(r'^\d{9}$').hasMatch(t)) return null;
+  if (_rwMobileWithoutZero.hasMatch(t)) return null;
+  if (partyPhonesMatch(t, phone) || partyPhonesMatch(t, otherPhone)) {
+    return null;
+  }
+  return t;
+}

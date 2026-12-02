@@ -4,10 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   group('validatePartyName', () {
     test('requires a value with type-specific message', () {
-      expect(validatePartyName(null, isBusiness: true),
-          'Business name is required');
-      expect(validatePartyName('  ', isBusiness: true),
-          'Business name is required');
+      expect(
+        validatePartyName(null, isBusiness: true),
+        'Business name is required',
+      );
+      expect(
+        validatePartyName('  ', isBusiness: true),
+        'Business name is required',
+      );
       expect(validatePartyName(null, isBusiness: false), 'Name is required');
       expect(validatePartyName('', isBusiness: false), 'Name is required');
     });
@@ -37,7 +41,9 @@ void main() {
 
     test('rejects malformed addresses', () {
       expect(
-          validatePartyEmail('not-an-email'), 'Please enter a valid email address');
+        validatePartyEmail('not-an-email'),
+        'Please enter a valid email address',
+      );
     });
 
     test('accepts valid addresses', () {
@@ -99,6 +105,38 @@ void main() {
       expect(partyPhonesMatch('783054874', '799999999'), isFalse);
       expect(partyPhonesMatch('', '783054874'), isFalse);
       expect(partyPhonesMatch(null, '783054874'), isFalse);
+    });
+  });
+
+  group('rraBuyerTin', () {
+    test('a real TIN passes', () {
+      expect(rraBuyerTin('122010961'), '122010961');
+      expect(rraBuyerTin(' 999909695 '), '999909695');
+      expect(rraBuyerTin('122010961', phone: '0783054874'), '122010961');
+    });
+
+    test('a phone saved as the TIN is no TIN', () {
+      // The customer from the field report: TIN field held her phone.
+      expect(rraBuyerTin('783054874'), isNull);
+      expect(rraBuyerTin('783054874', phone: '0783054874'), isNull);
+      expect(rraBuyerTin('722123456'), isNull);
+      // Not mobile-shaped, but it is this customer's phone.
+      expect(rraBuyerTin('112345678', phone: '+250112345678'), isNull);
+      // The sale's phone counts too, whichever of the two holds it.
+      expect(
+        rraBuyerTin('112345678', phone: '0788000000', otherPhone: '112345678'),
+        isNull,
+      );
+      expect(
+        rraBuyerTin('122010961', phone: '0788000000', otherPhone: '0722000000'),
+        '122010961',
+      );
+    });
+
+    test('blank or malformed values are no TIN', () {
+      for (final v in [null, '', '  ', '12345678', '1234567890', '12345678a']) {
+        expect(rraBuyerTin(v), isNull, reason: '$v');
+      }
     });
   });
 }

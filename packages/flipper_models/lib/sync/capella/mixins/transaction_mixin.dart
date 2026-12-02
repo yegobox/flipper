@@ -1519,6 +1519,7 @@ mixin CapellaTransactionMixin implements TransactionInterface {
   FutureOr<void> assignCustomerToTransaction({
     required Customer customer,
     required ITransaction transaction,
+    bool includeTin = true,
   }) async {
     final ditto = dittoService.dittoInstance;
     if (ditto == null) {
@@ -1531,7 +1532,8 @@ mixin CapellaTransactionMixin implements TransactionInterface {
     transaction.customerName = customer.custNm;
     transaction.customerPhone = customer.telNo;
     transaction.currentSaleCustomerPhoneNumber = customer.telNo;
-    // customerTin is set in setTinOrClear below (including NULL clears).
+    // customerTin is set in setTinOrClear below (including NULL clears),
+    // unless [includeTin] is false: the sale keeps the TIN it was signed with.
 
     final now = DateTime.now();
     final arguments = <String, dynamic>{
@@ -1568,7 +1570,7 @@ mixin CapellaTransactionMixin implements TransactionInterface {
 
     setIfPresent('customerId', customer.id);
     setIfPresent('customerName', customer.custNm);
-    setTinOrClear(customer.custTin);
+    if (includeTin) setTinOrClear(customer.custTin);
     setIfPresent('customerPhone', customer.telNo);
     setIfPresent('currentSaleCustomerPhoneNumber', customer.telNo);
 

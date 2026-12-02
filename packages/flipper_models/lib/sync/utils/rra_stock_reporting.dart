@@ -5,8 +5,7 @@ import 'package:flipper_models/helperModels/random.dart';
 import 'package:flipper_models/sync/utils/rra_bcd.dart';
 import 'package:flipper_services/constants.dart';
 
-double _roundMoney(num value) =>
-    double.parse(value.toStringAsFixed(2));
+double _roundMoney(num value) => double.parse(value.toStringAsFixed(2));
 
 /// Stock-in / purchase-side I/O — matches data-connector bulk (no customer fields).
 ///
@@ -36,12 +35,14 @@ Map<String, String> rraStockIoRegistrarFields(
       final regrId = item.regrId?.toString().trim();
       final regrNm = item.regrNm?.trim();
       final modrNm = item.modrNm?.trim();
-      final effectiveRegrId =
-          (regrId != null && regrId.isNotEmpty) ? regrId : modrId;
+      final effectiveRegrId = (regrId != null && regrId.isNotEmpty)
+          ? regrId
+          : modrId;
       return {
         'regrId': effectiveRegrId,
-        'regrNm':
-            (regrNm != null && regrNm.isNotEmpty) ? regrNm : effectiveRegrId,
+        'regrNm': (regrNm != null && regrNm.isNotEmpty)
+            ? regrNm
+            : effectiveRegrId,
         'modrId': modrId,
         'modrNm': (modrNm != null && modrNm.isNotEmpty) ? modrNm : modrId,
       };
@@ -86,42 +87,42 @@ Map<String, dynamic> mapRraStockIoItemToJson(
     'taxblAmt': lineTotal,
     'taxAmt': 0,
     'totAmt': lineTotal,
-      'totDcAmt': '0',
-      'orgnNatCd': item.orgnNatCd ?? 'RW',
-      'isrcAplcbYn': 'N',
-      'regrId': item.regrId?.toString() ?? effectiveModId,
-      'regrNm': item.regrNm ?? item.regrId?.toString() ?? effectiveModId,
-      'modrId': effectiveModId,
-      'modrNm': item.modrNm ?? effectiveModId,
-    };
+    'totDcAmt': '0',
+    'orgnNatCd': item.orgnNatCd ?? 'RW',
+    'isrcAplcbYn': 'N',
+    'regrId': item.regrId?.toString() ?? effectiveModId,
+    'regrNm': item.regrNm ?? item.regrId?.toString() ?? effectiveModId,
+    'modrId': effectiveModId,
+    'modrNm': item.modrNm ?? effectiveModId,
+  };
 
-    final bcd = rraSafeBcd(item.bcd);
-    if (bcd != null) {
-      line['bcd'] = bcd;
-    }
+  final bcd = rraSafeBcd(item.bcd);
+  if (bcd != null) {
+    line['bcd'] = bcd;
+  }
 
-    // Never strip required RRA keys (empty itemCd caused silent portal misses).
-    const keepIfPresent = {
-      'itemCd',
-      'itemClsCd',
-      'itemTyCd',
-      'itemNm',
-      'itemStdNm',
-      'qty',
-      'pkg',
-      'prc',
-      'splyAmt',
-      'taxTyCd',
-      'taxblAmt',
-      'taxAmt',
-      'totAmt',
-      'totDcAmt',
-    };
-    line.removeWhere((key, value) {
-      if (keepIfPresent.contains(key)) return false;
-      return value == null || (value is String && value.isEmpty);
-    });
-    return line;
+  // Never strip required RRA keys (empty itemCd caused silent portal misses).
+  const keepIfPresent = {
+    'itemCd',
+    'itemClsCd',
+    'itemTyCd',
+    'itemNm',
+    'itemStdNm',
+    'qty',
+    'pkg',
+    'prc',
+    'splyAmt',
+    'taxTyCd',
+    'taxblAmt',
+    'taxAmt',
+    'totAmt',
+    'totDcAmt',
+  };
+  line.removeWhere((key, value) {
+    if (keepIfPresent.contains(key)) return false;
+    return value == null || (value is String && value.isEmpty);
+  });
+  return line;
 }
 
 /// Builds the JSON body for `POST stock/saveStockItems` (pure; no HTTP).
@@ -143,6 +144,7 @@ Map<String, dynamic> buildRraSaveStockItemsRequest({
   String? saleCustTin,
   String? saleCustBhfId,
   String Function()? fallbackRegistrarId,
+
   /// When true, emit cust* even for incoming [sarTyCd] (branch-transfer IN `04`).
   bool includeCustomerFields = false,
 }) {
@@ -238,6 +240,20 @@ int? resolvePostSaleInvoiceNo({
     if (n != null && n > 0) return n;
   }
   return null;
+}
+
+/// Whether a signed receipt of [receiptType] moves stock at RRA. Training
+/// (TS/TR) and proforma (PS) receipts never touch stock: Flipper skips their
+/// local deduction, so reporting them would put RRA's stock out of step.
+bool rraReceiptMovesStock(String? receiptType) {
+  switch (receiptType?.trim().toUpperCase()) {
+    case 'TS':
+    case 'TR':
+    case 'PS':
+      return false;
+    default:
+      return true;
+  }
 }
 
 String resolveRraStockIoSarTyCd({

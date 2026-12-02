@@ -29,6 +29,7 @@ import 'package:flipper_models/sync/utils/branch_ebm_identity.dart';
 import 'package:flipper_models/sync/utils/rra_bcd.dart';
 import 'package:flipper_models/sync/utils/combo_stock_lines.dart';
 import 'package:flipper_models/sync/utils/rra_stock_reporting.dart';
+import 'package:flipper_models/domain/party/party_validation.dart';
 import 'package:flipper_models/sync/utils/pos_catalog_stock_filter.dart';
 import 'package:flipper_models/tax_api.dart';
 import 'package:flipper_models/sync/capella/reference_data_ditto.dart';
@@ -854,6 +855,13 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     var capRra = false;
 
     try {
+      if (!rraReceiptMovesStock(receiptType)) {
+        talker.debug(
+          'Skipping RRA stock IO: $receiptType receipts move no stock '
+          '(txn=${transaction.id})',
+        );
+        return;
+      }
       // A combo line is reported as its components: the stock that moved.
       // Inside the try: a failed component lookup is logged and the snapshot
       // still cleared, like any other stock-sync failure.
@@ -1838,6 +1846,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
           transaction,
           purchaseCodeRequired: purchaseCodeRequired,
           purchaseCode: code,
+          customer: customer,
         );
       }
       json = addFieldIfCondition(
@@ -1877,26 +1886,23 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     String? purchaseCode,
     bool purchaseCodeRequired = true,
   }) {
-    final tin = transaction.customerTin;
+    // A phone saved as the TIN (older customers) is no TIN: RRA rejects it,
+    // so the buyer goes out like a walk-in.
+    final tin = rraBuyerTinOf(transaction, customer);
     if (!purchaseCodeRequired &&
         transaction.customerId != null &&
-        tin != null &&
-        tin.isNotEmpty) {
+        tin != null) {
       json[custTinKey] = null;
       json[prcOrdCd] = null;
       json[custNmKey] = _buyerName(transaction, customer);
       json['receipt'][custTinKey] = tin;
       return json;
     }
-    if (transaction.customerId != null &&
-        purchaseCode != null &&
-        transaction.customerTin != null &&
-        transaction.customerTin!.isNotEmpty) {
-      json[custTinKey] = transaction.customerTin;
+    if (transaction.customerId != null && purchaseCode != null && tin != null) {
+      json[custTinKey] = tin;
       json[custNmKey] = _buyerName(transaction, customer);
       json[prcOrdCd] = purchaseCode;
-      json['receipt'][custTinKey] =
-          transaction.customerTin ?? customer?.custTin;
+      json['receipt'][custTinKey] = tin;
     }
     return json;
   }
@@ -2324,6 +2330,9 @@ bool purchaseCodeRequiredFor(
   Ebm? ebm, {
   String? receiptType,
 }) {
+  // A training refund is not fiscal and never asks for the code, so it never
+  // sends one either (not even one an earlier refund left in the box).
+  if (receiptType == 'TR') return false;
   final branchRequires = ebm?.requiresPurchaseCode ?? true;
   if (_saleReceiptTypes.contains(receiptType)) return branchRequires;
   return switch (transaction.purchaseCodeSkipped) {
@@ -2335,18 +2344,30 @@ bool purchaseCodeRequiredFor(
 
 const _saleReceiptTypes = {'NS', 'TS', 'PS'};
 
+/// The buyer TIN saveSales carries for [transaction], or null when it has
+/// none RRA would accept. A TIN equal to the customer's or the sale's phone is
+/// no TIN, whichever holds it, the same check Pay makes before asking for the
+/// purchase code.
+String? rraBuyerTinOf(ITransaction transaction, Customer? customer) =>
+    rraBuyerTin(
+      transaction.customerTin,
+      phone: customer?.telNo,
+      otherPhone: transaction.customerPhone,
+    );
+
 /// Remembers on a sale how RRA gets the buyer: [ITransaction.purchaseCodeSkipped]
 /// is `true` for the receipt-only TIN shape and `false` when the purchase code
-/// is sent. A sale without a TIN, or one that has no code to send (the buyer
-/// is not attached at all), is left null. `updateTransaction` persists it with
-/// the receipt numbers.
+/// is sent. A sale without a buyer TIN RRA accepts ([rraBuyerTinOf], the TIN
+/// [RWTax.addFieldIfCondition] sends), or one that has no code to send (the
+/// buyer is not attached at all), is left null. `updateTransaction` persists it
+/// with the receipt numbers.
 void recordPurchaseCodeShape(
   ITransaction transaction, {
   required bool purchaseCodeRequired,
   String? purchaseCode,
+  Customer? customer,
 }) {
-  final tin = transaction.customerTin?.trim() ?? '';
-  if (tin.isEmpty) return;
+  if (rraBuyerTinOf(transaction, customer) == null) return;
   if (!purchaseCodeRequired) {
     transaction.purchaseCodeSkipped = true;
   } else if (purchaseCode != null) {
