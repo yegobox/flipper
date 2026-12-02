@@ -1,7 +1,6 @@
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 import 'package:flipper_services/proxy.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// RRA refund reason code written before legacy VAT refund submission.
 const String kDefaultRraRefundReasonCode = '05';
@@ -87,7 +86,7 @@ class _RefundReasonFormState extends State<RefundReasonForm> {
       children: [
         Text(
           context.flipperL10n.refundReason.toUpperCase(),
-          style: GoogleFonts.outfit(
+          style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.8,
@@ -145,7 +144,7 @@ class _RefundReasonChip extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Text(
               refundReasonChipText(context.flipperL10n, label),
-              style: GoogleFonts.outfit(
+              style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w600,
                 color: selected ? _ChipColors.lossInk : _ChipColors.ink2,

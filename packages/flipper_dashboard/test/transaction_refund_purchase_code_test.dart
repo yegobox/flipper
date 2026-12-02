@@ -26,11 +26,14 @@ ITransaction _sale({String? customerTin, bool? purchaseCodeSkipped}) =>
       purchaseCodeSkipped: purchaseCodeSkipped,
     );
 
-TransactionRefundService _service({required bool required}) =>
-    TransactionRefundService(
-      talker: Talker(),
-      purchaseCodeRequired: () async => required,
-    );
+TransactionRefundService _service({
+  required bool required,
+  bool ebmWillSign = true,
+}) => TransactionRefundService(
+  talker: Talker(),
+  purchaseCodeRequired: () async => required,
+  ebmWillSign: () async => ebmWillSign,
+);
 
 void main() {
   test('a TIN sale asks for the code while the branch requires it', () async {
@@ -70,6 +73,23 @@ void main() {
       );
     },
   );
+
+  test('never asks when EBM will not sign the refund', () async {
+    // Pay skips the code when EBM won't sign; the refund and copy match it.
+    expect(
+      await _service(
+        required: true,
+        ebmWillSign: false,
+      ).needsPurchaseCodeFor(_sale(customerTin: '999941411')),
+      isFalse,
+    );
+    expect(
+      await _service(required: true, ebmWillSign: false).needsPurchaseCodeFor(
+        _sale(customerTin: '999941411', purchaseCodeSkipped: false),
+      ),
+      isFalse,
+    );
+  });
 
   test('no TIN never asks, whatever the branch says', () async {
     for (final tin in [null, '', '  ']) {

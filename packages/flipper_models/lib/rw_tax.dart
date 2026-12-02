@@ -854,6 +854,13 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     var capRra = false;
 
     try {
+      if (!rraReceiptMovesStock(receiptType)) {
+        talker.debug(
+          'Skipping RRA stock IO: $receiptType receipts move no stock '
+          '(txn=${transaction.id})',
+        );
+        return;
+      }
       // A combo line is reported as its components: the stock that moved.
       // Inside the try: a failed component lookup is logged and the snapshot
       // still cleared, like any other stock-sync failure.

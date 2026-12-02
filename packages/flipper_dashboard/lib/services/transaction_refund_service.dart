@@ -1,5 +1,6 @@
 import 'package:flipper_dashboard/services/sale_exchange_service.dart';
 import 'package:flipper_dashboard/services/transaction_refund_helpers.dart';
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_dashboard/utils/ebm_receipt_gate.dart';
 import 'package:flipper_dashboard/utils/sale_stock_deduction.dart';
 import 'package:flipper_localize/flipper_localize.dart';
@@ -54,10 +55,12 @@ class TransactionRefundService {
     Talker? talker,
     SaleExchangeService? exchange,
     Future<bool> Function()? purchaseCodeRequired,
+    Future<bool> Function()? ebmWillSign,
   }) : _talker = talker ?? TalkerFlutter.init(),
        _exchange = exchange,
        _purchaseCodeRequired =
-           purchaseCodeRequired ?? branchRequiresPurchaseCode;
+           purchaseCodeRequired ?? branchRequiresPurchaseCode,
+       _ebmWillSign = ebmWillSign ?? ebmWillSignReceipt;
 
   final Talker _talker;
   final SaleExchangeService? _exchange;
@@ -66,69 +69,32 @@ class TransactionRefundService {
   /// signed without asking for the buyer's purchase code.
   final Future<bool> Function() _purchaseCodeRequired;
 
+  /// Whether EBM will sign a receipt on this branch at all, as Pay and the
+  /// exchange check before asking for the code.
+  final Future<bool> Function() _ebmWillSign;
+
   /// Whether refunding or copying [transaction] needs the buyer's purchase
   /// code. It follows how the sale was signed
   /// ([ITransaction.purchaseCodeSkipped]); a sale signed before that was
-  /// recorded follows the branch's current setting.
+  /// recorded follows the branch's current setting. Like Pay, it never asks
+  /// when EBM won't sign the refund.
   Future<bool> needsPurchaseCodeFor(ITransaction transaction) async {
     final tin = transaction.customerTin?.trim() ?? '';
     if (tin.isEmpty) return false;
+    if (!await _ebmWillSign()) return false;
     final skipped = transaction.purchaseCodeSkipped;
     if (skipped != null) return !skipped;
     return _purchaseCodeRequired();
   }
 
   static Future<bool> showPurchaseCodeDialog(BuildContext context) async {
-    var purchaseCodeReceived = false;
-    await showDialog<void>(
+    final code = await showDialog<String>(
       context: context,
-      builder: (dialogContext) {
-        var purchaseCode = '';
-        return AlertDialog(
-          title: Text(dialogContext.flipperL10n.refundEnterPurchaseCodeTitle),
-          content: TextField(
-            onChanged: (value) => purchaseCode = value,
-            decoration: InputDecoration(
-              hintText: dialogContext.flipperL10n.refundEnterPurchaseCodeHint,
-              hintStyle: TextStyle(color: Colors.grey[400], fontSize: 16),
-              contentPadding: const EdgeInsets.symmetric(
-                vertical: 12,
-                horizontal: 16,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: Colors.grey[300]!, width: 1),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(
-                  color: Theme.of(dialogContext).primaryColor,
-                  width: 2,
-                ),
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(dialogContext.flipperL10n.cancel),
-            ),
-            TextButton(
-              onPressed: () {
-                ProxyService.box.writeString(
-                  key: 'purchaseCode',
-                  value: purchaseCode,
-                );
-                purchaseCodeReceived = true;
-                Navigator.of(dialogContext).pop();
-              },
-              child: Text(dialogContext.flipperL10n.submit),
-            ),
-          ],
-        );
-      },
+      builder: (_) => const _PurchaseCodeDialog(),
     );
-    return purchaseCodeReceived;
+    if (code == null) return false;
+    ProxyService.box.writeString(key: 'purchaseCode', value: code);
+    return true;
   }
 
   void validateCanRefund(ITransaction transaction) {
@@ -293,11 +259,13 @@ class TransactionRefundService {
       );
     }
 
-    await restoreStock(
-      transactionId: transaction.id,
-      refundAmount: request.refundAmount,
-      originalTotal: originalTotal,
-    );
+    if (refundRestoresStock(transaction)) {
+      await restoreStock(
+        transactionId: transaction.id,
+        refundAmount: request.refundAmount,
+        originalTotal: originalTotal,
+      );
+    }
 
     final updated = await persistRefundMetadata(
       transaction: transaction,
@@ -427,5 +395,136 @@ class TransactionRefundService {
     await TaxController(
       object: transaction,
     ).handleReceipt(filterType: filterType);
+  }
+}
+
+/// Asks for the buyer's RRA purchase code before a refund or copy of a TIN
+/// sale. Pops the trimmed code, or null on Cancel. Styled like the Refund
+/// dialog: app font, brand-blue primary.
+class _PurchaseCodeDialog extends StatefulWidget {
+  const _PurchaseCodeDialog();
+
+  @override
+  State<_PurchaseCodeDialog> createState() => _PurchaseCodeDialogState();
+}
+
+class _PurchaseCodeDialogState extends State<_PurchaseCodeDialog> {
+  final _code = TextEditingController();
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final code = _code.text.trim();
+    if (code.isEmpty) return;
+    Navigator.of(context).pop(code);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.flipperL10n;
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: const BorderSide(color: PosTokens.lineStrong),
+    );
+    return Dialog(
+      backgroundColor: PosTokens.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l10n.refundEnterPurchaseCodeTitle,
+                style: PosTokens.pageTitle,
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _code,
+                autofocus: true,
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) => _submit(),
+                style: PosTokens.body.copyWith(fontSize: 15),
+                decoration: InputDecoration(
+                  hintText: l10n.refundEnterPurchaseCodeHint,
+                  hintStyle: PosTokens.body.copyWith(
+                    fontSize: 15,
+                    color: PosTokens.ink4,
+                  ),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    vertical: 13,
+                    horizontal: 14,
+                  ),
+                  border: border,
+                  enabledBorder: border,
+                  focusedBorder: border.copyWith(
+                    borderSide: const BorderSide(
+                      color: PosTokens.blue,
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: PosTokens.blue,
+                        backgroundColor: PosTokens.blueTint,
+                        side: const BorderSide(color: PosTokens.blue),
+                        minimumSize: const Size.fromHeight(44),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      child: Text(
+                        l10n.cancel,
+                        style: PosTokens.bodyStrong.copyWith(
+                          color: PosTokens.blue,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: _code.text.trim().isEmpty ? null : _submit,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: PosTokens.blue,
+                        disabledBackgroundColor: PosTokens.blue.withValues(
+                          alpha: 0.4,
+                        ),
+                        minimumSize: const Size.fromHeight(44),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      child: Text(
+                        l10n.submit,
+                        style: PosTokens.bodyStrong.copyWith(
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
