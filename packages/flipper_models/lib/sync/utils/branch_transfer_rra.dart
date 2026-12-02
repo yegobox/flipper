@@ -4,6 +4,8 @@ import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/ebm_helper.dart';
 import 'package:flipper_models/helperModels/talker.dart';
+import 'package:flipper_models/sync/utils/bulk_desktop_variant_prep.dart'
+    show resolveRraPackagingUnitCode;
 import 'package:flipper_models/sync/utils/rra_new_variant_register.dart';
 import 'package:flipper_models/sync/utils/rra_sar_sequence.dart';
 import 'package:flipper_services/constants.dart';
@@ -101,6 +103,62 @@ int? linkedOutSarNo(InventoryRequest request, Iterable<String> itemIds) {
   return outs.last.sarNo;
 }
 
+/// Whether [variant] is already registered with RRA under [ebm]'s TIN and
+/// branch code: it has an `itemCd`, carries this branch's identity, and was
+/// registered (`ebmSynced`).
+///
+/// A variant cloned at dispatch from another branch keeps the sender's
+/// identity (or none, when the sender is off EBM), so it fails this check and
+/// is registered at the receiver first.
+bool transferVariantRegisteredAt(Variant variant, Ebm ebm) {
+  final itemCd = variant.itemCd?.trim();
+  return itemCd != null &&
+      itemCd.isNotEmpty &&
+      variant.ebmSynced == true &&
+      variant.tin == ebm.tinNumber &&
+      variant.bhfId == ebm.bhfId.trim();
+}
+
+/// Registers [variant] with RRA (`saveItems`) under the receiving branch's own
+/// TIN and branch code, so the `04` that follows has an item to move. Returns
+/// null on success, else the failure message. Stamps the branch identity,
+/// generates an `itemCd` when the item has none (a non-EBM sender's item), and
+/// persists the variant so a retry skips this step.
+Future<String?> registerTransferVariantAtBranch({
+  required Variant variant,
+  required Ebm ebm,
+  required String taxUrl,
+  required String branchId,
+  @visibleForTesting Future<void> Function(Variant variant)? persistVariant,
+}) async {
+  applyBranchEbmIdentity(variant, ebm);
+  if (variant.itemCd == null || variant.itemCd!.trim().isEmpty) {
+    variant.itemCd = await ProxyService.strategy.itemCode(
+      countryCode: variant.orgnNatCd?.trim().isNotEmpty == true
+          ? variant.orgnNatCd!.trim()
+          : 'RW',
+      productType: variant.itemTyCd?.trim().isNotEmpty == true
+          ? variant.itemTyCd!.trim()
+          : '2',
+      branchId: branchId,
+      packagingUnit: resolveRraPackagingUnitCode(variant.pkgUnitCd),
+      quantityUnit: 'CT',
+    );
+  }
+  final resp = await retryTransientRraCall(
+    () => ProxyService.tax.saveItem(variation: variant, URI: taxUrl),
+  );
+  if (resp.resultCd != '000') {
+    return resp.resultMsg.isEmpty
+        ? 'Item registration failed for ${variant.name}'
+        : '${variant.name}: ${resp.resultMsg}';
+  }
+  variant.ebmSynced = true;
+  await (persistVariant?.call(variant) ??
+      Repository().upsert<Variant>(variant));
+  return null;
+}
+
 /// Reserves a SAR number and builds a pending leg for [kind], or null when
 /// that side's branch is not on EBM or nothing moved.
 ///
@@ -162,6 +220,7 @@ Future<TransferRraLeg> postTransferRraLeg({
   String? businessId,
   @visibleForTesting Future<Ebm?> Function(String businessId)? resolveEbm,
   @visibleForTesting Future<Variant?> Function(String id)? resolveVariant,
+  @visibleForTesting Future<void> Function(Variant variant)? persistVariant,
 }) async {
   final now = DateTime.now().toUtc();
   TransferRraLeg fail(Object reason) {
@@ -230,6 +289,24 @@ Future<TransferRraLeg> postTransferRraLeg({
         ),
       );
       variants.add(variant);
+    }
+
+    // The receiver registers each item under its own TIN and branch code
+    // before the 04: RRA rejects stock for an item it has never seen there.
+    // This is what lets a non-EBM sender (no 13, orgSarNo 0) feed an EBM
+    // receiver.
+    if (isIn && ownEbm != null) {
+      for (final variant in variants) {
+        if (transferVariantRegisteredAt(variant, ownEbm)) continue;
+        final error = await registerTransferVariantAtBranch(
+          variant: variant,
+          ebm: ownEbm,
+          taxUrl: taxUrl,
+          branchId: leg.branchId,
+          persistVariant: persistVariant,
+        );
+        if (error != null) return fail(error);
+      }
     }
 
     final tin = businessEbm.tinNumber.toString();
