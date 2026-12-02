@@ -3309,6 +3309,7 @@
   "stockTransferSmsReceivedWithLoss": "Uhamisho #{reference} ({received} zimepokelewa, {lost} zimepotea njiani)",
   "sentItemsToBranch": "Bidhaa {count} zimetumwa kwa {branch}. Watathibitisha zikifika.",
   "branchTransferSmsOnTheWay": "{count, plural, =1{Uhamisho: bidhaa 1 iko njiani kutoka tawi lingine (#{requestId}). Ithibitishe kwenye Orders ikifika.} other{Uhamisho: bidhaa {count} ziko njiani kutoka tawi lingine (#{requestId}). Zithibitishe kwenye Orders zikifika.}}",
+  "stockApprovalInProgress": "Ombi hili tayari linaidhinishwa",
   "exportDataTotalLabel": "Jumla:",
   "exportDataTotal": "Jumla",
   "exportDataSheetStockRecount": "Kuhesabu hisa upya",

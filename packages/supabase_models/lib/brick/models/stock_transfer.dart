@@ -79,6 +79,9 @@ class TransferReceiptClaim {
     this.credited = false,
     this.voided = false,
     this.destVariantId,
+    this.stockId,
+    this.linked = false,
+    this.rraSettled = true,
   });
 
   /// Document field prefix; the rest is [id].
@@ -98,8 +101,22 @@ class TransferReceiptClaim {
   final String batch;
   final DateTime at;
 
-  /// This device added [received] to the receiving branch's stock.
+  /// This device added [received] to the receiving branch's stock. Saved the
+  /// moment the stock changed, before anything else, so a crash can never
+  /// make the sweep add it twice.
   final bool credited;
+
+  /// The stock document the units went into.
+  final String? stockId;
+
+  /// The receiving variant points at [stockId] (a separate step after the
+  /// credit, finished by the sweep if it did not happen).
+  final bool linked;
+
+  /// For a taken-back claim: RRA no longer counts its units (its `04` was
+  /// trimmed before posting, or a `16` went out). False while that is still
+  /// to do.
+  final bool rraSettled;
 
   /// Taken back: another device's earlier claim covered these units.
   final bool voided;
@@ -111,6 +128,9 @@ class TransferReceiptClaim {
     bool? credited,
     bool? voided,
     String? destVariantId,
+    String? stockId,
+    bool? linked,
+    bool? rraSettled,
   }) => TransferReceiptClaim(
     id: id,
     lineId: lineId,
@@ -122,6 +142,9 @@ class TransferReceiptClaim {
     credited: credited ?? this.credited,
     voided: voided ?? this.voided,
     destVariantId: destVariantId ?? this.destVariantId,
+    stockId: stockId ?? this.stockId,
+    linked: linked ?? this.linked,
+    rraSettled: rraSettled ?? this.rraSettled,
   );
 
   Map<String, dynamic> toMap() => {
@@ -134,6 +157,9 @@ class TransferReceiptClaim {
     'credited': credited,
     'voided': voided,
     if (destVariantId != null) 'destVariantId': destVariantId,
+    if (stockId != null) 'stockId': stockId,
+    'linked': linked,
+    'rraSettled': rraSettled,
   };
 
   static TransferReceiptClaim? fromField(String field, dynamic value) {
@@ -153,6 +179,10 @@ class TransferReceiptClaim {
       credited: value['credited'] == true,
       voided: value['voided'] == true,
       destVariantId: value['destVariantId']?.toString(),
+      stockId: value['stockId']?.toString(),
+      // Claims saved before this field existed were linked with the credit.
+      linked: value['linked'] != false,
+      rraSettled: value['rraSettled'] != false,
     );
   }
 
@@ -252,6 +282,9 @@ class TransferRraLeg {
   static const String synced = 'synced';
   static const String failed = 'failed';
 
+  /// Never posted: every line was taken back before it went to RRA.
+  static const String dropped = 'dropped';
+
   /// How long a [posting] leg is left alone by other sweeps.
   static const Duration postingLease = Duration(minutes: 2);
 
@@ -275,6 +308,9 @@ class TransferRraLeg {
 
   bool get isSynced => status == synced;
 
+  /// Nothing left to post: synced, or dropped before posting.
+  bool get isDone => isSynced || status == dropped;
+
   /// Another sweep is posting it and its lease has not run out.
   bool isLeased(DateTime now) =>
       status == posting &&
@@ -285,13 +321,14 @@ class TransferRraLeg {
     String? status,
     String? error,
     DateTime? attemptedAt,
+    List<TransferRraLegLine>? lines,
   }) => TransferRraLeg(
     id: id,
     kind: kind,
     branchId: branchId,
     sarNo: sarNo,
     orgSarNo: orgSarNo,
-    lines: lines,
+    lines: lines ?? this.lines,
     status: status ?? this.status,
     error: error,
     attemptedAt: attemptedAt ?? this.attemptedAt,

@@ -4652,6 +4652,7 @@
             }
         }
     },
+    "stockApprovalInProgress": "This request is already being approved",
     "exportDataTotalLabel": "Total:",
     "exportDataTotal": "Total",
     "exportDataSheetStockRecount": "Stock Recount",
@@ -13711,7 +13712,7 @@
             }
         }
     },
-    "incomingOrdersBulkSummary": "{approved} approved · {attention} need your attention · {failed} failed",
+    "incomingOrdersBulkSummary": "{approved} approved · {attention, plural, =1{1 needs your attention} other{{attention} need your attention}} · {failed} failed",
     "@incomingOrdersBulkSummary": {
         "placeholders": {
             "approved": {
