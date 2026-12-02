@@ -89,11 +89,15 @@ final _rwMobileWithoutZero = RegExp(r'^7[2389]\d{7}$');
 /// have their phone saved as the TIN. That is not a TIN: RRA rejects it
 /// ("Must be a valid TIN") and it must never make a sale, refund or copy ask
 /// for a purchase code. A value that is not 9 digits, is the customer's own
-/// [phone], or is shaped like a Rwandan mobile number counts as no TIN.
-String? rraBuyerTin(String? tin, {String? phone}) {
+/// [phone] (or the sale's, [otherPhone]), or is shaped like a Rwandan mobile
+/// number counts as no TIN. Pay and RWTax pass both phones, so the prompt and
+/// the saveSales payload always agree on whether the buyer has a TIN.
+String? rraBuyerTin(String? tin, {String? phone, String? otherPhone}) {
   final t = tin?.trim() ?? '';
   if (!RegExp(r'^\d{9}$').hasMatch(t)) return null;
   if (_rwMobileWithoutZero.hasMatch(t)) return null;
-  if (phone != null && partyPhonesMatch(t, phone)) return null;
+  if (partyPhonesMatch(t, phone) || partyPhonesMatch(t, otherPhone)) {
+    return null;
+  }
   return t;
 }
