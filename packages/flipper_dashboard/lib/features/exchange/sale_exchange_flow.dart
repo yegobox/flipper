@@ -191,8 +191,12 @@ class _SaleExchangeFlowState extends State<SaleExchangeFlow> {
   Future<void> _checkPurchaseCode() async {
     final tin = widget.transaction.customerTin?.trim() ?? '';
     if (tin.isEmpty) return;
+    // The return is signed the way the sale was; an older sale follows the
+    // branch's current setting.
+    final skipped = widget.transaction.purchaseCodeSkipped;
     final needed =
-        await widget.ebmWillSign() && await widget.purchaseCodeRequired();
+        await widget.ebmWillSign() &&
+        (skipped == null ? await widget.purchaseCodeRequired() : !skipped);
     if (mounted) setState(() => _needsPurchaseCode = needed);
   }
 

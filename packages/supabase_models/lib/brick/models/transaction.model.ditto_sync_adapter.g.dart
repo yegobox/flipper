@@ -276,6 +276,7 @@ class ITransactionDittoAdapter extends DittoSyncAdapter<ITransaction> {
       originalTransactionId: document["originalTransactionId"],
       isOriginalTransaction: document["isOriginalTransaction"],
       exchangeId: null, // Excluded from Ditto sync
+      purchaseCodeSkipped: null, // Excluded from Ditto sync
       taxAmount: document["taxAmount"],
       numberOfItems: document["numberOfItems"],
       discountAmount: document["discountAmount"],

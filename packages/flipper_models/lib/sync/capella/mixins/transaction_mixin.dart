@@ -864,6 +864,7 @@ mixin CapellaTransactionMixin implements TransactionInterface {
       originalTransactionId: data['originalTransactionId'],
       isOriginalTransaction: parseBool(data['isOriginalTransaction']),
       exchangeId: data['exchangeId'] as String?,
+      purchaseCodeSkipped: parseBool(data['purchaseCodeSkipped']),
       taxAmount: parseDouble(data['taxAmount'])?.toDouble(),
       numberOfItems: parseInt(data['numberOfItems']),
       discountAmount: parseDouble(data['discountAmount'])?.toDouble(),
@@ -2530,6 +2531,8 @@ mixin CapellaTransactionMixin implements TransactionInterface {
     }
 
     if (receiptType != null) addUpdate('receiptType', receiptType);
+    // How RRA signed a TIN sale (set by RWTax). Never cleared once written.
+    addUpdate('purchaseCodeSkipped', transaction?.purchaseCodeSkipped);
     if (ebmSynced != null) addUpdate('ebmSynced', ebmSynced);
     if (sarTyCd != null) addUpdate('sarTyCd', sarTyCd);
     if (reference != null) addUpdate('reference', reference);
@@ -4668,6 +4671,9 @@ mixin CapellaTransactionMixin implements TransactionInterface {
       'isOriginalTransaction': transaction.isOriginalTransaction,
       // Only exchange legs carry it; other sales' documents stay as they were.
       if (transaction.exchangeId != null) 'exchangeId': transaction.exchangeId,
+      // Only TIN sales signed after it existed carry it.
+      if (transaction.purchaseCodeSkipped != null)
+        'purchaseCodeSkipped': transaction.purchaseCodeSkipped,
       'taxAmount': transaction.taxAmount,
       'numberOfItems': transaction.numberOfItems,
       'discountAmount': transaction.discountAmount,

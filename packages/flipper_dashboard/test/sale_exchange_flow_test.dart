@@ -672,6 +672,23 @@ void main() {
       );
     });
 
+    testWidgets('follows how the sale was signed over the branch', (
+      tester,
+    ) async {
+      // Sold receipt-only, so its return is too, even with the code back on.
+      await _open(
+        tester,
+        size: _phone,
+        sale: _sale(customerTin: '123456789')..purchaseCodeSkipped = true,
+        vat: true,
+      );
+      await toMoney(tester);
+      expect(
+        find.byKey(const ValueKey('exchange-purchase-code')),
+        findsNothing,
+      );
+    });
+
     testWidgets('never asked off EBM', (tester) async {
       await _open(
         tester,

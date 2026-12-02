@@ -14,7 +14,10 @@ class _MockKeyPad extends Mock implements KeyPadService {}
 // `prcOrdCd` as null and the TIN only in `receipt.custTin`, the shape
 // data-connector sends for `purchaseCodeEnabled: false`.
 
-ITransaction _sale({String? customerTin = '999941411'}) => ITransaction(
+ITransaction _sale({
+  String? customerTin = '999941411',
+  bool? purchaseCodeSkipped,
+}) => ITransaction(
   id: 'txn-1',
   branchId: 'b1',
   agentId: 'agent-1',
@@ -30,6 +33,17 @@ ITransaction _sale({String? customerTin = '999941411'}) => ITransaction(
   customerId: 'cust-1',
   customerName: 'ACME Ltd',
   customerTin: customerTin,
+  purchaseCodeSkipped: purchaseCodeSkipped,
+);
+
+Ebm _ebm({bool? purchaseCodeRequired}) => Ebm(
+  bhfId: '00',
+  tinNumber: 999909695,
+  dvcSrlNo: 'dvc',
+  businessId: 'biz',
+  branchId: 'b1',
+  mrc: 'mrc',
+  purchaseCodeRequired: purchaseCodeRequired,
 );
 
 Map<String, dynamic> _payload() => {
@@ -83,6 +97,96 @@ void main() {
     expect(json['custNm'], 'ACME Ltd');
     expect(json['receipt']['custTin'], '999941411');
     expect(json['receipt']['custMblNo'], '0788123456');
+  });
+
+  group('purchaseCodeRequiredFor', () {
+    test('a new or older sale follows the branch', () {
+      expect(purchaseCodeRequiredFor(_sale(), _ebm()), isTrue);
+      expect(
+        purchaseCodeRequiredFor(_sale(), _ebm(purchaseCodeRequired: false)),
+        isFalse,
+      );
+      expect(purchaseCodeRequiredFor(_sale(), null), isTrue);
+    });
+
+    test('a refund or copy follows how its sale was signed', () {
+      // Sold receipt-only; the branch has since turned the code back on.
+      expect(
+        purchaseCodeRequiredFor(_sale(purchaseCodeSkipped: true), _ebm()),
+        isFalse,
+      );
+      // Sold with the code; the branch has since turned it off.
+      expect(
+        purchaseCodeRequiredFor(
+          _sale(purchaseCodeSkipped: false),
+          _ebm(purchaseCodeRequired: false),
+        ),
+        isTrue,
+      );
+    });
+  });
+
+  group('purchaseCodeRequiredFor a sale', () {
+    test('a sale follows the branch now, not a shape a failed sign left', () {
+      // A first attempt recorded "skipped" in memory, RRA failed, and the
+      // branch has since turned the code back on: the retry asks for it.
+      final retried = _sale(purchaseCodeSkipped: true);
+      for (final type in ['NS', 'TS', 'PS']) {
+        expect(
+          purchaseCodeRequiredFor(retried, _ebm(), receiptType: type),
+          isTrue,
+        );
+      }
+      expect(
+        purchaseCodeRequiredFor(
+          _sale(purchaseCodeSkipped: false),
+          _ebm(purchaseCodeRequired: false),
+          receiptType: 'NS',
+        ),
+        isFalse,
+      );
+    });
+
+    test('a refund or copy still follows the sale', () {
+      for (final type in ['NR', 'CR', 'TR', 'CS']) {
+        expect(
+          purchaseCodeRequiredFor(
+            _sale(purchaseCodeSkipped: true),
+            _ebm(),
+            receiptType: type,
+          ),
+          isFalse,
+        );
+      }
+    });
+  });
+
+  group('recordPurchaseCodeShape', () {
+    test('receipt-only TIN sale is recorded as skipped', () {
+      final sale = _sale();
+      recordPurchaseCodeShape(sale, purchaseCodeRequired: false);
+      expect(sale.purchaseCodeSkipped, isTrue);
+    });
+
+    test('a sale sent with the code is recorded as not skipped', () {
+      final sale = _sale();
+      recordPurchaseCodeShape(
+        sale,
+        purchaseCodeRequired: true,
+        purchaseCode: '123456',
+      );
+      expect(sale.purchaseCodeSkipped, isFalse);
+    });
+
+    test('no TIN, or no code to send, records nothing', () {
+      final walkIn = _sale(customerTin: ' ');
+      recordPurchaseCodeShape(walkIn, purchaseCodeRequired: false);
+      expect(walkIn.purchaseCodeSkipped, isNull);
+
+      final noCode = _sale();
+      recordPurchaseCodeShape(noCode, purchaseCodeRequired: true);
+      expect(noCode.purchaseCodeSkipped, isNull);
+    });
   });
 
   test('not required without a TIN: nothing changes', () {

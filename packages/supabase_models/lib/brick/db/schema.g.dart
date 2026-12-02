@@ -1,6 +1,7 @@
 // GENERATED CODE DO NOT EDIT
 // This file should be version controlled
 import 'package:brick_sqlite/db.dart';
+part '20261202090000.migration.dart';
 part '20261018173810.migration.dart';
 part '20260522081221.migration.dart';
 part '20260527030019.migration.dart';
@@ -20,6 +21,7 @@ part '20260922100014.migration.dart';
 
 /// All intelligently-generated migrations from all `@Migratable` classes on disk
 final migrations = <Migration>{
+  const Migration20261202090000(),
   const Migration20261018173810(),
   const Migration20260522081221(),
   const Migration20260527030019(),
@@ -40,7 +42,7 @@ final migrations = <Migration>{
 
 /// A consumable database structure including the latest generated migration.
 final schema = Schema(
-  20260922100014,
+  20261018173810,
   generatorVersion: 1,
   tables: <SchemaTable>{
     SchemaTable(
@@ -1642,6 +1644,7 @@ final schema = Schema(
         SchemaColumn('original_transaction_id', Column.varchar),
         SchemaColumn('is_original_transaction', Column.boolean),
         SchemaColumn('exchange_id', Column.varchar),
+        SchemaColumn('purchase_code_skipped', Column.boolean),
         SchemaColumn('tax_amount', Column.num),
         SchemaColumn('number_of_items', Column.integer),
         SchemaColumn('discount_amount', Column.num),

@@ -416,6 +416,8 @@ class SaleExchangeService {
       customerId: original.customerId,
       customerName: original.customerName,
       customerTin: original.customerTin,
+      // Signed the way the sale was (receipt-only TIN or with the code).
+      purchaseCodeSkipped: original.purchaseCodeSkipped,
       customerPhone: original.customerPhone,
       customerBhfId: original.customerBhfId,
       remark: 'exchange',

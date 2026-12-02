@@ -1824,15 +1824,27 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
       json['orgInvcNo'] = 0;
     }
     if (transaction.customerId != null) {
-      final purchaseCodeRequired = ebm?.requiresPurchaseCode ?? true;
+      final purchaseCodeRequired = purchaseCodeRequiredFor(
+        transaction,
+        ebm,
+        receiptType: receiptType,
+      );
+      // Off: no code at all, not even one a refund left in the box.
+      final code = purchaseCodeRequired
+          ? purchaseCode ?? ProxyService.box.purchaseCode()
+          : null;
+      if (_saleReceiptTypes.contains(receiptType)) {
+        recordPurchaseCodeShape(
+          transaction,
+          purchaseCodeRequired: purchaseCodeRequired,
+          purchaseCode: code,
+        );
+      }
       json = addFieldIfCondition(
         customer: customer,
         json: json,
         transaction: transaction,
-        // Off: no code at all, not even one a refund left in the box.
-        purchaseCode: purchaseCodeRequired
-            ? purchaseCode ?? ProxyService.box.purchaseCode()
-            : null,
+        purchaseCode: code,
         purchaseCodeRequired: purchaseCodeRequired,
       );
     }
@@ -2296,4 +2308,48 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
 bool isEbmInitSuccess(Object? resultCd) {
   final code = resultCd?.toString().trim();
   return code == '000' || code == '0000';
+}
+
+/// Whether signing [transaction] as [receiptType] must carry the buyer's
+/// purchase code.
+///
+/// A sale (NS/TS/PS) always follows the branch's server-owned
+/// `ebms.purchase_code_required` as it is now: [recordPurchaseCodeShape] is set
+/// before RRA answers, so a retry after a failed signing must not reuse it. A
+/// refund, copy or exchange return follows how its sale was signed
+/// ([ITransaction.purchaseCodeSkipped]); one signed before that field existed
+/// follows the branch.
+bool purchaseCodeRequiredFor(
+  ITransaction transaction,
+  Ebm? ebm, {
+  String? receiptType,
+}) {
+  final branchRequires = ebm?.requiresPurchaseCode ?? true;
+  if (_saleReceiptTypes.contains(receiptType)) return branchRequires;
+  return switch (transaction.purchaseCodeSkipped) {
+    true => false,
+    false => true,
+    null => branchRequires,
+  };
+}
+
+const _saleReceiptTypes = {'NS', 'TS', 'PS'};
+
+/// Remembers on a sale how RRA gets the buyer: [ITransaction.purchaseCodeSkipped]
+/// is `true` for the receipt-only TIN shape and `false` when the purchase code
+/// is sent. A sale without a TIN, or one that has no code to send (the buyer
+/// is not attached at all), is left null. `updateTransaction` persists it with
+/// the receipt numbers.
+void recordPurchaseCodeShape(
+  ITransaction transaction, {
+  required bool purchaseCodeRequired,
+  String? purchaseCode,
+}) {
+  final tin = transaction.customerTin?.trim() ?? '';
+  if (tin.isEmpty) return;
+  if (!purchaseCodeRequired) {
+    transaction.purchaseCodeSkipped = true;
+  } else if (purchaseCode != null) {
+    transaction.purchaseCodeSkipped = false;
+  }
 }
