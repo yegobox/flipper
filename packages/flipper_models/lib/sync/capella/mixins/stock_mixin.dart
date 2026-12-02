@@ -835,7 +835,11 @@ mixin CapellaStockMixin implements StockInterface {
     // Use a basic query for stock requests where we are the main branch (supplier)
     String query =
         'SELECT * FROM stock_requests WHERE mainBranchId = :branchId';
-    final arguments = {'branchId': branchId, 'status': filter, 'limit': limit};
+    final arguments = {
+      'branchId': branchId,
+      'status': filter,
+      'limit': transferTabFetchLimit(filter, limit),
+    };
 
     // Add status filter if provided
     // When 'pending' is selected, include 'pending', 'processing' (in
@@ -895,7 +899,7 @@ mixin CapellaStockMixin implements StockInterface {
         () => [
           for (final item in queryResult.items)
             inventoryRequestFromDitto(Map<String, dynamic>.from(item.value)),
-        ].where((r) => matchesTransferTab(r, filter)).toList(),
+        ].where((r) => matchesTransferTab(r, filter)).take(limit).toList(),
       ),
     );
     feed.cancelObserver = observer.cancel;
@@ -919,7 +923,11 @@ mixin CapellaStockMixin implements StockInterface {
     // Query for requests where we are the subBranch (requester)
     String query = 'SELECT * FROM stock_requests WHERE subBranchId = :branchId';
     // Note: 'status' isn't in arguments yet, need to add it conditionally or always
-    final arguments = {'branchId': branchId, 'status': filter, 'limit': limit};
+    final arguments = {
+      'branchId': branchId,
+      'status': filter,
+      'limit': transferTabFetchLimit(filter, limit),
+    };
 
     // Add status filter if provided
     // 'pending' is everything still open for the requester: pending,
@@ -982,7 +990,7 @@ mixin CapellaStockMixin implements StockInterface {
         () => [
           for (final item in queryResult.items)
             inventoryRequestFromDitto(Map<String, dynamic>.from(item.value)),
-        ].where((r) => matchesTransferTab(r, filter)).toList(),
+        ].where((r) => matchesTransferTab(r, filter)).take(limit).toList(),
       ),
     );
     feed.cancelObserver = observer.cancel;
@@ -1073,7 +1081,7 @@ mixin CapellaStockMixin implements StockInterface {
     final arguments = <String, dynamic>{
       'destinationBranchId': destinationBranchId,
       'status': status,
-      'limit': limit,
+      'limit': transferTabFetchLimit(status, limit),
     };
 
     query += stockRequestStatusClause(status);
@@ -1094,6 +1102,7 @@ mixin CapellaStockMixin implements StockInterface {
         )
         .where((r) => matchesTransferTab(r, status))
         .toList();
+    if (!bounded) converted = converted.take(limit).toList();
 
     if (bounded) {
       final startUtc = start?.toUtc();

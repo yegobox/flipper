@@ -2,7 +2,6 @@ import 'package:flipper_dashboard/transfer_driver_logic.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/providers/access_provider.dart';
 import 'package:flipper_models/providers/branch_by_id_provider.dart';
-import 'package:flipper_models/view_models/flipperBaseModel.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:flipper_dashboard/features/branch_location/branch_services.dart';

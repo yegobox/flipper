@@ -78,17 +78,22 @@ class BulkActionBar extends HookConsumerWidget with StockRequestApprovalLogic {
                 // No partial dialog per request: lines short of stock are left
                 // for later and counted, and one summary ends the run.
                 var approved = 0, attention = 0, failed = 0;
+                // Taken while mounted: the screen may close mid-run.
+                final selection = ref.read(selectionProvider.notifier);
                 for (final id in List.of(selectedIds)) {
                   if (!context.mounted) break;
-                  final request = (await ProxyService.getStrategy(
-                    Strategy.capella,
-                  ).requests(requestId: id)).firstOrNull;
-                  if (request == null || !context.mounted) {
-                    failed++;
-                    continue;
-                  }
                   final report = ApprovalReport();
                   try {
+                    // The lookup is per request too: one failing lookup
+                    // counts as one failure, the rest still run.
+                    final request = (await ProxyService.getStrategy(
+                      Strategy.capella,
+                    ).requests(requestId: id)).firstOrNull;
+                    if (request == null) {
+                      failed++;
+                      continue;
+                    }
+                    if (!context.mounted) break;
                     final ok = await approveRequest(
                       request: request,
                       context: context,
@@ -96,10 +101,12 @@ class BulkActionBar extends HookConsumerWidget with StockRequestApprovalLogic {
                       askForPartial: false,
                       report: report,
                     );
-                    if (!ok) {
-                      failed++;
-                    } else if (report.needsAttention) {
+                    // Needs attention first: no stock yet, or handled by
+                    // someone else, is not a failure even when nothing moved.
+                    if (report.needsAttention) {
                       attention++;
+                    } else if (!ok) {
+                      failed++;
                     } else {
                       approved++;
                     }
@@ -107,7 +114,7 @@ class BulkActionBar extends HookConsumerWidget with StockRequestApprovalLogic {
                     failed++;
                   }
                 }
-                ref.read(selectionProvider.notifier).deselectAll();
+                selection.deselectAll();
                 if (!context.mounted) return;
                 final summary = l10n.incomingOrdersBulkSummary(
                   approved,

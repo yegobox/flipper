@@ -806,6 +806,134 @@ void main() {
         expect(tax.order, isEmpty);
       });
     });
+
+    group('trimUnpostedTransferLeg', () {
+      late Map<String, dynamic> written;
+
+      TransferRraLeg twoLines({String status = TransferRraLeg.pending}) =>
+          TransferRraLeg(
+            id: 'leg-in',
+            kind: TransferRraLeg.inKind,
+            branchId: 'branchB',
+            sarNo: 200,
+            status: status,
+            lines: const [
+              TransferRraLegLine(
+                itemId: 'l1',
+                variantId: 'vDst',
+                qty: 3,
+                name: 'Tea',
+              ),
+              TransferRraLegLine(
+                itemId: 'l2',
+                variantId: 'vDst2',
+                qty: 2,
+                name: 'Milk',
+              ),
+            ],
+          );
+
+      void stored(TransferRraLeg leg) =>
+          when(() => db.requests(requestId: 'req-1')).thenAnswer(
+            (_) async => [
+              _request(inLegs: [leg]),
+            ],
+          );
+
+      Future<bool> trim(String itemId, int qty) => trimUnpostedTransferLeg(
+        requestId: 'req-1',
+        kind: TransferRraLeg.inKind,
+        legId: 'leg-in',
+        itemId: itemId,
+        qty: qty,
+      );
+
+      setUp(() {
+        written = {};
+        when(
+          () => db.updateStockRequestFields(
+            requestId: any(named: 'requestId'),
+            fields: any(named: 'fields'),
+          ),
+        ).thenAnswer((inv) async {
+          written = Map<String, dynamic>.from(
+            inv.namedArguments[#fields] as Map,
+          );
+        });
+      });
+
+      test('takes the units out of an unposted 04', () async {
+        stored(twoLines(status: TransferRraLeg.failed));
+        expect(await trim('l1', 3), isTrue);
+        final leg = TransferRraLeg.parseAll(written['rraInLegs']).single;
+        expect(leg.lines.map((l) => l.itemId), ['l2']);
+        expect(leg.status, TransferRraLeg.failed, reason: 'still to post');
+        expect(leg.sarNo, 200);
+      });
+
+      test('a leg left empty is dropped and never posted', () async {
+        stored(_inLeg());
+        expect(await trim('l1', 3), isTrue);
+        final leg = TransferRraLeg.parseAll(written['rraInLegs']).single;
+        expect(leg.lines, isEmpty);
+        expect(leg.status, TransferRraLeg.dropped);
+        expect(leg.isDone, isTrue);
+
+        final synced = await retryPendingTransferLegs(
+          branchId: 'branchB',
+          requests: [
+            _request(inLegs: [leg]),
+          ],
+          businessId: 'biz1',
+          resolveEbm: (_) async => businessEbm(),
+          resolveVariant: variants,
+        );
+        expect(synced, 0);
+        expect(tax.order, isEmpty);
+      });
+
+      test('a posted or leased leg is not changed', () async {
+        stored(_inLeg(status: TransferRraLeg.synced));
+        expect(await trim('l1', 3), isFalse, reason: 'needs a 16');
+        stored(
+          _inLeg().copyWith(
+            status: TransferRraLeg.posting,
+            attemptedAt: DateTime.now().toUtc(),
+          ),
+        );
+        expect(await trim('l1', 3), isFalse, reason: 'try again later');
+        expect(written, isEmpty);
+      });
+
+      test('a leg that was never opened has nothing to trim', () async {
+        when(
+          () => db.requests(requestId: 'req-1'),
+        ).thenAnswer((_) async => [_request()]);
+        expect(await trim('l1', 3), isTrue);
+        expect(written, isEmpty);
+      });
+
+      test('a retry posts the stored lines, not a stale copy', () async {
+        final stale = twoLines();
+        // Since the sweep read it, l2 was taken back (its variant is gone
+        // too, so posting the stale copy would fail).
+        stored(stale.copyWith(lines: [stale.lines.first]));
+
+        final synced = await retryPendingTransferLegs(
+          branchId: 'branchB',
+          requests: [
+            _request(inLegs: [stale]),
+          ],
+          businessId: 'biz1',
+          resolveEbm: (_) async => businessEbm(),
+          resolveVariant: variants,
+        );
+
+        expect(synced, 1);
+        expect(tax.order.first, 'io:04');
+        expect(tax.order.where((o) => o.startsWith('master:')), hasLength(1));
+      });
+    });
   });
 
   group('userFacingBranchTransferRraFailure', () {

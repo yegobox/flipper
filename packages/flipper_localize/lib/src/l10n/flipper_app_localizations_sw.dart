@@ -6258,6 +6258,9 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   }
 
   @override
+  String get stockApprovalInProgress => 'Ombi hili tayari linaidhinishwa';
+
+  @override
   String get exportDataTotalLabel => 'Jumla:';
 
   @override

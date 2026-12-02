@@ -79,6 +79,7 @@ Map<String, dynamic> _claim({
   required DateTime at,
   bool credited = true,
   String batch = 'b0',
+  String? stockId,
 }) => {
   'line': 'line-1',
   'received': received,
@@ -89,7 +90,27 @@ Map<String, dynamic> _claim({
   'credited': credited,
   'voided': false,
   'destVariantId': 'vDst',
+  'stockId': ?stockId,
 };
+
+/// A stored `04` for [batch] at the receiving branch.
+Map<String, dynamic> _inLeg(String batch, {required String status}) =>
+    TransferRraLeg(
+      id: 'in_$batch',
+      kind: TransferRraLeg.inKind,
+      branchId: 'B',
+      sarNo: 7,
+      status: status,
+      attemptedAt: DateTime.now().toUtc(),
+      lines: const [
+        TransferRraLegLine(
+          itemId: 'line-1',
+          variantId: 'vDst',
+          qty: 5,
+          name: 'Tea',
+        ),
+      ],
+    ).toMap();
 
 void main() {
   late _Capella capella;
@@ -297,6 +318,32 @@ void main() {
       },
     );
 
+    test('the claim is credited the moment the stock lands', () async {
+      // Linking the variant fails after the units went in.
+      when(
+        () => capella.updateVariant(updatables: any(named: 'updatables')),
+      ).thenThrow(StateError('variant write failed'));
+
+      final result = await _Receiver(
+        capella,
+      ).receiveTransfer(requestId: 'req-1');
+
+      expect(stockMoves, [5]);
+      expect(result.receivedUnits, 5);
+      final claim = claims().single;
+      expect(claim.credited, isTrue);
+      expect(claim.stockId, _dstStockId);
+      expect(claim.linked, isFalse);
+
+      // The sweep links it and never adds the units again.
+      when(
+        () => capella.updateVariant(updatables: any(named: 'updatables')),
+      ).thenAnswer((_) async => 1);
+      await _Receiver(capella).finishTransferReceipts(branchId: 'B');
+      expect(stockMoves, [5]);
+      expect(claims().single.linked, isTrue);
+    });
+
     test('an unknown request is an error', () {
       when(
         () => capella.requests(requestId: any(named: 'requestId')),
@@ -372,6 +419,78 @@ void main() {
         expect(stockMoves, isEmpty);
       },
     );
+
+    test('a take-back is saved with its debit, so it never runs twice; '
+        'its unposted 04 is trimmed once nobody is posting it', () async {
+      doc['rc_a'] = _claim(
+        device: 'other',
+        received: 5,
+        at: DateTime.utc(2026, 12, 2, 10),
+      );
+      doc['rc_b'] = _claim(
+        device: 'me',
+        received: 5,
+        at: DateTime.utc(2026, 12, 2, 10, 1),
+        batch: 'b1',
+        stockId: 'sOld',
+      );
+      // Another sweep is posting this phone's 04 right now.
+      doc['rraInLegs'] = [_inLeg('b1', status: TransferRraLeg.posting)];
+
+      await _Receiver(capella).finishTransferReceipts(branchId: 'B');
+
+      expect(stockMoves, [-5]);
+      verify(
+        () => capella.updateStock(
+          stockId: 'sOld',
+          currentStock: -5,
+          appending: true,
+          lastTouched: any(named: 'lastTouched'),
+          ebmSynced: false,
+        ),
+      ).called(1);
+      var mine = claims().firstWhere((c) => c.device == 'me');
+      expect(mine.voided, isTrue);
+      expect(mine.rraSettled, isFalse, reason: 'its 04 is being posted');
+
+      // Still being posted: nothing is taken back twice.
+      await _Receiver(capella).finishTransferReceipts(branchId: 'B');
+      expect(stockMoves, [-5]);
+
+      // The post failed: the line comes out of the 04 before it is re-sent.
+      doc['rraInLegs'] = [_inLeg('b1', status: TransferRraLeg.failed)];
+      await _Receiver(capella).finishTransferReceipts(branchId: 'B');
+      expect(stockMoves, [-5]);
+      mine = claims().firstWhere((c) => c.device == 'me');
+      expect(mine.rraSettled, isTrue);
+      final leg = current().rraInLegs.single;
+      expect(leg.status, TransferRraLeg.dropped);
+      expect(leg.lines, isEmpty);
+    });
+
+    test('a 04 already at RRA is left as it is (a 16 takes it back)', () async {
+      doc['rc_a'] = _claim(
+        device: 'other',
+        received: 5,
+        at: DateTime.utc(2026, 12, 2, 10),
+      );
+      doc['rc_b'] = _claim(
+        device: 'me',
+        received: 5,
+        at: DateTime.utc(2026, 12, 2, 10, 1),
+        batch: 'b1',
+      );
+      doc['rraInLegs'] = [_inLeg('b1', status: TransferRraLeg.synced)];
+
+      await _Receiver(capella).finishTransferReceipts(branchId: 'B');
+
+      expect(stockMoves, [-5]);
+      final leg = current().rraInLegs.firstWhere((l) => l.id == 'in_b1');
+      expect(leg.isSynced, isTrue);
+      expect(leg.lines.single.qty, 5, reason: 'never trimmed once posted');
+      // Off EBM in this harness, so the 16 is skipped and the claim settled.
+      expect(claims().firstWhere((c) => c.device == 'me').rraSettled, isTrue);
+    });
   });
 
   group('ReceiveTransferDialog', () {

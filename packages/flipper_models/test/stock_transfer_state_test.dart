@@ -304,6 +304,29 @@ void main() {
       expect(back.destVariantId, 'v');
       expect(back.copyWith(credited: true).credited, isTrue);
       expect(TransferReceiptClaim.fromField('rc_x', {'received': 1}), isNull);
+
+      // A new claim is unlinked and has nothing to settle in RRA.
+      expect(back.linked, isFalse);
+      expect(back.rraSettled, isTrue);
+      final taken = TransferReceiptClaim.fromField(
+        c.field,
+        c
+            .copyWith(
+              credited: true,
+              stockId: 's1',
+              linked: true,
+              voided: true,
+              rraSettled: false,
+            )
+            .toMap(),
+      )!;
+      expect(taken.stockId, 's1');
+      expect(taken.linked, isTrue);
+      expect(taken.rraSettled, isFalse);
+
+      // Claims saved before `linked` existed were linked with their credit.
+      final legacy = Map<String, dynamic>.from(c.toMap())..remove('linked');
+      expect(TransferReceiptClaim.fromField(c.field, legacy)!.linked, isTrue);
     });
 
     test('a posting leg holds a lease for a while', () {
@@ -374,5 +397,12 @@ void main() {
       expect(matchesTransferTab(r, 'all'), isTrue);
       expect(matchesTransferTab(r, RequestStatus.pending), isTrue);
     });
+  });
+
+  test('tabs settled after the query fetch extra rows', () {
+    expect(transferTabFetchLimit('all', 50), 50);
+    expect(transferTabFetchLimit(RequestStatus.pending, 50), 50);
+    expect(transferTabFetchLimit(RequestStatus.approved, 50), 200);
+    expect(transferTabFetchLimit(RequestStatus.inTransit, 50), 200);
   });
 }

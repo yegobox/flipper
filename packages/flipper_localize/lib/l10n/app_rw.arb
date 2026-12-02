@@ -3374,6 +3374,7 @@
   "stockTransferSmsReceivedWithLoss": "Iyoherezwa #{reference} ({received} byakiriwe, {lost} byabuze mu nzira)",
   "sentItemsToBranch": "Byoherejwe kuri {branch}: {count}. Bazemeza nibigera.",
   "branchTransferSmsOnTheWay": "{count, plural, =1{Iyoherezwa: igicuruzwa 1 kiri mu nzira kivuye mu rindi shami (#{requestId}). Cyemeze muri Orders nikigera.} other{Iyoherezwa: ibicuruzwa {count} biri mu nzira bivuye mu rindi shami (#{requestId}). Byemeze muri Orders nibigera.}}",
+  "stockApprovalInProgress": "Iki cyifuzo kiri kwemezwa",
   "exportDataTotalLabel": "Igiteranyo:",
   "exportDataTotal": "Igiteranyo",
   "exportDataSheetStockRecount": "Kongera kubara ububiko",

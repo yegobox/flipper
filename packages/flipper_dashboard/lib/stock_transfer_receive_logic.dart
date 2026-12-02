@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flipper_dashboard/utils/branch_transfer_stock.dart';
 import 'package:flipper_dashboard/utils/transfer_destination_variant.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
@@ -202,9 +203,13 @@ mixin StockTransferReceiveLogic {
     );
   }
 
-  /// Adds each uncredited claim's units to the receiving branch's stock and
-  /// marks it credited (its own field only). A claim whose receiving item is
-  /// missing is voided; any other failure leaves it for the sweep.
+  /// Adds each uncredited claim's units to the receiving branch's stock. The
+  /// claim is saved credited (with its stock id) the moment the units land,
+  /// before anything else can fail, so the sweep never adds them twice.
+  /// Pointing the variant at that stock is a separate step ([_link]) the
+  /// sweep finishes if it did not happen. A claim whose receiving item is
+  /// missing is voided; any other failure before the units land leaves it for
+  /// the sweep.
   Future<List<TransferReceiptClaim>> _credit(
     InventoryRequest request,
     List<TransferReceiptClaim> claims,
@@ -229,23 +234,61 @@ mixin StockTransferReceiveLogic {
         out.add(voided);
         continue;
       }
+      var current = claim;
       try {
-        await creditTransferDestination(
+        final stock = await applyDestinationStockDelta(
           destVariant: dest,
           destinationBranchId: request.subBranchId!,
-          qty: claim.received,
+          approvedQuantity: claim.received,
+          onApplied: (stockId) async {
+            current = claim.copyWith(
+              credited: true,
+              stockId: stockId,
+              destVariantId: dest.id,
+            );
+            await _save(request.id, current);
+          },
         );
-        final credited = claim.copyWith(credited: true, destVariantId: dest.id);
-        await _save(request.id, credited);
-        out.add(credited);
+        current = await _link(request.id, current, dest, stock: stock);
       } catch (e, s) {
-        // Left uncredited; the sweep adds it. Nothing is rolled back, so no
-        // stale snapshot is written over anyone.
+        // Before the units landed: left uncredited for the sweep. After: the
+        // claim is already credited and only the link is left to do.
         talker.error('Transfer credit failed for line ${claim.lineId}', e, s);
-        out.add(claim);
       }
+      out.add(current);
     }
     return out;
+  }
+
+  /// Points the receiving variant at [claim]'s stock and marks it linked.
+  /// Never throws; an unlinked claim is tried again by the sweep.
+  Future<TransferReceiptClaim> _link(
+    String requestId,
+    TransferReceiptClaim claim,
+    Variant? dest, {
+    Stock? stock,
+  }) async {
+    if (!claim.credited || claim.linked) return claim;
+    try {
+      final variantId = claim.destVariantId;
+      final variant =
+          dest ??
+          (variantId == null
+              ? null
+              : await transferStore.getVariant(id: variantId));
+      if (variant == null) return claim;
+      await linkTransferDestination(
+        destVariant: variant,
+        stock: stock,
+        stockId: claim.stockId,
+      );
+      final linked = claim.copyWith(linked: true);
+      await _save(requestId, linked);
+      return linked;
+    } catch (e, s) {
+      talker.error('Transfer link failed for line ${claim.lineId}', e, s);
+      return claim;
+    }
   }
 
   /// Posts the RRA `04` for [batch]'s credited claims (`in_<batch>`, so a
@@ -275,8 +318,9 @@ mixin StockTransferReceiveLogic {
 
   /// Finishes this device's receives at [branchId] (run when Orders opens):
   /// takes back claims another device's earlier claim already covered, adds
-  /// credits a receive did not finish, and posts any `04` not yet opened.
-  /// Only this device's own claims are touched. Never throws.
+  /// credits a receive did not finish, links the stock, takes taken-back units
+  /// out of RRA and posts any `04` not yet opened. Only this device's own
+  /// claims are touched. Never throws.
   Future<void> finishTransferReceipts({required String branchId}) async {
     try {
       final device = await transferDeviceId();
@@ -303,10 +347,20 @@ mixin StockTransferReceiveLogic {
     }
 
     request = await _read(requestId) ?? request;
+    for (final claim in request.receiptClaims) {
+      if (claim.device == device && claim.voided && !claim.rraSettled) {
+        await _settleRra(request, claim);
+      }
+    }
+
+    request = await _read(requestId) ?? request;
     final mine = request.receiptClaims
         .where((c) => c.device == device && !c.voided)
         .toList();
     await _credit(request, mine.where((c) => !c.credited).toList());
+    for (final claim in mine.where((c) => c.credited && !c.linked)) {
+      await _link(request.id, claim, null);
+    }
 
     request = await _read(requestId) ?? request;
     final batches = {
@@ -321,34 +375,52 @@ mixin StockTransferReceiveLogic {
     }
   }
 
-  /// This device's [claim] came second: undo it.
+  /// This device's [claim] came second: undo it. The units come out and the
+  /// claim is saved voided straight after, so the debit never runs twice;
+  /// RRA is settled as its own step ([_settleRra]), retried by the sweep.
   Future<void> _takeBack(
     InventoryRequest request,
     TransferReceiptClaim claim,
   ) async {
-    if (claim.credited && claim.received > 0) {
+    final counted = claim.credited && claim.received > 0;
+    if (counted) {
       final destId = claim.destVariantId ?? request.destVariants[claim.lineId];
-      final dest = destId == null
+      final dest = claim.stockId != null || destId == null
           ? null
           : await transferStore.getVariant(id: destId);
-      if (dest == null) return; // try again on the next sweep
-      await debitTransferDestination(destVariant: dest, qty: claim.received);
+      if (claim.stockId == null && dest == null) return; // next sweep
+      await debitTransferDestination(
+        qty: claim.received,
+        stockId: claim.stockId,
+        destVariant: dest,
+      );
     }
-    await _save(request.id, claim.copyWith(voided: true));
+    final voided = claim.copyWith(voided: true, rraSettled: !counted);
+    await _save(request.id, voided);
     talker.warning(
       'Transfer ${request.id}: duplicate receive of line ${claim.lineId} '
       '(${claim.received}) taken back on this device',
     );
+    if (counted) await _settleRra(request, voided);
+  }
 
-    // Its 04 may have gone to RRA already: take those units back there too.
-    final inLeg = request.rraInLegs
-        .where((l) => l.id == 'in_${claim.batch}')
-        .firstOrNull;
-    if (inLeg != null && claim.credited && claim.received > 0) {
-      await reportTransferLeg(
+  /// Takes a voided [claim]'s units out of RRA. Its `04` still unposted: the
+  /// line is trimmed from it (or the leg dropped). Already posted: a `16`
+  /// (`rev_<claim>`) goes out. Being posted right now: left for the next
+  /// sweep.
+  Future<void> _settleRra(
+    InventoryRequest request,
+    TransferReceiptClaim claim,
+  ) async {
+    final legId = 'in_${claim.batch}';
+    final inLeg = request.rraInLegs.where((l) => l.id == legId).firstOrNull;
+    var settled = true;
+    if (inLeg != null && inLeg.isSynced) {
+      final reverseId = 'rev_${claim.id}';
+      final result = await reportTransferLeg(
         request: request,
         kind: TransferRraLeg.reverseKind,
-        id: 'rev_${claim.id}',
+        id: reverseId,
         orgSarNo: inLeg.sarNo,
         lines: [
           TransferRraLegLine(
@@ -359,7 +431,21 @@ mixin StockTransferReceiveLogic {
           ),
         ],
       );
+      // Settled once the 16 is saved: retryPendingTransferLegs re-sends it.
+      final after = await _read(request.id);
+      settled =
+          !result.attempted ||
+          (after?.rraInLegs.any((l) => l.id == reverseId) ?? false);
+    } else if (inLeg != null) {
+      settled = await trimUnpostedTransferLeg(
+        requestId: request.id,
+        kind: TransferRraLeg.inKind,
+        legId: legId,
+        itemId: claim.lineId,
+        qty: claim.received,
+      );
     }
+    if (settled) await _save(request.id, claim.copyWith(rraSettled: true));
   }
 
   Future<InventoryRequest?> _read(String requestId) async =>
