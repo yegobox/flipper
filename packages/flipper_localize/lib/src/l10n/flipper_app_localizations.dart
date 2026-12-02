@@ -10163,6 +10163,12 @@ abstract class FlipperAppLocalizations {
   /// **'This request was already approved or closed'**
   String get stockApprovalAlreadyHandled;
 
+  /// No description provided for @stockApprovalInProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'This request is already being approved'**
+  String get stockApprovalInProgress;
+
   /// No description provided for @exportDataTotalLabel.
   ///
   /// In en, this message translates to:
@@ -26497,7 +26503,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @incomingOrdersBulkSummary.
   ///
   /// In en, this message translates to:
-  /// **'{approved} approved · {attention} need your attention · {failed} failed'**
+  /// **'{approved} approved · {attention, plural, =1{1 needs your attention} other{{attention} need your attention}} · {failed} failed'**
   String incomingOrdersBulkSummary(int approved, int attention, int failed);
 
   /// No description provided for @incomingOrdersNoApprovePermission.

@@ -3281,6 +3281,7 @@
   "stockApprovalPleaseApproveOne": "Emeza nibura igicuruzwa kimwe",
   "stockApprovalProcessFailed": "Gutunganya kwemeza ntibyakunze",
   "stockApprovalAlreadyHandled": "Iki cyifuzo cyamaze kwemezwa cyangwa gufungwa",
+  "stockApprovalInProgress": "Iki cyifuzo kiri kwemezwa",
   "exportDataTotalLabel": "Igiteranyo:",
   "exportDataTotal": "Igiteranyo",
   "exportDataSheetStockRecount": "Kongera kubara ububiko",
