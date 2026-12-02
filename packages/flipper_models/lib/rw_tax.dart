@@ -5,10 +5,12 @@ import 'dart:developer';
 import 'package:flipper_accounting/accounting_settings.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/ebm_helper.dart';
+import 'package:flipper_models/ebm_init_errors.dart';
 import 'package:flipper_models/helpers/rra_top_message.dart';
 import 'package:flipper_models/services/branch_document_settings_service.dart';
 import 'package:flipper_models/helpers/sale_exchange.dart'
     show markExchangeReturnSigned, notifyExchangeReturnSigned;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:flipper_models/view_models/mixins/_transaction.dart';
 import 'package:supabase_models/brick/models/all_models.dart' as odm;
@@ -23,13 +25,14 @@ import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/mail_log.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/sync/utils/hotel_room_rra.dart';
+import 'package:flipper_models/sync/utils/branch_ebm_identity.dart';
 import 'package:flipper_models/sync/utils/rra_bcd.dart';
 import 'package:flipper_models/sync/utils/combo_stock_lines.dart';
 import 'package:flipper_models/sync/utils/rra_stock_reporting.dart';
 import 'package:flipper_models/sync/utils/pos_catalog_stock_filter.dart';
 import 'package:flipper_models/tax_api.dart';
 import 'package:flipper_models/sync/capella/reference_data_ditto.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
+import 'package:flipper_web/core/local_mode/local_mode.dart';
 import 'package:supabase_models/brick/models/all_models.dart' as models;
 // ignore: unused_import
 import 'package:flipper_models/view_models/mixins/riverpod_states.dart';
@@ -156,18 +159,29 @@ bool _variantTinMissing(Variant variant) =>
     variant.tin == null || variant.tin == 0;
 
 /// Fills [Variant.tin] / [Variant.bhfId] from branch EBM when missing (product add path).
+/// Aligns [variant]'s TIN and branch ID with its branch's EBM row before it
+/// goes to RRA (`saveItems`, `saveStockMaster`): the VSDC signs only for the
+/// device initialized under that TIN and branch ID, and a variant saved under
+/// the login default "00" otherwise gets "900 Missing Header Information" on
+/// every edit. The variant's own branch is used so a branch transfer reports
+/// the destination under the destination's branch ID. Ditto first (no network
+/// unless the row is missing); a failed lookup keeps the variant's values.
 Future<bool> _hydrateVariantEbmFields(Variant variant) async {
-  final needsTin = _variantTinMissing(variant);
-  final needsBhf = variant.bhfId == null || variant.bhfId!.trim().isEmpty;
-  if (!needsTin && !needsBhf) return true;
-
-  final branchId = ProxyService.box.getBranchId();
-  if (branchId == null) return false;
-  final ebm = await ProxyService.strategy.ebm(branchId: branchId);
-  if (ebm == null) return false;
-
-  if (needsTin) variant.tin = ebm.tinNumber;
-  if (needsBhf) variant.bhfId = ebm.bhfId;
+  final ownBranch = variant.branchId.trim();
+  final branchId = ownBranch.isNotEmpty
+      ? ownBranch
+      : ProxyService.box.getBranchId();
+  if (branchId != null) {
+    try {
+      final ebm = await ProxyService.strategy.ebm(
+        branchId: branchId,
+        fetchRemote: false,
+      );
+      if (ebm != null) applyBranchEbmIdentity(variant, ebm);
+    } catch (e) {
+      talker.warning('EBM lookup for ${variant.id} failed: $e');
+    }
+  }
   return !_variantTinMissing(variant);
 }
 
@@ -197,8 +211,20 @@ Future<bool> _branchMaySendTourismTaxFields(Variant variant) async {
 /// calls (item registration, stock sync): a cashier is blocked on this one.
 const Duration _saleSignRequestTimeout = Duration(seconds: 20);
 
+/// How long Re-initialize EBM waits for the branch's EBM row.
+@visibleForTesting
+Duration ebmRowLookupTimeout = const Duration(seconds: 10);
+
+/// How long Re-initialize EBM waits for the VSDC to answer, and then for its
+/// body.
+@visibleForTesting
+Duration ebmInitRequestTimeout = const Duration(seconds: 30);
+
+/// The client `initApi` sends `selectInitInfo` with; closed after each call.
+@visibleForTesting
+http.Client Function() ebmInitHttpClient = http.Client.new;
+
 class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
-  static final Map<String, Configurations> _taxConfigByBranchAndType = {};
   String itemPrefix = "flip-";
   Dio? _dio;
   Talker? _talker;
@@ -239,14 +265,14 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     required String tinNumber,
     required String bhfId,
     required String dvcSrlNo,
-    required String URI, // You're not currently using this URI parameter
   }) async {
-    String? token = ProxyService.box.readString(key: 'bearerToken');
-    final branchId = ProxyService.box.getBranchId()!;
-    models.Ebm? ebm = await ProxyService.strategy.ebm(
-      branchId: branchId,
-      fetchRemote: true,
-    );
+    final token = ProxyService.box.readString(key: 'bearerToken');
+    final branchId = ProxyService.box.getBranchId();
+    if (branchId == null) throw const EbmNoActiveBranch();
+    // The dialog cannot be closed while this runs, so the lookup must end.
+    models.Ebm? ebm = await ProxyService.strategy
+        .ebm(branchId: branchId, fetchRemote: true)
+        .timeout(ebmRowLookupTimeout);
     if (ebm == null) {
       throw Exception("Ebm not found for branch $branchId");
     }
@@ -259,7 +285,12 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     if (taxUrl == null || taxUrl.isEmpty) {
       throw Exception("Ebm tax server URL not configured for branch $branchId");
     }
-    var headers = {'Authorization': token!, 'Content-Type': 'application/json'};
+    // The VSDC does not need the token (no other RRA call sends one); send it
+    // only when this session has one instead of failing on a null.
+    var headers = {
+      if (token != null && token.isNotEmpty) 'Authorization': token,
+      'Content-Type': 'application/json',
+    };
     var request = http.Request(
       'POST',
       Uri.parse(taxUrl + 'initializer/selectInitInfo'),
@@ -271,8 +302,20 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     });
     request.headers.addAll(headers);
 
-    http.StreamedResponse streamedResponse = await request.send();
-    String responseBody = await streamedResponse.stream.bytesToString();
+    // A VSDC that never answers must not leave the dialog spinning.
+    final client = ebmInitHttpClient();
+    final http.StreamedResponse streamedResponse;
+    final String responseBody;
+    try {
+      streamedResponse = await client
+          .send(request)
+          .timeout(ebmInitRequestTimeout);
+      responseBody = await streamedResponse.stream.bytesToString().timeout(
+        ebmInitRequestTimeout,
+      );
+    } finally {
+      client.close();
+    }
 
     // Parse the response body to check for error messages
     try {
@@ -283,9 +326,11 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
       if (jsonResponse is Map<String, dynamic> &&
           jsonResponse.containsKey('resultCd') &&
           !isEbmInitSuccess(jsonResponse['resultCd'])) {
-        // This is an error response from the API
-        final errorMessage = jsonResponse['resultMsg'] ?? 'Unknown error';
-        throw Exception(errorMessage);
+        // RRA's own refusal: the dialog shows its resultMsg as it is.
+        throw EbmInitRejected(
+          resultCd: jsonResponse['resultCd']?.toString(),
+          message: (jsonResponse['resultMsg'] ?? '').toString().trim(),
+        );
       }
 
       // If we get here, it's a successful response
@@ -1349,9 +1394,9 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
   // Helper function to map TransactionItem to JSON
   Future<Configurations> _taxConfigForType(String taxType) async {
     final branchId = ProxyService.box.getBranchId()!;
-    final cacheKey = '$branchId|$taxType';
-    final cached = _taxConfigByBranchAndType[cacheKey];
+    final cached = TaxConfigCache.get(branchId, taxType);
     if (cached != null) return cached;
+    final generation = TaxConfigCache.generation;
 
     // Read through Capella's Ditto-backed cache — populated at boot by
     // `taxConfigs` — rather than Brick, so a sale on a fresh device with no
@@ -1362,7 +1407,8 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     if (config == null) {
       throw Exception('Failed to get tax config for $taxType');
     }
-    _taxConfigByBranchAndType[cacheKey] = config;
+    // Not cached if a save or refresh replaced this branch's rates meanwhile.
+    TaxConfigCache.putIfCurrent(branchId, taxType, config, generation);
     return config;
   }
 
@@ -2133,17 +2179,18 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     required String branchId,
   }) async {
     try {
-      return await hydrateTaxConfigurationsIntoDitto(
-        ditto: DittoService.instance.dittoInstance,
-        branchId: branchId,
-        fetchRows: () async {
-          final rows = await Supabase.instance.client
-              .from('configurations')
-              .select()
-              .eq('branch_id', branchId);
-          return (rows as List)
-              .map((r) => Map<String, dynamic>.from(r as Map))
-              .toList();
+      final ditto = DittoService.instance.dittoInstance;
+      // No Ditto fallback: boot must know when hydration failed.
+      return await loadTaxConfigurations(
+        localMode: LocalMode.isOn,
+        fetchRemote: () => fetchTaxConfigurationRows(branchId),
+        remoteTimeout: const Duration(seconds: 30),
+        log: talker.warning,
+        // Boot hydration: a cache that did not warm must surface.
+        throwOnCacheWriteFailure: true,
+        writeLocal: (config) async {
+          if (ditto == null) return;
+          await writeTaxConfigurationToDitto(ditto, config);
         },
       );
     } catch (e) {

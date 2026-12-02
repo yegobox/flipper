@@ -4,6 +4,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flipper_web/features/login/pin_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flipper_web/repositories/auth_repository.dart';
+import 'package:mocktail/mocktail.dart';
+
+/// Answers the PIN step like the server: verified, code sent to [destination].
+class _PinAcceptingAuth extends Fake implements AuthRepository {
+  _PinAcceptingAuth(this.destination);
+
+  final String? destination;
+
+  @override
+  String? lastOtpDestination;
+
+  @override
+  Future<bool> verifyPin(String pin) async {
+    lastOtpDestination = destination;
+    return true;
+  }
+}
 
 void main() {
   group('PinScreen', () {
@@ -90,6 +108,60 @@ void main() {
 
         expect(find.text('Authenticator Code'), findsOneWidget);
         expect(find.text('SMS / Email Code'), findsNothing);
+      });
+    });
+
+    group('the code step says where the code went', () {
+      Future<void> enterPin(WidgetTester tester, String? destination) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              authRepositoryProvider.overrideWithValue(
+                _PinAcceptingAuth(destination),
+              ),
+            ],
+            child: const MaterialApp(
+              localizationsDelegates: FlipperLocalizationDelegates.delegates,
+              supportedLocales: FlipperLocalizationDelegates.supportedLocales,
+              home: PinScreen(),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.enterText(
+          find.byKey(const Key('pin_hidden_input')),
+          '123456',
+        );
+        // The full PIN submits itself after the next frame.
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text('Verify your identity'), findsOneWidget);
+
+        await tester.tap(find.text('SMS / Email'));
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('names the masked phone the server sent it to', (
+        tester,
+      ) async {
+        await enterPin(tester, '+250 ••• ••• 456');
+
+        expect(
+          find.text('Enter the code sent to +250 ••• ••• 456.'),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('falls back to the generic line when the reply named none', (
+        tester,
+      ) async {
+        await enterPin(tester, null);
+
+        expect(
+          find.text('Enter the code we sent you to continue.'),
+          findsOneWidget,
+        );
       });
     });
   });

@@ -30,6 +30,25 @@ struct FFIBoolResponse database_pull(void *db_ptr);
 
 struct FFIResponse database_push(void *db_ptr);
 
+/**
+ * Downloads remote changes without touching the main database. Safe to call
+ * from another thread while the database's connection runs statements.
+ * `ptr` is the changes handle for [database_apply_changes], or null when
+ * there is nothing new.
+ */
+struct FFIResponse database_wait_changes(void *db_ptr);
+
+/**
+ * Applies (and frees) a changes handle from [database_wait_changes]. No other
+ * statement or transaction may use the database while this runs.
+ */
+struct FFIResponse database_apply_changes(void *db_ptr, void *changes_ptr);
+
+/**
+ * Frees a changes handle that will not be applied.
+ */
+void changes_dispose(void *changes_ptr);
+
 void database_dispose(void *db_ptr);
 
 struct FFIStringResponse connection_query(void *conn_ptr, const char *sql, const char *params_json);

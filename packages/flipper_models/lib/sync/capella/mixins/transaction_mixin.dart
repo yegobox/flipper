@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
 import 'package:ditto_live/ditto_live.dart' show QueryResult;
 import 'package:flipper_models/sync/utils/cart_line_doc_cache.dart';
@@ -16,6 +17,7 @@ import 'package:flipper_services/constants.dart';
 import 'package:flipper_models/utils/test_data/dummy_transaction_generator.dart';
 import 'package:flipper_models/sync/capella/reference_data_ditto.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
+import 'package:flipper_web/core/local_mode/local_mode.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_models/sync/ditto_observer_utils.dart';
 import 'package:flipper_models/sync/dql_for_sync_subscription.dart';
@@ -31,7 +33,6 @@ import 'package:flipper_models/helperModels/sale_device_id.dart';
 import 'package:flipper_models/sync/utils/rra_sar_sequence.dart';
 import 'package:flipper_models/sync/utils/sale_line_pricing.dart';
 import 'package:flipper_models/sync/utils/ticket_reference_sequence.dart';
-import 'package:brick_offline_first/brick_offline_first.dart';
 import 'package:flipper_models/helpers/sale_exchange.dart';
 import 'package:supabase_models/sync/shared_sync_subscriptions.dart';
 
@@ -1208,21 +1209,64 @@ mixin CapellaTransactionMixin implements TransactionInterface {
     await repository.upsert(transaction, skipDittoSync: true);
   }
 
-  // TODO(ditto-migration): port `taxes` to Ditto.
+  /// The branch's tax rates: Supabase first (capped at 4 s), seeding Ditto,
+  /// then the Ditto copy when Supabase fails. `configurations` has no Ditto
+  /// subscription, so reading Ditto first would miss rates changed on another
+  /// device. Never Brick: a Brick read can wait behind a Turso Cloud pull,
+  /// which left Tax Settings spinning. Local mode reads Ditto only.
   @override
   Future<List<Configurations>> taxes({required String branchId}) async {
-    return ProxyService.legacyStrategy.taxes(branchId: branchId);
+    final ditto = dittoService.dittoInstance;
+    return loadTaxConfigurations(
+      localMode: LocalMode.isOn,
+      fetchRemote: () => fetchTaxConfigurationRows(branchId),
+      readLocal: () async => ditto == null
+          ? const <Configurations>[]
+          : readTaxConfigurationsFromDitto(ditto, branchId),
+      readPending: () async => ditto == null
+          ? const <String, PendingTaxRate>{}
+          : readPendingTaxRatesFromDitto(ditto, branchId),
+      writeLocal: (config) async {
+        if (ditto == null) return;
+        await writeTaxConfigurationToDitto(ditto, config);
+      },
+      log: talker.warning,
+    );
   }
 
-  // TODO(ditto-migration): port `saveTax` to Ditto.
+  /// Changes one rate; see [saveTaxRate]. Online only `tax_percentage` goes to
+  /// Supabase. Offline the full row (tax type and branch intact) is queued
+  /// through Brick. Local mode changes the Ditto doc only.
   @override
   Future<Configurations> saveTax({
     required String configId,
     required double taxPercentage,
   }) async {
-    return ProxyService.legacyStrategy.saveTax(
+    final ditto = dittoService.dittoInstance;
+    return saveTaxRate(
       configId: configId,
       taxPercentage: taxPercentage,
+      localMode: LocalMode.isOn,
+      readLocal: () async =>
+          ditto == null ? null : readTaxConfigurationFromDitto(ditto, configId),
+      updateRemote: () => updateTaxPercentageRow(configId, taxPercentage),
+      writeLocal: (config) async {
+        if (ditto == null) return;
+        await writeTaxConfigurationToDitto(ditto, config);
+      },
+      writeLocalPending: (config) async {
+        if (ditto == null) return;
+        await writeTaxConfigurationToDitto(
+          ditto,
+          config,
+          pendingSince: DateTime.now(),
+        );
+      },
+      queueRemote: (config) async {
+        // Brick's offline queue retries it; writeLocal updates Ditto after.
+        await repository.upsert<Configurations>(config, skipDittoSync: true);
+      },
+      log: talker.warning,
     );
   }
 
@@ -1265,11 +1309,7 @@ mixin CapellaTransactionMixin implements TransactionInterface {
         Map<String, dynamic>.from(row),
       );
       if (ditto != null) {
-        await upsertReferenceDoc(
-          ditto,
-          configurationsCollection,
-          configurationToDittoDoc(config),
-        );
+        await writeTaxConfigurationToDitto(ditto, config);
       }
       return config;
     } catch (e, st) {

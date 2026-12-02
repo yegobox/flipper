@@ -147,7 +147,6 @@ class LocalModeTaxGuard implements TaxApi {
     required String tinNumber,
     required String bhfId,
     required String dvcSrlNo,
-    required String URI,
   }) async {
     if (LocalMode.isOn) {
       throw StateError('EBM is not available in offline mode');
@@ -156,7 +155,6 @@ class LocalModeTaxGuard implements TaxApi {
       tinNumber: tinNumber,
       bhfId: bhfId,
       dvcSrlNo: dvcSrlNo,
-      URI: URI,
     );
   }
 

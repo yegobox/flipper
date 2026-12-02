@@ -22,11 +22,20 @@ class _FakeGeolocator extends GeolocatorPlatform
   int appSettingsOpened = 0;
   int locationSettingsOpened = 0;
 
-  @override
-  Future<bool> isLocationServiceEnabled() async => serviceEnabled;
+  Object? serviceCheckError;
+  Object? permissionCheckError;
 
   @override
-  Future<LocationPermission> checkPermission() async => permission;
+  Future<bool> isLocationServiceEnabled() async {
+    if (serviceCheckError != null) throw serviceCheckError!;
+    return serviceEnabled;
+  }
+
+  @override
+  Future<LocationPermission> checkPermission() async {
+    if (permissionCheckError != null) throw permissionCheckError!;
+    return permission;
+  }
 
   @override
   Future<LocationPermission> requestPermission() async {
@@ -189,6 +198,39 @@ void main() {
         ..errorsByAccuracy[LocationAccuracy.medium] =
             const PermissionDeniedException('refused');
       expect((await read()).failure, LocationFailure.denied);
+    });
+  });
+
+  group('geolocatorHasPermission', () {
+    test('is true only when location is on and allowed', () async {
+      expect(await geolocatorHasPermission(), isTrue);
+
+      geo.permission = LocationPermission.always;
+      expect(await geolocatorHasPermission(), isTrue);
+
+      geo.permission = LocationPermission.denied;
+      expect(await geolocatorHasPermission(), isFalse);
+
+      geo
+        ..permission = LocationPermission.whileInUse
+        ..serviceEnabled = false;
+      expect(await geolocatorHasPermission(), isFalse);
+      expect(geo.requests, 0);
+    });
+
+    // PostHog inbox 01a210da: a build with no location permissions in its
+    // manifest threw this from the unawaited check in the branch picker.
+    test('returns false instead of throwing when the manifest lacks '
+        'location permissions', () async {
+      geo.permissionCheckError = const PermissionDefinitionsNotFoundException(
+        'No location permissions are defined in the manifest.',
+      );
+      expect(await geolocatorHasPermission(), isFalse);
+    });
+
+    test('returns false when the service check throws', () async {
+      geo.serviceCheckError = UnimplementedError('no platform');
+      expect(await geolocatorHasPermission(), isFalse);
     });
   });
 

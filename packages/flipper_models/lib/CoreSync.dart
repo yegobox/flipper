@@ -1,8 +1,10 @@
 import 'package:flipper_models/sync/utils/composite_ditto.dart';
+
 import 'dart:convert';
 import 'dart:math';
 import 'dart:isolate';
 import 'dart:ui';
+
 import 'package:amplify_flutter/amplify_flutter.dart' as amplify;
 import 'package:flipper_models/account_mode/account_mode_store.dart';
 import 'package:flipper_models/sku/sku_service.dart';
@@ -10,6 +12,7 @@ import 'package:flipper_models/sync/utils/local_store_retention.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_payments/flipper_payments.dart' show BillingCadence;
 import 'package:flipper_models/cache/utility_cash_variant_cache.dart';
+import 'package:flipper_models/helpers/login_pin_lookup.dart';
 import 'package:flipper_models/helpers/cash_movement_utility_variant.dart';
 import 'package:flipper_models/helperModels/iuser.dart';
 import 'package:flipper_models/helperModels/talker.dart';
@@ -58,6 +61,7 @@ import 'package:flipper_models/helperModels/pin.dart';
 import 'package:flipper_models/Booting.dart';
 import 'package:flipper_models/ebm_helper.dart';
 import 'package:supabase_models/brick/models/credit.model.dart';
+
 import 'dart:async';
 
 import 'package:flipper_models/services/loan_customer_linker.dart';
@@ -69,7 +73,9 @@ import 'package:supabase_models/brick/models/all_models.dart' as models;
 import 'package:supabase_models/brick/repository.dart' as brick;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:brick_offline_first/brick_offline_first.dart';
+
 import 'dart:typed_data';
+
 import 'package:supabase_models/brick/models/all_models.dart';
 import 'package:flipper_models/flipper_http_client.dart';
 import 'package:flutter/foundation.dart' as foundation;
@@ -325,8 +331,12 @@ class CoreSync extends AiStrategyImpl
 
     if (!offlineLogin) {
       // Perform online-specific configuration
-      await firebaseLogin();
-      await SupabaseSessionService.ensureAccessToken();
+      // Independent sign-ins, run together: one after the other they added
+      // two round trips to every online login before the business screen.
+      await Future.wait([
+        firebaseLogin(),
+        SupabaseSessionService.ensureAccessToken(),
+      ]);
 
       // Trim sales history past the retention window. Only on an online login:
       // history that has not reached the cloud exists nowhere else, and this
@@ -1017,41 +1027,35 @@ class CoreSync extends AiStrategyImpl
   Future<ext.IPin?> getPin({
     required String pinString,
     required HttpClientInterface flipperHttpClient,
+    bool localOnly = false,
   }) async {
     final Uri uri = Uri.parse("$apihub/v2/api/pin/$pinString");
-
-    try {
-      final local = await _findLocalPinForLogin(pinString);
-      if (local != null) {
-        return local;
-      }
-
+    return lookupLoginPin<ext.IPin>(
+      localOnly: localOnly,
+      findLocal: () => _findLocalPinForLogin(pinString),
       // No local cache — always ask the API. Do not return null on a
       // connectivity-probe "offline": probes misreport on mobile carriers,
       // and null surfaces as "Invalid PIN" for a correct PIN. A real network
-      // failure throws below so the UI can say what actually went wrong.
-      final response = await flipperHttpClient
-          .get(uri)
-          .timeout(
-            const Duration(seconds: 20),
-            onTimeout: () => throw TimeoutException(
-              'The Flipper server took too long to answer.',
-            ),
-          );
+      // failure throws so the UI can say what actually went wrong.
+      fetchRemote: () async {
+        final response = await flipperHttpClient
+            .get(uri)
+            .timeout(
+              const Duration(seconds: 20),
+              onTimeout: () => throw TimeoutException(
+                'The Flipper server took too long to answer.',
+              ),
+            );
 
-      if (response.statusCode == 200) {
-        return IPin.fromJson(json.decode(response.body));
-      } else if (response.statusCode == 404) {
-        throw NeedSignUpException(term: "User does not exist needs signup.");
-      } else {
-        throw PinError(term: "HTTP ${response.statusCode}");
-      }
-    } catch (e) {
-      // Offline / network failure: reuse a previously cached PIN if present.
-      final local = await _findLocalPinForLogin(pinString);
-      if (local != null) return local;
-      rethrow;
-    }
+        if (response.statusCode == 200) {
+          return IPin.fromJson(json.decode(response.body));
+        } else if (response.statusCode == 404) {
+          throw NeedSignUpException(term: "User does not exist needs signup.");
+        } else {
+          throw PinError(term: "HTTP ${response.statusCode}");
+        }
+      },
+    );
   }
 
   /// Resolves a cached [Pin] for offline (and online cache-hit) login.
@@ -3621,7 +3625,7 @@ class CoreSync extends AiStrategyImpl
     required String bhfId,
     required String dvcSrlNo,
   }) async {
-    final URI = await ProxyService.box.getServerUrl();
+    // `initApi` reads the tax server URL from the branch's EBM row.
 
     // if (foundation.kDebugMode) {
     //   // Mock response in debug mode
@@ -3638,7 +3642,6 @@ class CoreSync extends AiStrategyImpl
       tinNumber: tin,
       bhfId: bhfId,
       dvcSrlNo: dvcSrlNo,
-      URI: URI!,
     );
     return initialisable;
     // }

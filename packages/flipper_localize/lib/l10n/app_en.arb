@@ -2773,6 +2773,18 @@
     "ebmDeviceSerialRequired": "Device Serial Number is required",
     "ebmProcessing": "Processing...",
     "ebmReinitialize": "Re-initialize",
+    "ebmReinitSubtitle": "Connect this till to RRA again with the branch's TIN and device.",
+    "@ebmReinitSubtitle": {
+        "description": "Subtitle of the Re-initialize EBM dialog"
+    },
+    "ebmInitUnreachable": "Couldn't reach the EBM server. Check the connection and try again.",
+    "@ebmInitUnreachable": {
+        "description": "Re-initialize EBM: the EBM row or RRA's VSDC did not answer, or the connection failed"
+    },
+    "ebmInitFailedGeneric": "Couldn't initialize EBM. Check this branch's EBM settings and try again.",
+    "@ebmInitFailedGeneric": {
+        "description": "Re-initialize EBM failed for a reason other than RRA refusing or the network (no EBM row, HTTP error, unreadable reply)"
+    },
     "ebmInitFailed": "Failed to initialize EBM: {error}",
     "@ebmInitFailed": {
         "placeholders": {
@@ -17635,6 +17647,15 @@
     },
     "loginAuthenticatorCode": "Authenticator code",
     "loginSmsCode": "SMS code",
+    "loginOtpSentTo": "Enter the code sent to {destination}.",
+    "@loginOtpSentTo": {
+        "description": "OTP step subtitle; destination is the masked phone or email the code went to, e.g. +250 ••• ••• 456",
+        "placeholders": {
+            "destination": {
+                "type": "String"
+            }
+        }
+    },
     "loginPinEntryCells": "PIN entry cells",
     "loginVerifiedOpening": "Verified — opening {business}…",
     "@loginVerifiedOpening": {
