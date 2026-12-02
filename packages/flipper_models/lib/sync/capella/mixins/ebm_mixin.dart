@@ -37,6 +37,7 @@ mixin CapellaEbmMixin implements EbmInterface {
     'branchId': ebm.branchId,
     'vatEnabled': ebm.vatEnabled,
     'ebmEnabled': ebm.ebmEnabled,
+    'purchaseCodeRequired': ebm.purchaseCodeRequired,
     'tourismTaxEnabled': ebm.tourismTaxEnabled,
     'remoteServerUrl': ebm.remoteServerUrl,
     'dataConnectorUrl': ebm.dataConnectorUrl,
@@ -68,6 +69,9 @@ mixin CapellaEbmMixin implements EbmInterface {
       branchId: (data['branchId'] ?? data['branch_id'])?.toString() ?? branchId,
       vatEnabled: (data['vatEnabled'] ?? data['vat_enabled']) as bool?,
       ebmEnabled: (data['ebmEnabled'] ?? data['ebm_enabled']) as bool?,
+      purchaseCodeRequired:
+          (data['purchaseCodeRequired'] ?? data['purchase_code_required'])
+              as bool?,
       tourismTaxEnabled:
           (data['tourismTaxEnabled'] ?? data['tourism_tax_enabled']) as bool?,
       remoteServerUrl: (data['remoteServerUrl'] ?? data['remote_server_url'])

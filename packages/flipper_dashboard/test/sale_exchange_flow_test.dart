@@ -133,6 +133,7 @@ Future<_FakeService> _open(
   List<ExchangeableLine>? lines,
   ITransaction? sale,
   bool vat = false,
+  bool purchaseCodeRequired = true,
   Object? executeError,
   Object? resumeError,
 }) async {
@@ -177,6 +178,7 @@ Future<_FakeService> _open(
                 currency: 'RWF',
                 service: service,
                 ebmWillSign: () async => vat,
+                purchaseCodeRequired: () async => purchaseCodeRequired,
               ),
               child: const Text('open'),
             ),
@@ -646,6 +648,23 @@ void main() {
 
     testWidgets('never asked without a TIN', (tester) async {
       await _open(tester, size: _phone, vat: true);
+      await toMoney(tester);
+      expect(
+        find.byKey(const ValueKey('exchange-purchase-code')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('never asked when the branch does not require it', (
+      tester,
+    ) async {
+      await _open(
+        tester,
+        size: _phone,
+        sale: _sale(customerTin: '123456789'),
+        vat: true,
+        purchaseCodeRequired: false,
+      );
       await toMoney(tester);
       expect(
         find.byKey(const ValueKey('exchange-purchase-code')),

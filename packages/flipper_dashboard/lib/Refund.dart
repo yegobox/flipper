@@ -220,9 +220,7 @@ class _RefundState extends ConsumerState<Refund> {
       final tx = _transaction!;
       _refundService.validateCanRefund(tx);
 
-      final needsPurchaseCode =
-          tx.customerTin != null && tx.customerTin!.isNotEmpty;
-      if (needsPurchaseCode) {
+      if (await _refundService.needsPurchaseCodeFor(tx)) {
         final ok = await TransactionRefundService.showPurchaseCodeDialog(
           context,
         );
@@ -271,9 +269,7 @@ class _RefundState extends ConsumerState<Refund> {
       return;
     }
 
-    final needsPurchaseCode =
-        tx.customerTin != null && tx.customerTin!.isNotEmpty;
-    if (needsPurchaseCode) {
+    if (await _refundService.needsPurchaseCodeFor(tx)) {
       final ok = await TransactionRefundService.showPurchaseCodeDialog(context);
       if (!ok) return;
     }

@@ -61,6 +61,23 @@ class Ebm extends OfflineFirstWithSupabaseModel {
   @Supabase(ignore: true)
   bool get isEbmOn => ebmEnabled ?? (vatEnabled == true);
 
+  /// Supabase `purchase_code_required`, server-owned (a trigger keeps it for
+  /// app writes; set it in the dashboard). `false`: a sale to a customer with a
+  /// TIN is signed without the buyer's RRA purchase code, so Flipper never
+  /// asks for one and saveSales carries the TIN only in `receipt.custTin`.
+  ///
+  /// Mapped by hand in the EBM mixins (Ditto `purchaseCodeRequired`) and never
+  /// written back. Brick ignores it, so adapters and SQLite are unchanged.
+  @Sqlite(ignore: true)
+  @Supabase(ignore: true)
+  bool? purchaseCodeRequired;
+
+  /// Whether TIN sales on this branch need the buyer's purchase code. Unknown
+  /// (a Brick/SQLite read, or an older row) means required, as before.
+  @Sqlite(ignore: true)
+  @Supabase(ignore: true)
+  bool get requiresPurchaseCode => purchaseCodeRequired ?? true;
+
   /// Whether this branch is registered with RRA for tourism tax.
   ///
   /// RRA rejects `ttCatCd` on `items/saveItems` with 603 for taxpayers that are
@@ -88,6 +105,7 @@ class Ebm extends OfflineFirstWithSupabaseModel {
     this.vatEnabled = false,
     this.tourismTaxEnabled = false,
     this.ebmEnabled,
+    this.purchaseCodeRequired,
     required this.mrc,
     this.remoteServerUrl,
     this.dataConnectorUrl,

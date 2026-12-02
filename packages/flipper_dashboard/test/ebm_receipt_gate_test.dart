@@ -126,4 +126,33 @@ void main() {
 
     expect(await ebmWillSignReceipt(), isFalse);
   });
+
+  // Server-owned `ebms.purchase_code_required`: off skips the dialog.
+  group('branchRequiresPurchaseCode', () {
+    test('required by default (flag unset on the EBM row)', () async {
+      expect(await branchRequiresPurchaseCode(), isTrue);
+    });
+
+    test('not required when the branch turned it off', () async {
+      when(() => capella.ebm(branchId: _branchId)).thenAnswer(
+        (_) async => _ebm()..purchaseCodeRequired = false,
+      );
+
+      expect(await branchRequiresPurchaseCode(), isFalse);
+    });
+
+    test('still required with no EBM row, no branch or a failed lookup',
+        () async {
+      when(() => capella.ebm(branchId: _branchId))
+          .thenAnswer((_) async => null);
+      expect(await branchRequiresPurchaseCode(), isTrue);
+
+      when(() => capella.ebm(branchId: _branchId))
+          .thenThrow(Exception('offline'));
+      expect(await branchRequiresPurchaseCode(), isTrue);
+
+      when(() => box.getBranchId()).thenReturn(null);
+      expect(await branchRequiresPurchaseCode(), isTrue);
+    });
+  });
 }

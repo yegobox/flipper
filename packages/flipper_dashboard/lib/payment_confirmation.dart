@@ -1,3 +1,4 @@
+import 'package:flipper_dashboard/utils/ebm_receipt_gate.dart';
 import 'package:flipper_models/mixins/TaxController.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/view_models/mixins/riverpod_states.dart';
@@ -75,9 +76,16 @@ class PaymentConfirmationState extends ConsumerState<PaymentConfirmation> {
     );
   }
 
-  void showDigitalReceiptDialog(BuildContext context) {
-    if (widget.transaction.customerId != null) {
-      showDialog(
+  Future<void> showDigitalReceiptDialog(BuildContext context) async {
+    if (widget.transaction.customerId == null) return;
+    // A branch with `ebms.purchase_code_required` off never asks for the
+    // buyer's purchase code: sign it the way Cancel does.
+    if (!await branchRequiresPurchaseCode()) {
+      await handleReceiptGeneration(filterType: FilterType.NS);
+      return;
+    }
+    if (!context.mounted) return;
+    showDialog(
         context: context,
         builder: (BuildContext context) {
           final double height = MediaQuery.of(context).size.height * 0.8;
@@ -135,7 +143,6 @@ class PaymentConfirmationState extends ConsumerState<PaymentConfirmation> {
           );
         },
       );
-    }
   }
 
   Future<void> handleReceiptGeneration({
