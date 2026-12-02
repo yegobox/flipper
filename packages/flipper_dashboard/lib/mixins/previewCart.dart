@@ -1,6 +1,7 @@
 // ignore_for_file: unused_result
 
 import 'package:flipper_models/helperModels/signup_countries.dart';
+import 'package:flipper_models/domain/party/party_validation.dart';
 import 'dart:async';
 
 import 'package:flipper_dashboard/transaction_item_adder_persist.dart';
@@ -2135,8 +2136,16 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
       // A branch whose `ebms.purchase_code_required` is off (server-owned)
       // sells to a TIN without the code: RWTax puts the TIN only in
       // `receipt.custTin`.
+      // A phone saved as the TIN (older customers) is no TIN: never ask.
+      // Both phones, as RWTax.addFieldIfCondition checks them, so a TIN this
+      // skips is never sent to RRA either.
+      final buyerTin = rraBuyerTin(
+        effectiveTin,
+        phone: liveCustomer?.telNo,
+        otherPhone: transaction.customerPhone,
+      );
       final needsPurchaseCode =
-          effectiveTin.isNotEmpty &&
+          buyerTin != null &&
           await ebmWillSignReceipt() &&
           await branchRequiresPurchaseCode();
 

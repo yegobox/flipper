@@ -99,6 +99,54 @@ void main() {
     expect(json['receipt']['custMblNo'], '0788123456');
   });
 
+  test('a phone saved as the TIN goes out like a walk-in', () {
+    // Field report: receipt.custTin '783054874' (the buyer's phone) made RRA
+    // answer 910 "Must be a valid TIN" on a training refund.
+    for (final required in [true, false]) {
+      final json = tax.addFieldIfCondition(
+        json: _payload(),
+        transaction: _sale(customerTin: '783054874'),
+        purchaseCode: '123456',
+        purchaseCodeRequired: required,
+      );
+      expect(json.containsKey('custTin'), isFalse, reason: 'req=$required');
+      expect(json.containsKey('prcOrdCd'), isFalse, reason: 'req=$required');
+      expect(
+        json['receipt'].containsKey('custTin'),
+        isFalse,
+        reason: 'req=$required',
+      );
+    }
+  });
+
+  test('a TIN that is the customer\'s phone goes out like a walk-in', () {
+    // Pay checks the live customer's phone and the sale's; saveSales checks
+    // both too, so a TIN Pay treated as none never reaches RRA.
+    final customer = Customer(
+      id: 'cust-1',
+      custNm: 'ACME Ltd',
+      telNo: '+250112345678',
+      branchId: 'b1',
+      customerType: 'Individual',
+    );
+    final sale = _sale(customerTin: '112345678')..customerPhone = '0788000000';
+    for (final required in [true, false]) {
+      final json = tax.addFieldIfCondition(
+        json: _payload(),
+        transaction: sale,
+        customer: customer,
+        purchaseCode: '123456',
+        purchaseCodeRequired: required,
+      );
+      expect(json.containsKey('custTin'), isFalse, reason: 'req=$required');
+      expect(
+        json['receipt'].containsKey('custTin'),
+        isFalse,
+        reason: 'req=$required',
+      );
+    }
+  });
+
   group('purchaseCodeRequiredFor', () {
     test('a new or older sale follows the branch', () {
       expect(purchaseCodeRequiredFor(_sale(), _ebm()), isTrue);
@@ -120,6 +168,33 @@ void main() {
         purchaseCodeRequiredFor(
           _sale(purchaseCodeSkipped: false),
           _ebm(purchaseCodeRequired: false),
+        ),
+        isTrue,
+      );
+    });
+  });
+
+  group('purchaseCodeRequiredFor a training refund', () {
+    test('never sends the code, whatever the sale or branch says', () {
+      for (final skipped in [null, false, true]) {
+        expect(
+          purchaseCodeRequiredFor(
+            _sale(purchaseCodeSkipped: skipped),
+            _ebm(),
+            receiptType: 'TR',
+          ),
+          isFalse,
+          reason: 'purchaseCodeSkipped=$skipped',
+        );
+      }
+    });
+
+    test('a normal refund still follows the sale', () {
+      expect(
+        purchaseCodeRequiredFor(
+          _sale(purchaseCodeSkipped: false),
+          _ebm(purchaseCodeRequired: false),
+          receiptType: 'NR',
         ),
         isTrue,
       );
@@ -186,6 +261,34 @@ void main() {
       final noCode = _sale();
       recordPurchaseCodeShape(noCode, purchaseCodeRequired: true);
       expect(noCode.purchaseCodeSkipped, isNull);
+    });
+
+    test('a TIN RRA would reject records nothing', () {
+      // Sent as a walk-in by addFieldIfCondition, so no shape to remember,
+      // with the branch off or a code left in the box.
+      final phoneTin = _sale(customerTin: '783054874');
+      recordPurchaseCodeShape(phoneTin, purchaseCodeRequired: false);
+      expect(phoneTin.purchaseCodeSkipped, isNull);
+      recordPurchaseCodeShape(
+        phoneTin,
+        purchaseCodeRequired: true,
+        purchaseCode: '123456',
+      );
+      expect(phoneTin.purchaseCodeSkipped, isNull);
+
+      final customersPhone = _sale(customerTin: '112345678');
+      recordPurchaseCodeShape(
+        customersPhone,
+        purchaseCodeRequired: false,
+        customer: Customer(
+          id: 'cust-1',
+          custNm: 'ACME Ltd',
+          telNo: '0112345678',
+          branchId: 'b1',
+          customerType: 'Individual',
+        ),
+      );
+      expect(customersPhone.purchaseCodeSkipped, isNull);
     });
   });
 

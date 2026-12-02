@@ -8,23 +8,23 @@ void main() {
   String fixedRandom() => '12345';
 
   PartyDraft draft({String? tin, String phone = '0788123456'}) => PartyDraft(
-        id: 'fixed-id',
-        name: 'Kigali Traders',
-        phone: phone,
-        email: 'shop@example.com',
-        tin: tin,
-        customerType: 'Business',
-        branchId: 'branch-uuid',
-        bhfId: '00',
-        updatedAt: fixedTime,
-        randomFiveDigits: fixedRandom,
-      );
+    id: 'fixed-id',
+    name: 'Kigali Traders',
+    phone: phone,
+    email: 'shop@example.com',
+    tin: tin,
+    customerType: 'Business',
+    branchId: 'branch-uuid',
+    bhfId: '00',
+    updatedAt: fixedTime,
+    randomFiveDigits: fixedRandom,
+  );
 
   group('PartyDraft legacy semantics (golden)', () {
-    test('custTin falls back to phone ONLY when tin is null', () {
-      expect(draft(tin: null).custTin, '0788123456');
-      // Empty string passes through — matches legacy `tinNumber ?? phone`
-      // with the POS form submitting '' for a blank TIN field.
+    test('custTin never falls back to the phone', () {
+      // A phone saved as the TIN is rejected by RRA and made every later
+      // sale to the customer ask for a purchase code.
+      expect(draft(tin: null).custTin, '');
       expect(draft(tin: '').custTin, '');
       expect(draft(tin: '123456789').custTin, '123456789');
     });

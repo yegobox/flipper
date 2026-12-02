@@ -27,7 +27,7 @@ extension PartyKindStore on PartyKind {
 ///
 /// Field semantics mirror the legacy CoreViewModel.addCustomer behavior
 /// byte-for-byte:
-///   - custTin = tin ?? phone
+///   - custTin = tin, or empty (never the phone: it is not a TIN)
 ///   - custNo  = phone without leading zero (derived from telNo, NOT from tin)
 ///   - regrNm/regrId/modrNm/modrId = independent random 5-digit strings
 ///   - ebmSynced=false, useYn='N', bhfId default '00'
@@ -45,13 +45,13 @@ class PartyDraft {
     this.kind = PartyKind.customer,
     DateTime? updatedAt,
     String Function()? randomFiveDigits,
-  })  : id = id ?? const Uuid().v4(),
-        bhfId = bhfId ?? '00',
-        updatedAt = updatedAt ?? DateTime.now().toUtc(),
-        regrNm = (randomFiveDigits ?? _defaultRandomFiveDigits)(),
-        regrId = (randomFiveDigits ?? _defaultRandomFiveDigits)(),
-        modrNm = (randomFiveDigits ?? _defaultRandomFiveDigits)(),
-        modrId = (randomFiveDigits ?? _defaultRandomFiveDigits)();
+  }) : id = id ?? const Uuid().v4(),
+       bhfId = bhfId ?? '00',
+       updatedAt = updatedAt ?? DateTime.now().toUtc(),
+       regrNm = (randomFiveDigits ?? _defaultRandomFiveDigits)(),
+       regrId = (randomFiveDigits ?? _defaultRandomFiveDigits)(),
+       modrNm = (randomFiveDigits ?? _defaultRandomFiveDigits)(),
+       modrId = (randomFiveDigits ?? _defaultRandomFiveDigits)();
 
   static String _defaultRandomFiveDigits() =>
       randomNumber().toString().substring(0, 5);
@@ -74,10 +74,10 @@ class PartyDraft {
   final String modrNm;
   final String modrId;
 
-  /// TIN falls back to the phone number ONLY when null (legacy CoreViewModel
-  /// `tinNumber ?? phone` behavior — an empty string passes through as-is,
-  /// which is what the POS form submits when the TIN field is blank).
-  String get custTin => tin ?? phone;
+  /// The TIN, or empty when there is none. It used to fall back to the phone
+  /// (legacy `tinNumber ?? phone`), which saved phones as TINs: RRA rejects
+  /// them, and every later sale to that customer asked for a purchase code.
+  String get custTin => tin ?? '';
 
   /// Phone without leading zero (mirrors the `Customer` model constructor).
   String? get custNo => normalizeCustNo(phone);
@@ -85,45 +85,45 @@ class PartyDraft {
   /// Row shape for the Ditto `customers`/`suppliers` collection. Keys match
   /// the generated DittoAdapter `toDittoDocument` for the Customer model.
   Map<String, dynamic> toDittoRow() => {
-        '_id': id,
-        'id': id,
-        'custNm': name,
-        'email': email,
-        'telNo': phone,
-        'adrs': address,
-        'branchId': branchId,
-        'updatedAt': updatedAt.toIso8601String(),
-        'custNo': custNo,
-        'custTin': custTin,
-        'regrNm': regrNm,
-        'regrId': regrId,
-        'modrNm': modrNm,
-        'modrId': modrId,
-        'ebmSynced': false,
-        'bhfId': bhfId,
-        'useYn': 'N',
-        'customerType': customerType,
-      };
+    '_id': id,
+    'id': id,
+    'custNm': name,
+    'email': email,
+    'telNo': phone,
+    'adrs': address,
+    'branchId': branchId,
+    'updatedAt': updatedAt.toIso8601String(),
+    'custNo': custNo,
+    'custTin': custTin,
+    'regrNm': regrNm,
+    'regrId': regrId,
+    'modrNm': modrNm,
+    'modrId': modrId,
+    'ebmSynced': false,
+    'bhfId': bhfId,
+    'useYn': 'N',
+    'customerType': customerType,
+  };
 
   /// Row shape for the Supabase `customers`/`suppliers` table. Keys match
   /// the generated Brick adapter column names.
   Map<String, dynamic> toSupabaseRow() => {
-        'id': id,
-        'cust_nm': name,
-        'email': email,
-        'tel_no': phone,
-        'adrs': address,
-        'branch_id': branchId,
-        'updated_at': updatedAt.toIso8601String(),
-        'cust_no': custNo,
-        'cust_tin': custTin,
-        'regr_nm': regrNm,
-        'regr_id': regrId,
-        'modr_nm': modrNm,
-        'modr_id': modrId,
-        'ebm_synced': false,
-        'bhf_id': bhfId,
-        'use_yn': 'N',
-        'customer_type': customerType,
-      };
+    'id': id,
+    'cust_nm': name,
+    'email': email,
+    'tel_no': phone,
+    'adrs': address,
+    'branch_id': branchId,
+    'updated_at': updatedAt.toIso8601String(),
+    'cust_no': custNo,
+    'cust_tin': custTin,
+    'regr_nm': regrNm,
+    'regr_id': regrId,
+    'modr_nm': modrNm,
+    'modr_id': modrId,
+    'ebm_synced': false,
+    'bhf_id': bhfId,
+    'use_yn': 'N',
+    'customer_type': customerType,
+  };
 }
