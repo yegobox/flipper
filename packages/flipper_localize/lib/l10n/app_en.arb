@@ -3239,6 +3239,8 @@
     "adminTicketReviewSubtitle": "Require reviewer sign-off and stock-manager handover before a paid ticket is fully completed",
     "adminSaleExchangeTitle": "Item exchange",
     "adminSaleExchangeSubtitle": "Let customers bring items back from a completed sale and take others. Stock, sales and the books stay correct.",
+    "adminOwnBranchesOnlyTitle": "Only show my own branches",
+    "adminOwnBranchesOnlySubtitle": "When ordering stock, list only the branches of this business. Turn off to also find branches of other businesses on Flipper.",
     "exchangeItemButton": "Exchange item",
     "exchangeStepOf": "Step {step} of {total}",
     "@exchangeStepOf": {

@@ -3653,6 +3653,13 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       'Ruhusu wateja kurudisha bidhaa kutoka mauzo yaliyokamilika na kuchukua nyingine. Hisa, mauzo na hesabu zinabaki sahihi.';
 
   @override
+  String get adminOwnBranchesOnlyTitle => 'Only show my own branches';
+
+  @override
+  String get adminOwnBranchesOnlySubtitle =>
+      'When ordering stock, list only the branches of this business. Turn off to also find branches of other businesses on Flipper.';
+
+  @override
   String get exchangeItemButton => 'Badilisha bidhaa';
 
   @override

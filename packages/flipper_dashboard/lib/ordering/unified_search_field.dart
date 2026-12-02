@@ -2,6 +2,7 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/providers/all_providers.dart';
 import 'package:flipper_models/states/productListProvider.dart';
+import 'package:flipper_dashboard/ordering/ordering_state.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -49,7 +50,10 @@ class UnifiedSearchField extends HookConsumerWidget {
           return [];
         }
 
-        List<Branch> suppliers = await ProxyService.app.searchSuppliers(search);
+        List<Branch> suppliers = await ProxyService.app.searchSuppliers(
+          search,
+          onlyBusinessId: orderingOwnBusinessId(),
+        );
 
         return suppliers.where((supplier) {
           // Filter out current branch just in case

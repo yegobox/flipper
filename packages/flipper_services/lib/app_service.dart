@@ -875,15 +875,24 @@ class AppService with ListenableServiceMixin {
     listenToReactiveValues([_categories, _business, _contacts, _features]);
   }
 
-  Future<List<Branch>> searchSuppliers(String query) async {
+  /// Branches by name. [onlyBusinessId] limits the search to that business's
+  /// own branches; null searches every business on Flipper.
+  Future<List<Branch>> searchSuppliers(
+    String query, {
+    String? onlyBusinessId,
+  }) async {
     if (query.isEmpty) {
       return [];
     }
 
-    final List<dynamic> data = await Supabase.instance.client
+    var request = Supabase.instance.client
         .from('branches')
         .select()
         .ilike('name', '%$query%');
+    if (onlyBusinessId != null) {
+      request = request.eq('business_id', onlyBusinessId);
+    }
+    final List<dynamic> data = await request;
 
     return data.map<Branch>((item) => Branch.fromMap(item)).toList();
   }

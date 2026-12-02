@@ -708,6 +708,14 @@ class _AdminControlState extends ConsumerState<AdminControl> {
             value: settingsService.enableSaleExchange,
             onChanged: AdminActions.setSaleExchange,
           ),
+          _SettingItem(
+            title: l10n.adminOwnBranchesOnlyTitle,
+            subtitle: l10n.adminOwnBranchesOnlySubtitle,
+            svg: AdminDashboardSvgs.leadsCheckmark,
+            tint: kAdminBarPurple,
+            value: settingsService.showOnlyOwnBranches,
+            onChanged: AdminActions.setShowOnlyOwnBranches,
+          ),
         ],
       ),
       // EBM is unavailable in local mode.

@@ -40,6 +40,11 @@ class SettingsService with ListenableServiceMixin {
   final _enableTicketReviewWorkflow = ReactiveValue<bool>(false);
   bool get enableTicketReviewWorkflow => _enableTicketReviewWorkflow.value;
 
+  final _showOnlyOwnBranches = ReactiveValue<bool>(true);
+
+  /// Ordering lists only this business's own branches. Default on.
+  bool get showOnlyOwnBranches => _showOnlyOwnBranches.value;
+
   final _enableSaleExchange = ReactiveValue<bool>(false);
 
   /// Item exchange on completed sales (opt-in, default off).
@@ -101,6 +106,10 @@ class SettingsService with ListenableServiceMixin {
         setting.enableSaleExchange = map['enableSaleExchange'];
         _enableSaleExchange.value = map['enableSaleExchange'];
       }
+      if (map.containsKey('showOnlyOwnBranches')) {
+        setting.showOnlyOwnBranches = map['showOnlyOwnBranches'];
+        _showOnlyOwnBranches.value = map['showOnlyOwnBranches'];
+      }
       setting.lastTouched = DateTime.now().toUtc();
 
       await ProxyService.getStrategy(
@@ -128,10 +137,14 @@ class SettingsService with ListenableServiceMixin {
         allowSellingBelowStock: map['allowSellingBelowStock'] ?? false,
         enableTicketReviewWorkflow: map['enableTicketReviewWorkflow'] ?? false,
         enableSaleExchange: map['enableSaleExchange'] ?? false,
+        showOnlyOwnBranches: map['showOnlyOwnBranches'],
         lastTouched: DateTime.now().toUtc(),
       );
       if (map.containsKey('enableSaleExchange')) {
         _enableSaleExchange.value = map['enableSaleExchange'] as bool;
+      }
+      if (map.containsKey('showOnlyOwnBranches')) {
+        _showOnlyOwnBranches.value = map['showOnlyOwnBranches'] as bool;
       }
 
       if (map.containsKey('enableTicketReviewWorkflow')) {
@@ -277,6 +290,7 @@ class SettingsService with ListenableServiceMixin {
     _enableTicketReviewWorkflow.value =
         setting.enableTicketReviewWorkflow ?? false;
     _enableSaleExchange.value = setting.enableSaleExchange ?? false;
+    _showOnlyOwnBranches.value = setting.showOnlyOwnBranches ?? true;
     // Payment-finalization call sites (`_transaction.dart`,
     // `previewCart.dart`) read this synchronously mid-payment-flow via the
     // box cache rather than awaiting `settings()`.
@@ -352,6 +366,17 @@ class SettingsService with ListenableServiceMixin {
     );
   }
 
+  Future<void> toggleShowOnlyOwnBranches({
+    required bool enabled,
+    required String businessId,
+  }) async {
+    _showOnlyOwnBranches.value = enabled;
+    notifyListeners();
+    await updateSettings(
+      map: {'showOnlyOwnBranches': enabled, 'businessId': businessId},
+    );
+  }
+
   Future<void> setAdminPin({
     required String pin,
     required String businessId,
@@ -388,6 +413,7 @@ class SettingsService with ListenableServiceMixin {
       _isCurrencyDecimal,
       _enableTicketReviewWorkflow,
       _enableSaleExchange,
+      _showOnlyOwnBranches,
     ]);
   }
 }

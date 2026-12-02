@@ -1,7 +1,9 @@
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_services/constants.dart';
+import 'package:flipper_routing/app.locator.dart';
 import 'package:flipper_services/proxy.dart';
+import 'package:flipper_services/setting_service.dart';
 import 'package:flutter_riverpod/legacy.dart' show StateProvider;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -144,6 +146,14 @@ final orderingSupplierHistoryProvider =
           });
     });
 
+/// The business whose branches ordering may list, or null for every business.
+///
+/// Governed by Admin → "Only show my own branches" (default on).
+String? orderingOwnBusinessId() {
+  if (!locator<SettingsService>().showOnlyOwnBranches) return null;
+  return ProxyService.box.getBusinessId();
+}
+
 /// Every branch the operator could order from, ranked.
 ///
 /// `searchSuppliers` answers an empty query with nothing, so the picker needs
@@ -166,8 +176,9 @@ final orderingSupplierOptionsProvider = FutureProvider<SupplierOptions>((
   final byId = <String, Branch>{};
   // Deliberately unfiltered on `active`: Branch defaults it to false, so
   // filtering here would hide most of the roster.
+  final ownBusinessId = orderingOwnBusinessId();
   for (final branch in await ProxyService.getStrategy(Strategy.capella)
-      .branches(excludeId: branchId)) {
+      .branches(excludeId: branchId, businessId: ownBusinessId)) {
     if (branch.id == branchId) continue;
     byId[branch.id] = branch;
   }
@@ -178,7 +189,10 @@ final orderingSupplierOptionsProvider = FutureProvider<SupplierOptions>((
     // Fall back to the branch the request carried, so a supplier outside this
     // device's own branches is still offered.
     final branch = byId.remove(id) ?? history.branches[id];
-    if (branch != null) frequent.add(branch);
+    if (branch == null) continue;
+    // A past supplier from another business stays hidden while the toggle is on.
+    if (ownBusinessId != null && branch.businessId != ownBusinessId) continue;
+    frequent.add(branch);
   }
 
   final others = byId.values.toList()
@@ -199,7 +213,10 @@ final orderingSupplierSearchProvider = FutureProvider.family<
   final trimmed = query.trim();
   if (trimmed.isEmpty) return const [];
   final currentBranchId = ProxyService.box.getBranchId();
-  final results = await ProxyService.app.searchSuppliers(trimmed);
+  final results = await ProxyService.app.searchSuppliers(
+    trimmed,
+    onlyBusinessId: orderingOwnBusinessId(),
+  );
   // Ordering from yourself is rejected downstream; never offer it.
   return results.where((b) => b.id != currentBranchId).toList();
 });

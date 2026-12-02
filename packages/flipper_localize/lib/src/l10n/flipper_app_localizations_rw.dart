@@ -3668,6 +3668,13 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       'Emerera abakiriya kugarura ibicuruzwa baguze bagatwara ibindi. Ububiko, ibyagurishijwe n\'ibaruramari bikomeza kuba ukuri.';
 
   @override
+  String get adminOwnBranchesOnlyTitle => 'Only show my own branches';
+
+  @override
+  String get adminOwnBranchesOnlySubtitle =>
+      'When ordering stock, list only the branches of this business. Turn off to also find branches of other businesses on Flipper.';
+
+  @override
   String get exchangeItemButton => 'Hindura igicuruzwa';
 
   @override
