@@ -26,6 +26,8 @@ import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:supabase_models/brick/models/all_models.dart' as models;
+import 'package:flipper_dashboard/features/branch_location/branch_services.dart';
+import 'package:flipper_models/DatabaseSyncInterface.dart';
 
 class ActionRow extends ConsumerWidget
     with StockRequestApprovalLogic, SnackBarMixin {
@@ -484,6 +486,10 @@ class _TransferFollowUpRowState extends ConsumerState<TransferFollowUpRow>
     with StockTransferReceiveLogic {
   bool _busy = false;
 
+  @override
+  DatabaseSyncInterface get transferStore =>
+      ref.read(branchServicesProvider).strategy;
+
   String? get _myBranchId => widget.isIncoming
       ? widget.request.mainBranchId
       : widget.request.subBranchId;
@@ -509,7 +515,7 @@ class _TransferFollowUpRowState extends ConsumerState<TransferFollowUpRow>
       final result = await receiveTransfer(
         requestId: widget.request.id,
         receivedByItemId: arrived,
-        userId: ProxyService.box.getUserId()?.toString(),
+        userId: ref.read(branchServicesProvider).box.getUserId(),
       );
       if (!mounted) return;
       if (!result.didAnything && result.failedLines == 0) {
