@@ -90,6 +90,22 @@ String transferDisplayStatus(InventoryRequest request) =>
     ? RequestStatus.inTransit
     : (request.status ?? RequestStatus.pending);
 
+/// Whether [request] belongs under the status tab [filter], judged the way
+/// its chip is ([transferDisplayStatus]) rather than by the stored status.
+///
+/// - **In transit**: anything still on the road, whatever its stored status.
+/// - **A stored status** (Approved, Fulfilled, ...): that status and nothing
+///   on the road, so an approved transfer in transit shows under In transit,
+///   not twice.
+/// - **Pending** (everything open) and **all**: no further filter.
+///
+/// The query narrows by stored status first ([stockRequestStatusClause]);
+/// this settles what the query cannot compute.
+bool matchesTransferTab(InventoryRequest request, String filter) {
+  if (filter == 'all' || filter == RequestStatus.pending) return true;
+  return transferDisplayStatus(request) == filter;
+}
+
 /// The ` AND …` status clause of a `stock_requests` query.
 ///
 /// [filter] is `'all'`, a stored status (bound as `:status`),

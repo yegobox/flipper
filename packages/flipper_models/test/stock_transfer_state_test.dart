@@ -325,4 +325,54 @@ void main() {
       );
     });
   });
+
+  group('matchesTransferTab', () {
+    InventoryRequest req({
+      required String status,
+      required int approved,
+      Map<String, TransferLineReceipt>? receipts,
+    }) => InventoryRequest(
+      id: 'r',
+      branchId: 'B',
+      status: status,
+      receiptRequired: true,
+      transactionItems: [_line('a', approved: approved)],
+      receipts: receipts,
+    );
+
+    test(
+      'a partly sent request whose sent units arrived is not in transit',
+      () {
+        final r = req(
+          status: RequestStatus.partiallyApproved,
+          approved: 2,
+          receipts: {'a': const TransferLineReceipt(received: 2)},
+        );
+        expect(matchesTransferTab(r, RequestStatus.inTransit), isFalse);
+        expect(matchesTransferTab(r, RequestStatus.partiallyApproved), isTrue);
+      },
+    );
+
+    test('an approved transfer on the road shows under In transit only', () {
+      final r = req(status: RequestStatus.approved, approved: 5);
+      expect(matchesTransferTab(r, RequestStatus.inTransit), isTrue);
+      expect(matchesTransferTab(r, RequestStatus.approved), isFalse);
+    });
+
+    test('received: under its stored status, not In transit', () {
+      final r = req(
+        status: RequestStatus.fulfilled,
+        approved: 5,
+        receipts: {'a': const TransferLineReceipt(received: 5)},
+      );
+      expect(matchesTransferTab(r, RequestStatus.fulfilled), isTrue);
+      expect(matchesTransferTab(r, RequestStatus.inTransit), isFalse);
+    });
+
+    test('all and the open (pending) list do not filter further', () {
+      final r = req(status: RequestStatus.approved, approved: 5);
+      expect(matchesTransferTab(r, 'all'), isTrue);
+      expect(matchesTransferTab(r, RequestStatus.pending), isTrue);
+    });
+  });
 }
