@@ -620,7 +620,8 @@ class PaymentsState extends ConsumerState<Payments> {
     final askPurchaseCode =
         widget.transaction.customerId != null &&
         await branchRequiresPurchaseCode();
-    if (askPurchaseCode && mounted) {
+    if (!mounted) return;
+    if (askPurchaseCode) {
       showDialog(
         context: context,
         builder: (BuildContext context) {

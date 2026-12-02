@@ -78,13 +78,18 @@ class PaymentConfirmationState extends ConsumerState<PaymentConfirmation> {
 
   Future<void> showDigitalReceiptDialog(BuildContext context) async {
     if (widget.transaction.customerId == null) return;
+    final askPurchaseCode = await branchRequiresPurchaseCode();
+    if (!mounted || !context.mounted) return;
     // A branch with `ebms.purchase_code_required` off never asks for the
-    // buyer's purchase code: sign it the way Cancel does.
-    if (!await branchRequiresPurchaseCode()) {
-      await handleReceiptGeneration(filterType: FilterType.NS);
+    // buyer's purchase code: sign it the way Cancel does. There is no dialog
+    // to close, so the confirmation page stays where it is.
+    if (!askPurchaseCode) {
+      await handleReceiptGeneration(
+        filterType: FilterType.NS,
+        closeDialog: false,
+      );
       return;
     }
-    if (!context.mounted) return;
     showDialog(
       context: context,
       builder: (BuildContext context) {
@@ -148,12 +153,13 @@ class PaymentConfirmationState extends ConsumerState<PaymentConfirmation> {
   Future<void> handleReceiptGeneration({
     String? purchaseCode,
     required FilterType filterType,
+    bool closeDialog = true,
   }) async {
     try {
       await TaxController(
         object: widget.transaction,
       ).handleReceipt(filterType: filterType);
-      Navigator.of(context).pop();
+      if (closeDialog && mounted) Navigator.of(context).pop();
     } catch (e) {
       setState(() => _busy = false);
       showSnackBar(

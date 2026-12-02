@@ -68,6 +68,10 @@ class Ebm extends OfflineFirstWithSupabaseModel {
   ///
   /// Mapped by hand in the EBM mixins (Ditto `purchaseCodeRequired`) and never
   /// written back. Brick ignores it, so adapters and SQLite are unchanged.
+  /// Read it through Capella's `ebm()` (Supabase row, then its Ditto cache), as
+  /// `branchRequiresPurchaseCode` and `RWTax.generateReceiptSignature` do. A
+  /// Brick/SQLite read (CoreSync `ebm()`) never carries it and reads as
+  /// required, like [ebmEnabled].
   @Sqlite(ignore: true)
   @Supabase(ignore: true)
   bool? purchaseCodeRequired;
