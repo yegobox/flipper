@@ -51,6 +51,13 @@ class Setting extends OfflineFirstWithSupabaseModel {
   @Supabase(ignore: true)
   bool? enableSaleExchange;
 
+  /// Ordering lists only this business's own branches (null means on). Off also
+  /// finds branches of other businesses on Flipper. Lives in Ditto `settings`
+  /// only: not pushed to Supabase and not a SQLite column.
+  @Supabase(ignore: true)
+  @Sqlite(ignore: true)
+  bool? showOnlyOwnBranches;
+
   DateTime? lastTouched;
 
   DateTime? deletedAt;
@@ -80,6 +87,7 @@ class Setting extends OfflineFirstWithSupabaseModel {
     this.allowSellingBelowStock,
     this.enableTicketReviewWorkflow,
     this.enableSaleExchange,
+    this.showOnlyOwnBranches,
     this.lastTouched,
     this.deletedAt,
   }) : id = id ?? const Uuid().v4();
@@ -114,6 +122,7 @@ class Setting extends OfflineFirstWithSupabaseModel {
           json['allow_selling_below_stock'] as bool?,
       enableTicketReviewWorkflow: json['enableTicketReviewWorkflow'] as bool?,
       enableSaleExchange: json['enableSaleExchange'] as bool?,
+      showOnlyOwnBranches: json['showOnlyOwnBranches'] as bool?,
       lastTouched: json['lastTouched'] != null
           ? DateTime.tryParse(json['lastTouched'] as String)
           : null,
@@ -151,6 +160,7 @@ class Setting extends OfflineFirstWithSupabaseModel {
       'allowSellingBelowStock': allowSellingBelowStock,
       'enableTicketReviewWorkflow': enableTicketReviewWorkflow,
       'enableSaleExchange': enableSaleExchange,
+      'showOnlyOwnBranches': showOnlyOwnBranches,
       'lastTouched': lastTouched?.toIso8601String(),
       'deletedAt': deletedAt?.toIso8601String(),
     };

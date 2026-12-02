@@ -3682,6 +3682,13 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       'Permettre aux clients de rapporter des articles d\'une vente terminée et d\'en prendre d\'autres. Le stock, les ventes et la comptabilité restent justes.';
 
   @override
+  String get adminOwnBranchesOnlyTitle => 'Afficher uniquement mes succursales';
+
+  @override
+  String get adminOwnBranchesOnlySubtitle =>
+      'Lors d\'une commande de stock, n\'afficher que les succursales de cette entreprise. Désactivez pour trouver aussi les succursales d\'autres entreprises sur Flipper.';
+
+  @override
   String get exchangeItemButton => 'Échanger un article';
 
   @override
