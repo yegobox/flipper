@@ -444,6 +444,13 @@ class _SalesSettingsPageState extends State<_SalesSettingsPage> {
                 value: _settings.enableSaleExchange,
                 onChanged: AdminActions.setSaleExchange,
               ),
+              SettingsSwitchRow(
+                icon: Icons.account_tree_outlined,
+                title: l10n.adminOwnBranchesOnlyTitle,
+                subtitle: l10n.adminOwnBranchesOnlySubtitle,
+                value: _settings.showOnlyOwnBranches,
+                onChanged: AdminActions.setShowOnlyOwnBranches,
+              ),
             ],
           ),
         ],

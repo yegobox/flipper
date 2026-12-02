@@ -1086,6 +1086,8 @@
     "adminTicketReviewSubtitle": "Exiger la validation d'un réviseur et la remise par le gestionnaire de stock avant qu'un ticket payé soit finalisé",
     "adminSaleExchangeTitle": "Échange d'articles",
     "adminSaleExchangeSubtitle": "Permettre aux clients de rapporter des articles d'une vente terminée et d'en prendre d'autres. Le stock, les ventes et la comptabilité restent justes.",
+    "adminOwnBranchesOnlyTitle": "Afficher uniquement mes succursales",
+    "adminOwnBranchesOnlySubtitle": "Lors d'une commande de stock, n'afficher que les succursales de cette entreprise. Désactivez pour trouver aussi les succursales d'autres entreprises sur Flipper.",
     "exchangeItemButton": "Échanger un article",
     "exchangeStepOf": "Étape {step} sur {total}",
     "exchangeBringingBackTitle": "Qu'est-ce que le client rapporte ?",

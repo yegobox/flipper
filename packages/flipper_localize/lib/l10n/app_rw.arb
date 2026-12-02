@@ -2671,6 +2671,8 @@
   "adminTicketReviewSubtitle": "Saba ko umugenzuzi yemeza kandi ushinzwe ububiko agatanga mbere y'uko itike yishyuwe irangira burundu",
   "adminSaleExchangeTitle": "Guhindura ibicuruzwa",
   "adminSaleExchangeSubtitle": "Emerera abakiriya kugarura ibicuruzwa baguze bagatwara ibindi. Ububiko, ibyagurishijwe n'ibaruramari bikomeza kuba ukuri.",
+  "adminOwnBranchesOnlyTitle": "Erekana amashami yanjye gusa",
+  "adminOwnBranchesOnlySubtitle": "Iyo utumiza ibicuruzwa, erekana gusa amashami y'iki kigo. Zimya kugira ngo ubone n'amashami y'ibindi bigo biri kuri Flipper.",
   "exchangeItemButton": "Hindura igicuruzwa",
   "exchangeStepOf": "Intambwe ya {step} kuri {total}",
   "exchangeBringingBackTitle": "Umukiriya agaruye iki?",
