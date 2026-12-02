@@ -33,18 +33,18 @@ TransactionRefundService _service({required bool required}) =>
 void main() {
   test('a TIN sale asks for the code while the branch requires it', () async {
     expect(
-      await _service(required: true).needsPurchaseCodeFor(
-        _sale(customerTin: '999941411'),
-      ),
+      await _service(
+        required: true,
+      ).needsPurchaseCodeFor(_sale(customerTin: '999941411')),
       isTrue,
     );
   });
 
   test('a TIN sale never asks once the branch turned it off', () async {
     expect(
-      await _service(required: false).needsPurchaseCodeFor(
-        _sale(customerTin: '999941411'),
-      ),
+      await _service(
+        required: false,
+      ).needsPurchaseCodeFor(_sale(customerTin: '999941411')),
       isFalse,
     );
   });
@@ -52,9 +52,9 @@ void main() {
   test('no TIN never asks, whatever the branch says', () async {
     for (final tin in [null, '', '  ']) {
       expect(
-        await _service(required: true).needsPurchaseCodeFor(
-          _sale(customerTin: tin),
-        ),
+        await _service(
+          required: true,
+        ).needsPurchaseCodeFor(_sale(customerTin: tin)),
         isFalse,
       );
     }

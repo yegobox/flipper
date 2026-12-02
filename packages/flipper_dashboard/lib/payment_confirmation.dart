@@ -86,63 +86,63 @@ class PaymentConfirmationState extends ConsumerState<PaymentConfirmation> {
     }
     if (!context.mounted) return;
     showDialog(
-        context: context,
-        builder: (BuildContext context) {
-          final double height = MediaQuery.of(context).size.height * 0.8;
-          return AlertDialog(
-            title: Text(context.flipperL10n.digitalReceipt),
-            content: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: height),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(context.flipperL10n.needDigitalReceipt),
-                    TextFormField(
-                      controller: _controller,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: context.flipperL10n.purchaseCode,
-                      ),
-                      validator: (value) => value?.isEmpty ?? true
-                          ? context.flipperL10n.pleaseEnterPurchaseCode
-                          : null,
-                      onFieldSubmitted: (value) {},
-                      onSaved: (value) {},
+      context: context,
+      builder: (BuildContext context) {
+        final double height = MediaQuery.of(context).size.height * 0.8;
+        return AlertDialog(
+          title: Text(context.flipperL10n.digitalReceipt),
+          content: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: height),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(context.flipperL10n.needDigitalReceipt),
+                  TextFormField(
+                    controller: _controller,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: context.flipperL10n.purchaseCode,
                     ),
-                  ],
-                ),
+                    validator: (value) => value?.isEmpty ?? true
+                        ? context.flipperL10n.pleaseEnterPurchaseCode
+                        : null,
+                    onFieldSubmitted: (value) {},
+                    onSaved: (value) {},
+                  ),
+                ],
               ),
             ),
-            actions: <Widget>[
-              BoxButton(
-                title: context.flipperL10n.submit,
-                busy: _busy,
-                onTap: () async {
-                  if (_formKey.currentState?.validate() ?? false) {
-                    setState(() => _busy = true);
-                    _formKey.currentState?.save();
-                    await DigitalReceiptService.queueSmsAfterReceiptUpload(
-                      widget.transaction.id,
-                    );
-                    await handleReceiptGeneration(
-                      purchaseCode: _controller.text,
-                      filterType: FilterType.NS,
-                    );
-                  }
-                },
-              ),
-              TextButton(
-                child: Text(context.flipperL10n.cancel),
-                onPressed: () async {
-                  await handleReceiptGeneration(filterType: FilterType.NS);
-                },
-              ),
-            ],
-          );
-        },
-      );
+          ),
+          actions: <Widget>[
+            BoxButton(
+              title: context.flipperL10n.submit,
+              busy: _busy,
+              onTap: () async {
+                if (_formKey.currentState?.validate() ?? false) {
+                  setState(() => _busy = true);
+                  _formKey.currentState?.save();
+                  await DigitalReceiptService.queueSmsAfterReceiptUpload(
+                    widget.transaction.id,
+                  );
+                  await handleReceiptGeneration(
+                    purchaseCode: _controller.text,
+                    filterType: FilterType.NS,
+                  );
+                }
+              },
+            ),
+            TextButton(
+              child: Text(context.flipperL10n.cancel),
+              onPressed: () async {
+                await handleReceiptGeneration(filterType: FilterType.NS);
+              },
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Future<void> handleReceiptGeneration({

@@ -59,10 +59,7 @@ void main() {
     when(() => box.stopTaxService()).thenReturn(false);
     when(() => box.bhfId()).thenAnswer((_) async => '00');
     when(
-      () => capella.isTaxEnabled(
-        businessId: _businessId,
-        branchId: _branchId,
-      ),
+      () => capella.isTaxEnabled(businessId: _businessId, branchId: _branchId),
     ).thenAnswer((_) async => true);
     when(
       () => capella.ebm(branchId: _branchId),
@@ -75,10 +72,7 @@ void main() {
 
   test('does not sign for a non-VAT business', () async {
     when(
-      () => capella.isTaxEnabled(
-        businessId: _businessId,
-        branchId: _branchId,
-      ),
+      () => capella.isTaxEnabled(businessId: _businessId, branchId: _branchId),
     ).thenAnswer((_) async => false);
 
     expect(await ebmWillSignReceipt(), isFalse);
@@ -118,10 +112,7 @@ void main() {
 
   test('does not sign when the tax-enabled lookup throws', () async {
     when(
-      () => capella.isTaxEnabled(
-        businessId: _businessId,
-        branchId: _branchId,
-      ),
+      () => capella.isTaxEnabled(businessId: _businessId, branchId: _branchId),
     ).thenThrow(Exception('ditto unavailable'));
 
     expect(await ebmWillSignReceipt(), isFalse);
@@ -134,25 +125,29 @@ void main() {
     });
 
     test('not required when the branch turned it off', () async {
-      when(() => capella.ebm(branchId: _branchId)).thenAnswer(
-        (_) async => _ebm()..purchaseCodeRequired = false,
-      );
+      when(
+        () => capella.ebm(branchId: _branchId),
+      ).thenAnswer((_) async => _ebm()..purchaseCodeRequired = false);
 
       expect(await branchRequiresPurchaseCode(), isFalse);
     });
 
-    test('still required with no EBM row, no branch or a failed lookup',
-        () async {
-      when(() => capella.ebm(branchId: _branchId))
-          .thenAnswer((_) async => null);
-      expect(await branchRequiresPurchaseCode(), isTrue);
+    test(
+      'still required with no EBM row, no branch or a failed lookup',
+      () async {
+        when(
+          () => capella.ebm(branchId: _branchId),
+        ).thenAnswer((_) async => null);
+        expect(await branchRequiresPurchaseCode(), isTrue);
 
-      when(() => capella.ebm(branchId: _branchId))
-          .thenThrow(Exception('offline'));
-      expect(await branchRequiresPurchaseCode(), isTrue);
+        when(
+          () => capella.ebm(branchId: _branchId),
+        ).thenThrow(Exception('offline'));
+        expect(await branchRequiresPurchaseCode(), isTrue);
 
-      when(() => box.getBranchId()).thenReturn(null);
-      expect(await branchRequiresPurchaseCode(), isTrue);
-    });
+        when(() => box.getBranchId()).thenReturn(null);
+        expect(await branchRequiresPurchaseCode(), isTrue);
+      },
+    );
   });
 }
