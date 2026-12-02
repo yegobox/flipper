@@ -10,21 +10,21 @@ import 'package:talker_flutter/talker_flutter.dart';
 
 ITransaction _sale({String? customerTin, bool? purchaseCodeSkipped}) =>
     ITransaction(
-  id: 'txn-1',
-  branchId: 'b1',
-  agentId: 'agent-1',
-  status: 'completed',
-  transactionType: 'sale',
-  paymentType: 'CASH',
-  cashReceived: 3000,
-  customerChangeDue: 0,
-  updatedAt: DateTime.utc(2026, 12, 2),
-  isIncome: true,
-  isExpense: false,
-  subTotal: 3000,
-  customerTin: customerTin,
-  purchaseCodeSkipped: purchaseCodeSkipped,
-);
+      id: 'txn-1',
+      branchId: 'b1',
+      agentId: 'agent-1',
+      status: 'completed',
+      transactionType: 'sale',
+      paymentType: 'CASH',
+      cashReceived: 3000,
+      customerChangeDue: 0,
+      updatedAt: DateTime.utc(2026, 12, 2),
+      isIncome: true,
+      isExpense: false,
+      subTotal: 3000,
+      customerTin: customerTin,
+      purchaseCodeSkipped: purchaseCodeSkipped,
+    );
 
 TransactionRefundService _service({required bool required}) =>
     TransactionRefundService(
@@ -51,23 +51,25 @@ void main() {
     );
   });
 
-  test('a refund follows how the sale was signed, not the branch today',
-      () async {
-    // Sold receipt-only; the branch has since turned the code back on.
-    expect(
-      await _service(required: true).needsPurchaseCodeFor(
-        _sale(customerTin: '999941411', purchaseCodeSkipped: true),
-      ),
-      isFalse,
-    );
-    // Sold with the code; the branch has since turned it off.
-    expect(
-      await _service(required: false).needsPurchaseCodeFor(
-        _sale(customerTin: '999941411', purchaseCodeSkipped: false),
-      ),
-      isTrue,
-    );
-  });
+  test(
+    'a refund follows how the sale was signed, not the branch today',
+    () async {
+      // Sold receipt-only; the branch has since turned the code back on.
+      expect(
+        await _service(required: true).needsPurchaseCodeFor(
+          _sale(customerTin: '999941411', purchaseCodeSkipped: true),
+        ),
+        isFalse,
+      );
+      // Sold with the code; the branch has since turned it off.
+      expect(
+        await _service(required: false).needsPurchaseCodeFor(
+          _sale(customerTin: '999941411', purchaseCodeSkipped: false),
+        ),
+        isTrue,
+      );
+    },
+  );
 
   test('no TIN never asks, whatever the branch says', () async {
     for (final tin in [null, '', '  ']) {

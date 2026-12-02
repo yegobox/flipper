@@ -57,7 +57,8 @@ void main() {
         _sale(purchaseCodeSkipped: value),
         provider: provider,
       );
-      expect(row['purchase_code_skipped'], value == null ? null : (value ? 1 : 0));
+      expect(
+          row['purchase_code_skipped'], value == null ? null : (value ? 1 : 0));
       final back = await adapter.fromSqlite(
         {...row, '_brick_id': 1},
         provider: provider,
@@ -72,7 +73,8 @@ void main() {
 
   test('never sent to Supabase by Brick', () {
     expect(
-      ITransactionAdapter().fieldsToSupabaseColumns
+      ITransactionAdapter()
+          .fieldsToSupabaseColumns
           .containsKey('purchaseCodeSkipped'),
       isFalse,
     );
