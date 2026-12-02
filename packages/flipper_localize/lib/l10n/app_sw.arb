@@ -3345,6 +3345,7 @@
   "handoverErrorWrongDriver": "Msimbo huu ni wa dereva mwingine.",
   "handoverErrorExpired": "Msimbo huo umebadilika. Skani mpya.",
   "handoverErrorInvalid": "Huo si msimbo wa kukabidhi.",
+  "handoverErrorTooMany": "Misimbo mingi isiyo sahihi. Jaribu tena baada ya sekunde {seconds}.",
   "handoverTypeCodeTitle": "Andika msimbo",
   "handoverTypeCodeHint": "Tarakimu 6 kwenye simu ya {name}",
   "handoverTypeCodeFooter": "Unabadilika kila sekunde 30.",

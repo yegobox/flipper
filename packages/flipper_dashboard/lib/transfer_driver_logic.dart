@@ -1,11 +1,9 @@
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
-import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/sync/utils/transfer_handover.dart';
 import 'package:flipper_services/constants.dart';
-import 'package:flipper_services/proxy.dart';
 
 /// A staff member who can carry transfers.
 class TransferDriver {
@@ -56,8 +54,8 @@ bool isTransferDriver(Tenant tenant, List<Access> accesses, DateTime now) {
 
 /// Driver-side actions on a delivery. Each writes only driver-owned fields.
 mixin TransferDriverLogic {
-  DatabaseSyncInterface get _driverStore =>
-      ProxyService.getStrategy(Strategy.capella);
+  /// The transfer store; hosts pass their own (e.g. `BranchServices.strategy`).
+  DatabaseSyncInterface get transferStore;
 
   /// The business's staff who may carry transfers, by name.
   Future<List<TransferDriver>> loadTransferDrivers({
@@ -71,7 +69,7 @@ mixin TransferDriverLogic {
       if (userId.isEmpty || !seen.add(userId)) continue;
       List<Access> accesses = const [];
       try {
-        accesses = await _driverStore.access(
+        accesses = await transferStore.access(
           userId: userId,
           featureName: AppFeature.Driver,
           fetchRemote: false,
@@ -98,14 +96,14 @@ mixin TransferDriverLogic {
 
   /// The driver has the goods and is on the way.
   Future<void> startDelivery(String requestId) =>
-      _driverStore.updateStockRequestFields(
+      transferStore.updateStockRequestFields(
         requestId: requestId,
         fields: {'pickedUpAt': DateTime.now().toUtc().toIso8601String()},
       );
 
   /// The driver's phone saw the receiver accept the handover.
   Future<void> confirmDeliveredByDriver(String requestId) =>
-      _driverStore.updateStockRequestFields(
+      transferStore.updateStockRequestFields(
         requestId: requestId,
         fields: {
           'driverConfirmedAt': DateTime.now().toUtc().toIso8601String(),

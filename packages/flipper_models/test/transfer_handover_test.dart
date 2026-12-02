@@ -90,17 +90,17 @@ void main() {
       );
     });
 
-    test('one step of clock skew either way is fine, two is not', () {
+    test('two steps of clock skew either way are fine, three are not', () {
       final r = _request();
       final code = handoverCode(r.handoverSecret!, t0);
-      for (final s in [-30, 30]) {
+      for (final s in [-60, -30, 30, 60]) {
         expect(
           verifyHandover(r, code, t0.add(Duration(seconds: s))),
           HandoverCheck.ok,
           reason: '$s s',
         );
       }
-      for (final s in [-60, 60]) {
+      for (final s in [-90, 90]) {
         expect(
           verifyHandover(r, code, t0.add(Duration(seconds: s))),
           HandoverCheck.expired,
@@ -144,11 +144,13 @@ void main() {
 
   group('proof and stages', () {
     test('a verified proof writes the receiver\'s handover fields', () {
-      const proof = TransferHandoverProof.verified(
+      final at = DateTime.utc(2026, 12, 2, 10);
+      final proof = TransferHandoverProof.verified(
         method: HandoverMethod.qr,
         driverUserId: 'driver-1',
+        code: '123456',
+        checkedAt: at,
       );
-      final at = DateTime.utc(2026, 12, 2, 10);
       expect(proof.isOverride, isFalse);
       expect(proof.toFields(at), {
         'handoverAt': at.toIso8601String(),
@@ -175,6 +177,75 @@ void main() {
       expect(transferNeedsHandover(_request(driver: null)), isFalse);
       expect(transferNeedsHandover(_request(handoverAt: t0)), isFalse);
       expect(const HandoverRequiredException('r1').toString(), contains('r1'));
+    });
+
+    test('a later dispatch with a driver needs its own handover', () {
+      final r = _request(handoverAt: t0)
+        ..driverAssignedAt = t0.add(const Duration(hours: 1));
+      expect(transferNeedsHandover(r), isTrue);
+      r.driverAssignedAt = t0.subtract(const Duration(hours: 1));
+      expect(transferNeedsHandover(r), isFalse);
+    });
+
+    test('the receive logic checks the proof again itself', () {
+      final r = _request();
+      final code = handoverCode(r.handoverSecret!, t0);
+      TransferHandoverProof proof(String c, {String driver = 'driver-1'}) =>
+          TransferHandoverProof.verified(
+            method: HandoverMethod.code,
+            driverUserId: driver,
+            code: c,
+            checkedAt: t0,
+          );
+      final soon = t0.add(const Duration(minutes: 5));
+
+      expect(handoverProofHolds(r, proof(code), now: soon), isTrue);
+      expect(handoverProofHolds(r, null, now: soon), isFalse);
+      expect(handoverProofHolds(r, proof('000000'), now: soon), isFalse);
+      expect(
+        handoverProofHolds(r, proof(code, driver: 'driver-2'), now: soon),
+        isFalse,
+      );
+      expect(
+        handoverProofHolds(
+          r,
+          proof(code),
+          now: t0.add(handoverProofLifetime + const Duration(minutes: 1)),
+        ),
+        isFalse,
+        reason: 'scanned too long ago',
+      );
+      expect(
+        handoverProofHolds(
+          r,
+          const TransferHandoverProof.override(byUserId: 'mgr', reason: 'x'),
+        ),
+        isTrue,
+      );
+      expect(
+        handoverProofHolds(
+          r,
+          const TransferHandoverProof.override(byUserId: '', reason: 'x'),
+        ),
+        isFalse,
+      );
+    });
+
+    test('too many wrong codes pause checking for a minute', () {
+      var now = t0;
+      final attempts = HandoverAttempts(clock: () => now);
+      for (var i = 0; i < handoverMaxWrongCodes - 1; i++) {
+        attempts.wrong('r1');
+      }
+      expect(attempts.lockedFor('r1'), 0);
+      attempts.wrong('r1');
+      expect(attempts.lockedFor('r1'), greaterThan(50));
+      expect(attempts.lockedFor('r2'), 0, reason: 'per transfer');
+      now = now.add(handoverLockout + const Duration(seconds: 1));
+      expect(attempts.lockedFor('r1'), 0);
+      attempts.wrong('r1');
+      attempts.accepted('r1');
+      expect(attempts.lockedFor('r1'), 0);
     });
 
     test('delivery stage follows pickup and handover', () {

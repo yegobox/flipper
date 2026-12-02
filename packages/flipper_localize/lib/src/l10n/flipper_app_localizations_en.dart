@@ -6081,6 +6081,11 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get handoverErrorInvalid => 'That isn\'t a handover code.';
 
   @override
+  String handoverErrorTooMany(int seconds) {
+    return 'Too many wrong codes. Try again in ${seconds}s.';
+  }
+
+  @override
   String get handoverTypeCodeTitle => 'Type the code';
 
   @override

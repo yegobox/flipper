@@ -41,6 +41,7 @@ mixin StockRequestApprovalLogic {
     /// then says the request needs attention.
     bool askForPartial = true,
     ApprovalReport? report,
+
     /// Who carries the goods (two-step transfers only); the receiver then has
     /// to confirm the handover with the driver's phone before counting.
     TransferDriver? driver,
@@ -580,40 +581,35 @@ mixin StockRequestApprovalLogic {
     TransferDriver? driver,
   }) async {
     try {
-      await _capella.updateStockRequest(
-        stockRequestId: request.id,
-        updatedAt: DateTime.now().toUtc(),
-        status: isFullyApproved
-            ? RequestStatus.approved
-            : RequestStatus.partiallyApproved,
-        approvedBy: ProxyService.box
-            .getUserId()
-            .toString(), // Assuming userId for now, will refine
-        approvedAt: DateTime.now().toUtc(),
-      );
-
-      // The receiver's own variant per line, so its device can receive
-      // without the sender's variants. Sender-owned field: merge, never drop.
-      // A driver only on the two-step flow: the receiver confirms the
-      // handover before counting. Keeps an earlier dispatch's driver and
-      // secret unless a new driver is chosen.
+      // One write: status, approver, the receiver's variants and the driver
+      // land together, so the receiver never sees the transfer approved
+      // without its driver (and handover) or its variants.
+      // - destVariants: the receiver's own variant per line, so its device can
+      //   receive without the sender's variants (sender-owned: merge).
+      // - A driver only on the two-step flow; an earlier dispatch's driver and
+      //   secret stay unless a new driver is chosen, and a new one asks for a
+      //   new handover (transferNeedsHandover compares driverAssignedAt).
+      final now = DateTime.now().toUtc();
       final assignDriver = driver != null && request.receiptRequired == true
-          ? driverAssignmentFields(driver)
+          ? driverAssignmentFields(driver, at: now)
           : const <String, dynamic>{};
-      if (rraLines.isNotEmpty || assignDriver.isNotEmpty) {
-        await _capella.updateStockRequestFields(
-          requestId: request.id,
-          fields: {
-            if (rraLines.isNotEmpty)
-              'destVariants': {
-                ...request.destVariants,
-                for (final line in rraLines)
-                  line.out.itemId: line.destVariantId,
-              },
-            ...assignDriver,
-          },
-        );
-      }
+      await _capella.updateStockRequestFields(
+        requestId: request.id,
+        fields: {
+          'updatedAt': now.toIso8601String(),
+          'status': isFullyApproved
+              ? RequestStatus.approved
+              : RequestStatus.partiallyApproved,
+          'approvedBy': ProxyService.box.getUserId().toString(),
+          'approvedAt': now.toIso8601String(),
+          if (rraLines.isNotEmpty)
+            'destVariants': {
+              ...request.destVariants,
+              for (final line in rraLines) line.out.itemId: line.destVariantId,
+            },
+          ...assignDriver,
+        },
+      );
 
       final twoStep = request.receiptRequired == true;
       // Send SMS notification to requester (never pop navigator here).

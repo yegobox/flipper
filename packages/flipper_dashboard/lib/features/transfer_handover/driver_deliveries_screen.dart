@@ -14,6 +14,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:flipper_dashboard/features/branch_location/branch_services.dart';
+import 'package:flipper_models/DatabaseSyncInterface.dart';
 
 int _units(InventoryRequest r) => (r.transactionItems ?? const []).fold(
   0,
@@ -244,6 +246,10 @@ class DeliveryDetailScreen extends ConsumerStatefulWidget {
 
 class _DeliveryDetailScreenState extends ConsumerState<DeliveryDetailScreen>
     with TransferDriverLogic {
+  @override
+  DatabaseSyncInterface get transferStore =>
+      ref.read(branchServicesProvider).strategy;
+
   bool _busy = false;
 
   Future<void> _start() async {

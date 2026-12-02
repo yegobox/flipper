@@ -72,7 +72,16 @@ void main() {
     await getIt.reset();
     capella = _Capella();
     strategy = MockSyncStrategy();
-    getIt.registerSingleton<LocalStorage>(MockBox());
+    final box = MockBox();
+    // The device id the receive claims carry is cached in local storage.
+    when(
+      () => box.writeString(
+        key: any(named: 'key'),
+        value: any(named: 'value'),
+      ),
+    ).thenAnswer((_) async {});
+    when(() => box.readString(key: any(named: 'key'))).thenReturn(null);
+    getIt.registerSingleton<LocalStorage>(box);
     getIt.registerSingleton<Crash>(CrashlitycsTalkerObserverUnsupported());
     getIt.registerSingleton<SyncStrategy>(strategy, instanceName: 'strategy');
     when(() => strategy.getStrategy(any())).thenReturn(capella);
@@ -184,7 +193,10 @@ void main() {
 
       expect(find.text(l10n.receivedTitle), findsOneWidget);
       expect(find.text(l10n.receivedNoDriver), findsOneWidget);
-      final claim = writes.first['receipts']['line-1'] as Map;
+      final claim =
+          writes.first.entries.firstWhere((e) => e.key.startsWith('rc_')).value
+              as Map;
+      expect(claim['line'], 'line-1');
       expect(claim['received'], 4);
       expect(claim['lost'], 1);
     });
@@ -206,6 +218,8 @@ void main() {
       tester,
     ) async {
       phone(tester);
+      // The receive logic checks the code again against the real time.
+      final now = DateTime.now().toUtc();
       stored = _request(withDriver: true);
       final scans = StreamController<String>();
       addTearDown(scans.close);
@@ -214,7 +228,7 @@ void main() {
           ReceiveFlowScreen(
             request: stored,
             scans: scans.stream,
-            clock: () => _t0,
+            clock: () => now,
           ),
         ),
       );
@@ -229,11 +243,11 @@ void main() {
         driverUserId: 'driver-1',
         handoverSecret: _secret,
       );
-      scans.add(handoverPayload(other, _t0)!);
+      scans.add(handoverPayload(other, now)!);
       await tester.pumpAndSettle();
       expect(find.text(l10n.handoverErrorWrongTransfer), findsOneWidget);
 
-      scans.add(handoverPayload(stored, _t0)!);
+      scans.add(handoverPayload(stored, now)!);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text(l10n.handoverDeliveredBy), findsOneWidget);

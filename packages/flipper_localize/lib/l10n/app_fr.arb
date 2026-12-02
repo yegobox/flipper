@@ -1752,6 +1752,7 @@
     "handoverErrorWrongDriver": "Ce code vient d'un autre chauffeur.",
     "handoverErrorExpired": "Ce code a changé. Scannez le nouveau.",
     "handoverErrorInvalid": "Ce n'est pas un code de remise.",
+    "handoverErrorTooMany": "Trop de codes erronés. Réessayez dans {seconds} s.",
     "handoverTypeCodeTitle": "Saisissez le code",
     "handoverTypeCodeHint": "Les 6 chiffres sur le téléphone de {name}",
     "handoverTypeCodeFooter": "Il change toutes les 30 secondes.",

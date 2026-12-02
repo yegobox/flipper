@@ -3337,6 +3337,7 @@
   "handoverErrorWrongDriver": "Iyi kode ni iy'undi mushoferi.",
   "handoverErrorExpired": "Iyo kode yahindutse. Soma inshya.",
   "handoverErrorInvalid": "Iyo si kode yo gutanga.",
+  "handoverErrorTooMany": "Kode nyinshi zitari zo. Ongera ugerageze mu masegonda {seconds}.",
   "handoverTypeCodeTitle": "Andika kode",
   "handoverTypeCodeHint": "Imibare 6 iri kuri telefone ya {name}",
   "handoverTypeCodeFooter": "Ihinduka buri masegonda 30.",

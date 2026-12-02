@@ -498,18 +498,31 @@ class _TransferFollowUpRowState extends ConsumerState<TransferFollowUpRow>
     // Desktop: the driver's 6 digits first when a driver carried it.
     TransferHandoverProof? proof;
     if (transferNeedsHandover(widget.request)) {
+      final l10n = context.flipperL10n;
+      final attempts = HandoverAttempts.shared;
+      final id = widget.request.id;
       final ok = await showHandoverCodeSheet(
         context,
         driverName: widget.request.driverName ?? '',
-        verify: (code) =>
-            verifyHandover(widget.request, code, DateTime.now()) ==
-            HandoverCheck.ok,
+        check: (code) {
+          final locked = attempts.lockedFor(id);
+          if (locked > 0) return l10n.handoverErrorTooMany(locked);
+          final now = DateTime.now();
+          if (verifyHandover(widget.request, code, now) != HandoverCheck.ok) {
+            attempts.wrong(id);
+            return l10n.handoverErrorInvalid;
+          }
+          attempts.accepted(id);
+          proof = TransferHandoverProof.verified(
+            method: HandoverMethod.code,
+            driverUserId: widget.request.driverUserId!,
+            code: code,
+            checkedAt: now,
+          );
+          return null;
+        },
       );
-      if (ok != true || !mounted) return;
-      proof = TransferHandoverProof.verified(
-        method: HandoverMethod.code,
-        driverUserId: widget.request.driverUserId!,
-      );
+      if (ok != true || proof == null || !mounted) return;
     }
     if (!mounted) return;
     final arrived = await ReceiveTransferDialog.show(context, widget.request);

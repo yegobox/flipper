@@ -132,12 +132,12 @@ Future<T?> showHandoverPanel<T>(
 // Type the driver's code
 // ---------------------------------------------------------------------------
 
-/// Six boxes for the driver's code. [verify] returns true when the code is
-/// accepted; the sheet then closes with true.
+/// Six boxes for the driver's code. [check] returns null when the code is
+/// accepted (the sheet then closes with true), else the message to show.
 Future<bool?> showHandoverCodeSheet(
   BuildContext context, {
   required String driverName,
-  required bool Function(String code) verify,
+  required String? Function(String code) check,
 }) {
   final l10n = context.flipperL10n;
   return showHandoverPanel<bool>(
@@ -148,15 +148,15 @@ Future<bool?> showHandoverCodeSheet(
       subtitle: driverName.isEmpty
           ? null
           : l10n.handoverTypeCodeHint(driverName),
-      child: _CodeEntry(verify: verify),
+      child: _CodeEntry(check: check),
     ),
   );
 }
 
 class _CodeEntry extends StatefulWidget {
-  const _CodeEntry({required this.verify});
+  const _CodeEntry({required this.check});
 
-  final bool Function(String code) verify;
+  final String? Function(String code) check;
 
   @override
   State<_CodeEntry> createState() => _CodeEntryState();
@@ -170,7 +170,7 @@ class _CodeEntryState extends State<_CodeEntry>
     vsync: this,
     duration: const Duration(milliseconds: 420),
   );
-  bool _wrong = false;
+  String? _error;
 
   @override
   void initState() {
@@ -187,15 +187,16 @@ class _CodeEntryState extends State<_CodeEntry>
   }
 
   void _changed(String value) {
-    setState(() => _wrong = false);
+    setState(() => _error = null);
     if (value.length < 6) return;
-    if (widget.verify(value)) {
+    final error = widget.check(value);
+    if (error == null) {
       Navigator.of(context).pop(true);
       return;
     }
     HapticFeedback.vibrate();
     _shake.forward(from: 0);
-    setState(() => _wrong = true);
+    setState(() => _error = error);
     _controller.clear();
   }
 
@@ -245,7 +246,7 @@ class _CodeEntryState extends State<_CodeEntry>
                     _CodeBox(
                       digit: i < digits.length ? digits[i] : '',
                       active: i == digits.length,
-                      error: _wrong,
+                      error: _error != null,
                     ),
                   ],
                 ],
@@ -254,12 +255,12 @@ class _CodeEntryState extends State<_CodeEntry>
           ),
           const SizedBox(height: 16),
           Text(
-            _wrong ? l10n.handoverErrorInvalid : l10n.handoverTypeCodeFooter,
+            _error ?? l10n.handoverTypeCodeFooter,
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13.5,
-              fontWeight: _wrong ? FontWeight.w700 : FontWeight.w400,
-              color: _wrong ? MposTokens.lossInk : PosTokens.ink3,
+              fontWeight: _error != null ? FontWeight.w700 : FontWeight.w400,
+              color: _error != null ? MposTokens.lossInk : PosTokens.ink3,
             ),
           ),
         ],

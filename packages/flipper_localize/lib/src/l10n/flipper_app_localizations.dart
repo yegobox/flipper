@@ -10499,6 +10499,12 @@ abstract class FlipperAppLocalizations {
   /// **'That isn\'t a handover code.'**
   String get handoverErrorInvalid;
 
+  /// No description provided for @handoverErrorTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many wrong codes. Try again in {seconds}s.'**
+  String handoverErrorTooMany(int seconds);
+
   /// No description provided for @handoverTypeCodeTitle.
   ///
   /// In en, this message translates to:

@@ -6103,6 +6103,11 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get handoverErrorInvalid => 'Huo si msimbo wa kukabidhi.';
 
   @override
+  String handoverErrorTooMany(int seconds) {
+    return 'Misimbo mingi isiyo sahihi. Jaribu tena baada ya sekunde $seconds.';
+  }
+
+  @override
   String get handoverTypeCodeTitle => 'Andika msimbo';
 
   @override

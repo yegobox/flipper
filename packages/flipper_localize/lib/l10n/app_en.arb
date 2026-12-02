@@ -4730,6 +4730,14 @@
     "handoverErrorWrongDriver": "This code is from a different driver.",
     "handoverErrorExpired": "That code has changed. Scan the new one.",
     "handoverErrorInvalid": "That isn't a handover code.",
+    "handoverErrorTooMany": "Too many wrong codes. Try again in {seconds}s.",
+    "@handoverErrorTooMany": {
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    },
     "handoverTypeCodeTitle": "Type the code",
     "handoverTypeCodeHint": "The 6 digits on {name}'s phone",
     "@handoverTypeCodeHint": {

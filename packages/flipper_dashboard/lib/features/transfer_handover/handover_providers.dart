@@ -1,25 +1,26 @@
 import 'package:flipper_dashboard/transfer_driver_logic.dart';
-import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/providers/access_provider.dart';
 import 'package:flipper_models/providers/branch_by_id_provider.dart';
 import 'package:flipper_models/view_models/flipperBaseModel.dart';
 import 'package:flipper_services/constants.dart';
-import 'package:flipper_services/proxy.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:flipper_dashboard/features/branch_location/branch_services.dart';
+import 'package:flipper_models/DatabaseSyncInterface.dart';
 
 /// The signed-in user's id, or '' when nobody is.
 final handoverUserIdProvider = Provider<String>(
-  (ref) => ProxyService.box.getUserId() ?? '',
+  (ref) => ref.watch(branchServicesProvider).box.getUserId() ?? '',
 );
 
 /// Transfers the signed-in driver carries, newest first, from any branch.
 final driverDeliveriesProvider = StreamProvider.autoDispose
     .family<List<InventoryRequest>, String>((ref, driverUserId) {
       if (driverUserId.isEmpty) return Stream.value(const []);
-      return ProxyService.getStrategy(
-        Strategy.capella,
-      ).requestsStreamForDriver(driverUserId: driverUserId);
+      return ref
+          .watch(branchServicesProvider)
+          .strategy
+          .requestsStreamForDriver(driverUserId: driverUserId);
     });
 
 /// One of the driver's deliveries, live (handover lands here over Ditto).
@@ -40,15 +41,23 @@ final transferBranchNameProvider = Provider.autoDispose
       return ref.watch(branchByIdProvider(branchId: branchId)).value?.name;
     });
 
-class _DriverLoader with TransferDriverLogic {}
+class _DriverLoader with TransferDriverLogic {
+  _DriverLoader(this.transferStore);
+
+  @override
+  final DatabaseSyncInterface transferStore;
+}
 
 /// Staff of this business who may carry transfers.
 final transferDriversProvider =
     FutureProvider.autoDispose<List<TransferDriver>>((ref) async {
+      final services = ref.watch(branchServicesProvider);
       final roster = await FlipperBaseModel.fetchStaffRoster(
-        businessId: ProxyService.box.getBusinessId(),
+        businessId: services.box.getBusinessId(),
       );
-      return _DriverLoader().loadTransferDrivers(roster: roster.tenants);
+      return _DriverLoader(
+        services.strategy,
+      ).loadTransferDrivers(roster: roster.tenants);
     });
 
 /// Who may skip a driver handover: a business Admin, or Admin level on Orders

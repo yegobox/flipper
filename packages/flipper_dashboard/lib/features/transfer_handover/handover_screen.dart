@@ -15,6 +15,8 @@ import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:flipper_dashboard/features/branch_location/branch_services.dart';
+import 'package:flipper_models/DatabaseSyncInterface.dart';
 
 /// The driver shows this to the receiving branch: a QR and the same 6 digits,
 /// both changing every 30 s. When the receiver accepts (the transfer gains
@@ -34,6 +36,10 @@ class HandoverScreen extends ConsumerStatefulWidget {
 
 class _HandoverScreenState extends ConsumerState<HandoverScreen>
     with TransferDriverLogic {
+  @override
+  DatabaseSyncInterface get transferStore =>
+      ref.read(branchServicesProvider).strategy;
+
   Timer? _tick;
   bool _confirmed = false;
 

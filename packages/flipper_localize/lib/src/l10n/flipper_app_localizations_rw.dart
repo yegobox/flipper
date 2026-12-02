@@ -6118,6 +6118,11 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get handoverErrorInvalid => 'Iyo si kode yo gutanga.';
 
   @override
+  String handoverErrorTooMany(int seconds) {
+    return 'Kode nyinshi zitari zo. Ongera ugerageze mu masegonda $seconds.';
+  }
+
+  @override
   String get handoverTypeCodeTitle => 'Andika kode';
 
   @override

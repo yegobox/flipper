@@ -267,15 +267,10 @@ void main() {
             addQuantityApproved: 2,
           ),
         ).called(1);
-        verify(
-          () => capella.updateStockRequest(
-            stockRequestId: 'req-1',
-            updatedAt: any(named: 'updatedAt'),
-            status: RequestStatus.approved,
-            approvedBy: 'user-1',
-            approvedAt: any(named: 'approvedAt'),
-          ),
-        ).called(1);
+        expect(
+          fieldWrites.where((w) => w['status'] == RequestStatus.approved),
+          hasLength(1),
+        );
       },
     );
 
@@ -483,15 +478,12 @@ void main() {
       expect(results.single, isTrue);
       expect(report.needsAttention, isTrue);
       expect(find.byType(AlertDialog), findsNothing);
-      verify(
-        () => capella.updateStockRequest(
-          stockRequestId: 'req-1',
-          updatedAt: any(named: 'updatedAt'),
-          status: RequestStatus.partiallyApproved,
-          approvedBy: any(named: 'approvedBy'),
-          approvedAt: any(named: 'approvedAt'),
+      expect(
+        fieldWrites.where(
+          (w) => w['status'] == RequestStatus.partiallyApproved,
         ),
-      ).called(1);
+        hasLength(1),
+      );
     });
 
     testWidgets('a request another device already approved moves nothing', (
@@ -511,12 +503,7 @@ void main() {
           ebmSynced: any(named: 'ebmSynced'),
         ),
       );
-      verifyNever(
-        () => capella.updateStockRequest(
-          stockRequestId: any(named: 'stockRequestId'),
-          status: any(named: 'status'),
-        ),
-      );
+      expect(fieldWrites.where((w) => w.containsKey('status')), isEmpty);
     });
   });
 }

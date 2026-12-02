@@ -20,6 +20,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:flipper_dashboard/features/branch_location/branch_services.dart';
+import 'package:flipper_models/DatabaseSyncInterface.dart';
 
 /// Receive on a phone: confirm the driver (when one carried it), then count
 /// what arrived. Replaces the desktop dialog below the phone breakpoint.
@@ -47,6 +49,10 @@ class _ReceiveFlowScreenState extends ConsumerState<ReceiveFlowScreen>
     with StockTransferReceiveLogic {
   TransferHandoverProof? _proof;
   bool _saving = false;
+
+  @override
+  DatabaseSyncInterface get transferStore =>
+      ref.read(branchServicesProvider).strategy;
 
   bool get _needsDriver => transferNeedsHandover(widget.request);
   bool get _onCount => !_needsDriver || _proof != null;
@@ -87,7 +93,12 @@ class _ReceiveFlowScreenState extends ConsumerState<ReceiveFlowScreen>
         ),
       );
     } on HandoverRequiredException {
-      if (mounted) setState(() => _proof = null);
+      // The proof did not hold up (scanned too long ago, or a new driver was
+      // assigned meanwhile): scan the driver's code again.
+      if (mounted) {
+        setState(() => _proof = null);
+        showErrorNotification(context, l10n.handoverErrorExpired);
+      }
     } catch (e, s) {
       talker.error('Phone receive failed', e, s);
       if (mounted) {
@@ -203,12 +214,23 @@ class _DriverStepState extends ConsumerState<_DriverStep>
 
   DateTime _now() => widget.clock?.call() ?? DateTime.now();
 
-  /// Checks a scanned payload or typed code; true when it was accepted.
-  bool _check(String raw, String method) {
-    if (_verified) return true;
+  /// Checks a scanned payload or typed code. Null when accepted, else what
+  /// to tell the receiver. Wrong codes count against [HandoverAttempts]; after
+  /// too many in a row checking pauses, so the digits cannot be guessed.
+  String? _check(String raw, String method) {
+    if (_verified) return null;
     final l10n = context.flipperL10n;
-    final result = verifyHandover(widget.request, raw, _now());
+    final attempts = HandoverAttempts.shared;
+    final id = widget.request.id;
+    final locked = attempts.lockedFor(id);
+    if (locked > 0) {
+      setState(() => _error = l10n.handoverErrorTooMany(locked));
+      return _error;
+    }
+    final now = _now();
+    final result = verifyHandover(widget.request, raw, now);
     if (result == HandoverCheck.ok) {
+      attempts.accepted(id);
       HapticFeedback.heavyImpact();
       setState(() {
         _verified = true;
@@ -218,12 +240,15 @@ class _DriverStepState extends ConsumerState<_DriverStep>
       final proof = TransferHandoverProof.verified(
         method: method,
         driverUserId: widget.request.driverUserId!,
+        code: raw,
+        checkedAt: now,
       );
       Future<void>.delayed(const Duration(milliseconds: 750), () {
         if (mounted) widget.onProof(proof);
       });
-      return true;
+      return null;
     }
+    attempts.wrong(id);
     HapticFeedback.vibrate();
     _shake.forward(from: 0);
     setState(() {
@@ -234,16 +259,15 @@ class _DriverStepState extends ConsumerState<_DriverStep>
         _ => l10n.handoverErrorInvalid,
       };
     });
-    return false;
+    return _error;
   }
 
   Future<void> _typeCode() async {
-    final ok = await showHandoverCodeSheet(
+    await showHandoverCodeSheet(
       context,
       driverName: widget.request.driverName ?? '',
-      verify: (code) => _check(code, HandoverMethod.code),
+      check: (code) => _check(code, HandoverMethod.code),
     );
-    if (ok != true) return;
   }
 
   Future<void> _skip() async {

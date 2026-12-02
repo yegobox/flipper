@@ -6168,6 +6168,11 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get handoverErrorInvalid => 'Ce n\'est pas un code de remise.';
 
   @override
+  String handoverErrorTooMany(int seconds) {
+    return 'Trop de codes erronés. Réessayez dans $seconds s.';
+  }
+
+  @override
   String get handoverTypeCodeTitle => 'Saisissez le code';
 
   @override

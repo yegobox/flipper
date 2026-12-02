@@ -95,8 +95,13 @@ enum HandoverCheck {
   invalid,
 }
 
+/// Steps of clock difference accepted either way: phones' clocks drift, and a
+/// receiver's clock a minute off must still accept a fresh code.
+const int handoverSkewSteps = 2;
+
 /// Checks [input] (a full payload, or just the 6 digits) against [request] at
-/// [now]. One step of clock skew either way is accepted.
+/// [now]. Up to [handoverSkewSteps] steps of clock skew either way are
+/// accepted.
 HandoverCheck verifyHandover(
   InventoryRequest request,
   String input,
@@ -123,8 +128,8 @@ HandoverCheck verifyHandover(
   if (!RegExp(r'^\d{6}$').hasMatch(code)) return HandoverCheck.invalid;
 
   final step = _stepOf(now);
-  for (final s in [step, step - 1, step + 1]) {
-    if (_constantTimeEquals(_codeForStep(secret, s), code)) {
+  for (var d = -handoverSkewSteps; d <= handoverSkewSteps; d++) {
+    if (_constantTimeEquals(_codeForStep(secret, step + d), code)) {
       return HandoverCheck.ok;
     }
   }
@@ -153,15 +158,25 @@ class TransferHandoverProof {
   const TransferHandoverProof._({
     required this.method,
     this.driverUserId,
+    this.code,
+    this.checkedAt,
     this.overrideBy,
     this.overrideReason,
   });
 
-  /// The driver's code checked out ([verifyHandover] returned ok).
+  /// The driver's [code] checked out at [checkedAt] ([verifyHandover] ok).
+  /// Both are kept so [receiveTransfer] checks the code again itself.
   const TransferHandoverProof.verified({
     required String method,
     required String driverUserId,
-  }) : this._(method: method, driverUserId: driverUserId);
+    required String code,
+    required DateTime checkedAt,
+  }) : this._(
+         method: method,
+         driverUserId: driverUserId,
+         code: code,
+         checkedAt: checkedAt,
+       );
 
   /// A manager skipped the handover (phone dead or lost).
   const TransferHandoverProof.override({
@@ -175,6 +190,10 @@ class TransferHandoverProof {
 
   final String method;
   final String? driverUserId;
+
+  /// What the receiver scanned or typed.
+  final String? code;
+  final DateTime? checkedAt;
   final String? overrideBy;
   final String? overrideReason;
 
@@ -200,10 +219,88 @@ class HandoverRequiredException implements Exception {
   String toString() => 'Transfer $requestId needs the driver handover first';
 }
 
-/// A driver is assigned and the handover has not happened yet.
+/// How long after the scan the count may be confirmed with that proof.
+const Duration handoverProofLifetime = Duration(minutes: 30);
+
+/// A driver is assigned and has not handed over since that assignment. A
+/// later dispatch with a driver needs its own handover, even if an earlier
+/// one happened.
 bool transferNeedsHandover(InventoryRequest request) {
   final driver = request.driverUserId;
-  return driver != null && driver.isNotEmpty && request.handoverAt == null;
+  if (driver == null || driver.isEmpty) return false;
+  final handedOver = request.handoverAt;
+  if (handedOver == null) return true;
+  final assigned = request.driverAssignedAt;
+  return assigned != null && handedOver.isBefore(assigned);
+}
+
+/// Whether [proof] lets the receive go on: a manager's skip (recorded with
+/// who and why), or the assigned driver's code, checked here again at the
+/// time it was scanned, scanned within [handoverProofLifetime].
+bool handoverProofHolds(
+  InventoryRequest request,
+  TransferHandoverProof? proof, {
+  DateTime? now,
+}) {
+  if (proof == null) return false;
+  if (proof.isOverride) {
+    return (proof.overrideBy ?? '').isNotEmpty &&
+        (proof.overrideReason ?? '').isNotEmpty;
+  }
+  final code = proof.code;
+  final at = proof.checkedAt;
+  if (code == null || at == null) return false;
+  if (proof.driverUserId != request.driverUserId) return false;
+  final age = (now ?? DateTime.now()).difference(at);
+  if (age.isNegative || age > handoverProofLifetime) return false;
+  return verifyHandover(request, code, at) == HandoverCheck.ok;
+}
+
+/// Wrong codes allowed in a row on one transfer before a pause.
+const int handoverMaxWrongCodes = 5;
+
+/// The pause after [handoverMaxWrongCodes] wrong codes.
+const Duration handoverLockout = Duration(seconds: 60);
+
+/// Counts wrong codes per transfer on this device and pauses checking after
+/// too many in a row, so 6 digits cannot be guessed by trying them all.
+class HandoverAttempts {
+  HandoverAttempts({DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
+
+  final DateTime Function() _clock;
+  final Map<String, int> _wrong = {};
+  final Map<String, DateTime> _lockedUntil = {};
+
+  /// Seconds left in a pause for [requestId], or 0 when codes may be tried.
+  int lockedFor(String requestId) {
+    final until = _lockedUntil[requestId];
+    if (until == null) return 0;
+    final left = until.difference(_clock()).inSeconds;
+    if (left <= 0) {
+      _lockedUntil.remove(requestId);
+      return 0;
+    }
+    return left + 1;
+  }
+
+  void wrong(String requestId) {
+    final n = (_wrong[requestId] ?? 0) + 1;
+    if (n >= handoverMaxWrongCodes) {
+      _wrong.remove(requestId);
+      _lockedUntil[requestId] = _clock().add(handoverLockout);
+    } else {
+      _wrong[requestId] = n;
+    }
+  }
+
+  void accepted(String requestId) {
+    _wrong.remove(requestId);
+    _lockedUntil.remove(requestId);
+  }
+
+  /// One counter for the whole app: the scan and the typed code share it.
+  static final HandoverAttempts shared = HandoverAttempts();
 }
 
 /// Where a delivery is, from the driver's side.
