@@ -276,6 +276,22 @@ Future<TransferRraLeg> postTransferRraLeg({
     for (final line in leg.lines) {
       final variant = await variantOf(line.variantId);
       if (variant == null) return fail('Item not found: ${line.name}');
+      // The receiver registers each item under its own TIN and branch code
+      // before the 04: RRA rejects stock for an item it has never seen there.
+      // This is what lets a non-EBM sender (no 13, orgSarNo 0) feed an EBM
+      // receiver. Done before the line is built so it carries the new itemCd.
+      if (isIn &&
+          ownEbm != null &&
+          !transferVariantRegisteredAt(variant, ownEbm)) {
+        final error = await registerTransferVariantAtBranch(
+          variant: variant,
+          ebm: ownEbm,
+          taxUrl: taxUrl,
+          branchId: leg.branchId,
+          persistVariant: persistVariant,
+        );
+        if (error != null) return fail(error);
+      }
       final qty = line.qty.toDouble();
       totalSupply += (variant.supplyPrice ?? variant.retailPrice ?? 0) * qty;
       totalAmount += (variant.retailPrice ?? variant.supplyPrice ?? 0) * qty;
@@ -289,24 +305,6 @@ Future<TransferRraLeg> postTransferRraLeg({
         ),
       );
       variants.add(variant);
-    }
-
-    // The receiver registers each item under its own TIN and branch code
-    // before the 04: RRA rejects stock for an item it has never seen there.
-    // This is what lets a non-EBM sender (no 13, orgSarNo 0) feed an EBM
-    // receiver.
-    if (isIn && ownEbm != null) {
-      for (final variant in variants) {
-        if (transferVariantRegisteredAt(variant, ownEbm)) continue;
-        final error = await registerTransferVariantAtBranch(
-          variant: variant,
-          ebm: ownEbm,
-          taxUrl: taxUrl,
-          branchId: leg.branchId,
-          persistVariant: persistVariant,
-        );
-        if (error != null) return fail(error);
-      }
     }
 
     final tin = businessEbm.tinNumber.toString();

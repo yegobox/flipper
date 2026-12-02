@@ -498,6 +498,44 @@ void main() {
       );
 
       test(
+        'in leg: an item with no itemCd gets one before it is registered',
+        () async {
+          when(
+            () => db.itemCode(
+              branchId: any(named: 'branchId'),
+              countryCode: any(named: 'countryCode'),
+              productType: any(named: 'productType'),
+              packagingUnit: any(named: 'packagingUnit'),
+              quantityUnit: any(named: 'quantityUnit'),
+            ),
+          ).thenAnswer((_) async => 'RW2NTCT0000777');
+          final uncoded = _dst()..itemCd = null;
+
+          final posted = await postTransferRraLeg(
+            request: _request(),
+            leg: _inLeg(),
+            businessId: 'biz1',
+            resolveEbm: (_) async => businessEbm(),
+            resolveVariant: (id) async => id == 'vDst' ? uncoded : null,
+            persistVariant: (_) async {},
+          );
+
+          expect(posted.isSynced, isTrue);
+          expect(tax.savedItems.single.itemCd, 'RW2NTCT0000777');
+          expect(tax.ioCalls.single['itemCd'], 'RW2NTCT0000777');
+          verify(
+            () => db.itemCode(
+              branchId: 'branchB',
+              countryCode: 'RW',
+              productType: '2',
+              packagingUnit: any(named: 'packagingUnit'),
+              quantityUnit: 'CT',
+            ),
+          ).called(1);
+        },
+      );
+
+      test(
         'in leg: no out leg (non-EBM sender) is 04 with orgSarNo 0',
         () async {
           branchEbm('branchA', null);
