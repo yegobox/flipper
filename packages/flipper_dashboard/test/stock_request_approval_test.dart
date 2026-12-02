@@ -267,6 +267,66 @@ void main() {
       },
     );
 
+    testWidgets('lines are approved one at a time, never in parallel', (
+      tester,
+    ) async {
+      // Each line rewrites the request's whole transactionItems array; two in
+      // flight at once overwrite each other's quantityApproved.
+      final twoLines = InventoryRequest(
+        id: 'req-1',
+        mainBranchId: 'A',
+        subBranchId: 'B',
+        branchId: 'B',
+        status: RequestStatus.pending,
+        transactionItems: [
+          _line(requested: 1, approved: 0),
+          TransactionItem(
+            id: 'line-2',
+            name: 'Tea 2',
+            qty: 1,
+            price: 60,
+            discount: 0,
+            prc: 60,
+            ttCatCd: 'B',
+            variantId: 'vSrc',
+            quantityRequested: 1,
+            quantityApproved: 0,
+          ),
+        ],
+      );
+      stored = twoLines;
+
+      var inFlight = 0;
+      var maxInFlight = 0;
+      when(
+        () => capella.updateStockRequestItem(
+          requestId: any(named: 'requestId'),
+          transactionItemId: any(named: 'transactionItemId'),
+          quantityApproved: any(named: 'quantityApproved'),
+          addQuantityApproved: any(named: 'addQuantityApproved'),
+          quantityRequested: any(named: 'quantityRequested'),
+          ignoreForReport: any(named: 'ignoreForReport'),
+        ),
+      ).thenAnswer((_) async {
+        inFlight++;
+        if (inFlight > maxInFlight) maxInFlight = inFlight;
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        inFlight--;
+      });
+
+      final ok = await run(tester, twoLines);
+      expect(ok, isTrue);
+      verify(
+        () => capella.updateStockRequestItem(
+          requestId: 'req-1',
+          transactionItemId: any(named: 'transactionItemId'),
+          ignoreForReport: false,
+          addQuantityApproved: 1,
+        ),
+      ).called(2);
+      expect(maxInFlight, 1);
+    });
+
     testWidgets('a request another device already approved moves nothing', (
       tester,
     ) async {

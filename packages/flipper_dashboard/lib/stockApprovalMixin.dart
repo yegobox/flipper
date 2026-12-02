@@ -84,16 +84,20 @@ mixin StockRequestApprovalLogic {
         return false;
       }
 
-      final itemApprovalResults = await Future.wait(
-        items.map(
-          (item) => _processItemApproval(
+      // One line at a time: each line rewrites the request's transactionItems
+      // array (read-modify-write), so lines approved in parallel overwrote each
+      // other's quantityApproved.
+      final itemApprovalResults = <_ItemApprovalResult>[];
+      for (final item in items) {
+        itemApprovalResults.add(
+          await _processItemApproval(
             item: item,
             request: request,
             subBranchId: request.subBranchId!,
             sourceBranchId: request.mainBranchId ?? request.subBranchId!,
           ),
-        ),
-      );
+        );
+      }
 
       final List<TransactionItem> itemsNeedingApproval = [];
       final List<BranchTransferApprovedLine> rraLines = [];
