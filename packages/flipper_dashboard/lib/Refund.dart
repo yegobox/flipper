@@ -221,6 +221,7 @@ class _RefundState extends ConsumerState<Refund> {
       _refundService.validateCanRefund(tx);
 
       if (await _refundService.needsPurchaseCodeFor(tx)) {
+        if (!context.mounted) return;
         final ok = await TransactionRefundService.showPurchaseCodeDialog(
           context,
         );
@@ -270,6 +271,7 @@ class _RefundState extends ConsumerState<Refund> {
     }
 
     if (await _refundService.needsPurchaseCodeFor(tx)) {
+      if (!context.mounted) return;
       final ok = await TransactionRefundService.showPurchaseCodeDialog(context);
       if (!ok) return;
     }
