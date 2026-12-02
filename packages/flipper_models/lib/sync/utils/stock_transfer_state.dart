@@ -106,6 +106,16 @@ bool matchesTransferTab(InventoryRequest request, String filter) {
   return transferDisplayStatus(request) == filter;
 }
 
+/// How many rows a tab's query fetches to fill a page of [limit].
+///
+/// Whether a transfer is still on the road depends on its receipt claims,
+/// which a query cannot add up, so [matchesTransferTab] drops some rows after
+/// the query's `LIMIT`. Those tabs fetch extra so the dropped rows don't push
+/// the ones that belong off the page; callers keep the first [limit] that
+/// match.
+int transferTabFetchLimit(String filter, int limit) =>
+    filter == 'all' || filter == RequestStatus.pending ? limit : limit * 4;
+
 /// The ` AND …` status clause of a `stock_requests` query.
 ///
 /// [filter] is `'all'`, a stored status (bound as `:status`),

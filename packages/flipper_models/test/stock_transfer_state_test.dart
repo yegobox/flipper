@@ -398,4 +398,11 @@ void main() {
       expect(matchesTransferTab(r, RequestStatus.pending), isTrue);
     });
   });
+
+  test('tabs settled after the query fetch extra rows', () {
+    expect(transferTabFetchLimit('all', 50), 50);
+    expect(transferTabFetchLimit(RequestStatus.pending, 50), 50);
+    expect(transferTabFetchLimit(RequestStatus.approved, 50), 200);
+    expect(transferTabFetchLimit(RequestStatus.inTransit, 50), 200);
+  });
 }
