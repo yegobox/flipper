@@ -6028,6 +6028,7 @@
   "incomingOrdersNothingToShow": "Hakuna cha kuonyesha kwa sasa.",
   "incomingOrdersTryAgain": "Jaribu tena",
   "incomingOrdersSelectedCount": "{count} zimechaguliwa",
+  "incomingOrdersBulkSummary": "{approved} zimeidhinishwa · {attention} zinahitaji uangalizi · {failed} zimeshindwa",
   "incomingOrdersNoApprovePermission": "Huna ruhusa la kuidhinisha oda",
   "incomingOrdersApprove": "Idhinisha",
   "incomingOrdersReject": "Kataa",

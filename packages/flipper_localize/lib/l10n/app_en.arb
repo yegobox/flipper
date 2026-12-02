@@ -13698,6 +13698,20 @@
             }
         }
     },
+    "incomingOrdersBulkSummary": "{approved} approved · {attention} need your attention · {failed} failed",
+    "@incomingOrdersBulkSummary": {
+        "placeholders": {
+            "approved": {
+                "type": "int"
+            },
+            "attention": {
+                "type": "int"
+            },
+            "failed": {
+                "type": "int"
+            }
+        }
+    },
     "incomingOrdersNoApprovePermission": "You do not have permission to approve orders",
     "incomingOrdersApprove": "Approve",
     "incomingOrdersReject": "Reject",

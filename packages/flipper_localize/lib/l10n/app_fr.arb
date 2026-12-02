@@ -4435,6 +4435,7 @@
     "incomingOrdersNothingToShow": "Rien à afficher pour le moment.",
     "incomingOrdersTryAgain": "Réessayer",
     "incomingOrdersSelectedCount": "{count, plural, =1{1 sélectionné} other{{count} sélectionnés}}",
+    "incomingOrdersBulkSummary": "{approved} approuvée(s) · {attention} à vérifier · {failed} en échec",
     "incomingOrdersNoApprovePermission": "Vous n'avez pas l'autorisation d'approuver les commandes",
     "incomingOrdersApprove": "Approuver",
     "incomingOrdersReject": "Rejeter",
