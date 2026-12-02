@@ -483,6 +483,24 @@ void main() {
       expect(results.single, isTrue);
       expect(report.needsAttention, isTrue);
       expect(find.byType(AlertDialog), findsNothing);
+      // The 1 on hand is still sent; only the other 1 waits.
+      verify(
+        () => capella.updateStock(
+          stockId: _srcStockId,
+          currentStock: -1,
+          appending: true,
+          lastTouched: any(named: 'lastTouched'),
+          ebmSynced: false,
+        ),
+      ).called(1);
+      verify(
+        () => capella.updateStockRequestItem(
+          requestId: 'req-1',
+          transactionItemId: 'line-1',
+          ignoreForReport: false,
+          addQuantityApproved: 1,
+        ),
+      ).called(1);
       verify(
         () => capella.updateStockRequest(
           stockRequestId: 'req-1',

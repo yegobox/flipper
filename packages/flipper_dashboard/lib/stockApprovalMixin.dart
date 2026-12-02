@@ -49,7 +49,7 @@ mixin StockRequestApprovalLogic {
       report?.needsAttention = true;
       if (context.mounted) {
         _showSnackBar(
-          message: context.flipperL10n.stockApprovalAlreadyHandled,
+          message: context.flipperL10n.stockApprovalInProgress,
           context: context,
           isError: true,
         );
@@ -165,8 +165,22 @@ mixin StockRequestApprovalLogic {
       loadingVisible = _dismissLoadingIfShown(context, loadingVisible);
 
       if (!isFullyApproved && !askForPartial) {
-        // Bulk: send what there is stock for; the rest waits for a person.
+        // Bulk: send what there is stock for on each short line (no dialog);
+        // the rest waits for a person.
         report?.needsAttention = true;
+        for (final item in itemsNeedingApproval) {
+          try {
+            final line = await _approveItem(
+              item: item,
+              subBranchId: request.subBranchId!,
+              sourceBranchId: request.mainBranchId ?? request.subBranchId!,
+              request: request,
+            );
+            if (line != null) rraLines.add(line);
+          } catch (e, s) {
+            talker.error('Bulk: short line ${item.name} not sent', e, s);
+          }
+        }
       } else if (!isFullyApproved) {
         final partial = await _handlePartialApproval(
           items: itemsNeedingApproval,
