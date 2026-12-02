@@ -16,6 +16,9 @@ import 'dart:async';
 import 'package:flipper_ui/snack_bar_utils.dart';
 
 mixin StockRequestApprovalLogic {
+  /// Requests being approved on this device right now.
+  static final Set<String> _approving = <String>{};
+
   /// Stock quantities and transfer mutations must use Capella/Ditto — the same
   /// source as POS catalog tiles. Default [ProxyService.strategy] on native is
   /// Brick/CoreSync, whose variant→stock association often lags.
@@ -31,6 +34,45 @@ mixin StockRequestApprovalLogic {
     required InventoryRequest request,
     required BuildContext context,
     bool suppressCompletionSnackbars = false,
+
+    /// False for bulk approval: lines short of stock are left for later
+    /// instead of opening the partial-approval dialog per request; [report]
+    /// then says the request needs attention.
+    bool askForPartial = true,
+    ApprovalReport? report,
+  }) async {
+    // One approval per request at a time on this device: a double tap, or the
+    // bulk bar and a row, must not both pass the status check below and move
+    // stock twice.
+    if (!_approving.add(request.id)) {
+      if (context.mounted) {
+        _showSnackBar(
+          message: context.flipperL10n.stockApprovalAlreadyHandled,
+          context: context,
+          isError: true,
+        );
+      }
+      return false;
+    }
+    try {
+      return await _approve(
+        request: request,
+        context: context,
+        suppressCompletionSnackbars: suppressCompletionSnackbars,
+        askForPartial: askForPartial,
+        report: report,
+      );
+    } finally {
+      _approving.remove(request.id);
+    }
+  }
+
+  Future<bool> _approve({
+    required InventoryRequest request,
+    required BuildContext context,
+    required bool suppressCompletionSnackbars,
+    required bool askForPartial,
+    ApprovalReport? report,
   }) async {
     var loadingVisible = false;
     try {
@@ -116,7 +158,10 @@ mixin StockRequestApprovalLogic {
 
       loadingVisible = _dismissLoadingIfShown(context, loadingVisible);
 
-      if (!isFullyApproved) {
+      if (!isFullyApproved && !askForPartial) {
+        // Bulk: send what there is stock for; the rest waits for a person.
+        report?.needsAttention = true;
+      } else if (!isFullyApproved) {
         final partial = await _handlePartialApproval(
           items: itemsNeedingApproval,
           request: request,
@@ -1243,4 +1288,10 @@ bool isApprovableRequestStatus(String? status) =>
 int remainingToApprove({required int requested, required int approved}) {
   final left = requested - approved;
   return left < 0 ? 0 : left;
+}
+
+/// What a bulk approval of one request came to.
+class ApprovalReport {
+  /// Some lines were short of stock and left for a person to decide.
+  bool needsAttention = false;
 }
