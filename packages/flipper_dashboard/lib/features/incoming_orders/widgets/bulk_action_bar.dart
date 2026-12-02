@@ -1,6 +1,7 @@
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_dashboard/features/incoming_orders/om_tokens.dart';
 import 'package:flipper_dashboard/providers/navigation_providers.dart';
+import 'package:flipper_dashboard/stockApprovalMixin.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/providers/selection_provider.dart';
 import 'package:flipper_services/constants.dart';
@@ -9,7 +10,7 @@ import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-class BulkActionBar extends HookConsumerWidget {
+class BulkActionBar extends HookConsumerWidget with StockRequestApprovalLogic {
   const BulkActionBar({Key? key}) : super(key: key);
 
   @override
@@ -71,15 +72,60 @@ class BulkActionBar extends HookConsumerWidget {
                   );
                   return;
                 }
-                for (final id in selectedIds) {
-                  await ProxyService.getStrategy(
-                    Strategy.capella,
-                  ).updateStockRequest(
-                    stockRequestId: id,
-                    status: RequestStatus.approved,
-                  );
+                // Run the real approval for each request, one at a time: it
+                // moves the stock and reports to RRA. Setting the status alone
+                // left every bulk-approved order with no stock moved.
+                // No partial dialog per request: lines short of stock are left
+                // for later and counted, and one summary ends the run.
+                var approved = 0, attention = 0, failed = 0;
+                // Taken while mounted: the screen may close mid-run.
+                final selection = ref.read(selectionProvider.notifier);
+                for (final id in List.of(selectedIds)) {
+                  if (!context.mounted) break;
+                  final report = ApprovalReport();
+                  try {
+                    // The lookup is per request too: one failing lookup
+                    // counts as one failure, the rest still run.
+                    final request = (await ProxyService.getStrategy(
+                      Strategy.capella,
+                    ).requests(requestId: id)).firstOrNull;
+                    if (request == null) {
+                      failed++;
+                      continue;
+                    }
+                    if (!context.mounted) break;
+                    final ok = await approveRequest(
+                      request: request,
+                      context: context,
+                      suppressCompletionSnackbars: true,
+                      askForPartial: false,
+                      report: report,
+                    );
+                    // Needs attention first: no stock yet, or handled by
+                    // someone else, is not a failure even when nothing moved.
+                    if (report.needsAttention) {
+                      attention++;
+                    } else if (!ok) {
+                      failed++;
+                    } else {
+                      approved++;
+                    }
+                  } catch (_) {
+                    failed++;
+                  }
                 }
-                ref.read(selectionProvider.notifier).deselectAll();
+                selection.deselectAll();
+                if (!context.mounted) return;
+                final summary = l10n.incomingOrdersBulkSummary(
+                  approved,
+                  attention,
+                  failed,
+                );
+                if (failed > 0 || attention > 0) {
+                  showWarningNotification(context, summary);
+                } else {
+                  showSuccessNotification(context, summary);
+                }
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: OmTokens.greenStrong,

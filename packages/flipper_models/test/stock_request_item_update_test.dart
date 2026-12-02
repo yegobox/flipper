@@ -1,0 +1,109 @@
+import 'package:flipper_models/sync/capella/mixins/stock_mixin.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_models/brick/repository.dart';
+import 'package:talker/talker.dart';
+
+import 'support/fake_ditto.dart';
+
+class _StockSync with CapellaStockMixin {
+  _StockSync(this.fake);
+
+  final FakeDitto fake;
+
+  @override
+  dynamic get dittoHandle => fake;
+
+  @override
+  Repository get repository => throw UnimplementedError();
+
+  @override
+  final Talker talker = Talker();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Map<String, dynamic> _request({int approved = 3}) => {
+  '_id': 'req-1',
+  'mainBranchId': 'A',
+  'subBranchId': 'B',
+  'branchId': 'B',
+  'status': 'partiallyApproved',
+  'transactionItems': [
+    {
+      'id': 'line-1',
+      'name': 'Tea',
+      'qty': 5,
+      'price': 60,
+      'quantityRequested': 5,
+      'quantityApproved': approved,
+      'variantId': 'vSrc',
+    },
+    {
+      'id': 'line-2',
+      'name': 'Sugar',
+      'qty': 1,
+      'price': 10,
+      'quantityRequested': 1,
+      'quantityApproved': 0,
+      'variantId': 'vSugar',
+    },
+  ],
+};
+
+void main() {
+  late FakeDitto ditto;
+  late _StockSync sync;
+
+  Map<String, dynamic> line(String id) =>
+      (ditto.store.docs('stock_requests').single['transactionItems'] as List)
+          .cast<Map>()
+          .firstWhere((l) => l['id'] == id)
+          .cast<String, dynamic>();
+
+  setUp(() {
+    ditto = FakeDitto();
+    sync = _StockSync(ditto);
+    ditto.store.seed('stock_requests', _request());
+    ditto.store.seed('transaction_items', {
+      '_id': 'line-1',
+      'quantityApproved': 3,
+    });
+  });
+
+  test('addQuantityApproved adds to the stored total', () async {
+    await sync.updateStockRequestItem(
+      requestId: 'req-1',
+      transactionItemId: 'line-1',
+      addQuantityApproved: 2,
+    );
+
+    expect(line('line-1')['quantityApproved'], 5);
+    expect(line('line-2')['quantityApproved'], 0, reason: 'other lines kept');
+    expect(
+      ditto.store.docs('transaction_items').single['quantityApproved'],
+      5,
+      reason: 'the table row mirrors the new total',
+    );
+  });
+
+  test('an absolute quantityApproved still overwrites', () async {
+    await sync.updateStockRequestItem(
+      requestId: 'req-1',
+      transactionItemId: 'line-1',
+      quantityApproved: 1,
+    );
+
+    expect(line('line-1')['quantityApproved'], 1);
+    expect(ditto.store.docs('transaction_items').single['quantityApproved'], 1);
+  });
+
+  test('requests() returns typed requests with their lines', () async {
+    final found = await sync.requests(requestId: 'req-1');
+
+    expect(found, hasLength(1));
+    expect(found.single.subBranchId, 'B');
+    expect(found.single.transactionItems, hasLength(2));
+    expect(found.single.transactionItems!.first.quantityApproved, 3);
+  });
+}

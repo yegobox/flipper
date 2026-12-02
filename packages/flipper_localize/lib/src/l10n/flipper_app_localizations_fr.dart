@@ -5949,6 +5949,14 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       'Échec du traitement de l\'approbation';
 
   @override
+  String get stockApprovalAlreadyHandled =>
+      'Cette demande a déjà été approuvée ou clôturée';
+
+  @override
+  String get stockApprovalInProgress =>
+      'Cette demande est déjà en cours d\'approbation';
+
+  @override
   String get exportDataTotalLabel => 'Total :';
 
   @override
@@ -16228,6 +16236,11 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       one: '1 sélectionné',
     );
     return '$_temp0';
+  }
+
+  @override
+  String incomingOrdersBulkSummary(int approved, int attention, int failed) {
+    return '$approved approuvée(s) · $attention à vérifier · $failed en échec';
   }
 
   @override

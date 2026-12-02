@@ -5894,6 +5894,13 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       'Imeshindwa kushughulikia uidhinishaji';
 
   @override
+  String get stockApprovalAlreadyHandled =>
+      'Ombi hili tayari limeidhinishwa au kufungwa';
+
+  @override
+  String get stockApprovalInProgress => 'Ombi hili tayari linaidhinishwa';
+
+  @override
   String get exportDataTotalLabel => 'Jumla:';
 
   @override
@@ -16072,6 +16079,11 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   @override
   String incomingOrdersSelectedCount(int count) {
     return '$count zimechaguliwa';
+  }
+
+  @override
+  String incomingOrdersBulkSummary(int approved, int attention, int failed) {
+    return '$approved zimeidhinishwa · $attention zinahitaji uangalizi · $failed zimeshindwa';
   }
 
   @override

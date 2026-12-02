@@ -4555,6 +4555,8 @@
     },
     "stockApprovalPleaseApproveOne": "Please approve at least one item",
     "stockApprovalProcessFailed": "Failed to process approval",
+    "stockApprovalAlreadyHandled": "This request was already approved or closed",
+    "stockApprovalInProgress": "This request is already being approved",
     "exportDataTotalLabel": "Total:",
     "exportDataTotal": "Total",
     "exportDataSheetStockRecount": "Stock Recount",
@@ -13597,6 +13599,20 @@
     "@incomingOrdersSelectedCount": {
         "placeholders": {
             "count": {
+                "type": "int"
+            }
+        }
+    },
+    "incomingOrdersBulkSummary": "{approved} approved · {attention, plural, =1{1 needs your attention} other{{attention} need your attention}} · {failed} failed",
+    "@incomingOrdersBulkSummary": {
+        "placeholders": {
+            "approved": {
+                "type": "int"
+            },
+            "attention": {
+                "type": "int"
+            },
+            "failed": {
                 "type": "int"
             }
         }
