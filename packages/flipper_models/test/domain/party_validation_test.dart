@@ -122,6 +122,15 @@ void main() {
       expect(rraBuyerTin('722123456'), isNull);
       // Not mobile-shaped, but it is this customer's phone.
       expect(rraBuyerTin('112345678', phone: '+250112345678'), isNull);
+      // The sale's phone counts too, whichever of the two holds it.
+      expect(
+        rraBuyerTin('112345678', phone: '0788000000', otherPhone: '112345678'),
+        isNull,
+      );
+      expect(
+        rraBuyerTin('122010961', phone: '0788000000', otherPhone: '0722000000'),
+        '122010961',
+      );
     });
 
     test('blank or malformed values are no TIN', () {
