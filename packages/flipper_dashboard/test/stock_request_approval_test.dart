@@ -398,6 +398,102 @@ void main() {
       expect(maxInFlight, 1);
     });
 
+    Future<BuildContext> host(WidgetTester tester) async {
+      late BuildContext context;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: FlipperLocalizationDelegates.delegates,
+          home: Builder(
+            builder: (c) {
+              context = c;
+              return const Scaffold();
+            },
+          ),
+        ),
+      );
+      return context;
+    }
+
+    Future<List<bool>> settle(
+      WidgetTester tester,
+      List<Future<bool>> runs,
+    ) async {
+      final out = List<bool?>.filled(runs.length, null);
+      for (var i = 0; i < runs.length; i++) {
+        runs[i].then((v) => out[i] = v);
+      }
+      for (var i = 0; i < 60 && out.contains(null); i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(out.contains(null), isFalse, reason: 'an approval never finished');
+      return out.cast<bool>();
+    }
+
+    testWidgets('two approvals of one request at once move stock once', (
+      tester,
+    ) async {
+      final context = await host(tester);
+      final approver = _Approver();
+      final results = await settle(tester, [
+        approver.approveRequest(
+          request: _request(approved: 0),
+          context: context,
+          suppressCompletionSnackbars: true,
+        ),
+        approver.approveRequest(
+          request: _request(approved: 0),
+          context: context,
+          suppressCompletionSnackbars: true,
+        ),
+      ]);
+
+      expect(results, unorderedEquals([true, false]));
+      verify(
+        () => capella.updateStock(
+          stockId: _srcStockId,
+          currentStock: any(named: 'currentStock'),
+          appending: true,
+          lastTouched: any(named: 'lastTouched'),
+          ebmSynced: false,
+        ),
+      ).called(1);
+    });
+
+    testWidgets('bulk mode leaves short lines for later without a dialog', (
+      tester,
+    ) async {
+      // Only 1 on hand for the 2 still owed.
+      when(() => capella.getVariant(id: 'vSrc')).thenAnswer(
+        (_) async =>
+            _src()
+              ..stock = Stock(id: _srcStockId, branchId: 'A', currentStock: 1),
+      );
+      final context = await host(tester);
+      final report = ApprovalReport();
+      final results = await settle(tester, [
+        _Approver().approveRequest(
+          request: _request(),
+          context: context,
+          suppressCompletionSnackbars: true,
+          askForPartial: false,
+          report: report,
+        ),
+      ]);
+
+      expect(results.single, isTrue);
+      expect(report.needsAttention, isTrue);
+      expect(find.byType(AlertDialog), findsNothing);
+      verify(
+        () => capella.updateStockRequest(
+          stockRequestId: 'req-1',
+          updatedAt: any(named: 'updatedAt'),
+          status: RequestStatus.partiallyApproved,
+          approvedBy: any(named: 'approvedBy'),
+          approvedAt: any(named: 'approvedAt'),
+        ),
+      ).called(1);
+    });
+
     testWidgets('a request another device already approved moves nothing', (
       tester,
     ) async {

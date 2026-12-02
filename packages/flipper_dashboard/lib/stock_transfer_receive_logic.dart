@@ -1,14 +1,16 @@
+import 'dart:async';
+
 import 'package:flipper_dashboard/utils/transfer_destination_variant.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
-import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/helperModels/sale_device_id.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/sync/utils/branch_transfer_rra.dart';
 import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
 import 'package:flipper_services/constants.dart';
-import 'package:flipper_services/proxy.dart';
 import 'package:flipper_services/sms/sms_notification_service.dart';
+import 'package:uuid/uuid.dart';
 
 /// What one Receive did.
 class TransferReceiveResult {
@@ -26,8 +28,8 @@ class TransferReceiveResult {
   final int receivedUnits;
   final int lostUnits;
 
-  /// Lines whose stock could not be added; their claim was undone so they
-  /// stay outstanding for another try.
+  /// Lines whose stock was not added yet. Their claim stays and the Orders
+  /// sweep ([StockTransferReceiveLogic.finishTransferReceipts]) adds it.
   final int failedLines;
   final bool fulfilled;
   final BranchTransferRraResult rra;
@@ -35,134 +37,139 @@ class TransferReceiveResult {
   bool get didAnything => receivedUnits > 0 || lostUnits > 0;
 }
 
+/// A fresh claim / batch id: a UUID without dashes, safe as a field name.
+String _newKey() => const Uuid().v4().replaceAll('-', '');
+
 /// The receiving branch confirms what arrived from a transfer.
 ///
 /// Only what arrived goes into this branch's stock and RRA (`04`). Units sent
 /// but not received are recorded as lost in transit; the sender's stock is
 /// not given back.
+///
+/// Each Receive writes one claim field per line (`rc_<id>`, see
+/// [TransferReceiptClaim]) and then credits it, marking the claim credited.
+/// - On this device, Receives of one transfer run one after another, each on a
+///   fresh read, so a double tap or the card and the detail pane at once add
+///   nothing the second time.
+/// - Two devices that receive the same units while out of sync both claim
+///   (their fields merge rather than overwrite). Each device later finds its
+///   own claim was the second one ([duplicateTransferClaims]) and takes it
+///   back: stock and, if it reached RRA, a `16` leg. Ditto has no cross-device
+///   lock to stop the second claim offline; this makes it converge instead.
+/// - A credit cut short (app killed after the claim) is finished by the sweep.
 mixin StockTransferReceiveLogic {
-  DatabaseSyncInterface get _store =>
-      ProxyService.getStrategy(Strategy.capella);
+  /// The transfer store. Hosts pass their own (e.g. `BranchServices.strategy`)
+  /// rather than this mixin reaching for the service locator.
+  DatabaseSyncInterface get transferStore;
+
+  /// This device's stable id; only the device that wrote a claim changes it.
+  Future<String> transferDeviceId() => resolveSaleDeviceId();
+
+  static final Map<String, Future<void>> _running = {};
+
+  /// Runs [body] after any Receive or sweep of [requestId] already running on
+  /// this device.
+  static Future<T> _oneAtATime<T>(
+    String requestId,
+    Future<T> Function() body,
+  ) async {
+    final before = _running[requestId];
+    final done = Completer<void>();
+    _running[requestId] = done.future;
+    try {
+      if (before != null) await before;
+      return await body();
+    } finally {
+      done.complete();
+      if (identical(_running[requestId], done.future)) {
+        _running.remove(requestId);
+      }
+    }
+  }
 
   /// Receives [requestId]. [receivedByItemId] holds what arrived per line;
   /// a line left out counts as fully arrived. Each line is clamped to what is
-  /// outstanding, so a repeated or concurrent Receive adds nothing.
+  /// still outstanding on a fresh read.
   Future<TransferReceiveResult> receiveTransfer({
     required String requestId,
     Map<String, int> receivedByItemId = const {},
     String? userId,
-  }) async {
-    final request = (await _store.requests(requestId: requestId)).firstOrNull;
-    if (request == null) {
-      throw StateError('Transfer $requestId not found');
-    }
+  }) => _oneAtATime(
+    requestId,
+    () => _receive(requestId, receivedByItemId, userId),
+  );
+
+  Future<TransferReceiveResult> _receive(
+    String requestId,
+    Map<String, int> receivedByItemId,
+    String? userId,
+  ) async {
+    final request = await _read(requestId);
+    if (request == null) throw StateError('Transfer $requestId not found');
     final destinationBranchId = request.subBranchId;
     if (destinationBranchId == null || destinationBranchId.isEmpty) {
       throw StateError('Transfer $requestId has no receiving branch');
     }
 
-    final items = request.transactionItems ?? const <TransactionItem>[];
-    final receipts = Map<String, TransferLineReceipt>.of(request.receipts);
-    final claims = <TransactionItem, ({int received, int lost})>{};
-    for (final item in items) {
+    final device = await transferDeviceId();
+    final batch = _newKey();
+    final now = DateTime.now().toUtc();
+    final claims = <TransferReceiptClaim>[];
+    for (final item in request.transactionItems ?? const <TransactionItem>[]) {
       final outstanding = transferOutstanding(request, item);
       if (outstanding <= 0) continue;
       final asked = receivedByItemId[item.id] ?? outstanding;
       final received = asked < 0
           ? 0
           : (asked > outstanding ? outstanding : asked);
-      final lost = outstanding - received;
-      final prev = receipts[item.id] ?? const TransferLineReceipt();
-      receipts[item.id] = prev.copyWith(
-        received: prev.received + received,
-        lost: prev.lost + lost,
+      claims.add(
+        TransferReceiptClaim(
+          id: _newKey(),
+          lineId: item.id,
+          received: received,
+          lost: outstanding - received,
+          device: device,
+          batch: batch,
+          at: now,
+          // Nothing to add when nothing arrived.
+          credited: received == 0,
+        ),
       );
-      claims[item] = (received: received, lost: lost);
     }
     if (claims.isEmpty) return TransferReceiveResult.nothingToReceive;
 
-    // Claim first, so a second tap or device finds nothing outstanding.
-    await _writeReceipts(requestId, receipts);
+    // Claim first: one field per claim, so this never overwrites another
+    // device's receive.
+    await transferStore.updateStockRequestFields(
+      requestId: requestId,
+      fields: {for (final c in claims) c.field: c.toMap()},
+    );
 
-    final inLines = <TransferRraLegLine>[];
-    var receivedUnits = 0;
-    var lostUnits = 0;
-    var failedLines = 0;
-    for (final entry in claims.entries) {
-      final item = entry.key;
-      final claim = entry.value;
-      if (claim.received == 0) {
-        lostUnits += claim.lost;
-        continue;
-      }
-      try {
-        final destVariantId = request.destVariants[item.id];
-        final dest = destVariantId == null
-            ? null
-            : await _store.getVariant(id: destVariantId);
-        if (dest == null) {
-          throw StateError(
-            'No receiving item for ${item.name} '
-            '(destVariant=$destVariantId)',
-          );
-        }
-        await creditTransferDestination(
-          destVariant: dest,
-          destinationBranchId: destinationBranchId,
-          qty: claim.received,
-        );
-        receipts[item.id] = receipts[item.id]!.copyWith(destVariantId: dest.id);
-        inLines.add(
-          TransferRraLegLine(
-            itemId: item.id,
-            variantId: dest.id,
-            qty: claim.received,
-            name: item.name,
-          ),
-        );
-        receivedUnits += claim.received;
-        lostUnits += claim.lost;
-      } catch (e, s) {
-        talker.error('Transfer receive failed for ${item.name}', e, s);
-        failedLines++;
-        final prev = receipts[item.id]!;
-        receipts[item.id] = prev.copyWith(
-          received: prev.received - claim.received,
-          lost: prev.lost - claim.lost,
-        );
-      }
-    }
+    final settled = await _credit(request, claims);
+    final receivedUnits = settled
+        .where((c) => c.credited)
+        .fold(0, (sum, c) => sum + c.received);
+    final lostUnits = claims.fold(0, (sum, c) => sum + c.lost);
+    final failedLines = settled
+        .where((c) => !c.credited && c.received > 0)
+        .length;
 
-    await _writeReceipts(requestId, receipts);
-
-    final after = request.copyWithReceipts(receipts);
+    final after = await _read(requestId) ?? request;
     final fulfilled = isTransferFullyReceived(after);
-    final now = DateTime.now().toUtc();
-    if (receivedUnits > 0 || lostUnits > 0) {
-      await _store.updateStockRequestFields(
-        requestId: requestId,
-        fields: {
-          'receivedAt': now.toIso8601String(),
-          'updatedAt': now.toIso8601String(),
-          if (userId != null) 'receivedBy': userId,
-          if (fulfilled) ...{
-            'status': RequestStatus.fulfilled,
-            'customerReceivedOrder': true,
-          },
+    await transferStore.updateStockRequestFields(
+      requestId: requestId,
+      fields: {
+        'receivedAt': now.toIso8601String(),
+        'updatedAt': now.toIso8601String(),
+        if (userId != null) 'receivedBy': userId,
+        if (fulfilled) ...{
+          'status': RequestStatus.fulfilled,
+          'customerReceivedOrder': true,
         },
-      );
-    }
+      },
+    );
 
-    var rra = BranchTransferRraResult.skipped;
-    if (inLines.isNotEmpty) {
-      final fresh =
-          (await _store.requests(requestId: requestId)).firstOrNull ?? after;
-      rra = await reportTransferLeg(
-        request: fresh,
-        kind: TransferRraLeg.inKind,
-        lines: inLines,
-      );
-    }
+    final rra = await _reportBatch(after, batch);
 
     if (receivedUnits > 0 || lostUnits > 0) {
       await _notifySender(
@@ -181,15 +188,181 @@ mixin StockTransferReceiveLogic {
     );
   }
 
-  Future<void> _writeReceipts(
-    String requestId,
-    Map<String, TransferLineReceipt> receipts,
-  ) => _store.updateStockRequestFields(
-    requestId: requestId,
-    fields: {
-      'receipts': {for (final e in receipts.entries) e.key: e.value.toMap()},
-    },
-  );
+  /// Adds each uncredited claim's units to the receiving branch's stock and
+  /// marks it credited (its own field only). A claim whose receiving item is
+  /// missing is voided; any other failure leaves it for the sweep.
+  Future<List<TransferReceiptClaim>> _credit(
+    InventoryRequest request,
+    List<TransferReceiptClaim> claims,
+  ) async {
+    final out = <TransferReceiptClaim>[];
+    for (final claim in claims) {
+      if (claim.credited || claim.voided || claim.received == 0) {
+        out.add(claim);
+        continue;
+      }
+      final destVariantId = request.destVariants[claim.lineId];
+      final dest = destVariantId == null
+          ? null
+          : await transferStore.getVariant(id: destVariantId);
+      if (dest == null) {
+        talker.error(
+          'Transfer ${request.id}: no receiving item for line '
+          '${claim.lineId} (destVariant=$destVariantId); claim voided',
+        );
+        final voided = claim.copyWith(voided: true);
+        await _save(request.id, voided);
+        out.add(voided);
+        continue;
+      }
+      try {
+        await creditTransferDestination(
+          destVariant: dest,
+          destinationBranchId: request.subBranchId!,
+          qty: claim.received,
+        );
+        final credited = claim.copyWith(credited: true, destVariantId: dest.id);
+        await _save(request.id, credited);
+        out.add(credited);
+      } catch (e, s) {
+        // Left uncredited; the sweep adds it. Nothing is rolled back, so no
+        // stale snapshot is written over anyone.
+        talker.error('Transfer credit failed for line ${claim.lineId}', e, s);
+        out.add(claim);
+      }
+    }
+    return out;
+  }
+
+  /// Posts the RRA `04` for [batch]'s credited claims (`in_<batch>`, so a
+  /// retry never opens a second leg).
+  Future<BranchTransferRraResult> _reportBatch(
+    InventoryRequest request,
+    String batch,
+  ) async {
+    final lines = [
+      for (final c in request.receiptClaims)
+        if (c.batch == batch && c.credited && !c.voided && c.received > 0)
+          TransferRraLegLine(
+            itemId: c.lineId,
+            variantId: c.destVariantId ?? '',
+            qty: c.received,
+            name: _lineName(request, c.lineId),
+          ),
+    ];
+    if (lines.isEmpty) return BranchTransferRraResult.skipped;
+    return reportTransferLeg(
+      request: request,
+      kind: TransferRraLeg.inKind,
+      lines: lines,
+      id: 'in_$batch',
+    );
+  }
+
+  /// Finishes this device's receives at [branchId] (run when Orders opens):
+  /// takes back claims another device's earlier claim already covered, adds
+  /// credits a receive did not finish, and posts any `04` not yet opened.
+  /// Only this device's own claims are touched. Never throws.
+  Future<void> finishTransferReceipts({required String branchId}) async {
+    try {
+      final device = await transferDeviceId();
+      final requests = await transferStore.stockRequestsForBranch(
+        branchId: branchId,
+      );
+      for (final listed in requests) {
+        if (listed.subBranchId != branchId) continue;
+        if (!listed.receiptClaims.any((c) => c.device == device)) continue;
+        await _oneAtATime(listed.id, () => _finish(listed.id, device));
+      }
+    } catch (e, s) {
+      talker.error('Transfer receipt sweep failed', e, s);
+    }
+  }
+
+  Future<void> _finish(String requestId, String device) async {
+    var request = await _read(requestId);
+    if (request == null) return;
+
+    for (final dup in duplicateTransferClaims(request)) {
+      if (dup.device != device) continue;
+      await _takeBack(request, dup);
+    }
+
+    request = await _read(requestId) ?? request;
+    final mine = request.receiptClaims
+        .where((c) => c.device == device && !c.voided)
+        .toList();
+    await _credit(request, mine.where((c) => !c.credited).toList());
+
+    request = await _read(requestId) ?? request;
+    final batches = {
+      for (final c in request.receiptClaims)
+        if (c.device == device && c.credited && !c.voided && c.received > 0)
+          c.batch,
+    };
+    for (final batch in batches) {
+      final legId = 'in_$batch';
+      if (request.rraInLegs.any((l) => l.id == legId)) continue;
+      await _reportBatch(request, batch);
+    }
+  }
+
+  /// This device's [claim] came second: undo it.
+  Future<void> _takeBack(
+    InventoryRequest request,
+    TransferReceiptClaim claim,
+  ) async {
+    if (claim.credited && claim.received > 0) {
+      final destId = claim.destVariantId ?? request.destVariants[claim.lineId];
+      final dest = destId == null
+          ? null
+          : await transferStore.getVariant(id: destId);
+      if (dest == null) return; // try again on the next sweep
+      await debitTransferDestination(destVariant: dest, qty: claim.received);
+    }
+    await _save(request.id, claim.copyWith(voided: true));
+    talker.warning(
+      'Transfer ${request.id}: duplicate receive of line ${claim.lineId} '
+      '(${claim.received}) taken back on this device',
+    );
+
+    // Its 04 may have gone to RRA already: take those units back there too.
+    final inLeg = request.rraInLegs
+        .where((l) => l.id == 'in_${claim.batch}')
+        .firstOrNull;
+    if (inLeg != null && claim.credited && claim.received > 0) {
+      await reportTransferLeg(
+        request: request,
+        kind: TransferRraLeg.reverseKind,
+        id: 'rev_${claim.id}',
+        orgSarNo: inLeg.sarNo,
+        lines: [
+          TransferRraLegLine(
+            itemId: claim.lineId,
+            variantId: claim.destVariantId ?? '',
+            qty: claim.received,
+            name: _lineName(request, claim.lineId),
+          ),
+        ],
+      );
+    }
+  }
+
+  Future<InventoryRequest?> _read(String requestId) async =>
+      (await transferStore.requests(requestId: requestId)).firstOrNull;
+
+  Future<void> _save(String requestId, TransferReceiptClaim claim) =>
+      transferStore.updateStockRequestFields(
+        requestId: requestId,
+        fields: {claim.field: claim.toMap()},
+      );
+
+  String _lineName(InventoryRequest request, String lineId) =>
+      (request.transactionItems ?? const <TransactionItem>[])
+          .where((i) => i.id == lineId)
+          .firstOrNull
+          ?.name ??
+      '';
 
   Future<void> _notifySender({
     required InventoryRequest request,
@@ -217,4 +390,15 @@ mixin StockTransferReceiveLogic {
       talker.error('Transfer receipt SMS failed: $e');
     }
   }
+}
+
+/// Runs [StockTransferReceiveLogic.finishTransferReceipts] outside a widget.
+/// The store is read when the sweep runs, not when the sweeper is made.
+class TransferReceiptSweeper with StockTransferReceiveLogic {
+  TransferReceiptSweeper(this._store);
+
+  final DatabaseSyncInterface Function() _store;
+
+  @override
+  DatabaseSyncInterface get transferStore => _store();
 }

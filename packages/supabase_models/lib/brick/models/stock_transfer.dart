@@ -59,6 +59,136 @@ class TransferLineReceipt {
   }
 }
 
+/// One receive of one request line, by one device: the receiver-owned record
+/// behind [TransferLineReceipt].
+///
+/// Each claim is its own top-level field (`rc_<id>`) on the `stock_requests`
+/// document, so two devices receiving at once merge instead of overwriting
+/// each other. Only the device that wrote a claim ever changes it: it credits
+/// the stock (then sets [credited]) and, when another device's earlier claim
+/// already covered the same units, takes its own back (sets [voided]).
+class TransferReceiptClaim {
+  const TransferReceiptClaim({
+    required this.id,
+    required this.lineId,
+    required this.received,
+    required this.lost,
+    required this.device,
+    required this.batch,
+    required this.at,
+    this.credited = false,
+    this.voided = false,
+    this.destVariantId,
+  });
+
+  /// Document field prefix; the rest is [id].
+  static const String fieldPrefix = 'rc_';
+
+  /// 32 hex characters (a UUID without dashes), safe as a DQL field name.
+  final String id;
+  final String lineId;
+  final int received;
+  final int lost;
+
+  /// The device that wrote it, and the only one that may change it.
+  final String device;
+
+  /// Claims written by one Receive share a batch; its RRA `04` leg is
+  /// `in_<batch>`.
+  final String batch;
+  final DateTime at;
+
+  /// This device added [received] to the receiving branch's stock.
+  final bool credited;
+
+  /// Taken back: another device's earlier claim covered these units.
+  final bool voided;
+  final String? destVariantId;
+
+  String get field => '$fieldPrefix$id';
+
+  TransferReceiptClaim copyWith({
+    bool? credited,
+    bool? voided,
+    String? destVariantId,
+  }) => TransferReceiptClaim(
+    id: id,
+    lineId: lineId,
+    received: received,
+    lost: lost,
+    device: device,
+    batch: batch,
+    at: at,
+    credited: credited ?? this.credited,
+    voided: voided ?? this.voided,
+    destVariantId: destVariantId ?? this.destVariantId,
+  );
+
+  Map<String, dynamic> toMap() => {
+    'line': lineId,
+    'received': received,
+    'lost': lost,
+    'device': device,
+    'batch': batch,
+    'at': at.toIso8601String(),
+    'credited': credited,
+    'voided': voided,
+    if (destVariantId != null) 'destVariantId': destVariantId,
+  };
+
+  static TransferReceiptClaim? fromField(String field, dynamic value) {
+    if (!field.startsWith(fieldPrefix) || value is! Map) return null;
+    final line = value['line']?.toString();
+    if (line == null || line.isEmpty) return null;
+    return TransferReceiptClaim(
+      id: field.substring(fieldPrefix.length),
+      lineId: line,
+      received: (value['received'] as num?)?.toInt() ?? 0,
+      lost: (value['lost'] as num?)?.toInt() ?? 0,
+      device: value['device']?.toString() ?? '',
+      batch: value['batch']?.toString() ?? '',
+      at:
+          DateTime.tryParse(value['at']?.toString() ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      credited: value['credited'] == true,
+      voided: value['voided'] == true,
+      destVariantId: value['destVariantId']?.toString(),
+    );
+  }
+
+  /// Every claim on a document, oldest first (ties by id), so all devices
+  /// agree which claim came first.
+  static List<TransferReceiptClaim> parseDocument(Map<dynamic, dynamic> doc) {
+    final out = <TransferReceiptClaim>[];
+    doc.forEach((key, value) {
+      final claim = fromField(key.toString(), value);
+      if (claim != null) out.add(claim);
+    });
+    out.sort((a, b) {
+      final byTime = a.at.compareTo(b.at);
+      return byTime != 0 ? byTime : a.id.compareTo(b.id);
+    });
+    return out;
+  }
+
+  /// Per line totals of the claims that stand (not voided).
+  static Map<String, TransferLineReceipt> aggregate(
+    Iterable<TransferReceiptClaim> claims,
+  ) {
+    final out = <String, TransferLineReceipt>{};
+    for (final c in claims) {
+      if (c.voided) continue;
+      final prev = out[c.lineId] ?? const TransferLineReceipt();
+      out[c.lineId] = TransferLineReceipt(
+        received: prev.received + c.received,
+        lost: prev.lost + c.lost,
+        destVariantId: c.destVariantId ?? prev.destVariantId,
+      );
+    }
+    return out;
+  }
+}
+
 /// One line of an RRA stock movement for a transfer.
 class TransferRraLegLine {
   const TransferRraLegLine({
@@ -111,9 +241,19 @@ class TransferRraLeg {
   static const String outKind = 'out';
   static const String inKind = 'in';
 
+  /// Takes back a duplicate `04` (RRA `16`, outgoing adjustment) at the
+  /// receiver, when two devices received the same units.
+  static const String reverseKind = 'reverse';
+
   static const String pending = 'pending';
+
+  /// Being posted right now, by the device in [attemptedAt]'s lease.
+  static const String posting = 'posting';
   static const String synced = 'synced';
   static const String failed = 'failed';
+
+  /// How long a [posting] leg is left alone by other sweeps.
+  static const Duration postingLease = Duration(minutes: 2);
 
   final String id;
 
@@ -134,6 +274,12 @@ class TransferRraLeg {
   final DateTime? attemptedAt;
 
   bool get isSynced => status == synced;
+
+  /// Another sweep is posting it and its lease has not run out.
+  bool isLeased(DateTime now) =>
+      status == posting &&
+      attemptedAt != null &&
+      now.difference(attemptedAt!) < postingLease;
 
   TransferRraLeg copyWith({
     String? status,

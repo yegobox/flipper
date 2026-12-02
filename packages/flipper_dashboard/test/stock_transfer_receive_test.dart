@@ -4,6 +4,7 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
 import 'package:flipper_services/FirebaseCrashlyticService.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/locator.dart';
@@ -16,7 +17,16 @@ import 'test_helpers/mocks.dart';
 
 class _Capella extends Mock implements DatabaseSyncInterface {}
 
-class _Receiver with StockTransferReceiveLogic {}
+class _Receiver with StockTransferReceiveLogic {
+  _Receiver(this.transferStore, {this.device = 'me'});
+
+  @override
+  final DatabaseSyncInterface transferStore;
+  final String device;
+
+  @override
+  Future<String> transferDeviceId() async => device;
+}
 
 const _dstStockId = 'sDst';
 
@@ -39,7 +49,6 @@ TransactionItem _line({
 
 InventoryRequest _request({
   bool receiptRequired = true,
-  Map<String, TransferLineReceipt>? receipts,
   Map<String, String>? destVariants,
   List<TransactionItem>? items,
 }) => InventoryRequest(
@@ -51,7 +60,6 @@ InventoryRequest _request({
   receiptRequired: receiptRequired,
   transactionItems: items ?? [_line()],
   destVariants: destVariants ?? {'line-1': 'vDst'},
-  receipts: receipts,
 );
 
 Variant _dst() => Variant(
@@ -64,11 +72,50 @@ Variant _dst() => Variant(
   stockId: _dstStockId,
 );
 
+Map<String, dynamic> _claim({
+  required String device,
+  required int received,
+  int lost = 0,
+  required DateTime at,
+  bool credited = true,
+  String batch = 'b0',
+}) => {
+  'line': 'line-1',
+  'received': received,
+  'lost': lost,
+  'device': device,
+  'batch': batch,
+  'at': at.toIso8601String(),
+  'credited': credited,
+  'voided': false,
+  'destVariantId': 'vDst',
+};
+
 void main() {
   late _Capella capella;
   late MockSyncStrategy strategy;
-  late InventoryRequest stored;
+  late InventoryRequest base;
+
+  /// The transfer document's receiver fields, as the store would hold them.
+  late Map<String, dynamic> doc;
   late List<Map<String, dynamic>> writes;
+  late List<double> stockMoves;
+
+  InventoryRequest current() =>
+      InventoryRequest(
+        id: base.id,
+        mainBranchId: base.mainBranchId,
+        subBranchId: base.subBranchId,
+        branchId: base.branchId,
+        status: (doc['status'] as String?) ?? base.status,
+        receiptRequired: base.receiptRequired,
+        transactionItems: base.transactionItems,
+        destVariants: base.destVariants,
+      )..readTransferFields({
+        ...doc,
+        'receiptRequired': base.receiptRequired,
+        'destVariants': base.destVariants,
+      });
 
   setUpAll(() {
     registerFallbackValue(<Variant>[]);
@@ -84,18 +131,27 @@ void main() {
     when(() => strategy.getStrategy(any())).thenReturn(capella);
     when(() => strategy.current).thenReturn(capella);
 
-    stored = _request();
+    base = _request();
+    doc = {};
     writes = [];
+    stockMoves = [];
     when(
       () => capella.requests(requestId: any(named: 'requestId')),
-    ).thenAnswer((_) async => [stored]);
+    ).thenAnswer((_) async => [current()]);
+    when(
+      () => capella.stockRequestsForBranch(branchId: any(named: 'branchId')),
+    ).thenAnswer((_) async => [current()]);
     when(
       () => capella.updateStockRequestFields(
         requestId: any(named: 'requestId'),
         fields: any(named: 'fields'),
       ),
     ).thenAnswer((inv) async {
-      writes.add(Map<String, dynamic>.from(inv.namedArguments[#fields] as Map));
+      final fields = Map<String, dynamic>.from(
+        inv.namedArguments[#fields] as Map,
+      );
+      writes.add(fields);
+      doc.addAll(fields);
     });
     when(() => capella.getVariant(id: 'vDst')).thenAnswer((_) async => _dst());
     when(() => capella.getStockById(id: _dstStockId)).thenAnswer(
@@ -110,7 +166,12 @@ void main() {
         ebmSynced: any(named: 'ebmSynced'),
         value: any(named: 'value'),
       ),
-    ).thenAnswer((_) async {});
+    ).thenAnswer((inv) async {
+      final qty = inv.namedArguments[#currentStock] as double?;
+      if (inv.namedArguments[#appending] == true && qty != null) {
+        stockMoves.add(qty);
+      }
+    });
     when(
       () => capella.updateVariant(updatables: any(named: 'updatables')),
     ).thenAnswer((_) async => 1);
@@ -125,12 +186,12 @@ void main() {
 
   tearDown(() async => getIt.reset());
 
-  Map<String, dynamic>? receiptOf(Map<String, dynamic> write) =>
-      (write['receipts'] as Map?)?['line-1'] as Map<String, dynamic>?;
+  List<TransferReceiptClaim> claims() =>
+      TransferReceiptClaim.parseDocument(doc);
 
   group('receiveTransfer', () {
     test('adds only what arrived; the rest is lost in transit', () async {
-      final result = await _Receiver().receiveTransfer(
+      final result = await _Receiver(capella).receiveTransfer(
         requestId: 'req-1',
         receivedByItemId: {'line-1': 4},
         userId: 'u1',
@@ -142,102 +203,175 @@ void main() {
       expect(result.fulfilled, isTrue);
       expect(result.rra.attempted, isFalse);
 
-      // Claimed before any stock moves.
-      expect(receiptOf(writes.first), {'received': 4, 'lost': 1});
-      verify(
-        () => capella.updateStock(
-          stockId: _dstStockId,
-          currentStock: 4,
-          appending: true,
-          lastTouched: any(named: 'lastTouched'),
-          ebmSynced: false,
-        ),
-      ).called(1);
-      final done = writes.firstWhere((w) => w.containsKey('receivedAt'));
-      expect(done['receivedBy'], 'u1');
-      expect(done['status'], RequestStatus.fulfilled);
-      expect(done['customerReceivedOrder'], isTrue);
+      // Claimed before any stock moves, in a field of its own.
+      final first = writes.first;
+      expect(first.keys.single, startsWith(TransferReceiptClaim.fieldPrefix));
+      expect((first.values.single as Map)['credited'], isFalse);
+      expect(stockMoves, [4]);
+      final claim = claims().single;
+      expect(claim.received, 4);
+      expect(claim.lost, 1);
+      expect(claim.credited, isTrue);
+      expect(claim.device, 'me');
+      expect(doc['receivedBy'], 'u1');
+      expect(doc['status'], RequestStatus.fulfilled);
+      expect(doc['customerReceivedOrder'], isTrue);
+      expect(doc.containsKey('receipts'), isFalse);
     });
 
-    test('a line left out counts as fully arrived', () async {
-      final result = await _Receiver().receiveTransfer(requestId: 'req-1');
+    test('a line left out counts as fully arrived; asks are clamped', () async {
+      final result = await _Receiver(
+        capella,
+      ).receiveTransfer(requestId: 'req-1', receivedByItemId: {'line-1': 50});
       expect(result.receivedUnits, 5);
       expect(result.lostUnits, 0);
     });
 
-    test('asking for more than was sent is clamped', () async {
-      final result = await _Receiver().receiveTransfer(
-        requestId: 'req-1',
-        receivedByItemId: {'line-1': 50},
-      );
-      expect(result.receivedUnits, 5);
-    });
-
     test('nothing arrived: all lost, no stock moved', () async {
-      final result = await _Receiver().receiveTransfer(
-        requestId: 'req-1',
-        receivedByItemId: {'line-1': 0},
-      );
+      final result = await _Receiver(
+        capella,
+      ).receiveTransfer(requestId: 'req-1', receivedByItemId: {'line-1': 0});
       expect(result.receivedUnits, 0);
       expect(result.lostUnits, 5);
-      verifyNever(() => capella.getStockById(id: _dstStockId));
+      expect(stockMoves, isEmpty);
+      expect(claims().single.credited, isTrue, reason: 'nothing to add');
     });
 
-    test('a second Receive finds nothing left and writes nothing', () async {
-      stored = _request(
-        receipts: {'line-1': const TransferLineReceipt(received: 5)},
-      );
+    test('two Receives at once on one device credit once', () async {
+      final receiver = _Receiver(capella);
+      final results = await Future.wait([
+        receiver.receiveTransfer(requestId: 'req-1'),
+        receiver.receiveTransfer(requestId: 'req-1'),
+      ]);
 
-      final result = await _Receiver().receiveTransfer(requestId: 'req-1');
+      expect(results.map((r) => r.receivedUnits), unorderedEquals([5, 0]));
+      expect(stockMoves, [5]);
+      expect(claims(), hasLength(1));
+    });
 
-      expect(result.didAnything, isFalse);
+    test('a second Receive later finds nothing left', () async {
+      await _Receiver(capella).receiveTransfer(requestId: 'req-1');
+      writes.clear();
+      final again = await _Receiver(
+        capella,
+      ).receiveTransfer(requestId: 'req-1');
+      expect(again.didAnything, isFalse);
       expect(writes, isEmpty);
     });
 
     test('a request from before the receive step is never credited', () async {
-      stored = _request(receiptRequired: false);
-
-      final result = await _Receiver().receiveTransfer(requestId: 'req-1');
-
+      base = _request(receiptRequired: false);
+      final result = await _Receiver(
+        capella,
+      ).receiveTransfer(requestId: 'req-1');
       expect(result.didAnything, isFalse);
       expect(writes, isEmpty);
     });
 
     test('only part sent: received, but the request stays open', () async {
-      stored = _request(items: [_line(requested: 5, approved: 2)]);
-
-      final result = await _Receiver().receiveTransfer(requestId: 'req-1');
-
+      base = _request(items: [_line(requested: 5, approved: 2)]);
+      final result = await _Receiver(
+        capella,
+      ).receiveTransfer(requestId: 'req-1');
       expect(result.receivedUnits, 2);
       expect(result.fulfilled, isFalse);
-      final done = writes.firstWhere((w) => w.containsKey('receivedAt'));
-      expect(done.containsKey('status'), isFalse);
+      expect(doc.containsKey('status'), isFalse);
     });
 
-    test('a line whose stock cannot be added gives its claim back', () async {
-      stored = _request(destVariants: const {});
+    test(
+      'a line with no receiving item is voided, not left half-done',
+      () async {
+        base = _request(destVariants: const {});
+        final result = await _Receiver(
+          capella,
+        ).receiveTransfer(requestId: 'req-1', receivedByItemId: {'line-1': 3});
 
-      final result = await _Receiver().receiveTransfer(
-        requestId: 'req-1',
-        receivedByItemId: {'line-1': 3},
-      );
+        expect(result.receivedUnits, 0);
+        expect(stockMoves, isEmpty);
+        expect(claims().single.voided, isTrue);
+        // Voided claims don't count, so the line is outstanding again.
+        expect(
+          transferOutstanding(current(), base.transactionItems!.single),
+          5,
+        );
+      },
+    );
 
-      expect(result.failedLines, 1);
-      expect(result.receivedUnits, 0);
-      expect(receiptOf(writes.first), {'received': 3, 'lost': 2});
-      expect(receiptOf(writes.last), {'received': 0, 'lost': 0});
-      expect(writes.any((w) => w.containsKey('receivedAt')), isFalse);
-    });
-
-    test('an unknown request is an error', () async {
+    test('an unknown request is an error', () {
       when(
         () => capella.requests(requestId: any(named: 'requestId')),
       ).thenAnswer((_) async => []);
       expect(
-        () => _Receiver().receiveTransfer(requestId: 'nope'),
+        () => _Receiver(capella).receiveTransfer(requestId: 'nope'),
         throwsStateError,
       );
     });
+  });
+
+  group('finishTransferReceipts', () {
+    test('a credit cut short is finished by the sweep, once', () async {
+      // The app died after claiming: the claim is there, uncredited.
+      doc['rc_c1'] = _claim(
+        device: 'me',
+        received: 5,
+        at: DateTime.utc(2026, 12, 2, 10),
+        credited: false,
+      );
+
+      await _Receiver(capella).finishTransferReceipts(branchId: 'B');
+      expect(stockMoves, [5]);
+      expect(claims().single.credited, isTrue);
+
+      await _Receiver(capella).finishTransferReceipts(branchId: 'B');
+      expect(stockMoves, [5], reason: 'already credited');
+    });
+
+    test('another device\'s claim is never touched', () async {
+      doc['rc_c1'] = _claim(
+        device: 'other',
+        received: 5,
+        at: DateTime.utc(2026, 12, 2, 10),
+        credited: false,
+      );
+      await _Receiver(capella).finishTransferReceipts(branchId: 'B');
+      expect(stockMoves, isEmpty);
+      expect(writes, isEmpty);
+    });
+
+    test(
+      'two devices received the same units: the second takes its back',
+      () async {
+        // Out of sync, both phones received all 5. Once synced, the other
+        // phone's claim is the earlier one.
+        doc['rc_a'] = _claim(
+          device: 'other',
+          received: 5,
+          at: DateTime.utc(2026, 12, 2, 10),
+        );
+        doc['rc_b'] = _claim(
+          device: 'me',
+          received: 5,
+          at: DateTime.utc(2026, 12, 2, 10, 1),
+        );
+        expect(current().receipts['line-1']!.received, 10);
+
+        await _Receiver(capella).finishTransferReceipts(branchId: 'B');
+
+        expect(stockMoves, [-5]);
+        final mine = claims().firstWhere((c) => c.device == 'me');
+        expect(mine.voided, isTrue);
+        expect(current().receipts['line-1']!.received, 5);
+        expect(duplicateTransferClaims(current()), isEmpty);
+
+        // The earlier phone keeps its claim and does nothing.
+        stockMoves.clear();
+        await _Receiver(
+          capella,
+          device: 'other',
+        ).finishTransferReceipts(branchId: 'B');
+        expect(stockMoves, isEmpty);
+      },
+    );
   });
 
   group('ReceiveTransferDialog', () {

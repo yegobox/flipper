@@ -809,14 +809,139 @@ void main() {
           expect(synced, 1);
           expect(tax.order, ['io:13', 'master:vSrc']);
           expect(tax.ioCalls.single['sarNo'], '100', reason: 'same SAR');
+          // The posting lease first, then the outcome.
           verify(
             () => db.updateStockRequestFields(
               requestId: 'req-1',
               fields: any(named: 'fields'),
             ),
-          ).called(1);
+          ).called(2);
         },
       );
+
+      test('a leg another sweep is posting is left alone', () async {
+        final request = _request(
+          outLegs: [
+            _outLeg(status: TransferRraLeg.posting).copyWith(
+              status: TransferRraLeg.posting,
+              attemptedAt: DateTime.now().toUtc(),
+            ),
+          ],
+        );
+
+        final synced = await retryPendingTransferLegs(
+          branchId: 'branchA',
+          requests: [request],
+          businessId: 'biz1',
+          resolveEbm: (_) async => businessEbm(),
+          resolveVariant: variants,
+        );
+
+        expect(synced, 0);
+        expect(tax.order, isEmpty);
+      });
+
+      test('an expired lease is posted again', () async {
+        when(
+          () => db.requests(requestId: 'req-1'),
+        ).thenAnswer((_) async => [_request()]);
+        when(
+          () => db.updateStockRequestFields(
+            requestId: any(named: 'requestId'),
+            fields: any(named: 'fields'),
+          ),
+        ).thenAnswer((_) async {});
+        final request = _request(
+          outLegs: [
+            _outLeg().copyWith(
+              status: TransferRraLeg.posting,
+              attemptedAt: DateTime.now().toUtc().subtract(
+                const Duration(minutes: 5),
+              ),
+            ),
+          ],
+        );
+
+        final synced = await retryPendingTransferLegs(
+          branchId: 'branchA',
+          requests: [request],
+          businessId: 'biz1',
+          resolveEbm: (_) async => businessEbm(),
+          resolveVariant: variants,
+        );
+        expect(synced, 1);
+      });
+    });
+
+    group('reverse and idempotent legs', () {
+      test('a reverse leg is a 16 at the receiver, linked to the 04', () async {
+        final reverse = TransferRraLeg(
+          id: 'rev_c1',
+          kind: TransferRraLeg.reverseKind,
+          branchId: 'branchB',
+          sarNo: 300,
+          orgSarNo: 200,
+          lines: const [
+            TransferRraLegLine(
+              itemId: 'l1',
+              variantId: 'vDst',
+              qty: 2,
+              name: 'Tea',
+            ),
+          ],
+        );
+        final posted = await postTransferRraLeg(
+          request: _request(),
+          leg: reverse,
+          businessId: 'biz1',
+          resolveEbm: (_) async => businessEbm(),
+          resolveVariant: variants,
+        );
+
+        expect(posted.isSynced, isTrue);
+        final io = tax.ioCalls.single;
+        expect(io['sarTyCd'], StockInOutType.adjustmentOut);
+        expect(io['bhFId'], '01');
+        expect(io['isStockIn'], isFalse);
+        expect(io['sarNo'], '300');
+        expect(io['invoiceNumber'], 200);
+        expect(transferLegField(TransferRraLeg.reverseKind), 'rraInLegs');
+      });
+
+      test('a reverse leg opens at the receiver with the given 04', () async {
+        final leg = await openTransferRraLeg(
+          request: _request(),
+          kind: TransferRraLeg.reverseKind,
+          id: 'rev_c1',
+          orgSarNo: 200,
+          lines: const [
+            TransferRraLegLine(
+              itemId: 'l1',
+              variantId: 'vDst',
+              qty: 2,
+              name: 'Tea',
+            ),
+          ],
+          nextBranchSar: (b) async => Sar(sarNo: 301, branchId: b),
+        );
+        expect(leg!.id, 'rev_c1');
+        expect(leg.branchId, 'branchB');
+        expect(leg.orgSarNo, 200);
+      });
+
+      test('a leg with a known id is not opened or posted twice', () async {
+        final request = _request(
+          inLegs: [_inLeg(status: TransferRraLeg.synced)],
+        );
+        final result = await reportTransferLeg(
+          request: request,
+          kind: TransferRraLeg.inKind,
+          id: 'leg-in',
+          lines: const [],
+        );
+        expect(result.succeeded, isTrue);
+        expect(tax.order, isEmpty);
+      });
     });
   });
 

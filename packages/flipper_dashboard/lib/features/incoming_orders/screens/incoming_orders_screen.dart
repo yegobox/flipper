@@ -20,6 +20,8 @@ import 'package:flipper_services/constants.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:flipper_dashboard/features/branch_location/branch_services.dart';
+import 'package:flipper_dashboard/stock_transfer_receive_logic.dart';
 
 /// Which list the screen shows. [online] is orders from the public online
 /// shop (`features/online_shop`), not stock requests.
@@ -50,15 +52,22 @@ class IncomingOrdersScreen extends HookConsumerWidget {
       outgoingStockRequestsProvider(status: status, search: search),
     );
     final branchAsync = ref.watch(activeBranchProvider);
-    // Re-send this branch's transfer RRA legs that never went through, once
-    // per opening of Orders (and per branch). Never awaited: the screen does
-    // not wait on the tax server.
+    // Finish this device's transfer receives (credits cut short, duplicates
+    // another device already received), then re-send this branch's RRA legs
+    // that never went through. Once per opening of Orders (and per branch),
+    // never awaited: the screen does not wait on stock or the tax server.
     // The active branch's id is the one requests carry as mainBranchId /
     // subBranchId; the effect re-runs when the branch changes.
     final sweepBranchId = branchAsync.value?.id;
     useEffect(() {
       if (sweepBranchId != null && sweepBranchId.isNotEmpty) {
-        unawaited(retryPendingTransferLegs(branchId: sweepBranchId));
+        final services = ref.read(branchServicesProvider);
+        final sweeper = TransferReceiptSweeper(() => services.strategy);
+        unawaited(
+          sweeper
+              .finishTransferReceipts(branchId: sweepBranchId)
+              .then((_) => retryPendingTransferLegs(branchId: sweepBranchId)),
+        );
       }
       return null;
     }, [sweepBranchId]);
