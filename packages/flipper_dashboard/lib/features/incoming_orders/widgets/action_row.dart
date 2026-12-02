@@ -26,6 +26,11 @@ import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:supabase_models/brick/models/all_models.dart' as models;
+import 'package:flipper_dashboard/features/transfer_handover/dispatch_sheet.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_providers.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_sheets.dart';
+import 'package:flipper_dashboard/features/transfer_handover/receive_flow_screen.dart';
+import 'package:flipper_models/sync/utils/transfer_handover.dart';
 
 class ActionRow extends ConsumerWidget
     with StockRequestApprovalLogic, SnackBarMixin {
@@ -142,61 +147,33 @@ class ActionRow extends ConsumerWidget
       );
       return;
     }
-    final bool? confirmApprove = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Row(
-          children: [
-            Icon(
-              Icons.check_circle_outline,
-              color: OmTokens.greenStrong,
-              size: 24,
-            ),
-            const SizedBox(width: 12),
-            Text(
-              context.flipperL10n.incomingOrdersApproveRequest,
-              style: OmTokens.text(fontSize: 18, fontWeight: FontWeight.w600),
-            ),
-          ],
+    final items = request.transactionItems ?? const <TransactionItem>[];
+    final choice = await showDispatchSheet(
+      context,
+      destinationName:
+          ref.read(transferBranchNameProvider(request.subBranchId)) ??
+          context.flipperL10n.branch,
+      summary: context.flipperL10n.deliveryItemsSummary(
+        items.length,
+        items.fold<int>(
+          0,
+          (sum, i) => sum + (i.quantityRequested ?? i.qty.round()),
         ),
-        content: Text(
-          context.flipperL10n.incomingOrdersApproveAllConfirm,
-          style: OmTokens.text(fontSize: 16, color: OmTokens.ink2),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(
-              context.flipperL10n.cancel,
-              style: OmTokens.text(
-                color: OmTokens.muted,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: OmTokens.greenStrong,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(OmTokens.radiusXs),
-              ),
-            ),
-            child: Text(
-              context.flipperL10n.incomingOrdersApproveAll,
-              style: OmTokens.text(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
       ),
+      // A driver only on the two-step flow (older half-sent requests finish
+      // the one-step way and have no receive step to hand over in).
+      offerDriver: usesTransferReceiptStep(request),
     );
+    if (!context.mounted) return;
+    final confirmApprove = choice != null;
 
     if (confirmApprove == true) {
       try {
-        await approveRequest(request: request, context: context);
+        await approveRequest(
+          request: request,
+          context: context,
+          driver: choice!.driver,
+        );
         final stringValue = ref.read(stringProvider);
         ref.refresh(
           stockRequestsProvider(
@@ -502,6 +479,33 @@ class _TransferFollowUpRowState extends ConsumerState<TransferFollowUpRow>
       showErrorNotification(context, l10n.incomingOrdersNoApprovePermission);
       return;
     }
+    // Phones get the full-screen flow (driver handover, then counting).
+    if (MediaQuery.sizeOf(context).width < 600) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (_) => ReceiveFlowScreen(request: widget.request),
+        ),
+      );
+      return;
+    }
+    // Desktop: the driver's 6 digits first when a driver carried it.
+    TransferHandoverProof? proof;
+    if (transferNeedsHandover(widget.request)) {
+      final ok = await showHandoverCodeSheet(
+        context,
+        driverName: widget.request.driverName ?? '',
+        verify: (code) =>
+            verifyHandover(widget.request, code, DateTime.now()) ==
+            HandoverCheck.ok,
+      );
+      if (ok != true || !mounted) return;
+      proof = TransferHandoverProof.verified(
+        method: HandoverMethod.code,
+        driverUserId: widget.request.driverUserId!,
+      );
+    }
+    if (!mounted) return;
     final arrived = await ReceiveTransferDialog.show(context, widget.request);
     if (arrived == null || !mounted) return;
     setState(() => _busy = true);
@@ -510,6 +514,7 @@ class _TransferFollowUpRowState extends ConsumerState<TransferFollowUpRow>
         requestId: widget.request.id,
         receivedByItemId: arrived,
         userId: ProxyService.box.getUserId()?.toString(),
+        handover: proof,
       );
       if (!mounted) return;
       if (!result.didAnything && result.failedLines == 0) {

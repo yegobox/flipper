@@ -2,6 +2,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flipper_dashboard/features/service_mode_access_gate.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
+import 'package:flipper_services/constants.dart';
 
 /// One tile in the mobile "All apps" bottom sheet.
 class DashboardAllAppTile {
@@ -115,6 +116,13 @@ List<DashboardAllAppSection> dashboardAllAppsCatalog(BuildContext context) => [
         icon: FluentIcons.box_multiple_24_regular,
         color: Color(0xFF2563EB),
         feature: 'Orders',
+      ),
+      DashboardAllAppTile(
+        page: 'Deliveries',
+        label: context.flipperL10n.dashboardAppDeliveries,
+        icon: Icons.local_shipping_outlined,
+        color: Color(0xFF0EA5E9),
+        feature: AppFeature.Driver,
       ),
       DashboardAllAppTile(
         page: 'Contacts',

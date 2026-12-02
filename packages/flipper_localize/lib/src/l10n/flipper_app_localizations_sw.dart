@@ -5954,6 +5954,273 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       'Usawazishaji wa EBM bado unashindwa. Utajaribiwa tena baadaye.';
 
   @override
+  String get deliveryStageReady => 'Tayari kuchukuliwa';
+
+  @override
+  String get deliveryStageOnTheWay => 'Njiani';
+
+  @override
+  String get deliveryStageDelivered => 'Imefikishwa';
+
+  @override
+  String get dashboardAppDeliveries => 'Usafirishaji';
+
+  @override
+  String get myDeliveriesTitle => 'Usafirishaji wangu';
+
+  @override
+  String myDeliveriesActiveCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Za kusafirisha: $count',
+      zero: 'Hakuna cha kusafirisha',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get myDeliveriesActive => 'Za kusafirisha';
+
+  @override
+  String get myDeliveriesDoneToday => 'Zilizofikishwa leo';
+
+  @override
+  String get myDeliveriesEmptyTitle => 'Hakuna usafirishaji';
+
+  @override
+  String get myDeliveriesEmptyBody =>
+      'Tawi likituma bidhaa na wewe ukiwa dereva, zitaonekana hapa.';
+
+  @override
+  String deliveryItemsSummary(int lines, int units) {
+    return 'Bidhaa $lines · vipande $units';
+  }
+
+  @override
+  String get deliveryDetailTitle => 'Usafirishaji';
+
+  @override
+  String get deliveryNotFound => 'Usafirishaji huu si wako tena.';
+
+  @override
+  String get deliverTo => 'Fikisha kwa';
+
+  @override
+  String deliveryPickedUpAt(String time) {
+    return 'Zimechukuliwa saa $time';
+  }
+
+  @override
+  String get deliveryItems => 'Bidhaa';
+
+  @override
+  String get deliveryStart => 'Anza usafirishaji';
+
+  @override
+  String get deliveryHandOver => 'Kabidhi';
+
+  @override
+  String get handoverUnavailable =>
+      'Uhamisho huu hauna msimbo wa kukabidhi. Muombe mtumaji autume tena na wewe ukiwa dereva.';
+
+  @override
+  String handoverShowTo(String branch) {
+    return 'Onyesha hii kwa $branch';
+  }
+
+  @override
+  String get handoverShowHint => 'Wanaiskani kwenye Pokea, au waandike msimbo.';
+
+  @override
+  String handoverCodeChangesIn(int seconds) {
+    return 'Msimbo mpya baada ya sekunde $seconds';
+  }
+
+  @override
+  String get handoverWaitingForReceiver => 'Inasubiri tawi lithibitishe…';
+
+  @override
+  String get handoverDoneTitle => 'Imekabidhiwa';
+
+  @override
+  String handoverDoneSubtitle(String branch, String time) {
+    return '$branch · $time';
+  }
+
+  @override
+  String get receiveDriverTitle => 'Thibitisha dereva';
+
+  @override
+  String get receiveCountTitle => 'Hesabu kilichofika';
+
+  @override
+  String receiveStepOf(int step, int steps, String branch) {
+    return 'Hatua $step kati ya $steps · kutoka $branch';
+  }
+
+  @override
+  String receiveFrom(String branch) {
+    return 'Kutoka $branch';
+  }
+
+  @override
+  String get handoverTheDriver => 'dereva';
+
+  @override
+  String handoverScanTitle(String name) {
+    return 'Skani msimbo wa $name';
+  }
+
+  @override
+  String handoverScanHint(String name) {
+    return '$name anaifungua kwenye Kabidhi.';
+  }
+
+  @override
+  String get handoverTypeCode => 'Andika msimbo';
+
+  @override
+  String get handoverDriverCannot => 'Dereva hawezi kukabidhi';
+
+  @override
+  String get handoverCameraOff => 'Kamera imezimwa. Andika msimbo.';
+
+  @override
+  String get handoverDeliveredBy => 'Imefikishwa na';
+
+  @override
+  String get handoverErrorWrongTransfer =>
+      'Msimbo huu ni wa uhamisho mwingine.';
+
+  @override
+  String get handoverErrorWrongDriver => 'Msimbo huu ni wa dereva mwingine.';
+
+  @override
+  String get handoverErrorExpired => 'Msimbo huo umebadilika. Skani mpya.';
+
+  @override
+  String get handoverErrorInvalid => 'Huo si msimbo wa kukabidhi.';
+
+  @override
+  String get handoverTypeCodeTitle => 'Andika msimbo';
+
+  @override
+  String handoverTypeCodeHint(String name) {
+    return 'Tarakimu 6 kwenye simu ya $name';
+  }
+
+  @override
+  String get handoverTypeCodeFooter => 'Unabadilika kila sekunde 30.';
+
+  @override
+  String get handoverOverrideTitle => 'Ruka ukabidhi';
+
+  @override
+  String get handoverOverrideHint =>
+      'Itarekodiwa kwenye uhamisho kwa jina lako.';
+
+  @override
+  String get handoverReasonPhoneDead => 'Simu imezima';
+
+  @override
+  String get handoverReasonPhoneLost => 'Simu imepotea';
+
+  @override
+  String get handoverReasonNoApp => 'Hakuna Flipper kwenye simu';
+
+  @override
+  String get handoverReasonOther => 'Nyingine';
+
+  @override
+  String get handoverOverrideConfirm => 'Ruka na uhesabu';
+
+  @override
+  String receiveArrivedOf(int arrived, int sent) {
+    return '$arrived kati ya $sent zimefika';
+  }
+
+  @override
+  String get receiveAllArrivedHint => 'Kila kilichotumwa kimefika.';
+
+  @override
+  String get receiveAllArrived => 'Zote zimefika';
+
+  @override
+  String receiveLineLost(int count) {
+    return '$count zimepotea';
+  }
+
+  @override
+  String receiveLess(String name) {
+    return 'Punguza $name';
+  }
+
+  @override
+  String receiveMore(String name) {
+    return 'Ongeza $name';
+  }
+
+  @override
+  String receiveConfirmItems(int count) {
+    return 'Thibitisha bidhaa $count';
+  }
+
+  @override
+  String get receiveConfirmNothing => 'Thibitisha hakuna kilichofika';
+
+  @override
+  String get receiveSetCount => 'Weka idadi';
+
+  @override
+  String get receivedTitle => 'Bidhaa zimepokelewa';
+
+  @override
+  String receivedSubtitle(String branch, String time) {
+    return 'Kutoka $branch · $time';
+  }
+
+  @override
+  String get receivedArrived => 'Zimefika';
+
+  @override
+  String get receivedNoDriver => 'Hakuna dereva';
+
+  @override
+  String receivedHandoverSkipped(String driver, String reason) {
+    return '$driver · imerukwa ($reason)';
+  }
+
+  @override
+  String dispatchTitle(String branch) {
+    return 'Tuma kwa $branch';
+  }
+
+  @override
+  String get dispatchDriverLabel => 'Dereva';
+
+  @override
+  String get dispatchSearchDriver => 'Tafuta wafanyakazi';
+
+  @override
+  String get dispatchNoDriver => 'Hakuna dereva';
+
+  @override
+  String get dispatchNoDriverHint => 'Tawi linathibitisha zikifika';
+
+  @override
+  String get dispatchNoDriversYet =>
+      'Wape wafanyakazi ruhusa ya Driver kwenye User management ili waonekane hapa.';
+
+  @override
+  String get dispatchSend => 'Tuma';
+
+  @override
+  String dispatchSendWith(String name) {
+    return 'Tuma na $name';
+  }
+
+  @override
   String stockTransferSmsReceivedRef(String reference) {
     return 'Uhamisho #$reference';
   }

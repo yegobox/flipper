@@ -4608,6 +4608,239 @@
     "transferRetryEbm": "Retry EBM sync",
     "transferEbmSynced": "EBM sync done",
     "transferEbmStillFailing": "EBM sync still failing. It will retry later.",
+    "deliveryStageReady": "Ready to pick up",
+    "deliveryStageOnTheWay": "On the way",
+    "deliveryStageDelivered": "Delivered",
+    "dashboardAppDeliveries": "Deliveries",
+    "myDeliveriesTitle": "My deliveries",
+    "myDeliveriesActiveCount": "{count, plural, =0{Nothing to deliver} =1{1 to deliver} other{{count} to deliver}}",
+    "@myDeliveriesActiveCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "myDeliveriesActive": "To deliver",
+    "myDeliveriesDoneToday": "Delivered today",
+    "myDeliveriesEmptyTitle": "No deliveries",
+    "myDeliveriesEmptyBody": "When a branch sends stock with you as the driver, it shows up here.",
+    "deliveryItemsSummary": "{lines, plural, =1{1 item} other{{lines} items}} · {units} units",
+    "@deliveryItemsSummary": {
+        "placeholders": {
+            "lines": {
+                "type": "int"
+            },
+            "units": {
+                "type": "int"
+            }
+        }
+    },
+    "deliveryDetailTitle": "Delivery",
+    "deliveryNotFound": "This delivery is no longer yours.",
+    "deliverTo": "Deliver to",
+    "deliveryPickedUpAt": "Picked up at {time}",
+    "@deliveryPickedUpAt": {
+        "placeholders": {
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "deliveryItems": "Items",
+    "deliveryStart": "Start delivery",
+    "deliveryHandOver": "Hand over",
+    "handoverUnavailable": "This transfer has no handover code. Ask the sender to send it again with you as the driver.",
+    "handoverShowTo": "Show this to {branch}",
+    "@handoverShowTo": {
+        "placeholders": {
+            "branch": {
+                "type": "String"
+            }
+        }
+    },
+    "handoverShowHint": "They scan it under Receive, or type the code.",
+    "handoverCodeChangesIn": "New code in {seconds}s",
+    "@handoverCodeChangesIn": {
+        "placeholders": {
+            "seconds": {
+                "type": "int"
+            }
+        }
+    },
+    "handoverWaitingForReceiver": "Waiting for the branch to confirm…",
+    "handoverDoneTitle": "Handed over",
+    "handoverDoneSubtitle": "{branch} · {time}",
+    "@handoverDoneSubtitle": {
+        "placeholders": {
+            "branch": {
+                "type": "String"
+            },
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "receiveDriverTitle": "Confirm the driver",
+    "receiveCountTitle": "Count what arrived",
+    "receiveStepOf": "Step {step} of {steps} · from {branch}",
+    "@receiveStepOf": {
+        "placeholders": {
+            "step": {
+                "type": "int"
+            },
+            "steps": {
+                "type": "int"
+            },
+            "branch": {
+                "type": "String"
+            }
+        }
+    },
+    "receiveFrom": "From {branch}",
+    "@receiveFrom": {
+        "placeholders": {
+            "branch": {
+                "type": "String"
+            }
+        }
+    },
+    "handoverTheDriver": "the driver",
+    "handoverScanTitle": "Scan {name}'s code",
+    "@handoverScanTitle": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "handoverScanHint": "{name} opens it under Hand over.",
+    "@handoverScanHint": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "handoverTypeCode": "Type code instead",
+    "handoverDriverCannot": "Driver can't hand over",
+    "handoverCameraOff": "The camera is off. Type the code instead.",
+    "handoverDeliveredBy": "Delivered by",
+    "handoverErrorWrongTransfer": "This code is for another transfer.",
+    "handoverErrorWrongDriver": "This code is from a different driver.",
+    "handoverErrorExpired": "That code has changed. Scan the new one.",
+    "handoverErrorInvalid": "That isn't a handover code.",
+    "handoverTypeCodeTitle": "Type the code",
+    "handoverTypeCodeHint": "The 6 digits on {name}'s phone",
+    "@handoverTypeCodeHint": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "handoverTypeCodeFooter": "It changes every 30 seconds.",
+    "handoverOverrideTitle": "Skip the handover",
+    "handoverOverrideHint": "Recorded on the transfer with your name.",
+    "handoverReasonPhoneDead": "Phone is dead",
+    "handoverReasonPhoneLost": "Phone lost",
+    "handoverReasonNoApp": "No Flipper on phone",
+    "handoverReasonOther": "Other",
+    "handoverOverrideConfirm": "Skip and count items",
+    "receiveArrivedOf": "{arrived} of {sent} arrived",
+    "@receiveArrivedOf": {
+        "placeholders": {
+            "arrived": {
+                "type": "int"
+            },
+            "sent": {
+                "type": "int"
+            }
+        }
+    },
+    "receiveAllArrivedHint": "Everything sent is here.",
+    "receiveAllArrived": "All arrived",
+    "receiveLineLost": "{count} lost",
+    "@receiveLineLost": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "receiveLess": "One less {name}",
+    "@receiveLess": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "receiveMore": "One more {name}",
+    "@receiveMore": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "receiveConfirmItems": "{count, plural, =1{Confirm 1 item} other{Confirm {count} items}}",
+    "@receiveConfirmItems": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "receiveConfirmNothing": "Confirm nothing arrived",
+    "receiveSetCount": "Set count",
+    "receivedTitle": "Stock received",
+    "receivedSubtitle": "From {branch} · {time}",
+    "@receivedSubtitle": {
+        "placeholders": {
+            "branch": {
+                "type": "String"
+            },
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "receivedArrived": "Arrived",
+    "receivedNoDriver": "No driver",
+    "receivedHandoverSkipped": "{driver} · skipped ({reason})",
+    "@receivedHandoverSkipped": {
+        "placeholders": {
+            "driver": {
+                "type": "String"
+            },
+            "reason": {
+                "type": "String"
+            }
+        }
+    },
+    "dispatchTitle": "Send to {branch}",
+    "@dispatchTitle": {
+        "placeholders": {
+            "branch": {
+                "type": "String"
+            }
+        }
+    },
+    "dispatchDriverLabel": "Driver",
+    "dispatchSearchDriver": "Search staff",
+    "dispatchNoDriver": "No driver",
+    "dispatchNoDriverHint": "The branch confirms on arrival",
+    "dispatchNoDriversYet": "Give staff the Driver permission in User management to see them here.",
+    "dispatchSend": "Send",
+    "dispatchSendWith": "Send with {name}",
+    "@dispatchSendWith": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
     "stockTransferSmsReceivedRef": "Transfer #{reference}",
     "@stockTransferSmsReceivedRef": {
         "placeholders": {

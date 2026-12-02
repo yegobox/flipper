@@ -88,6 +88,12 @@ abstract class StockInterface {
     String? orderNote,
   });
 
+  /// Transfers assigned to [driverUserId] as driver, from any branch.
+  Stream<List<InventoryRequest>> requestsStreamForDriver({
+    required String driverUserId,
+    int limit = 50,
+  });
+
   /// Writes [fields] onto the `stock_requests` document [requestId] as-is
   /// (top-level fields only). Each branch writes only its own transfer fields.
   Future<void> updateStockRequestFields({

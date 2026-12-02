@@ -56,6 +56,26 @@ class InventoryRequest {
   /// RRA stock movements: `13` legs posted by the sender, `04` by the receiver.
   List<TransferRraLeg> rraOutLegs;
   List<TransferRraLeg> rraInLegs;
+
+  // --- driver handover (see transfer_handover.dart) -------------------------
+  // Sender-owned, at dispatch: who carries it and the per-transfer TOTP secret
+  // both phones derive the handover code from. [driverId] (int) predates user
+  // ids being Strings and stays unused.
+  String? driverUserId;
+  String? driverName;
+  DateTime? driverAssignedAt;
+  String? handoverSecret;
+
+  // Driver-owned.
+  DateTime? pickedUpAt;
+  DateTime? driverConfirmedAt;
+
+  // Receiver-owned: a verified handover, or a manager's recorded skip.
+  DateTime? handoverAt;
+  String? handoverMethod;
+  String? handedOverBy;
+  String? handoverOverrideBy;
+  String? handoverOverrideReason;
   InventoryRequest({
     String? id,
     this.mainBranchId,
@@ -86,6 +106,17 @@ class InventoryRequest {
     this.receivedBy,
     List<TransferRraLeg>? rraOutLegs,
     List<TransferRraLeg>? rraInLegs,
+    this.driverUserId,
+    this.driverName,
+    this.driverAssignedAt,
+    this.handoverSecret,
+    this.pickedUpAt,
+    this.driverConfirmedAt,
+    this.handoverAt,
+    this.handoverMethod,
+    this.handedOverBy,
+    this.handoverOverrideBy,
+    this.handoverOverrideReason,
   }) : id = id ?? const Uuid().v4(),
        destVariants = destVariants ?? {},
        receipts = receipts ?? {},
@@ -127,6 +158,17 @@ class InventoryRequest {
       receivedBy: receivedBy,
       rraOutLegs: List.of(rraOutLegs),
       rraInLegs: List.of(rraInLegs),
+      driverUserId: driverUserId,
+      driverName: driverName,
+      driverAssignedAt: driverAssignedAt,
+      handoverSecret: handoverSecret,
+      pickedUpAt: pickedUpAt,
+      driverConfirmedAt: driverConfirmedAt,
+      handoverAt: handoverAt,
+      handoverMethod: handoverMethod,
+      handedOverBy: handedOverBy,
+      handoverOverrideBy: handoverOverrideBy,
+      handoverOverrideReason: handoverOverrideReason,
     );
   }
 
@@ -151,5 +193,9 @@ class InventoryRequest {
         receivedBy: receivedBy,
         rraOutLegs: rraOutLegs,
         rraInLegs: rraInLegs,
+        driverUserId: driverUserId,
+        driverName: driverName,
+        handoverSecret: handoverSecret,
+        handoverAt: handoverAt,
       );
 }

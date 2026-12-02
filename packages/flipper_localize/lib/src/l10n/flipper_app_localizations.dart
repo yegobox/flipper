@@ -10259,6 +10259,438 @@ abstract class FlipperAppLocalizations {
   /// **'EBM sync still failing. It will retry later.'**
   String get transferEbmStillFailing;
 
+  /// No description provided for @deliveryStageReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to pick up'**
+  String get deliveryStageReady;
+
+  /// No description provided for @deliveryStageOnTheWay.
+  ///
+  /// In en, this message translates to:
+  /// **'On the way'**
+  String get deliveryStageOnTheWay;
+
+  /// No description provided for @deliveryStageDelivered.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered'**
+  String get deliveryStageDelivered;
+
+  /// No description provided for @dashboardAppDeliveries.
+  ///
+  /// In en, this message translates to:
+  /// **'Deliveries'**
+  String get dashboardAppDeliveries;
+
+  /// No description provided for @myDeliveriesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'My deliveries'**
+  String get myDeliveriesTitle;
+
+  /// No description provided for @myDeliveriesActiveCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Nothing to deliver} =1{1 to deliver} other{{count} to deliver}}'**
+  String myDeliveriesActiveCount(int count);
+
+  /// No description provided for @myDeliveriesActive.
+  ///
+  /// In en, this message translates to:
+  /// **'To deliver'**
+  String get myDeliveriesActive;
+
+  /// No description provided for @myDeliveriesDoneToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered today'**
+  String get myDeliveriesDoneToday;
+
+  /// No description provided for @myDeliveriesEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No deliveries'**
+  String get myDeliveriesEmptyTitle;
+
+  /// No description provided for @myDeliveriesEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'When a branch sends stock with you as the driver, it shows up here.'**
+  String get myDeliveriesEmptyBody;
+
+  /// No description provided for @deliveryItemsSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{lines, plural, =1{1 item} other{{lines} items}} · {units} units'**
+  String deliveryItemsSummary(int lines, int units);
+
+  /// No description provided for @deliveryDetailTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery'**
+  String get deliveryDetailTitle;
+
+  /// No description provided for @deliveryNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'This delivery is no longer yours.'**
+  String get deliveryNotFound;
+
+  /// No description provided for @deliverTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Deliver to'**
+  String get deliverTo;
+
+  /// No description provided for @deliveryPickedUpAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Picked up at {time}'**
+  String deliveryPickedUpAt(String time);
+
+  /// No description provided for @deliveryItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Items'**
+  String get deliveryItems;
+
+  /// No description provided for @deliveryStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start delivery'**
+  String get deliveryStart;
+
+  /// No description provided for @deliveryHandOver.
+  ///
+  /// In en, this message translates to:
+  /// **'Hand over'**
+  String get deliveryHandOver;
+
+  /// No description provided for @handoverUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This transfer has no handover code. Ask the sender to send it again with you as the driver.'**
+  String get handoverUnavailable;
+
+  /// No description provided for @handoverShowTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Show this to {branch}'**
+  String handoverShowTo(String branch);
+
+  /// No description provided for @handoverShowHint.
+  ///
+  /// In en, this message translates to:
+  /// **'They scan it under Receive, or type the code.'**
+  String get handoverShowHint;
+
+  /// No description provided for @handoverCodeChangesIn.
+  ///
+  /// In en, this message translates to:
+  /// **'New code in {seconds}s'**
+  String handoverCodeChangesIn(int seconds);
+
+  /// No description provided for @handoverWaitingForReceiver.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the branch to confirm…'**
+  String get handoverWaitingForReceiver;
+
+  /// No description provided for @handoverDoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Handed over'**
+  String get handoverDoneTitle;
+
+  /// No description provided for @handoverDoneSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{branch} · {time}'**
+  String handoverDoneSubtitle(String branch, String time);
+
+  /// No description provided for @receiveDriverTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the driver'**
+  String get receiveDriverTitle;
+
+  /// No description provided for @receiveCountTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Count what arrived'**
+  String get receiveCountTitle;
+
+  /// No description provided for @receiveStepOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {step} of {steps} · from {branch}'**
+  String receiveStepOf(int step, int steps, String branch);
+
+  /// No description provided for @receiveFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'From {branch}'**
+  String receiveFrom(String branch);
+
+  /// No description provided for @handoverTheDriver.
+  ///
+  /// In en, this message translates to:
+  /// **'the driver'**
+  String get handoverTheDriver;
+
+  /// No description provided for @handoverScanTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan {name}\'s code'**
+  String handoverScanTitle(String name);
+
+  /// No description provided for @handoverScanHint.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} opens it under Hand over.'**
+  String handoverScanHint(String name);
+
+  /// No description provided for @handoverTypeCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Type code instead'**
+  String get handoverTypeCode;
+
+  /// No description provided for @handoverDriverCannot.
+  ///
+  /// In en, this message translates to:
+  /// **'Driver can\'t hand over'**
+  String get handoverDriverCannot;
+
+  /// No description provided for @handoverCameraOff.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera is off. Type the code instead.'**
+  String get handoverCameraOff;
+
+  /// No description provided for @handoverDeliveredBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered by'**
+  String get handoverDeliveredBy;
+
+  /// No description provided for @handoverErrorWrongTransfer.
+  ///
+  /// In en, this message translates to:
+  /// **'This code is for another transfer.'**
+  String get handoverErrorWrongTransfer;
+
+  /// No description provided for @handoverErrorWrongDriver.
+  ///
+  /// In en, this message translates to:
+  /// **'This code is from a different driver.'**
+  String get handoverErrorWrongDriver;
+
+  /// No description provided for @handoverErrorExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'That code has changed. Scan the new one.'**
+  String get handoverErrorExpired;
+
+  /// No description provided for @handoverErrorInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'That isn\'t a handover code.'**
+  String get handoverErrorInvalid;
+
+  /// No description provided for @handoverTypeCodeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the code'**
+  String get handoverTypeCodeTitle;
+
+  /// No description provided for @handoverTypeCodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The 6 digits on {name}\'s phone'**
+  String handoverTypeCodeHint(String name);
+
+  /// No description provided for @handoverTypeCodeFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'It changes every 30 seconds.'**
+  String get handoverTypeCodeFooter;
+
+  /// No description provided for @handoverOverrideTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip the handover'**
+  String get handoverOverrideTitle;
+
+  /// No description provided for @handoverOverrideHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded on the transfer with your name.'**
+  String get handoverOverrideHint;
+
+  /// No description provided for @handoverReasonPhoneDead.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone is dead'**
+  String get handoverReasonPhoneDead;
+
+  /// No description provided for @handoverReasonPhoneLost.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone lost'**
+  String get handoverReasonPhoneLost;
+
+  /// No description provided for @handoverReasonNoApp.
+  ///
+  /// In en, this message translates to:
+  /// **'No Flipper on phone'**
+  String get handoverReasonNoApp;
+
+  /// No description provided for @handoverReasonOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get handoverReasonOther;
+
+  /// No description provided for @handoverOverrideConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip and count items'**
+  String get handoverOverrideConfirm;
+
+  /// No description provided for @receiveArrivedOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{arrived} of {sent} arrived'**
+  String receiveArrivedOf(int arrived, int sent);
+
+  /// No description provided for @receiveAllArrivedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything sent is here.'**
+  String get receiveAllArrivedHint;
+
+  /// No description provided for @receiveAllArrived.
+  ///
+  /// In en, this message translates to:
+  /// **'All arrived'**
+  String get receiveAllArrived;
+
+  /// No description provided for @receiveLineLost.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} lost'**
+  String receiveLineLost(int count);
+
+  /// No description provided for @receiveLess.
+  ///
+  /// In en, this message translates to:
+  /// **'One less {name}'**
+  String receiveLess(String name);
+
+  /// No description provided for @receiveMore.
+  ///
+  /// In en, this message translates to:
+  /// **'One more {name}'**
+  String receiveMore(String name);
+
+  /// No description provided for @receiveConfirmItems.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Confirm 1 item} other{Confirm {count} items}}'**
+  String receiveConfirmItems(int count);
+
+  /// No description provided for @receiveConfirmNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm nothing arrived'**
+  String get receiveConfirmNothing;
+
+  /// No description provided for @receiveSetCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Set count'**
+  String get receiveSetCount;
+
+  /// No description provided for @receivedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock received'**
+  String get receivedTitle;
+
+  /// No description provided for @receivedSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'From {branch} · {time}'**
+  String receivedSubtitle(String branch, String time);
+
+  /// No description provided for @receivedArrived.
+  ///
+  /// In en, this message translates to:
+  /// **'Arrived'**
+  String get receivedArrived;
+
+  /// No description provided for @receivedNoDriver.
+  ///
+  /// In en, this message translates to:
+  /// **'No driver'**
+  String get receivedNoDriver;
+
+  /// No description provided for @receivedHandoverSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'{driver} · skipped ({reason})'**
+  String receivedHandoverSkipped(String driver, String reason);
+
+  /// No description provided for @dispatchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send to {branch}'**
+  String dispatchTitle(String branch);
+
+  /// No description provided for @dispatchDriverLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Driver'**
+  String get dispatchDriverLabel;
+
+  /// No description provided for @dispatchSearchDriver.
+  ///
+  /// In en, this message translates to:
+  /// **'Search staff'**
+  String get dispatchSearchDriver;
+
+  /// No description provided for @dispatchNoDriver.
+  ///
+  /// In en, this message translates to:
+  /// **'No driver'**
+  String get dispatchNoDriver;
+
+  /// No description provided for @dispatchNoDriverHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The branch confirms on arrival'**
+  String get dispatchNoDriverHint;
+
+  /// No description provided for @dispatchNoDriversYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Give staff the Driver permission in User management to see them here.'**
+  String get dispatchNoDriversYet;
+
+  /// No description provided for @dispatchSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get dispatchSend;
+
+  /// No description provided for @dispatchSendWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Send with {name}'**
+  String dispatchSendWith(String name);
+
   /// No description provided for @stockTransferSmsReceivedRef.
   ///
   /// In en, this message translates to:

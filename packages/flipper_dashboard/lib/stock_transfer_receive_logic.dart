@@ -6,6 +6,7 @@ import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/sync/utils/branch_transfer_rra.dart';
 import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
+import 'package:flipper_models/sync/utils/transfer_handover.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_services/sms/sms_notification_service.dart';
@@ -51,10 +52,16 @@ mixin StockTransferReceiveLogic {
     required String requestId,
     Map<String, int> receivedByItemId = const {},
     String? userId,
+    TransferHandoverProof? handover,
   }) async {
     final request = (await _store.requests(requestId: requestId)).firstOrNull;
     if (request == null) {
       throw StateError('Transfer $requestId not found');
+    }
+    // With a driver assigned, the goods are counted only after the driver's
+    // phone confirmed the handover (or a manager recorded why it could not).
+    if (transferNeedsHandover(request) && handover == null) {
+      throw HandoverRequiredException(requestId);
     }
     final destinationBranchId = request.subBranchId;
     if (destinationBranchId == null || destinationBranchId.isEmpty) {
@@ -81,8 +88,15 @@ mixin StockTransferReceiveLogic {
     }
     if (claims.isEmpty) return TransferReceiveResult.nothingToReceive;
 
-    // Claim first, so a second tap or device finds nothing outstanding.
-    await _writeReceipts(requestId, receipts);
+    // Claim first, so a second tap or device finds nothing outstanding. The
+    // handover record rides on the same write.
+    await _writeReceipts(
+      requestId,
+      receipts,
+      extra: handover != null && transferNeedsHandover(request)
+          ? handover.toFields(DateTime.now().toUtc())
+          : const {},
+    );
 
     final inLines = <TransferRraLegLine>[];
     var receivedUnits = 0;
@@ -183,11 +197,13 @@ mixin StockTransferReceiveLogic {
 
   Future<void> _writeReceipts(
     String requestId,
-    Map<String, TransferLineReceipt> receipts,
-  ) => _store.updateStockRequestFields(
+    Map<String, TransferLineReceipt> receipts, {
+    Map<String, dynamic> extra = const {},
+  }) => _store.updateStockRequestFields(
     requestId: requestId,
     fields: {
       'receipts': {for (final e in receipts.entries) e.key: e.value.toMap()},
+      ...extra,
     },
   );
 

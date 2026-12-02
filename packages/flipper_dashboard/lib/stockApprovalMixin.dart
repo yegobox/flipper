@@ -1,3 +1,4 @@
+import 'package:flipper_dashboard/transfer_driver_logic.dart';
 import 'package:flipper_dashboard/utils/transfer_destination_variant.dart';
 import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
 import 'package:flipper_localize/flipper_localize.dart';
@@ -31,6 +32,10 @@ mixin StockRequestApprovalLogic {
     required InventoryRequest request,
     required BuildContext context,
     bool suppressCompletionSnackbars = false,
+
+    /// Who carries the goods (two-step transfers only); the receiver then has
+    /// to confirm the handover with the driver's phone before counting.
+    TransferDriver? driver,
   }) async {
     var loadingVisible = false;
     try {
@@ -166,6 +171,7 @@ mixin StockRequestApprovalLogic {
         context: context,
         rraLines: rraLines,
         suppressCompletionSnackbars: suppressCompletionSnackbars,
+        driver: driver,
       );
       return true;
     } catch (e, s) {
@@ -525,6 +531,7 @@ mixin StockRequestApprovalLogic {
     required BuildContext context,
     List<_MovedLine> rraLines = const [],
     bool suppressCompletionSnackbars = false,
+    TransferDriver? driver,
   }) async {
     try {
       await _capella.updateStockRequest(
@@ -541,14 +548,23 @@ mixin StockRequestApprovalLogic {
 
       // The receiver's own variant per line, so its device can receive
       // without the sender's variants. Sender-owned field: merge, never drop.
-      if (rraLines.isNotEmpty) {
+      // A driver only on the two-step flow: the receiver confirms the
+      // handover before counting. Keeps an earlier dispatch's driver and
+      // secret unless a new driver is chosen.
+      final assignDriver = driver != null && request.receiptRequired == true
+          ? driverAssignmentFields(driver)
+          : const <String, dynamic>{};
+      if (rraLines.isNotEmpty || assignDriver.isNotEmpty) {
         await _capella.updateStockRequestFields(
           requestId: request.id,
           fields: {
-            'destVariants': {
-              ...request.destVariants,
-              for (final line in rraLines) line.out.itemId: line.destVariantId,
-            },
+            if (rraLines.isNotEmpty)
+              'destVariants': {
+                ...request.destVariants,
+                for (final line in rraLines)
+                  line.out.itemId: line.destVariantId,
+              },
+            ...assignDriver,
           },
         );
       }

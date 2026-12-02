@@ -79,6 +79,21 @@ extension StockTransferDocFields on InventoryRequest {
     receivedBy = data['receivedBy']?.toString();
     rraOutLegs = TransferRraLeg.parseAll(data['rraOutLegs']);
     rraInLegs = TransferRraLeg.parseAll(data['rraInLegs']);
+
+    DateTime? at(String key) =>
+        data[key] == null ? null : DateTime.tryParse(data[key].toString());
+    String? text(String key) => data[key]?.toString();
+    driverUserId = text('driverUserId');
+    driverName = text('driverName');
+    driverAssignedAt = at('driverAssignedAt');
+    handoverSecret = text('handoverSecret');
+    pickedUpAt = at('pickedUpAt');
+    driverConfirmedAt = at('driverConfirmedAt');
+    handoverAt = at('handoverAt');
+    handoverMethod = text('handoverMethod');
+    handedOverBy = text('handedOverBy');
+    handoverOverrideBy = text('handoverOverrideBy');
+    handoverOverrideReason = text('handoverOverrideReason');
   }
 }
 

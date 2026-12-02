@@ -64,6 +64,7 @@ import 'package:flipper_dashboard/mixins/transaction_computation_mixin.dart';
 import 'package:flipper_models/helperModels/talker.dart' as tv_talk;
 import 'package:flipper_services/customer_display/customer_display_service.dart';
 import 'package:flipper_services/digital_receipt_service.dart';
+import 'package:flipper_dashboard/features/transfer_handover/dispatch_sheet.dart';
 
 /// Compact label for correlating QuickSellingView with [pendingTransactionStream] logs.
 String _qsvPendingLabel(AsyncValue<ITransaction> v) {
@@ -1397,6 +1398,17 @@ class _QuickSellingViewState extends ConsumerState<QuickSellingView>
       return;
     }
 
+    // "Send to X" with an optional driver; cancelled means no transfer.
+    final choice = await showDispatchSheet(
+      context,
+      destinationName: dest.name ?? context.flipperL10n.branch,
+      summary: context.flipperL10n.deliveryItemsSummary(
+        items.length,
+        items.fold<int>(0, (sum, i) => sum + i.qty.round()),
+      ),
+    );
+    if (choice == null || !mounted) return;
+
     setState(() => _transferBusy = true);
     try {
       final service = BranchTransferService();
@@ -1406,6 +1418,7 @@ class _QuickSellingViewState extends ConsumerState<QuickSellingView>
         sourceBranchId: sourceId,
         destinationBranchId: dest.id,
         destinationBranchName: dest.name,
+        driver: choice.driver,
       );
       await service.finalizeCartAfterTransfer(transaction: txn, items: items);
 

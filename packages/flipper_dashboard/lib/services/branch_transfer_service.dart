@@ -9,6 +9,7 @@ import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_services/sms/sms_notification_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flipper_dashboard/transfer_driver_logic.dart';
 
 /// Creates an outgoing branch transfer from the POS sale cart and dispatches it
 /// at once: source stock decrements now, and the destination's stock goes up
@@ -28,6 +29,9 @@ class BranchTransferService with StockRequestApprovalLogic {
     required String sourceBranchId,
     required String destinationBranchId,
     String? destinationBranchName,
+
+    /// Who carries it; the destination then confirms the handover.
+    TransferDriver? driver,
   }) async {
     final l10n = FlipperL10n.current;
     if (items.isEmpty) {
@@ -144,6 +148,7 @@ class BranchTransferService with StockRequestApprovalLogic {
     final approved = await approveRequest(
       request: request,
       context: context,
+      driver: driver,
       // Caller (POS) shows a single bottom success toast.
       suppressCompletionSnackbars: true,
     );

@@ -149,6 +149,13 @@ class AppIconsGrid extends ConsumerWidget {
           'feature': 'Orders',
         },
         {
+          'icon': Icons.local_shipping_outlined,
+          'color': const Color(0xFF0EA5E9),
+          'page': "Deliveries",
+          'label': l10n.dashboardAppDeliveries,
+          'feature': AppFeature.Driver,
+        },
+        {
           'icon': FluentIcons.drink_beer_24_regular,
           'color': const Color(0xFF7C3AED),
           'page': barModeDashboardPage,

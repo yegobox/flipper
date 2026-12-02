@@ -17,6 +17,7 @@ import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:supabase_models/brick/models/transaction.model.dart';
+import 'package:flipper_dashboard/features/transfer_handover/dispatch_sheet.dart';
 
 export 'package:flipper_dashboard/providers/checkout_cart_mode_provider.dart'
     show CheckoutCartMode, canOfferBranchTransferProvider;
@@ -139,6 +140,17 @@ class _MposBranchTransferFooterState
       return;
     }
 
+    // "Send to X" with an optional driver; cancelled means no transfer.
+    final choice = await showDispatchSheet(
+      context,
+      destinationName: dest.name ?? context.flipperL10n.branch,
+      summary: context.flipperL10n.deliveryItemsSummary(
+        items.length,
+        items.fold<int>(0, (sum, i) => sum + i.qty.round()),
+      ),
+    );
+    if (choice == null || !mounted) return;
+
     setState(() => _busy = true);
     try {
       final service = BranchTransferService();
@@ -148,6 +160,7 @@ class _MposBranchTransferFooterState
         sourceBranchId: sourceId,
         destinationBranchId: dest.id,
         destinationBranchName: dest.name,
+        driver: choice.driver,
       );
       await service.finalizeCartAfterTransfer(transaction: txn, items: items);
 
