@@ -72,7 +72,8 @@ extension StockTransferDocFields on InventoryRequest {
         for (final e in (data['destVariants'] as Map).entries)
           if (e.value != null) e.key.toString(): e.value.toString(),
     };
-    receipts = TransferLineReceipt.parseAll(data['receipts']);
+    receiptClaims = TransferReceiptClaim.parseDocument(data);
+    receipts = TransferReceiptClaim.aggregate(receiptClaims);
     receivedAt = data['receivedAt'] == null
         ? null
         : DateTime.tryParse(data['receivedAt'].toString());
@@ -113,4 +114,29 @@ String stockRequestStatusClause(
       " OR status = '${RequestStatus.processing}'"
       "${openIncludesPartial ? " OR status = '${RequestStatus.partiallyApproved}'" : ''}"
       "${openIncludesInTransit ? " OR (status = '${RequestStatus.approved}' AND receiptRequired = true)" : ''})";
+}
+
+/// Claims that came second for units another device already received.
+///
+/// Per line, claims are taken oldest first (every device sorts the same way)
+/// until the units sent are used up; the rest are duplicates. Each one is
+/// taken back only by the device that wrote it.
+List<TransferReceiptClaim> duplicateTransferClaims(InventoryRequest request) {
+  final sent = {
+    for (final item in request.transactionItems ?? const <TransactionItem>[])
+      item.id: item.quantityApproved ?? 0,
+  };
+  final used = <String, int>{};
+  final duplicates = <TransferReceiptClaim>[];
+  for (final claim in request.receiptClaims) {
+    if (claim.voided) continue;
+    final units = claim.received + claim.lost;
+    final soFar = used[claim.lineId] ?? 0;
+    if (soFar + units > (sent[claim.lineId] ?? 0)) {
+      duplicates.add(claim);
+    } else {
+      used[claim.lineId] = soFar + units;
+    }
+  }
+  return duplicates;
 }

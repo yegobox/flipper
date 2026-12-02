@@ -75,19 +75,50 @@ class BulkActionBar extends HookConsumerWidget with StockRequestApprovalLogic {
                 // Run the real approval for each request, one at a time: it
                 // moves the stock and reports to RRA. Setting the status alone
                 // left every bulk-approved order with no stock moved.
+                // No partial dialog per request: lines short of stock are left
+                // for later and counted, and one summary ends the run.
+                var approved = 0, attention = 0, failed = 0;
                 for (final id in List.of(selectedIds)) {
                   if (!context.mounted) break;
                   final request = (await ProxyService.getStrategy(
                     Strategy.capella,
                   ).requests(requestId: id)).firstOrNull;
-                  if (request == null || !context.mounted) continue;
+                  if (request == null || !context.mounted) {
+                    failed++;
+                    continue;
+                  }
+                  final report = ApprovalReport();
                   try {
-                    await approveRequest(request: request, context: context);
+                    final ok = await approveRequest(
+                      request: request,
+                      context: context,
+                      suppressCompletionSnackbars: true,
+                      askForPartial: false,
+                      report: report,
+                    );
+                    if (!ok) {
+                      failed++;
+                    } else if (report.needsAttention) {
+                      attention++;
+                    } else {
+                      approved++;
+                    }
                   } catch (_) {
-                    // approveRequest already showed the error; go on.
+                    failed++;
                   }
                 }
                 ref.read(selectionProvider.notifier).deselectAll();
+                if (!context.mounted) return;
+                final summary = l10n.incomingOrdersBulkSummary(
+                  approved,
+                  attention,
+                  failed,
+                );
+                if (failed > 0 || attention > 0) {
+                  showWarningNotification(context, summary);
+                } else {
+                  showSuccessNotification(context, summary);
+                }
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: OmTokens.greenStrong,

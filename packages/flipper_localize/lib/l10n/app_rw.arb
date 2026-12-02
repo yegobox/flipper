@@ -6023,6 +6023,7 @@
   "incomingOrdersNothingToShow": "Nta kintu cyo kwerekana ubu.",
   "incomingOrdersTryAgain": "Ongera ugerageze",
   "incomingOrdersSelectedCount": "{count} byatoranyijwe",
+  "incomingOrdersBulkSummary": "{approved} byemejwe · {attention} bikeneye kurebwa · {failed} byanze",
   "incomingOrdersNoApprovePermission": "Nta burenganzira ufite bwo kwemeza ibyatumijwe",
   "incomingOrdersApprove": "Emeza",
   "incomingOrdersReject": "Anga",

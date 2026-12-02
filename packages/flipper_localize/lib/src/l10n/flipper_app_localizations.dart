@@ -26636,6 +26636,12 @@ abstract class FlipperAppLocalizations {
   /// **'{count} selected'**
   String incomingOrdersSelectedCount(int count);
 
+  /// No description provided for @incomingOrdersBulkSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{approved} approved · {attention} need your attention · {failed} failed'**
+  String incomingOrdersBulkSummary(int approved, int attention, int failed);
+
   /// No description provided for @incomingOrdersNoApprovePermission.
   ///
   /// In en, this message translates to:

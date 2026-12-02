@@ -136,3 +136,26 @@ Future<Variant> creditTransferDestination({
   );
   return destVariant;
 }
+
+/// Takes [qty] back out of [destVariant]'s stock (a duplicate receive another
+/// device already credited). An atomic counter decrement, like the credit.
+Future<void> debitTransferDestination({
+  required Variant destVariant,
+  required int qty,
+}) async {
+  if (qty < 1) return;
+  final stockId = (destVariant.stockId?.trim().isNotEmpty ?? false)
+      ? destVariant.stockId!
+      : destinationTransferStockId(destVariant.id);
+  await ProxyService.getStrategy(Strategy.capella).updateStock(
+    stockId: stockId,
+    currentStock: -qty.toDouble(),
+    appending: true,
+    lastTouched: DateTime.now().toUtc(),
+    ebmSynced: false,
+  );
+  talker.info(
+    'Branch transfer duplicate taken back: destVariant=${destVariant.id} '
+    'stock=$stockId -$qty',
+  );
+}

@@ -16178,6 +16178,11 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   }
 
   @override
+  String incomingOrdersBulkSummary(int approved, int attention, int failed) {
+    return '$approved zimeidhinishwa · $attention zinahitaji uangalizi · $failed zimeshindwa';
+  }
+
+  @override
   String get incomingOrdersNoApprovePermission =>
       'Huna ruhusa la kuidhinisha oda';
 
