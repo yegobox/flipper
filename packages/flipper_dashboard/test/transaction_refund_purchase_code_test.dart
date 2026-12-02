@@ -8,7 +8,8 @@ import 'package:talker_flutter/talker_flutter.dart';
 // Refunds and "Print copy" of a sale to a TIN ask for the buyer's purchase
 // code, unless the branch's server-owned `ebms.purchase_code_required` is off.
 
-ITransaction _sale({String? customerTin}) => ITransaction(
+ITransaction _sale({String? customerTin, bool? purchaseCodeSkipped}) =>
+    ITransaction(
   id: 'txn-1',
   branchId: 'b1',
   agentId: 'agent-1',
@@ -22,6 +23,7 @@ ITransaction _sale({String? customerTin}) => ITransaction(
   isExpense: false,
   subTotal: 3000,
   customerTin: customerTin,
+  purchaseCodeSkipped: purchaseCodeSkipped,
 );
 
 TransactionRefundService _service({required bool required}) =>
@@ -46,6 +48,24 @@ void main() {
         required: false,
       ).needsPurchaseCodeFor(_sale(customerTin: '999941411')),
       isFalse,
+    );
+  });
+
+  test('a refund follows how the sale was signed, not the branch today',
+      () async {
+    // Sold receipt-only; the branch has since turned the code back on.
+    expect(
+      await _service(required: true).needsPurchaseCodeFor(
+        _sale(customerTin: '999941411', purchaseCodeSkipped: true),
+      ),
+      isFalse,
+    );
+    // Sold with the code; the branch has since turned it off.
+    expect(
+      await _service(required: false).needsPurchaseCodeFor(
+        _sale(customerTin: '999941411', purchaseCodeSkipped: false),
+      ),
+      isTrue,
     );
   });
 

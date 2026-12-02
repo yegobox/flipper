@@ -465,6 +465,9 @@ Future<ITransaction> _$ITransactionFromSqlite(
     exchangeId: data['exchange_id'] == null
         ? null
         : data['exchange_id'] as String?,
+    purchaseCodeSkipped: data['purchase_code_skipped'] == null
+        ? null
+        : data['purchase_code_skipped'] == 1,
     taxAmount: data['tax_amount'] == null ? null : data['tax_amount'] as num?,
     numberOfItems: data['number_of_items'] == null
         ? null
@@ -637,6 +640,9 @@ Future<Map<String, dynamic>> _$ITransactionToSqlite(
         ? null
         : (instance.isOriginalTransaction! ? 1 : 0),
     'exchange_id': instance.exchangeId,
+    'purchase_code_skipped': instance.purchaseCodeSkipped == null
+        ? null
+        : (instance.purchaseCodeSkipped! ? 1 : 0),
     'tax_amount': instance.taxAmount,
     'number_of_items': instance.numberOfItems,
     'discount_amount': instance.discountAmount,
@@ -1324,6 +1330,12 @@ class ITransactionAdapter
       columnName: 'exchange_id',
       iterable: false,
       type: String,
+    ),
+    'purchaseCodeSkipped': const RuntimeSqliteColumnDefinition(
+      association: false,
+      columnName: 'purchase_code_skipped',
+      iterable: false,
+      type: bool,
     ),
     'taxAmount': const RuntimeSqliteColumnDefinition(
       association: false,

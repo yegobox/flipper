@@ -161,6 +161,19 @@ class ITransaction extends OfflineFirstWithSupabaseModel {
   @Supabase(ignore: true)
   String? exchangeId;
 
+  /// How RRA signed this sale to a customer with a TIN: `true` when the
+  /// branch's server-owned `ebms.purchase_code_required` was off, so saveSales
+  /// went out with `custTin`/`prcOrdCd` null and the TIN only in
+  /// `receipt.custTin`; `false` when the buyer's purchase code was sent. Null
+  /// for every sale without a TIN, and for sales signed before this field.
+  ///
+  /// A refund or copy follows it instead of the branch's current flag, so it
+  /// is signed in the same shape as the original sale. Not pushed by Brick:
+  /// Supabase `transactions.purchase_code_skipped` is filled by the
+  /// data-connector's Ditto mirror.
+  @Supabase(ignore: true)
+  bool? purchaseCodeSkipped;
+
   num? taxAmount;
   int? numberOfItems;
   // all discount found on this transaction
@@ -290,6 +303,7 @@ class ITransaction extends OfflineFirstWithSupabaseModel {
     this.originalTransactionId,
     bool? isOriginalTransaction,
     this.exchangeId,
+    this.purchaseCodeSkipped,
     num? taxAmount,
     this.numberOfItems,
     num? discountAmount,
@@ -391,6 +405,7 @@ class ITransaction extends OfflineFirstWithSupabaseModel {
     String? originalTransactionId,
     bool? isOriginalTransaction,
     String? exchangeId,
+    bool? purchaseCodeSkipped,
     num? taxAmount,
     int? numberOfItems,
     num? discountAmount,
@@ -474,6 +489,7 @@ class ITransaction extends OfflineFirstWithSupabaseModel {
       isOriginalTransaction:
           isOriginalTransaction ?? this.isOriginalTransaction,
       exchangeId: exchangeId ?? this.exchangeId,
+      purchaseCodeSkipped: purchaseCodeSkipped ?? this.purchaseCodeSkipped,
       taxAmount: taxAmount ?? this.taxAmount,
       numberOfItems: numberOfItems ?? this.numberOfItems,
       discountAmount: discountAmount ?? this.discountAmount,

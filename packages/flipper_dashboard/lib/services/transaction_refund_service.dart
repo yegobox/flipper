@@ -67,10 +67,15 @@ class TransactionRefundService {
   final Future<bool> Function() _purchaseCodeRequired;
 
   /// Whether refunding or copying [transaction] needs the buyer's purchase
-  /// code: it was sold to a TIN and the branch still requires the code.
+  /// code. It follows how the sale was signed
+  /// ([ITransaction.purchaseCodeSkipped]); a sale signed before that was
+  /// recorded follows the branch's current setting.
   Future<bool> needsPurchaseCodeFor(ITransaction transaction) async {
     final tin = transaction.customerTin?.trim() ?? '';
-    return tin.isNotEmpty && await _purchaseCodeRequired();
+    if (tin.isEmpty) return false;
+    final skipped = transaction.purchaseCodeSkipped;
+    if (skipped != null) return !skipped;
+    return _purchaseCodeRequired();
   }
 
   static Future<bool> showPurchaseCodeDialog(BuildContext context) async {
