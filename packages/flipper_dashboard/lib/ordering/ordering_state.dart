@@ -1,7 +1,9 @@
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_services/constants.dart';
+import 'package:flipper_routing/app.locator.dart';
 import 'package:flipper_services/proxy.dart';
+import 'package:flipper_services/setting_service.dart';
 import 'package:flutter_riverpod/legacy.dart' show StateProvider;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -60,10 +62,11 @@ class PlacedOrder {
 }
 
 /// Finance options the operator can pay with.
-final orderingFinanceOptionsProvider =
-    FutureProvider<List<FinanceProvider>>((ref) async {
-      return ProxyService.getStrategy(Strategy.capella).financeProviders();
-    });
+final orderingFinanceOptionsProvider = FutureProvider<List<FinanceProvider>>((
+  ref,
+) async {
+  return ProxyService.getStrategy(Strategy.capella).financeProviders();
+});
 
 /// The finance option the order will actually be placed with.
 ///
@@ -117,32 +120,60 @@ class SupplierOrderHistory {
   final Map<String, Branch> branches;
 }
 
-final orderingSupplierHistoryProvider =
-    StreamProvider<SupplierOrderHistory>((ref) {
-      final branchId = ProxyService.box.getBranchId();
-      if (branchId == null) {
-        return Stream.value(const SupplierOrderHistory.empty());
-      }
+final orderingSupplierHistoryProvider = StreamProvider<SupplierOrderHistory>((
+  ref,
+) {
+  final branchId = ProxyService.box.getBranchId();
+  if (branchId == null) {
+    return Stream.value(const SupplierOrderHistory.empty());
+  }
 
-      return ProxyService.getStrategy(Strategy.capella)
-          .requestsStreamOutgoing(
-            branchId: branchId,
-            filter: 'all',
-            limit: 100,
-          )
-          .map((requests) {
-            final counts = <String, int>{};
-            final branches = <String, Branch>{};
-            for (final request in requests) {
-              final id = request.mainBranchId;
-              if (id == null || id.isEmpty || id == branchId) continue;
-              counts[id] = (counts[id] ?? 0) + 1;
-              final supplier = request.branch;
-              if (supplier != null) branches.putIfAbsent(id, () => supplier);
-            }
-            return SupplierOrderHistory(counts: counts, branches: branches);
-          });
-    });
+  return ProxyService.getStrategy(Strategy.capella)
+      .requestsStreamOutgoing(branchId: branchId, filter: 'all', limit: 100)
+      .map((requests) {
+        final counts = <String, int>{};
+        final branches = <String, Branch>{};
+        for (final request in requests) {
+          final id = request.mainBranchId;
+          if (id == null || id.isEmpty || id == branchId) continue;
+          counts[id] = (counts[id] ?? 0) + 1;
+          final supplier = request.branch;
+          if (supplier != null) branches.putIfAbsent(id, () => supplier);
+        }
+        return SupplierOrderHistory(counts: counts, branches: branches);
+      });
+});
+
+/// The settings service the ordering scope reads. Overridable in tests.
+final orderingSettingsProvider = Provider<SettingsService>(
+  (ref) => locator<SettingsService>(),
+);
+
+/// Admin → "Only show my own branches" (default on). Rebuilds its watchers when
+/// the switch flips, so a cached supplier list never outlives the setting.
+final orderingOwnBranchesOnlyProvider = Provider<bool>((ref) {
+  final settings = ref.watch(orderingSettingsProvider);
+  void onChanged() => ref.invalidateSelf();
+  settings.addListener(onChanged);
+  ref.onDispose(() => settings.removeListener(onChanged));
+  return settings.showOnlyOwnBranches;
+});
+
+/// The business whose branches ordering may list, or null for every business.
+String? orderingBusinessScope({
+  required bool ownBranchesOnly,
+  required String? businessId,
+}) => ownBranchesOnly ? businessId : null;
+
+/// Whether a supplier known only from order history is still offered.
+bool supplierInScope(Branch branch, String? scopeBusinessId) =>
+    scopeBusinessId == null || branch.businessId == scopeBusinessId;
+
+/// Non-reactive read for widgets that already run per keystroke.
+String? orderingOwnBusinessId() => orderingBusinessScope(
+  ownBranchesOnly: locator<SettingsService>().showOnlyOwnBranches,
+  businessId: ProxyService.box.getBusinessId(),
+);
 
 /// Every branch the operator could order from, ranked.
 ///
@@ -166,43 +197,55 @@ final orderingSupplierOptionsProvider = FutureProvider<SupplierOptions>((
   final byId = <String, Branch>{};
   // Deliberately unfiltered on `active`: Branch defaults it to false, so
   // filtering here would hide most of the roster.
-  for (final branch in await ProxyService.getStrategy(Strategy.capella)
-      .branches(excludeId: branchId)) {
+  final ownBusinessId = orderingBusinessScope(
+    ownBranchesOnly: ref.watch(orderingOwnBranchesOnlyProvider),
+    businessId: ProxyService.box.getBusinessId(),
+  );
+  for (final branch in await ProxyService.getStrategy(
+    Strategy.capella,
+  ).branches(excludeId: branchId, businessId: ownBusinessId)) {
     if (branch.id == branchId) continue;
     byId[branch.id] = branch;
   }
 
   final frequent = <Branch>[];
-  for (final id in counts.keys.toList()
-    ..sort((a, b) => (counts[b] ?? 0).compareTo(counts[a] ?? 0))) {
+  for (final id
+      in counts.keys.toList()
+        ..sort((a, b) => (counts[b] ?? 0).compareTo(counts[a] ?? 0))) {
     // Fall back to the branch the request carried, so a supplier outside this
     // device's own branches is still offered.
     final branch = byId.remove(id) ?? history.branches[id];
-    if (branch != null) frequent.add(branch);
+    if (branch == null) continue;
+    // A past supplier from another business stays hidden while the toggle is on.
+    if (!supplierInScope(branch, ownBusinessId)) continue;
+    frequent.add(branch);
   }
 
   final others = byId.values.toList()
     ..sort(
-      (a, b) => (a.name ?? '').toLowerCase().compareTo(
-        (b.name ?? '').toLowerCase(),
-      ),
+      (a, b) =>
+          (a.name ?? '').toLowerCase().compareTo((b.name ?? '').toLowerCase()),
     );
 
   return SupplierOptions(frequent: frequent, others: others);
 });
 
 /// Supplier name search, for when the operator types in the picker.
-final orderingSupplierSearchProvider = FutureProvider.family<
-  List<Branch>,
-  String
->((ref, query) async {
-  final trimmed = query.trim();
-  if (trimmed.isEmpty) return const [];
-  final currentBranchId = ProxyService.box.getBranchId();
-  final results = await ProxyService.app.searchSuppliers(trimmed);
-  // Ordering from yourself is rejected downstream; never offer it.
-  return results.where((b) => b.id != currentBranchId).toList();
-});
+final orderingSupplierSearchProvider =
+    FutureProvider.family<List<Branch>, String>((ref, query) async {
+      final trimmed = query.trim();
+      if (trimmed.isEmpty) return const [];
+      final currentBranchId = ProxyService.box.getBranchId();
+      final results = await ProxyService.app.searchSuppliers(
+        trimmed,
+        onlyBusinessId: orderingBusinessScope(
+          ownBranchesOnly: ref.watch(orderingOwnBranchesOnlyProvider),
+          businessId: ProxyService.box.getBusinessId(),
+        ),
+      );
+      // Ordering from yourself is rejected downstream; never offer it.
+      return results.where((b) => b.id != currentBranchId).toList();
+    });
 
 /// Summary of the previous order placed with [supplierId], for the rail card.
 class LastOrder {

@@ -3629,6 +3629,13 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       'Let customers bring items back from a completed sale and take others. Stock, sales and the books stay correct.';
 
   @override
+  String get adminOwnBranchesOnlyTitle => 'Only show my own branches';
+
+  @override
+  String get adminOwnBranchesOnlySubtitle =>
+      'When ordering stock, list only the branches of this business. Turn off to also find branches of other businesses on Flipper.';
+
+  @override
   String get exchangeItemButton => 'Exchange item';
 
   @override

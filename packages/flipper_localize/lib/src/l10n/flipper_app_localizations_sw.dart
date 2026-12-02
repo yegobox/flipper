@@ -3653,6 +3653,13 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       'Ruhusu wateja kurudisha bidhaa kutoka mauzo yaliyokamilika na kuchukua nyingine. Hisa, mauzo na hesabu zinabaki sahihi.';
 
   @override
+  String get adminOwnBranchesOnlyTitle => 'Onyesha matawi yangu pekee';
+
+  @override
+  String get adminOwnBranchesOnlySubtitle =>
+      'Unapoagiza bidhaa, onyesha matawi ya biashara hii pekee. Zima ili kupata pia matawi ya biashara nyingine kwenye Flipper.';
+
+  @override
   String get exchangeItemButton => 'Badilisha bidhaa';
 
   @override
