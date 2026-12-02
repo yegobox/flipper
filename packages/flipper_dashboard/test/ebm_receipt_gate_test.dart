@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:fake_async/fake_async.dart';
 import 'package:flipper_dashboard/utils/ebm_receipt_gate.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
@@ -59,10 +62,7 @@ void main() {
     when(() => box.stopTaxService()).thenReturn(false);
     when(() => box.bhfId()).thenAnswer((_) async => '00');
     when(
-      () => capella.isTaxEnabled(
-        businessId: _businessId,
-        branchId: _branchId,
-      ),
+      () => capella.isTaxEnabled(businessId: _businessId, branchId: _branchId),
     ).thenAnswer((_) async => true);
     when(
       () => capella.ebm(branchId: _branchId),
@@ -75,10 +75,7 @@ void main() {
 
   test('does not sign for a non-VAT business', () async {
     when(
-      () => capella.isTaxEnabled(
-        businessId: _businessId,
-        branchId: _branchId,
-      ),
+      () => capella.isTaxEnabled(businessId: _businessId, branchId: _branchId),
     ).thenAnswer((_) async => false);
 
     expect(await ebmWillSignReceipt(), isFalse);
@@ -118,12 +115,52 @@ void main() {
 
   test('does not sign when the tax-enabled lookup throws', () async {
     when(
-      () => capella.isTaxEnabled(
-        businessId: _businessId,
-        branchId: _branchId,
-      ),
+      () => capella.isTaxEnabled(businessId: _businessId, branchId: _branchId),
     ).thenThrow(Exception('ditto unavailable'));
 
     expect(await ebmWillSignReceipt(), isFalse);
+  });
+
+  // Server-owned `ebms.purchase_code_required`: off skips the dialog.
+  group('branchRequiresPurchaseCode', () {
+    // The gate reads the cached row; ebmWillSignReceipt refreshed it.
+    void cached(Future<Ebm?> Function() answer) => when(
+      () => capella.ebm(branchId: _branchId, fetchRemote: false),
+    ).thenAnswer((_) => answer());
+
+    test('required by default (flag unset on the EBM row)', () async {
+      cached(() async => _ebm());
+      expect(await branchRequiresPurchaseCode(), isTrue);
+    });
+
+    test('not required when the branch turned it off', () async {
+      cached(() async => _ebm()..purchaseCodeRequired = false);
+      expect(await branchRequiresPurchaseCode(), isFalse);
+      verifyNever(() => capella.ebm(branchId: _branchId));
+    });
+
+    test(
+      'still required with no EBM row, no branch or a failed lookup',
+      () async {
+        cached(() async => null);
+        expect(await branchRequiresPurchaseCode(), isTrue);
+
+        cached(() async => throw Exception('offline'));
+        expect(await branchRequiresPurchaseCode(), isTrue);
+
+        when(() => box.getBranchId()).thenReturn(null);
+        expect(await branchRequiresPurchaseCode(), isTrue);
+      },
+    );
+
+    test('a lookup that never answers falls back to asking', () {
+      fakeAsync((clock) {
+        cached(() => Completer<Ebm?>().future);
+        bool? result;
+        branchRequiresPurchaseCode().then((v) => result = v);
+        clock.elapse(purchaseCodeLookupTimeout + const Duration(seconds: 1));
+        expect(result, isTrue);
+      });
+    });
   });
 }

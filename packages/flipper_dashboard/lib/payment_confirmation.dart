@@ -1,3 +1,4 @@
+import 'package:flipper_dashboard/utils/ebm_receipt_gate.dart';
 import 'package:flipper_models/mixins/TaxController.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/view_models/mixins/riverpod_states.dart';
@@ -75,78 +76,90 @@ class PaymentConfirmationState extends ConsumerState<PaymentConfirmation> {
     );
   }
 
-  void showDigitalReceiptDialog(BuildContext context) {
-    if (widget.transaction.customerId != null) {
-      showDialog(
-        context: context,
-        builder: (BuildContext context) {
-          final double height = MediaQuery.of(context).size.height * 0.8;
-          return AlertDialog(
-            title: Text(context.flipperL10n.digitalReceipt),
-            content: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: height),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(context.flipperL10n.needDigitalReceipt),
-                    TextFormField(
-                      controller: _controller,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: context.flipperL10n.purchaseCode,
-                      ),
-                      validator: (value) => value?.isEmpty ?? true
-                          ? context.flipperL10n.pleaseEnterPurchaseCode
-                          : null,
-                      onFieldSubmitted: (value) {},
-                      onSaved: (value) {},
+  Future<void> showDigitalReceiptDialog(BuildContext context) async {
+    if (widget.transaction.customerId == null) return;
+    final askPurchaseCode = await branchRequiresPurchaseCode();
+    if (!mounted || !context.mounted) return;
+    // A branch with `ebms.purchase_code_required` off never asks for the
+    // buyer's purchase code: sign it the way Cancel does. There is no dialog
+    // to close, so the confirmation page stays where it is.
+    if (!askPurchaseCode) {
+      await handleReceiptGeneration(
+        filterType: FilterType.NS,
+        closeDialog: false,
+      );
+      return;
+    }
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        final double height = MediaQuery.of(context).size.height * 0.8;
+        return AlertDialog(
+          title: Text(context.flipperL10n.digitalReceipt),
+          content: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: height),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(context.flipperL10n.needDigitalReceipt),
+                  TextFormField(
+                    controller: _controller,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: context.flipperL10n.purchaseCode,
                     ),
-                  ],
-                ),
+                    validator: (value) => value?.isEmpty ?? true
+                        ? context.flipperL10n.pleaseEnterPurchaseCode
+                        : null,
+                    onFieldSubmitted: (value) {},
+                    onSaved: (value) {},
+                  ),
+                ],
               ),
             ),
-            actions: <Widget>[
-              BoxButton(
-                title: context.flipperL10n.submit,
-                busy: _busy,
-                onTap: () async {
-                  if (_formKey.currentState?.validate() ?? false) {
-                    setState(() => _busy = true);
-                    _formKey.currentState?.save();
-                    await DigitalReceiptService.queueSmsAfterReceiptUpload(
-                      widget.transaction.id,
-                    );
-                    await handleReceiptGeneration(
-                      purchaseCode: _controller.text,
-                      filterType: FilterType.NS,
-                    );
-                  }
-                },
-              ),
-              TextButton(
-                child: Text(context.flipperL10n.cancel),
-                onPressed: () async {
-                  await handleReceiptGeneration(filterType: FilterType.NS);
-                },
-              ),
-            ],
-          );
-        },
-      );
-    }
+          ),
+          actions: <Widget>[
+            BoxButton(
+              title: context.flipperL10n.submit,
+              busy: _busy,
+              onTap: () async {
+                if (_formKey.currentState?.validate() ?? false) {
+                  setState(() => _busy = true);
+                  _formKey.currentState?.save();
+                  await DigitalReceiptService.queueSmsAfterReceiptUpload(
+                    widget.transaction.id,
+                  );
+                  await handleReceiptGeneration(
+                    purchaseCode: _controller.text,
+                    filterType: FilterType.NS,
+                  );
+                }
+              },
+            ),
+            TextButton(
+              child: Text(context.flipperL10n.cancel),
+              onPressed: () async {
+                await handleReceiptGeneration(filterType: FilterType.NS);
+              },
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Future<void> handleReceiptGeneration({
     String? purchaseCode,
     required FilterType filterType,
+    bool closeDialog = true,
   }) async {
     try {
       await TaxController(
         object: widget.transaction,
       ).handleReceipt(filterType: filterType);
-      Navigator.of(context).pop();
+      if (closeDialog && mounted) Navigator.of(context).pop();
     } catch (e) {
       setState(() => _busy = false);
       showSnackBar(

@@ -1,3 +1,4 @@
+import 'package:flipper_dashboard/utils/ebm_receipt_gate.dart';
 // ignore_for_file: unused_result
 
 import 'dart:developer';
@@ -614,7 +615,13 @@ class PaymentsState extends ConsumerState<Payments> {
       return;
     }
 
-    if (widget.transaction.customerId != null) {
+    // A branch with `ebms.purchase_code_required` off never asks for the
+    // buyer's purchase code; the sale signs as if Cancel was pressed.
+    final askPurchaseCode =
+        widget.transaction.customerId != null &&
+        await branchRequiresPurchaseCode();
+    if (!mounted) return;
+    if (askPurchaseCode) {
       showDialog(
         context: context,
         builder: (BuildContext context) {

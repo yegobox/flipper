@@ -1824,11 +1824,16 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
       json['orgInvcNo'] = 0;
     }
     if (transaction.customerId != null) {
+      final purchaseCodeRequired = ebm?.requiresPurchaseCode ?? true;
       json = addFieldIfCondition(
         customer: customer,
         json: json,
         transaction: transaction,
-        purchaseCode: purchaseCode ?? ProxyService.box.purchaseCode(),
+        // Off: no code at all, not even one a refund left in the box.
+        purchaseCode: purchaseCodeRequired
+            ? purchaseCode ?? ProxyService.box.purchaseCode()
+            : null,
+        purchaseCodeRequired: purchaseCodeRequired,
       );
     }
     // print(json);
@@ -1841,23 +1846,42 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
   String custNmKey = "custNm";
   String prcOrdCd = "prcOrdCd";
 
+  String _buyerName(ITransaction transaction, Customer? customer) =>
+      transaction.customerName ??
+      customer?.custNm ??
+      ProxyService.box.customerName() ??
+      "";
+
+  /// Attaches the buyer to saveSales.
+  ///
+  /// [purchaseCodeRequired] is the branch's server-owned
+  /// `ebms.purchase_code_required`. When it is false, a sale to a TIN goes out
+  /// with `custTin` and `prcOrdCd` null and the TIN only in `receipt.custTin`,
+  /// the shape data-connector sends for `purchaseCodeEnabled: false`.
   Map<String, dynamic> addFieldIfCondition({
     required Map<String, dynamic> json,
     required ITransaction transaction,
     Customer? customer,
     String? purchaseCode,
+    bool purchaseCodeRequired = true,
   }) {
+    final tin = transaction.customerTin;
+    if (!purchaseCodeRequired &&
+        transaction.customerId != null &&
+        tin != null &&
+        tin.isNotEmpty) {
+      json[custTinKey] = null;
+      json[prcOrdCd] = null;
+      json[custNmKey] = _buyerName(transaction, customer);
+      json['receipt'][custTinKey] = tin;
+      return json;
+    }
     if (transaction.customerId != null &&
         purchaseCode != null &&
         transaction.customerTin != null &&
         transaction.customerTin!.isNotEmpty) {
       json[custTinKey] = transaction.customerTin;
-      ProxyService.box.customerTin();
-      json[custNmKey] =
-          transaction.customerName ??
-          customer?.custNm ??
-          ProxyService.box.customerName() ??
-          "";
+      json[custNmKey] = _buyerName(transaction, customer);
       json[prcOrdCd] = purchaseCode;
       json['receipt'][custTinKey] =
           transaction.customerTin ?? customer?.custTin;

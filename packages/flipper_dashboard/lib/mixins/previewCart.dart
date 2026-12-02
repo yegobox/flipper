@@ -2132,8 +2132,13 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
       // non-null purchaseCode before it writes custTin/prcOrdCd. So a non-VAT
       // business must never see this dialog: it demands a code they do not have
       // (the field is `required`) and Cancel aborts the whole sale.
+      // A branch whose `ebms.purchase_code_required` is off (server-owned)
+      // sells to a TIN without the code: RWTax puts the TIN only in
+      // `receipt.custTin`.
       final needsPurchaseCode =
-          effectiveTin.isNotEmpty && await ebmWillSignReceipt();
+          effectiveTin.isNotEmpty &&
+          await ebmWillSignReceipt() &&
+          await branchRequiresPurchaseCode();
 
       if (needsPurchaseCode) {
         // Show dialog and capture whether the dialog completed successfully

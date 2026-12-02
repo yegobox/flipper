@@ -28,6 +28,7 @@ Future<SaleExchangeResult?> showSaleExchangeFlow(
   required String currency,
   SaleExchangeService? service,
   Future<bool> Function()? ebmWillSign,
+  Future<bool> Function()? purchaseCodeRequired,
   String? resumeExchangeId,
 }) {
   final flow = SaleExchangeFlow(
@@ -35,6 +36,7 @@ Future<SaleExchangeResult?> showSaleExchangeFlow(
     currency: currency,
     service: service ?? SaleExchangeService(),
     ebmWillSign: ebmWillSign ?? ebmWillSignReceipt,
+    purchaseCodeRequired: purchaseCodeRequired ?? branchRequiresPurchaseCode,
     resumeExchangeId: resumeExchangeId,
   );
   if (MediaQuery.sizeOf(context).width < kExchangeFlowSheetBreakpoint) {
@@ -83,6 +85,7 @@ class SaleExchangeFlow extends StatefulWidget {
     required this.currency,
     required this.service,
     required this.ebmWillSign,
+    this.purchaseCodeRequired = branchRequiresPurchaseCode,
     this.presentReceipt,
     this.resumeExchangeId,
   });
@@ -91,6 +94,10 @@ class SaleExchangeFlow extends StatefulWidget {
   final String currency;
   final SaleExchangeService service;
   final Future<bool> Function() ebmWillSign;
+
+  /// Whether this branch needs the buyer's purchase code on a TIN sale
+  /// (server-owned `ebms.purchase_code_required`).
+  final Future<bool> Function() purchaseCodeRequired;
 
   /// A partly saved exchange to finish instead of starting a new one.
   final String? resumeExchangeId;
@@ -184,8 +191,9 @@ class _SaleExchangeFlowState extends State<SaleExchangeFlow> {
   Future<void> _checkPurchaseCode() async {
     final tin = widget.transaction.customerTin?.trim() ?? '';
     if (tin.isEmpty) return;
-    final vat = await widget.ebmWillSign();
-    if (mounted) setState(() => _needsPurchaseCode = vat);
+    final needed =
+        await widget.ebmWillSign() && await widget.purchaseCodeRequired();
+    if (mounted) setState(() => _needsPurchaseCode = needed);
   }
 
   // ---------------------------------------------------------------- totals

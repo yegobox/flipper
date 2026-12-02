@@ -209,6 +209,9 @@ mixin EbmMixin implements EbmInterface {
               ebmEnabled:
                   ebmData['ebmEnabled'] as bool? ??
                   ebmData['ebm_enabled'] as bool?,
+              purchaseCodeRequired:
+                  ebmData['purchaseCodeRequired'] as bool? ??
+                  ebmData['purchase_code_required'] as bool?,
               remoteServerUrl:
                   ebmData['remoteServerUrl'] as String? ??
                   ebmData['remote_server_url'] as String?,

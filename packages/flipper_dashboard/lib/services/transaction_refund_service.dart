@@ -1,5 +1,6 @@
 import 'package:flipper_dashboard/services/sale_exchange_service.dart';
 import 'package:flipper_dashboard/services/transaction_refund_helpers.dart';
+import 'package:flipper_dashboard/utils/ebm_receipt_gate.dart';
 import 'package:flipper_dashboard/utils/sale_stock_deduction.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/SyncStrategy.dart';
@@ -49,12 +50,28 @@ class TransactionRefundException implements Exception {
 
 /// Shared refund execution for income detail and legacy [Refund] dialog.
 class TransactionRefundService {
-  TransactionRefundService({Talker? talker, SaleExchangeService? exchange})
-    : _talker = talker ?? TalkerFlutter.init(),
-      _exchange = exchange;
+  TransactionRefundService({
+    Talker? talker,
+    SaleExchangeService? exchange,
+    Future<bool> Function()? purchaseCodeRequired,
+  }) : _talker = talker ?? TalkerFlutter.init(),
+       _exchange = exchange,
+       _purchaseCodeRequired =
+           purchaseCodeRequired ?? branchRequiresPurchaseCode;
 
   final Talker _talker;
   final SaleExchangeService? _exchange;
+
+  /// Server-owned `ebms.purchase_code_required`: off means a TIN refund is
+  /// signed without asking for the buyer's purchase code.
+  final Future<bool> Function() _purchaseCodeRequired;
+
+  /// Whether refunding or copying [transaction] needs the buyer's purchase
+  /// code: it was sold to a TIN and the branch still requires the code.
+  Future<bool> needsPurchaseCodeFor(ITransaction transaction) async {
+    final tin = transaction.customerTin?.trim() ?? '';
+    return tin.isNotEmpty && await _purchaseCodeRequired();
+  }
 
   static Future<bool> showPurchaseCodeDialog(BuildContext context) async {
     var purchaseCodeReceived = false;
@@ -297,10 +314,7 @@ class TransactionRefundService {
     BuildContext? context,
   }) async {
     final transaction = request.transaction;
-    final needsPurchaseCode =
-        transaction.customerTin != null && transaction.customerTin!.isNotEmpty;
-
-    if (needsPurchaseCode) {
+    if (await needsPurchaseCodeFor(transaction)) {
       final gotCode = requestPurchaseCode != null
           ? await requestPurchaseCode()
           : (context != null ? await showPurchaseCodeDialog(context) : false);

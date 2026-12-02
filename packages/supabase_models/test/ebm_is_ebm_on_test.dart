@@ -40,4 +40,27 @@ void main() {
       expect(_ebm().ebmEnabled, isNull);
     });
   });
+
+  // `purchase_code_required` is server-owned; unknown keeps asking for the code.
+  group('Ebm.requiresPurchaseCode', () {
+    Ebm withFlag(bool? required) => Ebm(
+          bhfId: '01',
+          tinNumber: 108754813,
+          dvcSrlNo: 'dvc',
+          businessId: 'biz',
+          branchId: 'b1',
+          mrc: 'mrc',
+          purchaseCodeRequired: required,
+        );
+
+    test('unset (Brick read, older row) means required', () {
+      expect(_ebm().purchaseCodeRequired, isNull);
+      expect(_ebm().requiresPurchaseCode, isTrue);
+    });
+
+    test('only an explicit false turns it off', () {
+      expect(withFlag(true).requiresPurchaseCode, isTrue);
+      expect(withFlag(false).requiresPurchaseCode, isFalse);
+    });
+  });
 }
