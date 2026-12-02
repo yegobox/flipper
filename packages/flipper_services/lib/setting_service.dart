@@ -56,8 +56,9 @@ class SettingsService with ListenableServiceMixin {
 
     if (userId == null || businessId == null) return false;
 
-    Setting? setting = await ProxyService.getStrategy(Strategy.capella)
-        .getSetting(businessId: businessId);
+    Setting? setting = await ProxyService.getStrategy(
+      Strategy.capella,
+    ).getSetting(businessId: businessId);
     if (setting != null) {
       if (map.containsKey('email')) setting.email = map['email'];
       if (map.containsKey('hasPin')) setting.hasPin = map['hasPin'];
@@ -111,8 +112,9 @@ class SettingsService with ListenableServiceMixin {
       }
       setting.lastTouched = DateTime.now().toUtc();
 
-      await ProxyService.getStrategy(Strategy.capella)
-          .patchSettings(setting: setting);
+      await ProxyService.getStrategy(
+        Strategy.capella,
+      ).patchSettings(setting: setting);
       return true;
     } else {
       Setting newSetting = Setting(
@@ -154,15 +156,17 @@ class SettingsService with ListenableServiceMixin {
         );
       }
 
-      await ProxyService.getStrategy(Strategy.capella)
-          .patchSettings(setting: newSetting);
+      await ProxyService.getStrategy(
+        Strategy.capella,
+      ).patchSettings(setting: newSetting);
       return true;
     }
   }
 
   Future<Setting?> settings() async {
-    return ProxyService.getStrategy(Strategy.capella)
-        .getSetting(businessId: ProxyService.box.getBusinessId() ?? "");
+    return ProxyService.getStrategy(
+      Strategy.capella,
+    ).getSetting(businessId: ProxyService.box.getBusinessId() ?? "");
   }
 
   Future<bool> isAllowSellingBelowStock() async {
@@ -268,8 +272,9 @@ class SettingsService with ListenableServiceMixin {
     final businessId = ProxyService.box.getBusinessId();
     if (businessId == null || businessId.isEmpty) return;
 
-    final setting = await ProxyService.getStrategy(Strategy.capella)
-        .getSetting(businessId: businessId);
+    final setting = await ProxyService.getStrategy(
+      Strategy.capella,
+    ).getSetting(businessId: businessId);
     if (setting == null) return;
 
     _isAdminPinEnabled.value = setting.isAdminPinEnabled ?? false;
