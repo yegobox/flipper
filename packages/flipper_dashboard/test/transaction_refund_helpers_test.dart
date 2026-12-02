@@ -202,6 +202,18 @@ void main() {
     });
   });
 
+  group('refundRestoresStock', () {
+    test('a training or proforma sale took no stock, so gets none back', () {
+      expect(refundRestoresStock(_txn(receiptType: 'TS')), isFalse);
+      expect(refundRestoresStock(_txn(receiptType: 'PS')), isFalse);
+    });
+
+    test('a normal sale gets its stock back', () {
+      expect(refundRestoresStock(_txn(receiptType: 'NS')), isTrue);
+      expect(refundRestoresStock(_txn()), isTrue);
+    });
+  });
+
   group('isPartialRefund', () {
     test('detects partial vs full', () {
       expect(isPartialRefund(500, 1000), isTrue);

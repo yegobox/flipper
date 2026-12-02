@@ -141,6 +141,13 @@ String refundStatusForAmount(double refundAmount, double originalTotal) {
       : 'refunded';
 }
 
+/// Whether refunding [transaction] puts its stock back. A training (TS) or
+/// proforma (PS) sale never took stock, so its refund must not add any.
+bool refundRestoresStock(ITransaction transaction) {
+  final rt = transaction.receiptType?.trim().toUpperCase();
+  return rt != 'TS' && rt != 'PS';
+}
+
 /// Resolves RRA receipt type string for VAT refund (from legacy Refund widget).
 String? resolveVatRefundReceiptType(ITransaction transaction) {
   final rt = transaction.receiptType;

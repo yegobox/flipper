@@ -291,9 +291,14 @@ abstract class DatabaseSyncInterface extends AiStrategy
 
   Future<Setting?> getSetting({required String businessId});
 
+  /// Links [customer] to [transaction]. [includeTin] false leaves the sale's
+  /// `customerTin` as it is: used once RRA has signed the sale, so a TIN the
+  /// receipt never carried can't make its refund or copy ask for a purchase
+  /// code.
   FutureOr<void> assignCustomerToTransaction({
     required Customer customer,
     required ITransaction transaction,
+    bool includeTin = true,
   });
   FutureOr<void> removeCustomerFromTransaction({
     required ITransaction transaction,

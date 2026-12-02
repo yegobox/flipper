@@ -97,9 +97,11 @@ class LoanCustomerLinker {
         return;
       }
 
+      // The sale is already signed: keep the TIN it was signed with.
       await _customers.assignCustomerToTransaction(
         customer: customer,
         transaction: transaction,
+        includeTin: false,
       );
       _talker.info(
         '[LoanCustomerLinker] ${isLoan ? 'loan' : 'sale'} ${transaction.id} '
@@ -157,11 +159,7 @@ class LoanCustomerLinker {
       if (customer == null) return;
 
       // In-memory only — the caller's completion upsert persists these fields.
-      transaction.customerId = customer.id;
-      transaction.customerName = customer.custNm;
-      transaction.customerTin = customer.custTin;
-      transaction.customerPhone = customer.telNo;
-      transaction.currentSaleCustomerPhoneNumber = customer.telNo;
+      applyLinkedCustomer(transaction: transaction, customer: customer);
       _talker.info(
         '[LoanCustomerLinker] pre-completion attached customer ${customer.id} '
         '(${customer.custNm}) to ${transaction.id}',
@@ -171,6 +169,23 @@ class LoanCustomerLinker {
       // In-flight resolve may still finish and populate _inflight for ensureLinked.
       _talker.warning('[LoanCustomerLinker] pre-completion attach skipped: $e');
     }
+  }
+
+  /// Puts [customer] on the in-memory [transaction] for
+  /// [attachBeforeCompletion].
+  ///
+  /// Not `customerTin`: RRA has already signed this sale with the TIN typed at
+  /// Pay (usually none). Copying the matched customer's TIN would make the
+  /// sale's refund or copy ask a walk-in for a purchase code.
+  @visibleForTesting
+  static void applyLinkedCustomer({
+    required ITransaction transaction,
+    required Customer customer,
+  }) {
+    transaction.customerId = customer.id;
+    transaction.customerName = customer.custNm;
+    transaction.customerPhone = customer.telNo;
+    transaction.currentSaleCustomerPhoneNumber = customer.telNo;
   }
 
   /// Match an existing customer by phone (name fallback only when no phone),
@@ -274,18 +289,11 @@ class LoanCustomerLinker {
       );
     } else {
       matches = List<Customer>.from(
-        await _customers.customers(
-          branchId: branchId,
-          key: name,
-        ),
+        await _customers.customers(branchId: branchId, key: name),
       );
     }
 
-    return pickMatchingCustomer(
-      candidates: matches,
-      phone: phone,
-      name: name,
-    );
+    return pickMatchingCustomer(candidates: matches, phone: phone, name: name);
   }
 
   /// Picks a matching customer. Exposed for tests.
@@ -313,8 +321,9 @@ class LoanCustomerLinker {
           .where((c) => partyPhonesMatch(c.telNo, phone) && nameMatches(c))
           .toList();
     } else if (phone.isNotEmpty) {
-      exact =
-          candidates.where((c) => partyPhonesMatch(c.telNo, phone)).toList();
+      exact = candidates
+          .where((c) => partyPhonesMatch(c.telNo, phone))
+          .toList();
     } else if (trimmedName.isNotEmpty) {
       exact = candidates.where(nameMatches).toList();
     } else {
@@ -381,8 +390,8 @@ class LoanCustomerLinker {
         'telNo': customer.telNo,
         'adrs': customer.adrs,
         'branchId': customer.branchId ?? branchId,
-        'updatedAt':
-            (customer.updatedAt ?? DateTime.now().toUtc()).toIso8601String(),
+        'updatedAt': (customer.updatedAt ?? DateTime.now().toUtc())
+            .toIso8601String(),
         'custNo': customer.custNo,
         'custTin': customer.custTin,
         'regrNm': customer.regrNm,

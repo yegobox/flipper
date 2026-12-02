@@ -8,7 +8,6 @@ import 'package:flipper_dashboard/services/sale_exchange_service.dart';
 import 'package:flipper_dashboard/data_view_reports/DynamicDataSource.dart';
 import 'package:flipper_dashboard/services/transaction_refund_helpers.dart';
 import 'package:flipper_dashboard/services/transaction_refund_service.dart';
-import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/providers/access_provider.dart';
@@ -20,7 +19,6 @@ import 'package:flipper_services/proxy.dart';
 import 'package:flipper_dashboard/widgets/transaction_detail_svgs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:flipper_overlay/flipper_overlay.dart';
@@ -46,6 +44,23 @@ abstract final class _PreviewColors {
   static const blueTint = Color(0xFFEFF6FF);
   static const blue = Color(0xFF2563EB);
 }
+
+/// Amounts and ids: the app font with even-width digits, like
+/// [PosTokens.posMonoStyle], not a monospace face.
+TextStyle _figures({
+  double? fontSize,
+  FontWeight? fontWeight,
+  Color? color,
+  double? letterSpacing,
+  double? height,
+}) => TextStyle(
+  fontSize: fontSize,
+  fontWeight: fontWeight,
+  color: color,
+  letterSpacing: letterSpacing,
+  height: height,
+  fontFeatures: const [FontFeature.tabularFigures()],
+);
 
 class _PreviewStatus {
   const _PreviewStatus({
@@ -155,7 +170,7 @@ class _RefundState extends ConsumerState<Refund> {
               Text(
                 subtitle,
                 textAlign: TextAlign.center,
-                style: GoogleFonts.outfit(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 0.6,
@@ -310,9 +325,9 @@ class _PreviewHeader extends StatelessWidget {
       children: [
         Text(
           context.flipperL10n.refundTransactionTitle,
-          style: GoogleFonts.outfit(
+          style: TextStyle(
             fontSize: 20,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
             letterSpacing: -0.2,
             color: _PreviewColors.ink1,
           ),
@@ -368,9 +383,9 @@ class _StatusBadge extends StatelessWidget {
           const SizedBox(width: 7),
           Text(
             status.label,
-            style: GoogleFonts.outfit(
+            style: TextStyle(
               fontSize: 11,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               letterSpacing: 0.4,
               color: status.foreground,
             ),
@@ -417,7 +432,7 @@ class _AmountHero extends StatelessWidget {
         children: [
           Text(
             currency,
-            style: FlipperFonts.mono(
+            style: _figures(
               fontSize: 18,
               fontWeight: FontWeight.w600,
               color: _PreviewColors.ink3,
@@ -426,7 +441,7 @@ class _AmountHero extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             amount,
-            style: FlipperFonts.mono(
+            style: _figures(
               fontSize: 48,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.03,
@@ -504,7 +519,7 @@ class _TransactionIdPillState extends State<_TransactionIdPill> {
                         ? context.flipperL10n.refundCopied
                         : context.flipperL10n.transactionId,
                     key: ValueKey(_copied),
-                    style: GoogleFonts.outfit(
+                    style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                       color: _copied
@@ -519,7 +534,7 @@ class _TransactionIdPillState extends State<_TransactionIdPill> {
                     widget.shortId,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: FlipperFonts.mono(
+                    style: _figures(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                       color: _copied
@@ -728,7 +743,7 @@ class _PayerLine extends StatelessWidget {
                 children: [
                   TextSpan(
                     text: '${context.flipperL10n.paidBy} ',
-                    style: GoogleFonts.outfit(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w500,
                       color: _PreviewColors.ink3,
@@ -736,7 +751,7 @@ class _PayerLine extends StatelessWidget {
                   ),
                   TextSpan(
                     text: payerName,
-                    style: GoogleFonts.outfit(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
                       color: _PreviewColors.ink1,
@@ -745,7 +760,7 @@ class _PayerLine extends StatelessWidget {
                   if (differsFromCustomer)
                     TextSpan(
                       text: '  · ${context.flipperL10n.refundPayerDiffers}',
-                      style: GoogleFonts.outfit(
+                      style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
                         color: _PreviewColors.pendingInk,
@@ -819,7 +834,7 @@ class _BreakdownRow extends StatelessWidget {
       children: [
         Text(
           label,
-          style: GoogleFonts.outfit(
+          style: TextStyle(
             fontSize: emphasize ? 15 : 13.5,
             fontWeight: emphasize ? FontWeight.w700 : FontWeight.w500,
             color: emphasize ? _PreviewColors.ink1 : _PreviewColors.ink2,
@@ -828,7 +843,7 @@ class _BreakdownRow extends StatelessWidget {
         const Spacer(),
         Text(
           value,
-          style: FlipperFonts.mono(
+          style: _figures(
             fontSize: emphasize ? 16 : 14,
             fontWeight: FontWeight.w700,
             color: emphasize ? _PreviewColors.loss : _PreviewColors.ink1,
@@ -935,7 +950,7 @@ class _RefundActionButton extends StatelessWidget {
                             label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.outfit(
+                            style: TextStyle(
                               fontSize: 15.5,
                               fontWeight: FontWeight.w700,
                               color: Colors.white,
@@ -982,7 +997,7 @@ class _ExchangeButton extends StatelessWidget {
               const SizedBox(width: 9),
               Text(
                 context.flipperL10n.exchangeItemButton,
-                style: GoogleFonts.outfit(
+                style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
                   color: _PreviewColors.blue,
@@ -1033,7 +1048,7 @@ class _PrintCopyButton extends StatelessWidget {
                       const SizedBox(width: 9),
                       Text(
                         context.flipperL10n.refundPrintCopy,
-                        style: GoogleFonts.outfit(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
                           color: _PreviewColors.ink2,

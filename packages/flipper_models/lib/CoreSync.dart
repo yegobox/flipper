@@ -251,12 +251,15 @@ class CoreSync extends AiStrategyImpl
   Future<void> assignCustomerToTransaction({
     required Customer customer,
     required ITransaction transaction,
+    bool includeTin = true,
   }) async {
     try {
       transaction.customerId = customer.id;
       transaction.customerName = customer.custNm;
-      final tin = customer.custTin?.trim() ?? '';
-      transaction.customerTin = tin.isEmpty ? null : tin;
+      if (includeTin) {
+        final tin = customer.custTin?.trim() ?? '';
+        transaction.customerTin = tin.isEmpty ? null : tin;
+      }
       transaction.customerPhone = customer.telNo;
       transaction.currentSaleCustomerPhoneNumber = customer.telNo;
       await repository.upsert<ITransaction>(transaction);

@@ -1,4 +1,6 @@
+import 'package:flipper_dashboard/services/sale_exchange_service.dart';
 import 'package:flipper_dashboard/services/transaction_refund_service.dart';
+import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:talker_flutter/talker_flutter.dart';
@@ -26,11 +28,20 @@ ITransaction _sale({String? customerTin, bool? purchaseCodeSkipped}) =>
       purchaseCodeSkipped: purchaseCodeSkipped,
     );
 
-TransactionRefundService _service({required bool required}) =>
-    TransactionRefundService(
-      talker: Talker(),
-      purchaseCodeRequired: () async => required,
-    );
+class _NoExchanges extends SaleExchangeService {
+  @override
+  Future<bool> hasExchanges(ITransaction original) async => false;
+}
+
+TransactionRefundService _service({
+  required bool required,
+  bool ebmWillSign = true,
+}) => TransactionRefundService(
+  talker: Talker(),
+  exchange: _NoExchanges(),
+  purchaseCodeRequired: () async => required,
+  ebmWillSign: () async => ebmWillSign,
+);
 
 void main() {
   test('a TIN sale asks for the code while the branch requires it', () async {
@@ -68,6 +79,97 @@ void main() {
         ),
         isTrue,
       );
+    },
+  );
+
+  test('a phone saved as the TIN never asks', () async {
+    // Field report: the customer's TIN field held her phone, 783054874.
+    expect(
+      await _service(
+        required: true,
+      ).needsPurchaseCodeFor(_sale(customerTin: '783054874')),
+      isFalse,
+    );
+    expect(
+      await _service(required: true).needsPurchaseCodeFor(
+        _sale(customerTin: '783054874', purchaseCodeSkipped: false),
+      ),
+      isFalse,
+    );
+  });
+
+  test('a training sale never asks, even with a TIN on it', () async {
+    final training = _sale(customerTin: '999941411')..receiptType = 'TS';
+    expect(
+      await _service(required: true).needsPurchaseCodeFor(training),
+      isFalse,
+    );
+    training.purchaseCodeSkipped = false;
+    expect(
+      await _service(required: true).needsPurchaseCodeFor(training),
+      isFalse,
+    );
+  });
+
+  test('never asks when EBM will not sign the refund', () async {
+    // Pay skips the code when EBM won't sign; the refund and copy match it.
+    expect(
+      await _service(
+        required: true,
+        ebmWillSign: false,
+      ).needsPurchaseCodeFor(_sale(customerTin: '999941411')),
+      isFalse,
+    );
+    expect(
+      await _service(required: true, ebmWillSign: false).needsPurchaseCodeFor(
+        _sale(customerTin: '999941411', purchaseCodeSkipped: false),
+      ),
+      isFalse,
+    );
+  });
+
+  test('a signing state the caller settled wins over the lookup', () async {
+    // The lookup maps any failure to "won't sign"; the RRA refund path
+    // already knows it signs, so the code is still asked for.
+    expect(
+      await _service(required: true, ebmWillSign: false).needsPurchaseCodeFor(
+        _sale(customerTin: '999941411'),
+        ebmWillSign: true,
+      ),
+      isTrue,
+    );
+  });
+
+  test(
+    'an RRA refund asks for the code even if the signing lookup failed',
+    () async {
+      final sale = _sale(customerTin: '999941411')
+        ..status = 'completed'
+        ..receiptType = 'NS';
+      var asked = false;
+      await expectLater(
+        _service(required: true, ebmWillSign: false).execute(
+          request: TransactionRefundRequest(
+            transaction: sale,
+            refundAmount: 3000,
+            reason: '05',
+            method: 'CASH',
+          ),
+          ebmOn: true,
+          requestPurchaseCode: () async {
+            asked = true;
+            return false;
+          },
+        ),
+        throwsA(
+          isA<TransactionRefundException>().having(
+            (e) => e.message,
+            'message',
+            FlipperL10n.current.refundPurchaseCodeRequired,
+          ),
+        ),
+      );
+      expect(asked, isTrue);
     },
   );
 
