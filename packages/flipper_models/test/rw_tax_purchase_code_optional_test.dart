@@ -126,6 +126,41 @@ void main() {
     });
   });
 
+  group('purchaseCodeRequiredFor a sale', () {
+    test('a sale follows the branch now, not a shape a failed sign left', () {
+      // A first attempt recorded "skipped" in memory, RRA failed, and the
+      // branch has since turned the code back on: the retry asks for it.
+      final retried = _sale(purchaseCodeSkipped: true);
+      for (final type in ['NS', 'TS', 'PS']) {
+        expect(
+          purchaseCodeRequiredFor(retried, _ebm(), receiptType: type),
+          isTrue,
+        );
+      }
+      expect(
+        purchaseCodeRequiredFor(
+          _sale(purchaseCodeSkipped: false),
+          _ebm(purchaseCodeRequired: false),
+          receiptType: 'NS',
+        ),
+        isFalse,
+      );
+    });
+
+    test('a refund or copy still follows the sale', () {
+      for (final type in ['NR', 'CR', 'TR', 'CS']) {
+        expect(
+          purchaseCodeRequiredFor(
+            _sale(purchaseCodeSkipped: true),
+            _ebm(),
+            receiptType: type,
+          ),
+          isFalse,
+        );
+      }
+    });
+  });
+
   group('recordPurchaseCodeShape', () {
     test('receipt-only TIN sale is recorded as skipped', () {
       final sale = _sale();
