@@ -16498,6 +16498,11 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   }
 
   @override
+  String incomingOrdersBulkSummary(int approved, int attention, int failed) {
+    return '$approved byemejwe · $attention bikeneye kurebwa · $failed byanze';
+  }
+
+  @override
   String get incomingOrdersNoApprovePermission =>
       'Nta burenganzira ufite bwo kwemeza ibyatumijwe';
 

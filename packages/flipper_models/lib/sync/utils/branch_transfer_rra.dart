@@ -81,13 +81,22 @@ String userFacingBranchTransferRraFailure([Object? error]) {
 /// locally only.
 bool branchRequiresTransferRra(Ebm? branchEbm) => branchEbm?.isEbmOn == true;
 
+/// Legs the receiving branch posts (`04`, and `16` taking a duplicate back).
+bool isReceiverLeg(String kind) =>
+    kind == TransferRraLeg.inKind || kind == TransferRraLeg.reverseKind;
+
 /// The RRA field that holds [kind]'s legs on a `stock_requests` document.
 String transferLegField(String kind) =>
-    kind == TransferRraLeg.inKind ? 'rraInLegs' : 'rraOutLegs';
+    isReceiverLeg(kind) ? 'rraInLegs' : 'rraOutLegs';
 
-/// The legs of [kind] already on [request].
+/// The legs of [kind]'s side already on [request].
 List<TransferRraLeg> transferLegsOf(InventoryRequest request, String kind) =>
-    kind == TransferRraLeg.inKind ? request.rraInLegs : request.rraOutLegs;
+    isReceiverLeg(kind) ? request.rraInLegs : request.rraOutLegs;
+
+/// Legs being posted by this app right now, so two sweeps (or a sweep and a
+/// Receive) never post the same leg at once on one device. Other devices are
+/// kept off by the [TransferRraLeg.posting] lease saved before each post.
+final Set<String> _legsInFlight = <String>{};
 
 /// The SAR number an `in` leg links to: the newest out leg that sent any of
 /// [itemIds], else the newest out leg, else none.
@@ -111,9 +120,15 @@ Future<TransferRraLeg?> openTransferRraLeg({
   required InventoryRequest request,
   required String kind,
   required List<TransferRraLegLine> lines,
+
+  /// A fixed id makes the leg idempotent (`in_<batch>`, `rev_<claim>`).
+  String? id,
+
+  /// For a reverse leg: the `04` it takes back.
+  int? orgSarNo,
   @visibleForTesting Future<Sar> Function(String branchId)? nextBranchSar,
 }) async {
-  final branchId = kind == TransferRraLeg.inKind
+  final branchId = isReceiverLeg(kind)
       ? request.subBranchId
       : request.mainBranchId;
   if (branchId == null || branchId.isEmpty) return null;
@@ -141,13 +156,18 @@ Future<TransferRraLeg?> openTransferRraLeg({
           ));
 
   return TransferRraLeg(
-    id: const Uuid().v4(),
+    id: id ?? const Uuid().v4(),
     kind: kind,
     branchId: branchId,
     sarNo: sar.sarNo,
-    orgSarNo: kind == TransferRraLeg.inKind
-        ? linkedOutSarNo(request, moved.map((l) => l.itemId))
-        : null,
+    orgSarNo: switch (kind) {
+      TransferRraLeg.inKind => linkedOutSarNo(
+        request,
+        moved.map((l) => l.itemId),
+      ),
+      TransferRraLeg.reverseKind => orgSarNo,
+      _ => null,
+    },
     lines: moved,
   );
 }
@@ -175,7 +195,11 @@ Future<TransferRraLeg> postTransferRraLeg({
 
   try {
     final isIn = leg.kind == TransferRraLeg.inKind;
-    final otherBranchId = isIn ? request.mainBranchId : request.subBranchId;
+    final isReverse = leg.kind == TransferRraLeg.reverseKind;
+    final atReceiver = isIn || isReverse;
+    final otherBranchId = atReceiver
+        ? request.mainBranchId
+        : request.subBranchId;
 
     final resolvedBusinessId = businessId ?? ProxyService.box.getBusinessId();
     if (resolvedBusinessId == null || resolvedBusinessId.isEmpty) {
@@ -242,10 +266,14 @@ Future<TransferRraLeg> postTransferRraLeg({
         bhFId: ownBhfId,
         sarTyCd: isIn
             ? StockInOutType.stockMovementIn
+            : isReverse
+            ? StockInOutType.adjustmentOut
             : StockInOutType.stockMovementOut,
         isStockIn: isIn,
         customerName: isIn
             ? 'Stock received from $otherLabel'
+            : isReverse
+            ? 'Duplicate receipt from $otherLabel'
             : 'Stock transfer to $otherLabel',
         custTin: tin,
         custBhfId: otherBhfId,
@@ -256,11 +284,14 @@ Future<TransferRraLeg> postTransferRraLeg({
         totalAmount: totalAmount,
         remark: isIn
             ? 'Stock received from branch $otherLabel'
+            : isReverse
+            ? 'Duplicate receipt taken back (transfer from $otherLabel)'
             : 'Stock transfer to branch $otherLabel',
         ocrnDt: now,
         sarNo: leg.sarNo.toString(),
-        // orgSarNo: an out leg links to itself; an in leg to the out leg.
-        invoiceNumber: isIn ? (leg.orgSarNo ?? 0) : leg.sarNo,
+        // orgSarNo: an out leg links to itself, an in leg to the out leg, a
+        // reverse leg to the in leg it takes back.
+        invoiceNumber: atReceiver ? (leg.orgSarNo ?? 0) : leg.sarNo,
         URI: taxUrl,
       ),
     );
@@ -335,28 +366,75 @@ Future<void> saveTransferRraLeg({
   );
 }
 
-/// Opens, saves, posts and saves one leg. Returns [BranchTransferRraResult.skipped]
+/// Posts [leg] unless another post of it is under way, here (in-process) or
+/// on another device (a [TransferRraLeg.posting] lease). The lease is saved
+/// before posting; the outcome replaces it. Returns the leg as it now stands.
+Future<TransferRraLeg> _postGuarded({
+  required InventoryRequest request,
+  required TransferRraLeg leg,
+  String? businessId,
+  Future<Ebm?> Function(String businessId)? resolveEbm,
+  Future<Variant?> Function(String id)? resolveVariant,
+}) async {
+  if (leg.isSynced) return leg;
+  final now = DateTime.now().toUtc();
+  if (leg.isLeased(now) || !_legsInFlight.add(leg.id)) return leg;
+  try {
+    await saveTransferRraLeg(
+      requestId: request.id,
+      leg: leg.copyWith(status: TransferRraLeg.posting, attemptedAt: now),
+    );
+    final posted = await postTransferRraLeg(
+      request: request,
+      leg: leg,
+      businessId: businessId,
+      resolveEbm: resolveEbm,
+      resolveVariant: resolveVariant,
+    );
+    await saveTransferRraLeg(requestId: request.id, leg: posted);
+    return posted;
+  } finally {
+    _legsInFlight.remove(leg.id);
+  }
+}
+
+/// Opens, saves and posts one leg. Returns [BranchTransferRraResult.skipped]
 /// when this side is not on EBM.
+///
+/// With an [id] it is idempotent: a leg with that id already on the request
+/// is posted again if it has not gone through, never opened twice.
 Future<BranchTransferRraResult> reportTransferLeg({
   required InventoryRequest request,
   required String kind,
   required List<TransferRraLegLine> lines,
+  String? id,
+  int? orgSarNo,
 }) async {
   try {
-    final leg = await openTransferRraLeg(
-      request: request,
-      kind: kind,
-      lines: lines,
-    );
+    final existing = id == null
+        ? null
+        : transferLegsOf(request, kind).where((l) => l.id == id).firstOrNull;
+    final leg =
+        existing ??
+        await openTransferRraLeg(
+          request: request,
+          kind: kind,
+          lines: lines,
+          id: id,
+          orgSarNo: orgSarNo,
+        );
     if (leg == null) return BranchTransferRraResult.skipped;
+    if (existing == null) {
+      await saveTransferRraLeg(requestId: request.id, leg: leg);
+    }
 
-    await saveTransferRraLeg(requestId: request.id, leg: leg);
-    final posted = await postTransferRraLeg(request: request, leg: leg);
-    await saveTransferRraLeg(requestId: request.id, leg: posted);
+    final posted = await _postGuarded(request: request, leg: leg);
     return BranchTransferRraResult(
       attempted: true,
       succeeded: posted.isSynced,
-      message: posted.isSynced ? null : posted.error,
+      message: posted.isSynced || posted.status == TransferRraLeg.posting
+          ? null
+          : posted.error,
     );
   } catch (e, s) {
     talker.error('BranchTransferRra $kind report failed', e, s);
@@ -369,8 +447,9 @@ Future<BranchTransferRraResult> reportTransferLeg({
 }
 
 /// Re-posts this branch's legs that never reached RRA (pending or failed),
-/// with their stored SAR numbers. Out legs are re-sent by the sender, in legs
-/// by the receiver. Returns how many legs are synced now.
+/// with their stored SAR numbers. Out legs are re-sent by the sender, in and
+/// reverse legs by the receiver. A leg another sweep is posting (its lease has
+/// not run out) is left alone. Returns how many legs are synced now.
 ///
 /// [requests] limits the sweep to those (a "Retry EBM sync" button on one
 /// request); by default it covers this branch's recent requests.
@@ -391,14 +470,13 @@ Future<int> retryPendingTransferLegs({
     for (final request in list) {
       for (final leg in [...request.rraOutLegs, ...request.rraInLegs]) {
         if (leg.isSynced || leg.branchId != branchId) continue;
-        final posted = await postTransferRraLeg(
+        final posted = await _postGuarded(
           request: request,
           leg: leg,
           businessId: businessId,
           resolveEbm: resolveEbm,
           resolveVariant: resolveVariant,
         );
-        await saveTransferRraLeg(requestId: request.id, leg: posted);
         if (posted.isSynced) synced++;
       }
     }

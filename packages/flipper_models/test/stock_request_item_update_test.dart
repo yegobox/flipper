@@ -113,8 +113,24 @@ void main() {
       fields: {
         'receiptRequired': true,
         'destVariants': {'line-1': 'vDst'},
-        'receipts': {
-          'line-1': {'received': 2, 'lost': 1},
+        // Two receives of line-1, by two devices, each in its own field.
+        'rc_a1': {
+          'line': 'line-1',
+          'received': 1,
+          'lost': 1,
+          'device': 'd1',
+          'batch': 'b1',
+          'at': '2026-12-02T09:00:00.000Z',
+          'credited': true,
+        },
+        'rc_b2': {
+          'line': 'line-1',
+          'received': 1,
+          'lost': 0,
+          'device': 'd2',
+          'batch': 'b2',
+          'at': '2026-12-02T09:05:00.000Z',
+          'credited': true,
         },
         'receivedAt': '2026-12-02T10:00:00.000Z',
         'receivedBy': 'u1',
@@ -143,6 +159,7 @@ void main() {
     expect(r.destVariants, {'line-1': 'vDst'});
     expect(r.receipts['line-1']!.received, 2);
     expect(r.receipts['line-1']!.lost, 1);
+    expect(r.receiptClaims.map((c) => c.device), ['d1', 'd2']);
     expect(r.receivedAt, DateTime.utc(2026, 12, 2, 10));
     expect(r.receivedBy, 'u1');
     expect(r.rraOutLegs.single.sarNo, 10);

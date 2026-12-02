@@ -16617,6 +16617,11 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   }
 
   @override
+  String incomingOrdersBulkSummary(int approved, int attention, int failed) {
+    return '$approved approuvée(s) · $attention à vérifier · $failed en échec';
+  }
+
+  @override
   String get incomingOrdersNoApprovePermission =>
       'Vous n\'avez pas l\'autorisation d\'approuver les commandes';
 

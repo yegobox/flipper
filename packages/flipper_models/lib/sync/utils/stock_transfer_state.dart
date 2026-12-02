@@ -72,7 +72,8 @@ extension StockTransferDocFields on InventoryRequest {
         for (final e in (data['destVariants'] as Map).entries)
           if (e.value != null) e.key.toString(): e.value.toString(),
     };
-    receipts = TransferLineReceipt.parseAll(data['receipts']);
+    receiptClaims = TransferReceiptClaim.parseDocument(data);
+    receipts = TransferReceiptClaim.aggregate(receiptClaims);
     receivedAt = data['receivedAt'] == null
         ? null
         : DateTime.tryParse(data['receivedAt'].toString());
@@ -104,6 +105,22 @@ String transferDisplayStatus(InventoryRequest request) =>
     ? RequestStatus.inTransit
     : (request.status ?? RequestStatus.pending);
 
+/// Whether [request] belongs under the status tab [filter], judged the way
+/// its chip is ([transferDisplayStatus]) rather than by the stored status.
+///
+/// - **In transit**: anything still on the road, whatever its stored status.
+/// - **A stored status** (Approved, Fulfilled, ...): that status and nothing
+///   on the road, so an approved transfer in transit shows under In transit,
+///   not twice.
+/// - **Pending** (everything open) and **all**: no further filter.
+///
+/// The query narrows by stored status first ([stockRequestStatusClause]);
+/// this settles what the query cannot compute.
+bool matchesTransferTab(InventoryRequest request, String filter) {
+  if (filter == 'all' || filter == RequestStatus.pending) return true;
+  return transferDisplayStatus(request) == filter;
+}
+
 /// The ` AND …` status clause of a `stock_requests` query.
 ///
 /// [filter] is `'all'`, a stored status (bound as `:status`),
@@ -128,4 +145,29 @@ String stockRequestStatusClause(
       " OR status = '${RequestStatus.processing}'"
       "${openIncludesPartial ? " OR status = '${RequestStatus.partiallyApproved}'" : ''}"
       "${openIncludesInTransit ? " OR (status = '${RequestStatus.approved}' AND receiptRequired = true)" : ''})";
+}
+
+/// Claims that came second for units another device already received.
+///
+/// Per line, claims are taken oldest first (every device sorts the same way)
+/// until the units sent are used up; the rest are duplicates. Each one is
+/// taken back only by the device that wrote it.
+List<TransferReceiptClaim> duplicateTransferClaims(InventoryRequest request) {
+  final sent = {
+    for (final item in request.transactionItems ?? const <TransactionItem>[])
+      item.id: item.quantityApproved ?? 0,
+  };
+  final used = <String, int>{};
+  final duplicates = <TransferReceiptClaim>[];
+  for (final claim in request.receiptClaims) {
+    if (claim.voided) continue;
+    final units = claim.received + claim.lost;
+    final soFar = used[claim.lineId] ?? 0;
+    if (soFar + units > (sent[claim.lineId] ?? 0)) {
+      duplicates.add(claim);
+    } else {
+      used[claim.lineId] = soFar + units;
+    }
+  }
+  return duplicates;
 }

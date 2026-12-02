@@ -895,7 +895,7 @@ mixin CapellaStockMixin implements StockInterface {
         () => [
           for (final item in queryResult.items)
             inventoryRequestFromDitto(Map<String, dynamic>.from(item.value)),
-        ],
+        ].where((r) => matchesTransferTab(r, filter)).toList(),
       ),
     );
     feed.cancelObserver = observer.cancel;
@@ -982,7 +982,7 @@ mixin CapellaStockMixin implements StockInterface {
         () => [
           for (final item in queryResult.items)
             inventoryRequestFromDitto(Map<String, dynamic>.from(item.value)),
-        ],
+        ].where((r) => matchesTransferTab(r, filter)).toList(),
       ),
     );
     feed.cancelObserver = observer.cancel;
@@ -1092,6 +1092,7 @@ mixin CapellaStockMixin implements StockInterface {
           (item) =>
               inventoryRequestFromDitto(Map<String, dynamic>.from(item.value)),
         )
+        .where((r) => matchesTransferTab(r, status))
         .toList();
 
     if (bounded) {

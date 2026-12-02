@@ -48,7 +48,11 @@ class InventoryRequest {
   /// at dispatch so the receiving device never needs the sender's variants.
   Map<String, String> destVariants;
 
-  /// Receiver-owned: request line id -> what arrived / was lost.
+  /// Receiver-owned: every receive, one `rc_<id>` field each, oldest first.
+  List<TransferReceiptClaim> receiptClaims;
+
+  /// Request line id -> what arrived / was lost: the total of the
+  /// [receiptClaims] that stand.
   Map<String, TransferLineReceipt> receipts;
   DateTime? receivedAt;
   String? receivedBy;
@@ -102,6 +106,7 @@ class InventoryRequest {
     this.receiptRequired,
     Map<String, String>? destVariants,
     Map<String, TransferLineReceipt>? receipts,
+    List<TransferReceiptClaim>? receiptClaims,
     this.receivedAt,
     this.receivedBy,
     List<TransferRraLeg>? rraOutLegs,
@@ -120,6 +125,7 @@ class InventoryRequest {
   }) : id = id ?? const Uuid().v4(),
        destVariants = destVariants ?? {},
        receipts = receipts ?? {},
+       receiptClaims = receiptClaims ?? [],
        rraOutLegs = rraOutLegs ?? [],
        rraInLegs = rraInLegs ?? [];
 
@@ -154,6 +160,7 @@ class InventoryRequest {
       receiptRequired: receiptRequired,
       destVariants: Map.of(destVariants),
       receipts: Map.of(receipts),
+      receiptClaims: List.of(receiptClaims),
       receivedAt: receivedAt,
       receivedBy: receivedBy,
       rraOutLegs: List.of(rraOutLegs),
