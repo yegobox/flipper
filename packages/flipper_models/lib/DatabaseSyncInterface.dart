@@ -760,6 +760,10 @@ abstract class DatabaseSyncInterface extends AiStrategy
     required String requestId,
     required String transactionItemId,
     int? quantityApproved,
+
+    /// Added to the stored quantityApproved, read inside the same
+    /// read-modify-write, so a second approval never overwrites the first.
+    int? addQuantityApproved,
     int? quantityRequested,
     bool? ignoreForReport,
   });

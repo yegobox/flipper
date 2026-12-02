@@ -34,12 +34,32 @@ mixin StockRequestApprovalLogic {
   }) async {
     var loadingVisible = false;
     try {
+      // Re-read before moving stock: a second device, a double tap or the bulk
+      // bar may already have approved this request, and the copy on screen can
+      // carry stale quantityApproved values.
+      final fresh = (await _capella.requests(
+        requestId: request.id,
+      )).firstOrNull;
+      if (fresh != null && !isApprovableRequestStatus(fresh.status)) {
+        if (context.mounted) {
+          _showSnackBar(
+            message: context.flipperL10n.stockApprovalAlreadyHandled,
+            context: context,
+            isError: true,
+          );
+        }
+        return false;
+      }
+      if (!context.mounted) return false;
+
       _showLoadingDialog(context);
       loadingVisible = true;
 
       // Prefer embedded stock_request items (source of truth for approval qty).
       // Table rows may lag or omit quantityRequested until linked fully.
-      List<TransactionItem> items = _resolveRequestItemsForApproval(request);
+      List<TransactionItem> items = _resolveRequestItemsForApproval(
+        fresh ?? request,
+      );
 
       if (items.isEmpty) {
         final fromTable = await ProxyService.getStrategy(
@@ -236,11 +256,14 @@ mixin StockRequestApprovalLogic {
       }
 
       final double availableStock = variant.stock?.currentStock ?? 0;
-      final int requestedQuantity = _requestedQty(item);
+      final int requestedQuantity = _remainingQty(item);
 
       int approvedQuantity;
       if (quantity != null) {
         approvedQuantity = quantity.toInt();
+        if (approvedQuantity > requestedQuantity) {
+          approvedQuantity = requestedQuantity;
+        }
         if (approvedQuantity > availableStock) {
           approvedQuantity = availableStock.toInt();
           if (context.mounted) {
@@ -306,6 +329,14 @@ mixin StockRequestApprovalLogic {
     final requested = item.quantityRequested ?? item.qty.round();
     return requested < 1 ? 0 : requested;
   }
+
+  /// What is still left to approve on [item]. Every approval works from this,
+  /// never from the full request, so approving a partly approved request again
+  /// moves only the rest.
+  int _remainingQty(TransactionItem item) => remainingToApprove(
+    requested: _requestedQty(item),
+    approved: item.quantityApproved ?? 0,
+  );
 
   /// [variant] lets callers pass an already-resolved variant to avoid a
   /// redundant Capella round-trip; when null it is fetched.
@@ -392,9 +423,9 @@ mixin StockRequestApprovalLogic {
       }
 
       final double availableStock = v.stock?.currentStock ?? 0;
-      final int requestedQuantity = _requestedQty(item);
-      final int approvedQuantity = availableStock >= requestedQuantity
-          ? requestedQuantity
+      final int remaining = _remainingQty(item);
+      final int approvedQuantity = availableStock >= remaining
+          ? remaining
           : availableStock.toInt();
       if (approvedQuantity <= 0) return null;
 
@@ -404,8 +435,8 @@ mixin StockRequestApprovalLogic {
         request: request,
         requestedVariant: v,
       );
-      item.quantityApproved = approvedQuantity;
-      item.quantityRequested ??= requestedQuantity;
+      item.quantityApproved = (item.quantityApproved ?? 0) + approvedQuantity;
+      item.quantityRequested ??= _requestedQty(item);
       return line;
     } catch (e, s) {
       talker.error('Error in _approveItem', e, s);
@@ -498,7 +529,9 @@ mixin StockRequestApprovalLogic {
 
       // Send SMS notification to requester (never pop navigator here).
       try {
-        final requesterBranchId = request.branch?.id ?? request.subBranchId;
+        // subBranchId is always the requester; request.branch is the sender in
+        // the requester's own lists.
+        final requesterBranchId = request.subBranchId ?? request.branch?.id;
         if (requesterBranchId != null && requesterBranchId.isNotEmpty) {
           final requesterConfig =
               await SmsNotificationService.getBranchSmsConfig(
@@ -716,7 +749,7 @@ mixin StockRequestApprovalLogic {
     // Initialize the quantity when building the card
     if (approvedQuantities[index] == null) {
       approvedQuantities[index] = _calculateInitialValueAsInt(
-        requested: item.quantityRequested ?? 0,
+        requested: _remainingQty(item),
         available: variant.stock!.currentStock!,
       );
     }
@@ -763,6 +796,7 @@ mixin StockRequestApprovalLogic {
               onChanged: (value) => _updateApprovedQuantity(
                 value: value,
                 availableStock: variant.stock!.currentStock!,
+                remaining: _remainingQty(item),
                 approvedQuantities: approvedQuantities,
                 index: index,
               ),
@@ -829,11 +863,14 @@ mixin StockRequestApprovalLogic {
   void _updateApprovedQuantity({
     required String value,
     required double availableStock,
+    required int remaining,
     required List<int?> approvedQuantities,
     required int index,
   }) {
     final int? approvedQty = int.tryParse(value);
-    if (approvedQty != null && approvedQty <= availableStock) {
+    if (approvedQty != null &&
+        approvedQty <= availableStock &&
+        approvedQty <= remaining) {
       approvedQuantities[index] = approvedQty;
     }
   }
@@ -855,7 +892,8 @@ mixin StockRequestApprovalLogic {
 
       // Process each item individually
       for (int i = 0; i < items.length; i++) {
-        if (approvedQuantities[i] != null) {
+        // A line set to 0 is left for later; moving 0 units used to throw.
+        if ((approvedQuantities[i] ?? 0) > 0) {
           final TransactionItem item = items[i];
           final int approvedQuantity =
               approvedQuantities[i]!; // Correctly use the approved quantity from the dialog
@@ -893,6 +931,7 @@ mixin StockRequestApprovalLogic {
     required InventoryRequest request,
     Variant? requestedVariant,
   }) async {
+    if (approvedQuantity <= 0) return null;
     try {
       final Variant? reqVariant =
           requestedVariant ?? await _capella.getVariant(id: item.variantId!);
@@ -924,10 +963,8 @@ mixin StockRequestApprovalLogic {
         requestId: request.id,
         transactionItemId: item.id,
         ignoreForReport: false,
-        quantityApproved: approvedQuantity,
+        addQuantityApproved: approvedQuantity,
       );
-
-      if (approvedQuantity <= 0) return null;
 
       // Non-VAT / non-EBM destinations are local-only — no RRA StockIO / masters.
       final destEbm = await _capella.ebm(
@@ -1095,7 +1132,8 @@ mixin StockRequestApprovalLogic {
       variantId: variant.id,
       newVariantId: newVariantId,
       sourceBranchId: sourceBranch.id,
-      destinationBranchId: request.branch!.id,
+      // The lookup above uses subBranchId; request.branch can be the sender.
+      destinationBranchId: request.subBranchId!,
     );
 
     await _capella.create<VariantBranch>(data: variantBranch);
@@ -1187,4 +1225,18 @@ class _PartialApprovalResult {
 
   final bool ok;
   final List<BranchTransferApprovedLine> lines;
+}
+
+/// Statuses a sender may still approve. Anything else (approved, rejected,
+/// voided, fulfilled) was handled already, maybe on another device.
+bool isApprovableRequestStatus(String? status) =>
+    status == null ||
+    status == RequestStatus.pending ||
+    status == RequestStatus.processing ||
+    status == RequestStatus.partiallyApproved;
+
+/// Units still to approve on a line: never negative.
+int remainingToApprove({required int requested, required int approved}) {
+  final left = requested - approved;
+  return left < 0 ? 0 : left;
 }

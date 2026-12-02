@@ -10157,6 +10157,12 @@ abstract class FlipperAppLocalizations {
   /// **'Failed to process approval'**
   String get stockApprovalProcessFailed;
 
+  /// No description provided for @stockApprovalAlreadyHandled.
+  ///
+  /// In en, this message translates to:
+  /// **'This request was already approved or closed'**
+  String get stockApprovalAlreadyHandled;
+
   /// No description provided for @exportDataTotalLabel.
   ///
   /// In en, this message translates to:

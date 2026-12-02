@@ -5857,6 +5857,10 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get stockApprovalProcessFailed => 'Failed to process approval';
 
   @override
+  String get stockApprovalAlreadyHandled =>
+      'This request was already approved or closed';
+
+  @override
   String get exportDataTotalLabel => 'Total:';
 
   @override

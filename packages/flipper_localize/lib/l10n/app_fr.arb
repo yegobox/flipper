@@ -1695,6 +1695,7 @@
     "stockApprovalChipValue": "{label} : {value}",
     "stockApprovalPleaseApproveOne": "Veuillez approuver au moins un article",
     "stockApprovalProcessFailed": "Échec du traitement de l'approbation",
+    "stockApprovalAlreadyHandled": "Cette demande a déjà été approuvée ou clôturée",
     "exportDataTotalLabel": "Total :",
     "exportDataTotal": "Total",
     "exportDataSheetStockRecount": "Recomptage du stock",

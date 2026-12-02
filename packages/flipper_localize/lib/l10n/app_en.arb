@@ -4553,6 +4553,7 @@
     },
     "stockApprovalPleaseApproveOne": "Please approve at least one item",
     "stockApprovalProcessFailed": "Failed to process approval",
+    "stockApprovalAlreadyHandled": "This request was already approved or closed",
     "exportDataTotalLabel": "Total:",
     "exportDataTotal": "Total",
     "exportDataSheetStockRecount": "Stock Recount",

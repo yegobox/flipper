@@ -3280,6 +3280,7 @@
   "stockApprovalChipValue": "{label}: {value}",
   "stockApprovalPleaseApproveOne": "Emeza nibura igicuruzwa kimwe",
   "stockApprovalProcessFailed": "Gutunganya kwemeza ntibyakunze",
+  "stockApprovalAlreadyHandled": "Iki cyifuzo cyamaze kwemezwa cyangwa gufungwa",
   "exportDataTotalLabel": "Igiteranyo:",
   "exportDataTotal": "Igiteranyo",
   "exportDataSheetStockRecount": "Kongera kubara ububiko",

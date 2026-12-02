@@ -3288,6 +3288,7 @@
   "stockApprovalChipValue": "{label}: {value}",
   "stockApprovalPleaseApproveOne": "Tafadhali idhinisha angalau bidhaa moja",
   "stockApprovalProcessFailed": "Imeshindwa kushughulikia uidhinishaji",
+  "stockApprovalAlreadyHandled": "Ombi hili tayari limeidhinishwa au kufungwa",
   "exportDataTotalLabel": "Jumla:",
   "exportDataTotal": "Jumla",
   "exportDataSheetStockRecount": "Kuhesabu hisa upya",

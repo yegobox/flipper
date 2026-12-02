@@ -5903,6 +5903,10 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get stockApprovalProcessFailed => 'Gutunganya kwemeza ntibyakunze';
 
   @override
+  String get stockApprovalAlreadyHandled =>
+      'Iki cyifuzo cyamaze kwemezwa cyangwa gufungwa';
+
+  @override
   String get exportDataTotalLabel => 'Igiteranyo:';
 
   @override

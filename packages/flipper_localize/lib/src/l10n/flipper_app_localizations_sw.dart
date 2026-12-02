@@ -5887,6 +5887,10 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       'Imeshindwa kushughulikia uidhinishaji';
 
   @override
+  String get stockApprovalAlreadyHandled =>
+      'Ombi hili tayari limeidhinishwa au kufungwa';
+
+  @override
   String get exportDataTotalLabel => 'Jumla:';
 
   @override

@@ -1,6 +1,7 @@
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_dashboard/features/incoming_orders/om_tokens.dart';
 import 'package:flipper_dashboard/providers/navigation_providers.dart';
+import 'package:flipper_dashboard/stockApprovalMixin.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/providers/selection_provider.dart';
 import 'package:flipper_services/constants.dart';
@@ -9,7 +10,7 @@ import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-class BulkActionBar extends HookConsumerWidget {
+class BulkActionBar extends HookConsumerWidget with StockRequestApprovalLogic {
   const BulkActionBar({Key? key}) : super(key: key);
 
   @override
@@ -71,13 +72,20 @@ class BulkActionBar extends HookConsumerWidget {
                   );
                   return;
                 }
-                for (final id in selectedIds) {
-                  await ProxyService.getStrategy(
+                // Run the real approval for each request, one at a time: it
+                // moves the stock and reports to RRA. Setting the status alone
+                // left every bulk-approved order with no stock moved.
+                for (final id in List.of(selectedIds)) {
+                  if (!context.mounted) break;
+                  final request = (await ProxyService.getStrategy(
                     Strategy.capella,
-                  ).updateStockRequest(
-                    stockRequestId: id,
-                    status: RequestStatus.approved,
-                  );
+                  ).requests(requestId: id)).firstOrNull;
+                  if (request == null || !context.mounted) continue;
+                  try {
+                    await approveRequest(request: request, context: context);
+                  } catch (_) {
+                    // approveRequest already showed the error; go on.
+                  }
                 }
                 ref.read(selectionProvider.notifier).deselectAll();
               },

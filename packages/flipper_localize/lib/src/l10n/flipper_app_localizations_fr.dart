@@ -5942,6 +5942,10 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       'Échec du traitement de l\'approbation';
 
   @override
+  String get stockApprovalAlreadyHandled =>
+      'Cette demande a déjà été approuvée ou clôturée';
+
+  @override
   String get exportDataTotalLabel => 'Total :';
 
   @override

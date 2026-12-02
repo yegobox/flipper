@@ -90,7 +90,7 @@ mixin CapellaStockMixin implements StockInterface {
             .toList(),
       );
 
-      final ditto = dittoService.dittoInstance;
+      final ditto = dittoHandle;
       if (ditto == null) {
         throw Exception('Ditto not initialized:004');
       }
@@ -800,7 +800,7 @@ mixin CapellaStockMixin implements StockInterface {
 
   @override
   Future<List<InventoryRequest>> requests({required String requestId}) async {
-    final ditto = dittoService.dittoInstance;
+    final ditto = dittoHandle;
     if (ditto == null) {
       throw Exception('Ditto not initialized:7');
     }
@@ -810,10 +810,12 @@ mixin CapellaStockMixin implements StockInterface {
       arguments: {'requestId': requestId},
     );
 
-    return result.items.map((item) {
-      final data = Map<String, dynamic>.from(item.value);
-      return _convertInventoryRequestFromDitto(data);
-    }).toList();
+    return [
+      for (final item in result.items)
+        _convertInventoryRequestFromDitto(
+          Map<String, dynamic>.from(item.value as Map),
+        ),
+    ];
   }
 
   @override
@@ -835,11 +837,11 @@ mixin CapellaStockMixin implements StockInterface {
     final arguments = {'branchId': branchId, 'status': filter, 'limit': limit};
 
     // Add status filter if provided
-    // When 'pending' is selected, include both 'pending' and 'processing' orders
-    // so that orders in production remain visible (with modified UI)
+    // When 'pending' is selected, include 'pending', 'processing' (in
+    // production, modified UI) and 'partiallyApproved' (lines still to send).
     if (filter == RequestStatus.pending) {
       query +=
-          " AND (status = '${RequestStatus.pending}' OR status = '${RequestStatus.processing}')";
+          " AND (status = '${RequestStatus.pending}' OR status = '${RequestStatus.processing}' OR status = '${RequestStatus.partiallyApproved}')";
     } else if (filter != 'all') {
       query += ' AND status = :status';
     }
@@ -1317,7 +1319,7 @@ mixin CapellaStockMixin implements StockInterface {
     String? deliveryNote,
     String? orderNote,
   }) async {
-    final ditto = dittoService.dittoInstance;
+    final ditto = dittoHandle;
     if (ditto == null) {
       talker.error('Ditto not initialized:9');
       return;
@@ -1356,10 +1358,14 @@ mixin CapellaStockMixin implements StockInterface {
     required String requestId,
     required String transactionItemId,
     int? quantityApproved,
+
+    /// Added to the stored quantityApproved, read inside the same
+    /// read-modify-write, so a second approval never overwrites the first.
+    int? addQuantityApproved,
     int? quantityRequested,
     bool? ignoreForReport,
   }) async {
-    final ditto = dittoService.dittoInstance;
+    final ditto = dittoHandle;
     if (ditto == null) {
       talker.error('Ditto not initialized:10');
       throw Exception('Ditto not initialized:10');
@@ -1383,12 +1389,18 @@ mixin CapellaStockMixin implements StockInterface {
       );
 
       bool itemFound = false;
+      int? approvedTotal = quantityApproved;
       final updatedItems = transactionItems.map((item) {
         final itemMap = Map<String, dynamic>.from(item);
         if (itemMap['id'] == transactionItemId) {
           itemFound = true;
           if (quantityApproved != null) {
             itemMap['quantityApproved'] = quantityApproved;
+          }
+          if (addQuantityApproved != null && addQuantityApproved != 0) {
+            final stored = (itemMap['quantityApproved'] as num?)?.toInt() ?? 0;
+            approvedTotal = stored + addQuantityApproved;
+            itemMap['quantityApproved'] = approvedTotal;
           }
           if (quantityRequested != null) {
             itemMap['qty'] = quantityRequested;
@@ -1416,11 +1428,11 @@ mixin CapellaStockMixin implements StockInterface {
           arguments: {'qty': quantityRequested, 'id': transactionItemId},
         );
       }
-      if (quantityApproved != null) {
+      if (approvedTotal != null) {
         await ditto.store.execute(
           'UPDATE transaction_items SET quantityApproved = :quantityApproved WHERE _id = :id',
           arguments: {
-            'quantityApproved': quantityApproved,
+            'quantityApproved': approvedTotal,
             'id': transactionItemId,
           },
         );
