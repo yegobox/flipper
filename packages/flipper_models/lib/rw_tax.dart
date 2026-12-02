@@ -1846,6 +1846,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
           transaction,
           purchaseCodeRequired: purchaseCodeRequired,
           purchaseCode: code,
+          customer: customer,
         );
       }
       json = addFieldIfCondition(
@@ -1887,10 +1888,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
   }) {
     // A phone saved as the TIN (older customers) is no TIN: RRA rejects it,
     // so the buyer goes out like a walk-in.
-    final tin = rraBuyerTin(
-      transaction.customerTin,
-      phone: transaction.customerPhone ?? customer?.telNo,
-    );
+    final tin = rraBuyerTinOf(transaction, customer);
     if (!purchaseCodeRequired &&
         transaction.customerId != null &&
         tin != null) {
@@ -2346,18 +2344,30 @@ bool purchaseCodeRequiredFor(
 
 const _saleReceiptTypes = {'NS', 'TS', 'PS'};
 
+/// The buyer TIN saveSales carries for [transaction], or null when it has
+/// none RRA would accept. A TIN equal to the customer's or the sale's phone is
+/// no TIN, whichever holds it, the same check Pay makes before asking for the
+/// purchase code.
+String? rraBuyerTinOf(ITransaction transaction, Customer? customer) =>
+    rraBuyerTin(
+      transaction.customerTin,
+      phone: customer?.telNo,
+      otherPhone: transaction.customerPhone,
+    );
+
 /// Remembers on a sale how RRA gets the buyer: [ITransaction.purchaseCodeSkipped]
 /// is `true` for the receipt-only TIN shape and `false` when the purchase code
-/// is sent. A sale without a TIN, or one that has no code to send (the buyer
-/// is not attached at all), is left null. `updateTransaction` persists it with
-/// the receipt numbers.
+/// is sent. A sale without a buyer TIN RRA accepts ([rraBuyerTinOf], the TIN
+/// [RWTax.addFieldIfCondition] sends), or one that has no code to send (the
+/// buyer is not attached at all), is left null. `updateTransaction` persists it
+/// with the receipt numbers.
 void recordPurchaseCodeShape(
   ITransaction transaction, {
   required bool purchaseCodeRequired,
   String? purchaseCode,
+  Customer? customer,
 }) {
-  final tin = transaction.customerTin?.trim() ?? '';
-  if (tin.isEmpty) return;
+  if (rraBuyerTinOf(transaction, customer) == null) return;
   if (!purchaseCodeRequired) {
     transaction.purchaseCodeSkipped = true;
   } else if (purchaseCode != null) {
