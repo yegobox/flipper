@@ -15,9 +15,11 @@ import 'package:flipper_routing/app.locator.dart';
 import 'package:flipper_routing/app.dialogs.dart';
 import 'package:supabase_models/sync/ditto_sync_coordinator.dart';
 import 'package:supabase_models/brick/repository/local_storage.dart';
+
 import 'locator.dart';
 import 'proxy.dart';
 import 'setting_service.dart';
+
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flipper_web/core/secrets.dart';
@@ -745,8 +747,7 @@ class AppService with ListenableServiceMixin {
       // with the correct account (e.g., the one whose phone has a + prefix).
       if (businesses.isEmpty) {
         throw SessionException(
-          term:
-              'No businesses found for this user account. Please sign in again.',
+          term: 'No businesses found for this user account. Please sign in again.',
         );
       }
 

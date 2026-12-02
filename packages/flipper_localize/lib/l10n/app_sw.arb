@@ -2679,6 +2679,8 @@
   "adminTicketReviewSubtitle": "Hitaji idhini ya mkaguzi na makabidhiano ya msimamizi wa hisa kabla tiketi iliyolipwa haijakamilika",
   "adminSaleExchangeTitle": "Kubadilisha bidhaa",
   "adminSaleExchangeSubtitle": "Ruhusu wateja kurudisha bidhaa kutoka mauzo yaliyokamilika na kuchukua nyingine. Hisa, mauzo na hesabu zinabaki sahihi.",
+  "adminOwnBranchesOnlyTitle": "Onyesha matawi yangu pekee",
+  "adminOwnBranchesOnlySubtitle": "Unapoagiza bidhaa, onyesha matawi ya biashara hii pekee. Zima ili kupata pia matawi ya biashara nyingine kwenye Flipper.",
   "exchangeItemButton": "Badilisha bidhaa",
   "exchangeStepOf": "Hatua {step} kati ya {total}",
   "exchangeBringingBackTitle": "Mteja anarudisha nini?",
