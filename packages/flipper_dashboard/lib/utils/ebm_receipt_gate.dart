@@ -42,19 +42,28 @@ Future<bool> ebmWillSignReceipt() async {
 /// Supabase `ebms.purchase_code_required` (server-owned, set in the
 /// dashboard). When it is false Flipper never asks for the code: not on a sale,
 /// an exchange, a refund or a copy. `RWTax` then sends the TIN only in
-/// `receipt.custTin`. Anything unknown (no branch, no EBM row, a failed
-/// lookup) keeps asking, as before.
+/// `receipt.custTin`. Anything unknown (no branch, no EBM row, a failed or
+/// slow lookup) keeps asking, as before.
+///
+/// Reads the cached row (`fetchRemote: false`): Pay and the exchange call
+/// [ebmWillSignReceipt] first, which just refreshed it from Supabase. The
+/// timeout keeps a cache miss on a dead network from holding the till.
 Future<bool> branchRequiresPurchaseCode() async {
   try {
     final branchId = _branchId();
     if (branchId == null) return true;
-    final ebm = await _capella().ebm(branchId: branchId);
+    final ebm = await _capella()
+        .ebm(branchId: branchId, fetchRemote: false)
+        .timeout(purchaseCodeLookupTimeout);
     return ebm?.requiresPurchaseCode ?? true;
   } catch (e, s) {
     talker.error('Failed to resolve purchase-code requirement', e, s);
     return true;
   }
 }
+
+/// How long [branchRequiresPurchaseCode] waits before falling back to asking.
+const purchaseCodeLookupTimeout = Duration(seconds: 3);
 
 String? _branchId() => ProxyService.box.getBranchId();
 

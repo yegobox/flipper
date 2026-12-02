@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:fake_async/fake_async.dart';
 import 'package:flipper_dashboard/utils/ebm_receipt_gate.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
@@ -120,34 +123,44 @@ void main() {
 
   // Server-owned `ebms.purchase_code_required`: off skips the dialog.
   group('branchRequiresPurchaseCode', () {
+    // The gate reads the cached row; ebmWillSignReceipt refreshed it.
+    void cached(Future<Ebm?> Function() answer) => when(
+      () => capella.ebm(branchId: _branchId, fetchRemote: false),
+    ).thenAnswer((_) => answer());
+
     test('required by default (flag unset on the EBM row)', () async {
+      cached(() async => _ebm());
       expect(await branchRequiresPurchaseCode(), isTrue);
     });
 
     test('not required when the branch turned it off', () async {
-      when(
-        () => capella.ebm(branchId: _branchId),
-      ).thenAnswer((_) async => _ebm()..purchaseCodeRequired = false);
-
+      cached(() async => _ebm()..purchaseCodeRequired = false);
       expect(await branchRequiresPurchaseCode(), isFalse);
+      verifyNever(() => capella.ebm(branchId: _branchId));
     });
 
     test(
       'still required with no EBM row, no branch or a failed lookup',
       () async {
-        when(
-          () => capella.ebm(branchId: _branchId),
-        ).thenAnswer((_) async => null);
+        cached(() async => null);
         expect(await branchRequiresPurchaseCode(), isTrue);
 
-        when(
-          () => capella.ebm(branchId: _branchId),
-        ).thenThrow(Exception('offline'));
+        cached(() async => throw Exception('offline'));
         expect(await branchRequiresPurchaseCode(), isTrue);
 
         when(() => box.getBranchId()).thenReturn(null);
         expect(await branchRequiresPurchaseCode(), isTrue);
       },
     );
+
+    test('a lookup that never answers falls back to asking', () {
+      fakeAsync((clock) {
+        cached(() => Completer<Ebm?>().future);
+        bool? result;
+        branchRequiresPurchaseCode().then((v) => result = v);
+        clock.elapse(purchaseCodeLookupTimeout + const Duration(seconds: 1));
+        expect(result, isTrue);
+      });
+    });
   });
 }
