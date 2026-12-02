@@ -29,6 +29,7 @@ import 'package:flipper_models/sync/utils/branch_ebm_identity.dart';
 import 'package:flipper_models/sync/utils/rra_bcd.dart';
 import 'package:flipper_models/sync/utils/combo_stock_lines.dart';
 import 'package:flipper_models/sync/utils/rra_stock_reporting.dart';
+import 'package:flipper_models/domain/party/party_validation.dart';
 import 'package:flipper_models/sync/utils/pos_catalog_stock_filter.dart';
 import 'package:flipper_models/tax_api.dart';
 import 'package:flipper_models/sync/capella/reference_data_ditto.dart';
@@ -1884,26 +1885,26 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     String? purchaseCode,
     bool purchaseCodeRequired = true,
   }) {
-    final tin = transaction.customerTin;
+    // A phone saved as the TIN (older customers) is no TIN: RRA rejects it,
+    // so the buyer goes out like a walk-in.
+    final tin = rraBuyerTin(
+      transaction.customerTin,
+      phone: transaction.customerPhone ?? customer?.telNo,
+    );
     if (!purchaseCodeRequired &&
         transaction.customerId != null &&
-        tin != null &&
-        tin.isNotEmpty) {
+        tin != null) {
       json[custTinKey] = null;
       json[prcOrdCd] = null;
       json[custNmKey] = _buyerName(transaction, customer);
       json['receipt'][custTinKey] = tin;
       return json;
     }
-    if (transaction.customerId != null &&
-        purchaseCode != null &&
-        transaction.customerTin != null &&
-        transaction.customerTin!.isNotEmpty) {
-      json[custTinKey] = transaction.customerTin;
+    if (transaction.customerId != null && purchaseCode != null && tin != null) {
+      json[custTinKey] = tin;
       json[custNmKey] = _buyerName(transaction, customer);
       json[prcOrdCd] = purchaseCode;
-      json['receipt'][custTinKey] =
-          transaction.customerTin ?? customer?.custTin;
+      json['receipt'][custTinKey] = tin;
     }
     return json;
   }

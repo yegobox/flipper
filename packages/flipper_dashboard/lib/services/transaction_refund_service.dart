@@ -5,6 +5,7 @@ import 'package:flipper_dashboard/utils/ebm_receipt_gate.dart';
 import 'package:flipper_dashboard/utils/sale_stock_deduction.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/SyncStrategy.dart';
+import 'package:flipper_models/domain/party/party_validation.dart';
 import 'package:flipper_models/sync/shift_sync.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/mixins/TaxController.dart';
@@ -79,8 +80,12 @@ class TransactionRefundService {
   /// recorded follows the branch's current setting. Like Pay, it never asks
   /// when EBM won't sign the refund.
   Future<bool> needsPurchaseCodeFor(ITransaction transaction) async {
-    final tin = transaction.customerTin?.trim() ?? '';
-    if (tin.isEmpty) return false;
+    // A phone saved as the TIN (older customers) is no TIN.
+    final tin = rraBuyerTin(
+      transaction.customerTin,
+      phone: transaction.customerPhone,
+    );
+    if (tin == null) return false;
     // A training refund is not fiscal: RWTax signs it without the buyer's
     // TIN or code, so a training sale never asks (older ones included).
     if (transaction.receiptType?.trim().toUpperCase() == 'TS') return false;

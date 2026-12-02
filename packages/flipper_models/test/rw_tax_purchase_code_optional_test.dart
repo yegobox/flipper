@@ -99,6 +99,26 @@ void main() {
     expect(json['receipt']['custMblNo'], '0788123456');
   });
 
+  test('a phone saved as the TIN goes out like a walk-in', () {
+    // Field report: receipt.custTin '783054874' (the buyer's phone) made RRA
+    // answer 910 "Must be a valid TIN" on a training refund.
+    for (final required in [true, false]) {
+      final json = tax.addFieldIfCondition(
+        json: _payload(),
+        transaction: _sale(customerTin: '783054874'),
+        purchaseCode: '123456',
+        purchaseCodeRequired: required,
+      );
+      expect(json.containsKey('custTin'), isFalse, reason: 'req=$required');
+      expect(json.containsKey('prcOrdCd'), isFalse, reason: 'req=$required');
+      expect(
+        json['receipt'].containsKey('custTin'),
+        isFalse,
+        reason: 'req=$required',
+      );
+    }
+  });
+
   group('purchaseCodeRequiredFor', () {
     test('a new or older sale follows the branch', () {
       expect(purchaseCodeRequiredFor(_sale(), _ebm()), isTrue);

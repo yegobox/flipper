@@ -8,6 +8,7 @@ import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_dashboard/utils/ebm_receipt_gate.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/domain/party/party_validation.dart';
 import 'package:flipper_models/helpers/sale_exchange.dart';
 import 'package:flipper_services/payment_methods.dart';
 import 'package:flutter/material.dart';
@@ -189,8 +190,12 @@ class _SaleExchangeFlowState extends State<SaleExchangeFlow> {
   }
 
   Future<void> _checkPurchaseCode() async {
-    final tin = widget.transaction.customerTin?.trim() ?? '';
-    if (tin.isEmpty) return;
+    // A phone saved as the TIN (older customers) is no TIN.
+    final tin = rraBuyerTin(
+      widget.transaction.customerTin,
+      phone: widget.transaction.customerPhone,
+    );
+    if (tin == null) return;
     // The return is signed the way the sale was; an older sale follows the
     // branch's current setting.
     final skipped = widget.transaction.purchaseCodeSkipped;

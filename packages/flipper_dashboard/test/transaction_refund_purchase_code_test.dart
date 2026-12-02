@@ -74,6 +74,22 @@ void main() {
     },
   );
 
+  test('a phone saved as the TIN never asks', () async {
+    // Field report: the customer's TIN field held her phone, 783054874.
+    expect(
+      await _service(
+        required: true,
+      ).needsPurchaseCodeFor(_sale(customerTin: '783054874')),
+      isFalse,
+    );
+    expect(
+      await _service(required: true).needsPurchaseCodeFor(
+        _sale(customerTin: '783054874', purchaseCodeSkipped: false),
+      ),
+      isFalse,
+    );
+  });
+
   test('a training sale never asks, even with a TIN on it', () async {
     final training = _sale(customerTin: '999941411')..receiptType = 'TS';
     expect(
