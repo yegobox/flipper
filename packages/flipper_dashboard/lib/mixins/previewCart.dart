@@ -2137,9 +2137,12 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
       // sells to a TIN without the code: RWTax puts the TIN only in
       // `receipt.custTin`.
       // A phone saved as the TIN (older customers) is no TIN: never ask.
+      // Both phones, as RWTax.addFieldIfCondition checks them, so a TIN this
+      // skips is never sent to RRA either.
       final buyerTin = rraBuyerTin(
         effectiveTin,
-        phone: liveCustomer?.telNo ?? transaction.customerPhone,
+        phone: liveCustomer?.telNo,
+        otherPhone: transaction.customerPhone,
       );
       final needsPurchaseCode =
           buyerTin != null &&
