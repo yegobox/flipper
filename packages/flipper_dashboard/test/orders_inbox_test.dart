@@ -5,8 +5,7 @@ import 'package:flipper_dashboard/features/incoming_orders/desktop/orders_reques
 import 'package:flipper_dashboard/features/incoming_orders/mobile/orders_inbox_detail.dart';
 import 'package:flipper_dashboard/features/incoming_orders/mobile/orders_inbox_host.dart';
 import 'package:flipper_dashboard/features/incoming_orders/mobile/orders_inbox_view.dart';
-import 'package:flipper_dashboard/features/incoming_orders/widgets/action_row.dart'
-    show voidSmsRequesterBranchId;
+import 'package:flipper_dashboard/features/incoming_orders/widgets/action_row.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_providers.dart';
 import 'package:flipper_dashboard/providers/navigation_providers.dart';
 import 'package:flipper_localize/flipper_localize.dart';
@@ -43,15 +42,16 @@ TransactionItem _line({int requested = 5, int? approved}) => TransactionItem(
 final _now = DateTime.now();
 
 /// Asked by Remera (B) of Kimironko (A), waiting for approval.
-InventoryRequest _pending() => InventoryRequest(
-  id: 'req-pending-0001',
-  mainBranchId: 'A',
-  subBranchId: 'B',
-  branchId: 'B',
-  status: RequestStatus.pending,
-  createdAt: _now,
-  transactionItems: [_line()],
-);
+InventoryRequest _pending({String status = RequestStatus.pending}) =>
+    InventoryRequest(
+      id: 'req-pending-0001',
+      mainBranchId: 'A',
+      subBranchId: 'B',
+      branchId: 'B',
+      status: status,
+      createdAt: _now,
+      transactionItems: [_line()],
+    );
 
 /// Sent by Kimironko, not yet received at Remera.
 InventoryRequest _inTransit({DateTime? createdAt}) => InventoryRequest(
@@ -308,6 +308,96 @@ void main() {
         const AsyncValue.data([]),
       ]);
       expect(data.value!.toApprove, hasLength(1));
+    });
+  });
+
+  test('in production is still this branch\'s to approve', () {
+    final producing = _pending(status: RequestStatus.processing);
+    expect(
+      ordersNextStep(l10n, producing, isIncoming: true),
+      l10n.incomingOrdersApprove,
+    );
+    final b = sortOrdersInbox(
+      incomingOpen: [producing],
+      incomingInTransit: const [],
+      outgoingOpen: const [],
+    );
+    expect(b.toApprove, hasLength(1));
+    expect(b.waiting, isEmpty);
+  });
+
+  group('in production', () {
+    final producing = _pending(status: RequestStatus.processing);
+
+    Future<void> pumpRow(WidgetTester tester) async {
+      phone(tester);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sideMenuShowIncomingOrdersProvider.overrideWithValue(true),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: FlipperLocalizationDelegates.delegates,
+            supportedLocales: FlipperLocalizationDelegates.supportedLocales,
+            home: Scaffold(
+              body: ActionRow(request: producing, phoneFooter: true),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    bool enabled(WidgetTester tester, String label) {
+      final button = find.ancestor(
+        of: find.text(label),
+        matching: find.byWidgetPredicate(
+          (w) => w is ButtonStyleButton || w is InkWell,
+        ),
+      );
+      final w = tester.widget(button.first);
+      return w is ButtonStyleButton
+          ? w.onPressed != null
+          : (w as InkWell).onTap != null;
+    }
+
+    testWidgets('Approve stays open next to Finish production', (tester) async {
+      await pumpRow(tester);
+      expect(find.text(l10n.incomingOrdersFinishProduction), findsOneWidget);
+      expect(find.text(l10n.incomingOrdersInProduction), findsNothing);
+      expect(enabled(tester, l10n.incomingOrdersApprove), isTrue);
+    });
+
+    testWidgets('Finish production says done only once it reads back', (
+      tester,
+    ) async {
+      when(
+        () => capella.updateStockRequest(
+          stockRequestId: any(named: 'stockRequestId'),
+          status: any(named: 'status'),
+        ),
+      ).thenAnswer((_) async {});
+      // The write did not land: still in production.
+      when(
+        () => capella.requests(requestId: any(named: 'requestId')),
+      ).thenAnswer((_) async => [producing]);
+      await pumpRow(tester);
+      await tester.tap(find.text(l10n.incomingOrdersFinishProduction));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(l10n.incomingOrdersFinishProductionFailed),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.incomingOrdersProductionFinished), findsNothing);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+
+      when(
+        () => capella.requests(requestId: any(named: 'requestId')),
+      ).thenAnswer((_) async => [_pending()]);
+      await tester.tap(find.text(l10n.incomingOrdersFinishProduction));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.incomingOrdersProductionFinished), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
     });
   });
 

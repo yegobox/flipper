@@ -42,7 +42,7 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('losing the shop while on Online falls back to Incoming', (
+  testWidgets('losing the shop while on Online falls back to Needs you', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1200, 2400);
@@ -92,6 +92,6 @@ void main() {
     await _settle(tester);
     expect(find.text('Online'), findsNothing);
     expect(find.byType(OnlineOrdersView), findsNothing);
-    expect(find.text('Received Orders'), findsOneWidget);
+    expect(find.text('Needs you'), findsOneWidget);
   });
 }

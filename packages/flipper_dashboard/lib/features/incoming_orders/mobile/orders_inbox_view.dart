@@ -5,6 +5,8 @@ import 'package:flipper_dashboard/features/incoming_orders/mobile/orders_inbox_d
 import 'package:flipper_dashboard/features/incoming_orders/om_tokens.dart';
 import 'package:flipper_dashboard/features/incoming_orders/widgets/bulk_action_bar.dart';
 import 'package:flipper_dashboard/features/incoming_orders/widgets/online_orders_view.dart';
+import 'package:flipper_dashboard/stockApprovalMixin.dart'
+    show isApprovableRequestStatus;
 import 'package:flipper_dashboard/features/transfer_handover/handover_kit.dart'
     show kTabular;
 import 'package:flipper_dashboard/theme/mpos_tokens.dart';
@@ -30,9 +32,8 @@ String? ordersNextStep(
   required bool isIncoming,
 }) {
   if (isIncoming) {
-    final status = request.status ?? RequestStatus.pending;
-    return status == RequestStatus.pending ||
-            status == RequestStatus.partiallyApproved
+    // In production still counts: the sender approves when it is ready.
+    return isApprovableRequestStatus(request.status)
         ? l10n.incomingOrdersApprove
         : null;
   }
@@ -117,11 +118,7 @@ OrdersInboxBuckets sortOrdersInbox({
 
   for (final r in incomingOpen) {
     if (!open.add(r.id)) continue;
-    final status = r.status ?? RequestStatus.pending;
-    final approvable =
-        status == RequestStatus.pending ||
-        status == RequestStatus.partiallyApproved;
-    (approvable ? toApprove : waiting).add(
+    (isApprovableRequestStatus(r.status) ? toApprove : waiting).add(
       OrdersInboxEntry(r, isIncoming: true),
     );
   }

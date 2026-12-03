@@ -105,8 +105,10 @@ class ActionRow extends ConsumerWidget
         );
         final voidDisabled =
             !canManageOrders || hasApprovedItems || isProcessing;
-        final approveDisabled =
-            !canManageOrders || isFullyApproved || isProcessing;
+        // Approve stays open while in production: the sender may send what
+        // it has whenever it is ready (approval accepts `processing`), and a
+        // Finish production that never lands must not leave it stuck.
+        final approveDisabled = !canManageOrders || isFullyApproved;
         final produceDisabled = !canManageOrders;
 
         return _ActionsBar(
@@ -130,9 +132,7 @@ class ActionRow extends ConsumerWidget
                   ? null
                   : () => _handleApproveRequest(context, ref, request),
               icon: Icons.check_circle_outline,
-              label: isProcessing
-                  ? l10n.incomingOrdersInProduction
-                  : l10n.incomingOrdersApprove,
+              label: l10n.incomingOrdersApprove,
               variant: _OmBtnVariant.primary,
               isDisabled: approveDisabled,
             ),
@@ -327,10 +327,19 @@ class ActionRow extends ConsumerWidget
   ) async {
     final l10n = context.flipperL10n;
     try {
-      await ProxyService.strategy.updateStockRequest(
+      final store = ProxyService.strategy;
+      await store.updateStockRequest(
         stockRequestId: request.id,
         status: RequestStatus.pending,
       );
+      // Only say it is done once the request reads back as no longer in
+      // production: the write can be skipped (no Ditto yet) without throwing.
+      final after = (await store.requests(requestId: request.id)).firstOrNull;
+      if (after?.status == RequestStatus.processing) {
+        throw StateError(
+          'request ${request.id} still processing after Finish production',
+        );
+      }
 
       final stringValue = ref.read(stringProvider);
       final search = stringValue?.isNotEmpty == true ? stringValue : null;
