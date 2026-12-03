@@ -53,6 +53,20 @@ export async function accessToken(sa, now = Math.floor(Date.now() / 1000)) {
   return body.access_token;
 }
 
+/** Whether `site`/`channel` exists. PATCH would create a missing channel,
+ * so a deploy that failed before creating it must not get one here. */
+export async function channelExists(site, channel, token) {
+  const res = await fetch(`${HOSTING}/sites/${site}/channels/${channel}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 404) return false;
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(`GET ${site}/${channel} failed (${res.status}): ${body.error?.message || 'unknown'}`);
+  }
+  return true;
+}
+
 /** Sets `site`/`channel` to keep one release. Returns the stored count. */
 export async function keepOneRelease(site, channel, token) {
   const url = `${HOSTING}/sites/${site}/channels/${channel}?updateMask=retainedReleaseCount`;
@@ -85,6 +99,10 @@ async function main() {
     return;
   }
   const token = process.env.FIREBASE_ACCESS_TOKEN || (await accessToken(serviceAccount()));
+  if (!(await channelExists(site, channel, token))) {
+    console.log(`::warning::preview retention skipped: ${site}/${channel} does not exist`);
+    return;
+  }
   const kept = await keepOneRelease(site, channel, token);
   console.log(`${site}/${channel} keeps ${kept} release(s)`);
 }
