@@ -1,4 +1,5 @@
 import 'package:flipper_dashboard/features/incoming_orders/mobile/orders_inbox_view.dart';
+import 'package:flipper_dashboard/features/incoming_orders/request_stock/request_stock_flow.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/providers/active_branch_provider.dart';
 import 'package:flipper_models/providers/orders_provider.dart';
@@ -100,6 +101,12 @@ class _OrdersPhoneInboxState extends ConsumerState<OrdersPhoneInbox> {
       onLoadMore: loadMore,
       onRefresh: refresh,
       onRetryBranch: () => ref.invalidate(activeBranchProvider),
+      onRequestStock: () async {
+        // A sent request waits on the other branch: show it there.
+        if (await openRequestStock(context) && mounted) {
+          setState(() => _picked = OrdersInboxTab.waiting);
+        }
+      },
     );
   }
 }

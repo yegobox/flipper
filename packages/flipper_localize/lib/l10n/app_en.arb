@@ -13993,6 +13993,86 @@
     "@ordersNothingDone": {
         "description": "Phone Orders inbox: empty Done tab"
     },
+    "requestStockAction": "Request stock",
+    "@requestStockAction": {
+        "description": "Phone Orders: button that starts a stock request to another branch"
+    },
+    "requestStockFromTitle": "Request stock from",
+    "@requestStockFromTitle": {
+        "description": "Request stock, step 1 title: pick the branch to ask"
+    },
+    "requestStockStep": "Step {step} of 3",
+    "@requestStockStep": {
+        "description": "Request stock: step counter under the title",
+        "placeholders": {
+            "step": {
+                "type": "int"
+            }
+        }
+    },
+    "requestStockNoneInStock": "None in stock",
+    "@requestStockNoneInStock": {
+        "description": "Request stock: the other branch has none of this product"
+    },
+    "requestStockAdd": "Add",
+    "@requestStockAdd": {
+        "description": "Request stock: add a product to the request"
+    },
+    "requestStockReview": "Review request",
+    "@requestStockReview": {
+        "description": "Request stock: button and title of the review step"
+    },
+    "requestStockNoteHint": "Note for {branch} (optional)",
+    "@requestStockNoteHint": {
+        "description": "Request stock: optional note field for the branch asked",
+        "placeholders": {
+            "branch": {
+                "type": "String"
+            }
+        }
+    },
+    "requestStockSend": "Send request",
+    "@requestStockSend": {
+        "description": "Request stock: send the request"
+    },
+    "requestStockSent": "Request sent to {branch}",
+    "@requestStockSent": {
+        "description": "Request stock: confirmation headline",
+        "placeholders": {
+            "branch": {
+                "type": "String"
+            }
+        }
+    },
+    "requestStockSentHint": "It waits under Waiting until {branch} approves it.",
+    "@requestStockSentHint": {
+        "description": "Request stock: confirmation, where the request now waits",
+        "placeholders": {
+            "branch": {
+                "type": "String"
+            }
+        }
+    },
+    "requestStockNoProducts": "No products found",
+    "@requestStockNoProducts": {
+        "description": "Request stock: catalogue search found nothing"
+    },
+    "requestStockFailed": "Could not send the request. Try again.",
+    "@requestStockFailed": {
+        "description": "Request stock: sending failed"
+    },
+    "requestStockDiscard": "Discard this request?",
+    "@requestStockDiscard": {
+        "description": "Request stock: leaving with products picked"
+    },
+    "requestStockDiscardYes": "Discard",
+    "@requestStockDiscardYes": {
+        "description": "Request stock: confirm leaving without sending"
+    },
+    "requestStockKeep": "Keep editing",
+    "@requestStockKeep": {
+        "description": "Request stock: stay on the request"
+    },
     "incomingOrdersOutgoing": "Outgoing",
     "incomingOrdersBranchNotFound": "Branch not found",
     "incomingOrdersBranchLoadFailed": "Could not load active branch",

@@ -184,6 +184,7 @@ class OrdersInboxView extends StatelessWidget {
     required this.onLoadMore,
     required this.onRefresh,
     required this.onRetryBranch,
+    this.onRequestStock,
   });
 
   final OrdersInboxTab tab;
@@ -197,6 +198,9 @@ class OrdersInboxView extends StatelessWidget {
   final VoidCallback onLoadMore;
   final VoidCallback onRefresh;
   final VoidCallback onRetryBranch;
+
+  /// Starts a stock request to another branch; no button when null.
+  final VoidCallback? onRequestStock;
 
   @override
   Widget build(BuildContext context) {
@@ -258,6 +262,14 @@ class OrdersInboxView extends StatelessWidget {
               ),
             ],
           ),
+          if (onRequestStock != null && tab != OrdersInboxTab.online)
+            Positioned(
+              right: 16,
+              bottom: 16,
+              child: SafeArea(
+                child: _RequestStockButton(onPressed: onRequestStock!),
+              ),
+            ),
           const Positioned(
             left: 0,
             right: 0,
@@ -265,6 +277,50 @@ class OrdersInboxView extends StatelessWidget {
             child: BulkActionBar(),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Brand-blue "Request stock", out of the way while rows are selected (the
+/// bulk bar takes the bottom then).
+class _RequestStockButton extends ConsumerWidget {
+  const _RequestStockButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final selecting = ref.watch(
+      selectionProvider.select((ids) => ids.isNotEmpty),
+    );
+    if (selecting) return const SizedBox.shrink();
+    return Material(
+      color: PosTokens.blue,
+      shape: const StadiumBorder(),
+      elevation: 3,
+      shadowColor: const Color(0x552563EB),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onPressed,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 22, 14),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.add_rounded, color: Colors.white, size: 22),
+              const SizedBox(width: 6),
+              Text(
+                context.flipperL10n.requestStockAction,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -16475,6 +16475,59 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get ordersNothingDone => 'Bado hakuna oda zilizokamilika';
 
   @override
+  String get requestStockAction => 'Omba bidhaa';
+
+  @override
+  String get requestStockFromTitle => 'Omba bidhaa kutoka';
+
+  @override
+  String requestStockStep(int step) {
+    return 'Hatua $step kati ya 3';
+  }
+
+  @override
+  String get requestStockNoneInStock => 'Hakuna kwenye stoo';
+
+  @override
+  String get requestStockAdd => 'Ongeza';
+
+  @override
+  String get requestStockReview => 'Kagua ombi';
+
+  @override
+  String requestStockNoteHint(String branch) {
+    return 'Ujumbe kwa $branch (si lazima)';
+  }
+
+  @override
+  String get requestStockSend => 'Tuma ombi';
+
+  @override
+  String requestStockSent(String branch) {
+    return 'Ombi limetumwa kwa $branch';
+  }
+
+  @override
+  String requestStockSentHint(String branch) {
+    return 'Litabaki kwenye «Zinasubiri» hadi $branch liidhinishe.';
+  }
+
+  @override
+  String get requestStockNoProducts => 'Hakuna bidhaa iliyopatikana';
+
+  @override
+  String get requestStockFailed => 'Imeshindwa kutuma ombi. Jaribu tena.';
+
+  @override
+  String get requestStockDiscard => 'Acha ombi hili?';
+
+  @override
+  String get requestStockDiscardYes => 'Acha';
+
+  @override
+  String get requestStockKeep => 'Endelea';
+
+  @override
   String get incomingOrdersOutgoing => 'Zinazotoka';
 
   @override

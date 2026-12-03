@@ -16529,6 +16529,59 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get ordersNothingDone => 'Nta byarangiye biraboneka';
 
   @override
+  String get requestStockAction => 'Saba ibicuruzwa';
+
+  @override
+  String get requestStockFromTitle => 'Saba ibicuruzwa kuri';
+
+  @override
+  String requestStockStep(int step) {
+    return 'Intambwe ya $step kuri 3';
+  }
+
+  @override
+  String get requestStockNoneInStock => 'Nta biri mu bubiko';
+
+  @override
+  String get requestStockAdd => 'Ongeraho';
+
+  @override
+  String get requestStockReview => 'Reba ubusabe';
+
+  @override
+  String requestStockNoteHint(String branch) {
+    return 'Ubutumwa kuri $branch (si ngombwa)';
+  }
+
+  @override
+  String get requestStockSend => 'Ohereza ubusabe';
+
+  @override
+  String requestStockSent(String branch) {
+    return 'Ubusabe bwoherejwe kuri $branch';
+  }
+
+  @override
+  String requestStockSentHint(String branch) {
+    return 'Buraguma muri «Birategereje» kugeza $branch bubwemeje.';
+  }
+
+  @override
+  String get requestStockNoProducts => 'Nta gicuruzwa kibonetse';
+
+  @override
+  String get requestStockFailed => 'Ntibyashobotse kohereza ubusabe. Ongera ugerageze.';
+
+  @override
+  String get requestStockDiscard => 'Ureke ubu busabe?';
+
+  @override
+  String get requestStockDiscardYes => 'Bireke';
+
+  @override
+  String get requestStockKeep => 'Komeza';
+
+  @override
   String get incomingOrdersOutgoing => 'Bisohoka';
 
   @override
