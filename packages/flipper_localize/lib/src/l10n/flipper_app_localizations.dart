@@ -10573,7 +10573,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @receivedPendingHint.
   ///
   /// In en, this message translates to:
-  /// **'Some lines are saved but not in stock yet. They are added the next time Orders opens.'**
+  /// **'Some lines are saved but not finished yet. Orders finishes them the next time it opens.'**
   String get receivedPendingHint;
 
   /// No description provided for @handoverErrorTooMany.

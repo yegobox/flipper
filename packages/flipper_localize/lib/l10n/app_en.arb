@@ -4752,7 +4752,7 @@
     "dispatchDriversFailed": "Couldn't load staff.",
     "transferCartChanged": "The cart changed while you were choosing. Check it and send again.",
     "receivedPendingTitle": "Received, stock pending",
-    "receivedPendingHint": "Some lines are saved but not in stock yet. They are added the next time Orders opens.",
+    "receivedPendingHint": "Some lines are saved but not finished yet. Orders finishes them the next time it opens.",
     "handoverErrorTooMany": "Too many wrong codes. Try again in {seconds}s.",
     "@handoverErrorTooMany": {
         "placeholders": {

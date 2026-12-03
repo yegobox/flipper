@@ -1,3 +1,4 @@
+import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/sync/capella/mixins/stock_mixin.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_models/brick/repository.dart';
@@ -96,6 +97,50 @@ void main() {
 
     expect(line('line-1')['quantityApproved'], 1);
     expect(ditto.store.docs('transaction_items').single['quantityApproved'], 1);
+  });
+
+  test('a resend under an id already sent leaves that request alone', () async {
+    // The supplier already acted on req-1 (partly approved, transfer state
+    // recorded). A late retry of the original send must not reset it.
+    await sync.updateStockRequestFields(
+      requestId: 'req-1',
+      fields: {
+        'receiptRequired': true,
+        'destVariants': {'line-1': 'vDst'},
+      },
+    );
+    final before = Map<String, dynamic>.from(
+      ditto.store.docs('stock_requests').single,
+    );
+    final rowsBefore = ditto.store
+        .docs('transaction_items')
+        .map(Map<String, dynamic>.from)
+        .toList();
+
+    final id = await sync.createStockRequest(
+      [
+        TransactionItem(
+          name: 'Tea',
+          qty: 5,
+          price: 60,
+          discount: 0,
+          prc: 60,
+          ttCatCd: 'B',
+        ),
+      ],
+      mainBranchId: 'A',
+      subBranchId: 'B',
+      requestId: 'req-1',
+    );
+
+    expect(id, 'req-1');
+    final after = ditto.store.docs('stock_requests').single;
+    expect(after, before, reason: 'status, quantities and transfer state kept');
+    expect(after['status'], 'partiallyApproved');
+    expect(
+      ditto.store.docs('transaction_items').map(Map<String, dynamic>.from),
+      rowsBefore,
+    );
   });
 
   test('requests() returns typed requests with their lines', () async {

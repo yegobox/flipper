@@ -1764,7 +1764,7 @@
     "dispatchDriversFailed": "Impossible de charger le personnel.",
     "transferCartChanged": "Le panier a changé pendant votre choix. Vérifiez-le et renvoyez.",
     "receivedPendingTitle": "Réceptionné, stock en attente",
-    "receivedPendingHint": "Certaines lignes sont enregistrées mais pas encore en stock. Elles seront ajoutées à la prochaine ouverture des Commandes.",
+    "receivedPendingHint": "Certaines lignes sont enregistrées mais pas encore finalisées. Elles seront finalisées à la prochaine ouverture des Commandes.",
     "handoverErrorTooMany": "Trop de codes erronés. Réessayez dans {seconds} s.",
     "handoverTypeCodeTitle": "Saisissez le code",
     "handoverTypeCodeHint": "Les 6 chiffres sur le téléphone de {name}",

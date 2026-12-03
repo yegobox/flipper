@@ -6162,7 +6162,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get receivedPendingHint =>
-      'Imirongo imwe yabitswe ariko ntiragera mu bubiko. Izongerwamo ubutaha Orders ifunguwe.';
+      'Imirongo imwe yabitswe ariko ntirarangira. Izarangizwa ubutaha Orders ifunguwe.';
 
   @override
   String handoverErrorTooMany(int seconds) {

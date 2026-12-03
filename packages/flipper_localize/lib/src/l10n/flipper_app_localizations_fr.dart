@@ -6211,7 +6211,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get receivedPendingHint =>
-      'Certaines lignes sont enregistrées mais pas encore en stock. Elles seront ajoutées à la prochaine ouverture des Commandes.';
+      'Certaines lignes sont enregistrées mais pas encore finalisées. Elles seront finalisées à la prochaine ouverture des Commandes.';
 
   @override
   String handoverErrorTooMany(int seconds) {

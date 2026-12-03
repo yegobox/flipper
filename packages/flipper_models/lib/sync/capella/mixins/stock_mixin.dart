@@ -10,6 +10,7 @@ import 'package:flipper_models/sync/ditto_observer_registry.dart';
 import 'package:flipper_models/sync/utils/stock_qty_milli.dart';
 import 'package:flipper_models/sync/utils/inventory_request_doc.dart';
 import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
+import 'package:flipper_models/sync/utils/stock_request_id.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_web/services/ditto_service.dart';
@@ -47,9 +48,15 @@ mixin CapellaStockMixin implements StockInterface {
   }) async {
     try {
       // A caller that may send the same request twice (a retry after a
-      // failure) passes its own id: the write below is an upsert, so the
-      // second send updates the request instead of making a duplicate.
-      final String id = requestId ?? const Uuid().v4();
+      // failure) passes its own id. If the first try did land, the retry
+      // returns it as it stands: rewriting it would reset the supplier's
+      // progress (status, approved and shipped quantities) under them.
+      final String id = stockRequestId(requestId);
+      if (requestId != null &&
+          (await requests(requestId: requestId)).isNotEmpty) {
+        talker.info('Stock request $requestId already sent; not sent again');
+        return requestId;
+      }
       final String? bhfId = await ProxyService.box.bhfId();
       int? tin = await effectiveTin(branchId: ProxyService.box.getBranchId()!);
 
