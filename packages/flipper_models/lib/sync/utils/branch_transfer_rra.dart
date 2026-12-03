@@ -13,6 +13,7 @@ import 'package:flipper_services/proxy.dart';
 import 'package:flipper_web/services/ditto_service.dart';
 import 'package:supabase_models/brick/models/sars.model.dart';
 import 'package:supabase_models/brick/repository.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import 'package:uuid/uuid.dart';
 
 /// Result of posting one transfer leg (never throws into callers).
@@ -622,8 +623,9 @@ Duration transferEbmConfirmTimeout = const Duration(seconds: 5);
 /// known and off, here and on the server. An unknown row (not synced to this
 /// device yet) records nothing: the next sweep asks again rather than lose a
 /// real `04`. The local row can be stale (the branch went on EBM on another
-/// device), so "off" is confirmed with one remote read before the drop; a
-/// failed or slow read drops nothing. Once dropped, the leg is never asked
+/// device), so "off" is confirmed with one server-only read
+/// ([serverBranchEbmOn]) before the drop; a failed, slow or empty read drops
+/// nothing. Once dropped, the leg is never asked
 /// about again, so that read happens once per leg.
 Future<void> _recordLegOffEbm({
   required InventoryRequest request,
@@ -639,19 +641,30 @@ Future<void> _recordLegOffEbm({
     fetchRemote: false,
   );
   if (ebm == null || branchRequiresTransferRra(ebm)) return;
-  final Ebm? confirmed;
+  // Only the server's answer counts: `ebm(fetchRemote: true)` falls back to
+  // the same cache when Supabase fails or has no row.
+  final bool? serverOn;
   try {
-    confirmed = await ProxyService.strategy
-        .ebm(branchId: branchId, fetchRemote: true)
-        .timeout(transferEbmConfirmTimeout);
+    serverOn = await serverBranchEbmOn(
+      branchId,
+    ).timeout(transferEbmConfirmTimeout);
   } catch (e) {
     talker.info('BranchTransferRra: $kind leg $id kept open, EBM unconfirmed');
     return;
   }
-  if (confirmed == null || branchRequiresTransferRra(confirmed)) return;
-  await saveTransferRraLeg(
-    requestId: request.id,
-    leg: TransferRraLeg(
+  if (serverOn != false) return;
+
+  // The read above can take seconds: another sweep may have opened, stored
+  // or posted this leg meanwhile (the branch went on EBM). Re-read and write
+  // the drop only if no leg with this id exists, in one step.
+  if (!_legsInFlight.add(id)) return;
+  try {
+    final capella = ProxyService.getStrategy(Strategy.capella);
+    final current = (await capella.requests(requestId: request.id)).firstOrNull;
+    if (current == null) return;
+    final legs = transferLegsOf(current, kind);
+    if (legs.any((l) => l.id == id)) return;
+    final dropped = TransferRraLeg(
       id: id,
       kind: kind,
       branchId: branchId,
@@ -659,8 +672,35 @@ Future<void> _recordLegOffEbm({
       lines: const [],
       status: TransferRraLeg.dropped,
       error: 'Branch not on EBM',
-    ),
-  );
+    );
+    await capella.updateStockRequestFields(
+      requestId: request.id,
+      fields: {
+        transferLegField(kind): [
+          for (final l in [...legs, dropped]) l.toMap(),
+        ],
+      },
+    );
+  } finally {
+    _legsInFlight.remove(id);
+  }
+}
+
+/// The branch's EBM switch as the server holds it: true on, false off, null
+/// when the server has no row. Never reads a cache; throws when Supabase
+/// cannot be reached.
+@visibleForTesting
+Future<bool?> Function(String branchId) serverBranchEbmOn =
+    _supabaseBranchEbmOn;
+
+Future<bool?> _supabaseBranchEbmOn(String branchId) async {
+  final row = await Supabase.instance.client
+      .from('ebms')
+      .select('ebm_enabled, vat_enabled')
+      .eq('branch_id', branchId)
+      .limit(1)
+      .maybeSingle();
+  return row == null ? null : ebmOnFromDoc(row);
 }
 
 /// Re-posts this branch's legs that never reached RRA (pending or failed),

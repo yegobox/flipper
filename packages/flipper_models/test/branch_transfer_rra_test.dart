@@ -458,6 +458,9 @@ void main() {
       );
 
       setUp(() {
+        final savedServer = serverBranchEbmOn;
+        addTearDown(() => serverBranchEbmOn = savedServer);
+        serverBranchEbmOn = (_) async => false;
         writes = [];
         stored = _request(outLegs: [_outLeg()]);
         when(
@@ -527,57 +530,87 @@ void main() {
         expect(tax.order, isEmpty);
       });
 
-      test(
-        'a stale local "off" row: the server says on, nothing dropped',
-        () async {
-          // Went on EBM on another device; this one still holds the old row.
+      void localOff() =>
           when(
-            () => db.ebm(branchId: 'branchB', fetchRemote: false),
+            () => db.ebm(
+              branchId: 'branchB',
+              fetchRemote: any(named: 'fetchRemote'),
+            ),
           ).thenAnswer(
             (_) async =>
                 _ebm(branchId: 'branchB', bhfId: '01', vatEnabled: false),
           );
-          when(
-            () => db.ebm(branchId: 'branchB', fetchRemote: true),
-          ).thenAnswer((_) async => _ebm(branchId: 'branchB', bhfId: '01'));
+
+      test(
+        'a stale local "off" row: the server says on, nothing dropped',
+        () async {
+          // Went on EBM on another device; this one still holds the old row.
+          localOff();
+          final asked = <String>[];
+          serverBranchEbmOn = (b) async {
+            asked.add(b);
+            return true;
+          };
 
           final result = await receive();
 
           expect(result.attempted, isFalse);
           expect(writes, isEmpty, reason: 'the 04 stays possible');
-          verify(
-            () => db.ebm(branchId: 'branchB', fetchRemote: true),
-          ).called(1);
+          expect(asked, ['branchB']);
         },
       );
 
-      test('the server read failing or slow drops nothing', () async {
-        final off = _ebm(branchId: 'branchB', bhfId: '01', vatEnabled: false);
-        when(
-          () => db.ebm(branchId: 'branchB', fetchRemote: false),
-        ).thenAnswer((_) async => off);
+      test('a failed server read never counts the cached "off"', () async {
+        // ebm(fetchRemote: true) falls back to the cache when Supabase
+        // fails, so it says "off" here too; only the server-only read counts.
+        localOff();
+        serverBranchEbmOn = (_) async => throw Exception('offline');
+        await receive();
+        expect(writes, isEmpty);
 
-        when(
-          () => db.ebm(branchId: 'branchB', fetchRemote: true),
-        ).thenThrow(Exception('offline'));
+        serverBranchEbmOn = (_) async => null; // no row on the server
         await receive();
         expect(writes, isEmpty);
 
         final saved = transferEbmConfirmTimeout;
         addTearDown(() => transferEbmConfirmTimeout = saved);
         transferEbmConfirmTimeout = const Duration(milliseconds: 20);
-        when(
-          () => db.ebm(branchId: 'branchB', fetchRemote: true),
-        ).thenAnswer((_) => Completer<Ebm?>().future);
-        await receive();
-        expect(writes, isEmpty);
-
-        when(
-          () => db.ebm(branchId: 'branchB', fetchRemote: true),
-        ).thenAnswer((_) async => null);
+        serverBranchEbmOn = (_) => Completer<bool?>().future;
         await receive();
         expect(writes, isEmpty);
       });
+
+      test(
+        'a leg opened while the server was read is not overwritten',
+        () async {
+          localOff();
+          // Another sweep opened, stored and posted in_b1 meanwhile.
+          final opened = TransferRraLeg(
+            id: 'in_b1',
+            kind: TransferRraLeg.inKind,
+            branchId: 'branchB',
+            sarNo: 201,
+            orgSarNo: 100,
+            status: TransferRraLeg.synced,
+            lines: lines,
+          );
+          serverBranchEbmOn = (_) async {
+            when(
+              () => db.requests(requestId: any(named: 'requestId')),
+            ).thenAnswer(
+              (_) async => [
+                _request(outLegs: [_outLeg()], inLegs: [opened]),
+              ],
+            );
+            return false;
+          };
+
+          final result = await receive();
+
+          expect(result.attempted, isFalse);
+          expect(writes, isEmpty, reason: 'the posted 04 stays as it is');
+        },
+      );
 
       test('an EBM row not on this device yet records nothing', () async {
         branchEbm('branchB', null);
