@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flipper_dashboard/features/transfer_handover/handover_kit.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_motion.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_nfc.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_tap_rings.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_providers.dart';
@@ -303,8 +304,10 @@ class _ShowCode extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(28, 28, 28, 22),
                 child: Column(
                   children: [
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 260),
+                    // A new code every step: the old one clears before the
+                    // new one settles, so a scan never meets a blend of two.
+                    HandoverSwap(
+                      fromScale: 0.94,
                       child: QrImageView(
                         key: ValueKey(payload),
                         data: payload,
@@ -321,8 +324,8 @@ class _ShowCode extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 22),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
+                    HandoverSwap(
+                      offset: 0.5,
                       child: Text(
                         '${code.substring(0, 3)} ${code.substring(3)}',
                         key: ValueKey(code),
@@ -351,7 +354,11 @@ class _ShowCode extends StatelessWidget {
                                   value: value,
                                   strokeWidth: 2.4,
                                   backgroundColor: PosTokens.line,
-                                  color: PosTokens.blue,
+                                  // Amber for the last seconds: a scan now
+                                  // may meet the next code.
+                                  color: left <= 5
+                                      ? MposTokens.warnAmber
+                                      : PosTokens.blue,
                                 ),
                           ),
                         ),
@@ -427,22 +434,28 @@ class _Delivered extends ConsumerWidget {
           const SizedBox(width: double.infinity),
           const HandoverCheckBadge(),
           const SizedBox(height: 20),
-          Text(
-            l10n.handoverDoneTitle,
-            style: const TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w800,
-              color: PosTokens.ink1,
-              letterSpacing: -0.4,
+          HandoverRiseIn(
+            delay: const Duration(milliseconds: 160),
+            child: Text(
+              l10n.handoverDoneTitle,
+              style: const TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+                color: PosTokens.ink1,
+                letterSpacing: -0.4,
+              ),
             ),
           ),
           const SizedBox(height: 6),
-          Text(
-            at == null
-                ? to
-                : l10n.handoverDoneSubtitle(to, DateFormat.Hm().format(at)),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 14, color: PosTokens.ink3),
+          HandoverRiseIn(
+            delay: const Duration(milliseconds: 230),
+            child: Text(
+              at == null
+                  ? to
+                  : l10n.handoverDoneSubtitle(to, DateFormat.Hm().format(at)),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 14, color: PosTokens.ink3),
+            ),
           ),
         ],
       ),

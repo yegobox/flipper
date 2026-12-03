@@ -265,6 +265,10 @@ class _HandoverCheckBadgeState extends State<HandoverCheckBadge>
     parent: _controller,
     curve: MposMotion.overshoot,
   );
+  late final Animation<double> _tick = CurvedAnimation(
+    parent: _controller,
+    curve: const Interval(0.25, 1, curve: Curves.easeOutBack),
+  );
   bool _started = false;
 
   @override
@@ -287,20 +291,55 @@ class _HandoverCheckBadgeState extends State<HandoverCheckBadge>
 
   @override
   Widget build(BuildContext context) {
-    return ScaleTransition(
-      scale: _scale,
-      child: Container(
-        width: widget.size,
-        height: widget.size,
-        decoration: const BoxDecoration(
-          color: MposTokens.gainTint,
-          shape: BoxShape.circle,
-        ),
-        child: Icon(
-          Icons.check_rounded,
-          size: widget.size * 0.52,
-          color: MposTokens.gain,
-        ),
+    final size = widget.size;
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          // A soft ring that leaves the badge as it lands.
+          AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              final t = Curves.easeOutCubic.transform(_controller.value);
+              if (t >= 1) return const SizedBox.shrink();
+              return IgnorePointer(
+                child: Container(
+                  width: size * (1 + 0.7 * t),
+                  height: size * (1 + 0.7 * t),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: MposTokens.gain.withValues(alpha: 0.35 * (1 - t)),
+                      width: 2,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+          ScaleTransition(
+            scale: _scale,
+            child: Container(
+              width: size,
+              height: size,
+              decoration: const BoxDecoration(
+                color: MposTokens.gainTint,
+                shape: BoxShape.circle,
+              ),
+              child: ScaleTransition(
+                // The tick lands a beat after the disc.
+                scale: _tick,
+                child: Icon(
+                  Icons.check_rounded,
+                  size: size * 0.52,
+                  color: MposTokens.gain,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -362,32 +401,45 @@ class DeliveryStagePill extends StatelessWidget {
         l10n.deliveryStageDelivered,
       ),
     };
-    return Container(
+    // A delivery moving on (ready → on the way → delivered) eases into its
+    // new colour and width instead of snapping.
+    final duration = MposMotion.reducedMotion(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 260);
+    return AnimatedContainer(
+      duration: duration,
+      curve: MposMotion.decelerate,
       height: 26,
       padding: const EdgeInsets.symmetric(horizontal: 11),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            label.toUpperCase(),
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.04 * 11.5,
-              color: fg,
+      child: AnimatedSize(
+        duration: duration,
+        curve: MposMotion.decelerate,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedContainer(
+              duration: duration,
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
             ),
-          ),
-        ],
+            const SizedBox(width: 6),
+            AnimatedDefaultTextStyle(
+              duration: duration,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.04 * 11.5,
+                color: fg,
+              ),
+              child: Text(label.toUpperCase()),
+            ),
+          ],
+        ),
       ),
     );
   }
