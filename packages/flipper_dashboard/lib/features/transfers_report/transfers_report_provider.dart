@@ -58,6 +58,8 @@ String transfersReportStatusLabel(FlipperAppLocalizations l10n, String status) {
       return l10n.transfersReportStatusFulfilled;
     case RequestStatus.voided:
       return l10n.transfersReportStatusVoided;
+    case RequestStatus.inTransit:
+      return l10n.transfersReportStatusInTransit;
     default:
       return status;
   }

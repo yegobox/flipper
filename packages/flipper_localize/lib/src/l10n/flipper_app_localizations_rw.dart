@@ -14163,6 +14163,17 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get transfersReportStatusVoided => 'Byahagaritswe';
 
   @override
+  String get transfersReportStatusInTransit => 'Biri mu nzira';
+
+  @override
+  String transfersReportLineReceipt(int received, int lost) {
+    return 'Byakiriwe $received · Byabuze $lost';
+  }
+
+  @override
+  String get transfersReportLostInTransit => 'Byabuze mu nzira';
+
+  @override
   String transfersReportItemCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -16300,6 +16311,9 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get incomingOrdersStatusVoided => 'Byasheshwe';
+
+  @override
+  String get incomingOrdersStatusInTransit => 'Biri mu nzira';
 
   @override
   String get incomingOrdersOrderNoteHeading => 'ICYITONDERWA KY\'IBYATUMIJWE';

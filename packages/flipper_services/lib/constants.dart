@@ -68,6 +68,10 @@ class RequestStatus {
   static const String fulfilled = 'fulfilled';
 
   static const voided = 'voided';
+
+  /// Display and filter value only, never stored: sent but not yet fully
+  /// received (see `transferDisplayStatus`).
+  static const String inTransit = 'inTransit';
 }
 
 /// Modules shown in User Management permission matrix (no "Custom Amount" — legacy product only).

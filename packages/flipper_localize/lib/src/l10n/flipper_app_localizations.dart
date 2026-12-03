@@ -23431,6 +23431,24 @@ abstract class FlipperAppLocalizations {
   /// **'Voided'**
   String get transfersReportStatusVoided;
 
+  /// No description provided for @transfersReportStatusInTransit.
+  ///
+  /// In en, this message translates to:
+  /// **'In transit'**
+  String get transfersReportStatusInTransit;
+
+  /// No description provided for @transfersReportLineReceipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Received {received} · Lost {lost}'**
+  String transfersReportLineReceipt(int received, int lost);
+
+  /// No description provided for @transfersReportLostInTransit.
+  ///
+  /// In en, this message translates to:
+  /// **'Lost in transit'**
+  String get transfersReportLostInTransit;
+
   /// No description provided for @transfersReportItemCount.
   ///
   /// In en, this message translates to:
@@ -26761,6 +26779,12 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'Voided'**
   String get incomingOrdersStatusVoided;
+
+  /// No description provided for @incomingOrdersStatusInTransit.
+  ///
+  /// In en, this message translates to:
+  /// **'In transit'**
+  String get incomingOrdersStatusInTransit;
 
   /// No description provided for @incomingOrdersOrderNoteHeading.
   ///
