@@ -18515,6 +18515,10 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       'Le panier est vide — ajoutez un produit avant de commander.';
 
   @override
+  String get orderingCartStillSaving =>
+      'Le panier est encore en cours d\'enregistrement. Réessayez dans un instant.';
+
+  @override
   String get createCategoryTitle => 'Créer une catégorie';
 
   @override

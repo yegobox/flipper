@@ -18323,6 +18323,10 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       'Kikapu ni tupu — ongeza bidhaa kabla ya kuagiza.';
 
   @override
+  String get orderingCartStillSaving =>
+      'Kikapu bado kinahifadhiwa. Jaribu tena baada ya muda mfupi.';
+
+  @override
   String get createCategoryTitle => 'Unda Kategoria';
 
   @override

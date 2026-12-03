@@ -14999,6 +14999,10 @@
     "orderingPlacedDescription": "Your order has been processed and confirmed.",
     "orderingPlacedSnack": "Order placed successfully",
     "orderingCartEmptyAddProduct": "The cart is empty — add a product before ordering.",
+    "orderingCartStillSaving": "The cart is still saving. Try again in a moment.",
+    "@orderingCartStillSaving": {
+        "description": "Place order: cart lines tapped a moment ago have not finished saving, so the order is not sent yet"
+    },
     "createCategoryTitle": "Create Category",
     "createCategoryEnterName": "Enter Category Name",
     "createCategoryNameHint": "Category Name",

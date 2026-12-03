@@ -30169,6 +30169,12 @@ abstract class FlipperAppLocalizations {
   /// **'The cart is empty — add a product before ordering.'**
   String get orderingCartEmptyAddProduct;
 
+  /// Place order: cart lines tapped a moment ago have not finished saving, so the order is not sent yet
+  ///
+  /// In en, this message translates to:
+  /// **'The cart is still saving. Try again in a moment.'**
+  String get orderingCartStillSaving;
+
   /// No description provided for @createCategoryTitle.
   ///
   /// In en, this message translates to:

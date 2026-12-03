@@ -18379,6 +18379,10 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       'Agaseke karimo ubusa — ongeramo igicuruzwa mbere yo gutumiza.';
 
   @override
+  String get orderingCartStillSaving =>
+      'Igitebo kiracyabikwa. Ongera ugerageze mu kanya.';
+
+  @override
   String get createCategoryTitle => 'Shyiraho icyiciro';
 
   @override
