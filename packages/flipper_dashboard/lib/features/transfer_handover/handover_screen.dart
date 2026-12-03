@@ -306,20 +306,25 @@ class _ShowCode extends StatelessWidget {
                   children: [
                     // A new code every step: the old one clears before the
                     // new one settles, so a scan never meets a blend of two.
+                    // Each QR paints once into its own layer: while they
+                    // fade and scale, frames reuse it instead of re-running
+                    // the QR painter on the main thread.
                     HandoverSwap(
                       fromScale: 0.94,
-                      child: QrImageView(
+                      child: RepaintBoundary(
                         key: ValueKey(payload),
-                        data: payload,
-                        size: qrSize,
-                        padding: EdgeInsets.zero,
-                        eyeStyle: const QrEyeStyle(
-                          eyeShape: QrEyeShape.square,
-                          color: PosTokens.ink1,
-                        ),
-                        dataModuleStyle: const QrDataModuleStyle(
-                          dataModuleShape: QrDataModuleShape.square,
-                          color: PosTokens.ink1,
+                        child: QrImageView(
+                          data: payload,
+                          size: qrSize,
+                          padding: EdgeInsets.zero,
+                          eyeStyle: const QrEyeStyle(
+                            eyeShape: QrEyeShape.square,
+                            color: PosTokens.ink1,
+                          ),
+                          dataModuleStyle: const QrDataModuleStyle(
+                            dataModuleShape: QrDataModuleShape.square,
+                            color: PosTokens.ink1,
+                          ),
                         ),
                       ),
                     ),
