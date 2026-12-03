@@ -27038,6 +27038,12 @@ abstract class FlipperAppLocalizations {
   /// **'Incoming'**
   String get incomingOrdersIncoming;
 
+  /// Phone Orders inbox: heading over the requests this branch must act on next (approve or receive)
+  ///
+  /// In en, this message translates to:
+  /// **'Needs you'**
+  String get ordersInboxNeedsYou;
+
   /// No description provided for @incomingOrdersOutgoing.
   ///
   /// In en, this message translates to:

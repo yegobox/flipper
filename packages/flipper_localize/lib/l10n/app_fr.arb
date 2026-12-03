@@ -4505,6 +4505,7 @@
     "productionOutputNoWorkOrdersFound": "Aucun ordre de fabrication trouvé",
     "productionOutputTableEmptyHint": "Créez un ordre de fabrication pour suivre la production",
     "incomingOrdersIncoming": "Entrantes",
+    "ordersInboxNeedsYou": "À traiter",
     "incomingOrdersOutgoing": "Sortantes",
     "incomingOrdersBranchNotFound": "Succursale introuvable",
     "incomingOrdersBranchLoadFailed": "Impossible de charger la succursale active",

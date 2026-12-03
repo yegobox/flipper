@@ -16423,6 +16423,9 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get incomingOrdersIncoming => 'Zinazoingia';
 
   @override
+  String get ordersInboxNeedsYou => 'Zinakusubiri';
+
+  @override
   String get incomingOrdersOutgoing => 'Zinazotoka';
 
   @override

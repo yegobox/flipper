@@ -94,6 +94,9 @@ abstract class StockInterface {
     int limit = 50,
   });
 
+  /// One request, live (null while it is not on this device).
+  Stream<InventoryRequest?> requestStream({required String requestId});
+
   /// Writes [fields] onto the `stock_requests` document [requestId] as-is
   /// (top-level fields only). Each branch writes only its own transfer fields.
   Future<void> updateStockRequestFields({

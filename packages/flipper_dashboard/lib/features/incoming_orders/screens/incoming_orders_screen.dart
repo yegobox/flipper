@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_dashboard/checkout.dart' show OrderStatus;
 import 'package:flipper_dashboard/features/incoming_orders/desktop/orders_desktop_view.dart';
+import 'package:flipper_dashboard/features/incoming_orders/mobile/orders_inbox_view.dart';
 import 'package:flipper_dashboard/features/incoming_orders/om_tokens.dart';
 import 'package:flipper_dashboard/features/incoming_orders/widgets/bulk_action_bar.dart';
 import 'package:flipper_dashboard/features/incoming_orders/widgets/om_segmented.dart';
@@ -106,13 +107,51 @@ class IncomingOrdersScreen extends HookConsumerWidget {
           };
         }
 
-        // Desktop: toolbar + request table + detail pane. Phones (and the
-        // mobile shell, which names the page in its own app bar) keep the
-        // card list below.
-        if (!compact && showTitle) {
-          final provider = isIncoming
-              ? stockRequestsProvider(status: status, search: search)
-              : outgoingStockRequestsProvider(status: status, search: search);
+        final provider = isIncoming
+            ? stockRequestsProvider(status: status, search: search)
+            : outgoingStockRequestsProvider(status: status, search: search);
+
+        // Phones: a task inbox (what needs this branch first), each request
+        // on its own page with its actions pinned to the bottom.
+        if (compact) {
+          return OrdersInboxView(
+            direction: direction,
+            onDirection: (v) => picked.value = v,
+            shopAvailable: shopAvailable,
+            newOnline: newOnline,
+            incomingCount: incomingRequestsAsync.value?.length,
+            outgoingCount: outgoingRequestsAsync.value?.length,
+            orderStatus: orderStatus,
+            onStatusChanged: onStatusChanged,
+            requestsAsync: requestsAsync,
+            branchAsync: branchAsync,
+            status: status,
+            onLoadMore: () => isIncoming
+                ? ref
+                      .read(
+                        stockRequestsProvider(
+                          status: status,
+                          search: search,
+                        ).notifier,
+                      )
+                      .loadMore()
+                : ref
+                      .read(
+                        outgoingStockRequestsProvider(
+                          status: status,
+                          search: search,
+                        ).notifier,
+                      )
+                      .loadMore(),
+            onRefresh: () => ref.invalidate(provider),
+            onRetryBranch: () => ref.invalidate(activeBranchProvider),
+          );
+        }
+
+        // Desktop: toolbar + request table + detail pane. The mobile shell on
+        // a tablet (it names the page in its own app bar) keeps the card
+        // list below.
+        if (showTitle) {
           return OrdersDesktopView(
             direction: direction,
             onDirection: (v) => picked.value = v,

@@ -16588,6 +16588,9 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get incomingOrdersIncoming => 'Entrantes';
 
   @override
+  String get ordersInboxNeedsYou => 'À traiter';
+
+  @override
   String get incomingOrdersOutgoing => 'Sortantes';
 
   @override

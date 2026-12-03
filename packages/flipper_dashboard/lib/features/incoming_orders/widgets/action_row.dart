@@ -38,7 +38,12 @@ class ActionRow extends ConsumerWidget
     with StockRequestApprovalLogic, SnackBarMixin {
   final InventoryRequest request;
 
-  const ActionRow({Key? key, required this.request}) : super(key: key);
+  /// The phone detail page's pinned footer: Approve full width on top, the
+  /// rest quiet below it.
+  final bool phoneFooter;
+
+  const ActionRow({Key? key, required this.request, this.phoneFooter = false})
+    : super(key: key);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -62,6 +67,7 @@ class ActionRow extends ConsumerWidget
 
     return itemsAsync.when(
       loading: () => _ActionsBar(
+        phone: phoneFooter,
         children: [
           _OmBtn(
             onPressed: null,
@@ -96,6 +102,7 @@ class ActionRow extends ConsumerWidget
         final produceDisabled = !canManageOrders;
 
         return _ActionsBar(
+          phone: phoneFooter,
           children: [
             _OmBtn(
               onPressed: produceDisabled
@@ -444,9 +451,13 @@ class TransferFollowUpRow extends ConsumerStatefulWidget {
     required this.request,
     required this.isIncoming,
     this.padding = EdgeInsets.zero,
+    this.phoneFooter = false,
   });
 
   final InventoryRequest request;
+
+  /// See [ActionRow.phoneFooter].
+  final bool phoneFooter;
 
   /// True on the sender's (Incoming) side; false on the requester's.
   final bool isIncoming;
@@ -596,6 +607,7 @@ class _TransferFollowUpRowState extends ConsumerState<TransferFollowUpRow>
     if (!canReceive && !canRetry) return const SizedBox.shrink();
     final l10n = context.flipperL10n;
     final bar = _ActionsBar(
+      phone: widget.phoneFooter,
       children: [
         if (canRetry)
           _OmBtn(
@@ -620,12 +632,17 @@ class _TransferFollowUpRowState extends ConsumerState<TransferFollowUpRow>
 enum _OmBtnVariant { ghost, primary, voidDisabled }
 
 class _ActionsBar extends StatelessWidget {
-  const _ActionsBar({required this.children});
+  const _ActionsBar({required this.children, this.phone = false});
 
   final List<Widget> children;
 
+  /// One full-width primary (52 px) above the other actions; no divider,
+  /// since the footer it sits in already separates it from the page.
+  final bool phone;
+
   @override
   Widget build(BuildContext context) {
+    if (phone) return _phoneLayout();
     return LayoutBuilder(
       builder: (context, constraints) {
         final stretch = constraints.maxWidth < OmTokens.compactBreakpoint;
@@ -638,6 +655,36 @@ class _ActionsBar extends StatelessWidget {
           child: wrapActions(stretch: stretch, children: children),
         );
       },
+    );
+  }
+
+  Widget _phoneLayout() {
+    final buttons = children.whereType<_OmBtn>().toList();
+    final primary = buttons
+        .where((b) => b.variant == _OmBtnVariant.primary)
+        .toList();
+    final rest = buttons
+        .where((b) => b.variant != _OmBtnVariant.primary)
+        .toList();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final b in primary) SizedBox(height: 52, child: b),
+          if (primary.isNotEmpty && rest.isNotEmpty) const SizedBox(height: 10),
+          if (rest.isNotEmpty)
+            Row(
+              children: [
+                for (var i = 0; i < rest.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 10),
+                  Expanded(child: SizedBox(height: 44, child: rest[i])),
+                ],
+              ],
+            ),
+        ],
+      ),
     );
   }
 

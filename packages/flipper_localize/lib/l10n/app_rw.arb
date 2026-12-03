@@ -6090,6 +6090,7 @@
   "productionOutputNoWorkOrdersFound": "Nta gahunda y'akazi yabonetse",
   "productionOutputTableEmptyHint": "Kora gahunda y'akazi kugira ngo utangire gukurikirana umusaruro",
   "incomingOrdersIncoming": "Byinjira",
+  "ordersInboxNeedsYou": "Bigutegereje",
   "incomingOrdersOutgoing": "Bisohoka",
   "incomingOrdersBranchNotFound": "Ishami ntiryabonetse",
   "incomingOrdersBranchLoadFailed": "Ntibyashobotse gufungura ishami rikora",

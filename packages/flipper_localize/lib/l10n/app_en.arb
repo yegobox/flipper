@@ -13939,6 +13939,10 @@
     "productionOutputNoWorkOrdersFound": "No work orders found",
     "productionOutputTableEmptyHint": "Create a work order to start tracking production",
     "incomingOrdersIncoming": "Incoming",
+    "ordersInboxNeedsYou": "Needs you",
+    "@ordersInboxNeedsYou": {
+        "description": "Phone Orders inbox: heading over the requests this branch must act on next (approve or receive)"
+    },
     "incomingOrdersOutgoing": "Outgoing",
     "incomingOrdersBranchNotFound": "Branch not found",
     "incomingOrdersBranchLoadFailed": "Could not load active branch",
