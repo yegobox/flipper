@@ -18,6 +18,19 @@ class RecordingTaxApi extends Mock implements TaxApi {
   final List<String> order = [];
   final List<Map<String, dynamic>> ioCalls = [];
 
+  final List<Variant> savedItems = [];
+  RwApiResponse itemResponse = RwApiResponse(resultCd: '000', resultMsg: 'ok');
+
+  @override
+  Future<RwApiResponse> saveItem({
+    required Variant variation,
+    required String URI,
+  }) async {
+    order.add('item:${variation.id}');
+    savedItems.add(variation);
+    return itemResponse;
+  }
+
   RwApiResponse ioResponse = RwApiResponse(resultCd: '000', resultMsg: 'ok');
   RwApiResponse masterResponse = RwApiResponse(
     resultCd: '000',
@@ -130,6 +143,12 @@ Variant _src({String? taxTyCd = 'B'}) => _variant(
   taxTyCd: taxTyCd,
   stock: Stock(id: 'sSrc', branchId: 'branchA', currentStock: 7, rsdQty: 7),
 );
+
+/// A destination variant already registered at branch B under the test TIN.
+Variant _dstRegistered() => _dst()
+  ..tin = 999909695
+  ..bhfId = '01'
+  ..ebmSynced = true;
 
 Variant _dst({String? taxTyCd = 'B'}) => _variant(
   id: 'vDst',
@@ -258,7 +277,7 @@ void main() {
     );
 
     Future<Variant?> variants(String id) async =>
-        id == 'vSrc' ? _src() : (id == 'vDst' ? _dst() : null);
+        id == 'vSrc' ? _src() : (id == 'vDst' ? _dstRegistered() : null);
 
     void branchEbm(String branchId, Ebm? ebm) {
       when(
@@ -457,6 +476,123 @@ void main() {
       });
 
       test(
+        'in leg: registers an unregistered item at the receiver first',
+        () async {
+          final persisted = <Variant>[];
+          final posted = await postTransferRraLeg(
+            request: _request(),
+            leg: _inLeg(),
+            businessId: 'biz1',
+            resolveEbm: (_) async => businessEbm(),
+            resolveVariant: (id) async => id == 'vDst' ? _dst() : null,
+            persistVariant: (v) async => persisted.add(v),
+          );
+
+          expect(posted.isSynced, isTrue);
+          expect(tax.order, ['item:vDst', 'io:04', 'master:vDst']);
+          final saved = tax.savedItems.single;
+          expect(saved.bhfId, '01', reason: 'receiver branch code');
+          expect(saved.tin, 999909695);
+          expect(persisted.single.ebmSynced, isTrue);
+        },
+      );
+
+      test(
+        'in leg: an item with no itemCd gets one before it is registered',
+        () async {
+          when(
+            () => db.itemCode(
+              branchId: any(named: 'branchId'),
+              countryCode: any(named: 'countryCode'),
+              productType: any(named: 'productType'),
+              packagingUnit: any(named: 'packagingUnit'),
+              quantityUnit: any(named: 'quantityUnit'),
+            ),
+          ).thenAnswer((_) async => 'RW2NTCT0000777');
+          final uncoded = _dst()..itemCd = null;
+
+          final posted = await postTransferRraLeg(
+            request: _request(),
+            leg: _inLeg(),
+            businessId: 'biz1',
+            resolveEbm: (_) async => businessEbm(),
+            resolveVariant: (id) async => id == 'vDst' ? uncoded : null,
+            persistVariant: (_) async {},
+          );
+
+          expect(posted.isSynced, isTrue);
+          expect(tax.savedItems.single.itemCd, 'RW2NTCT0000777');
+          expect(tax.ioCalls.single['itemCd'], 'RW2NTCT0000777');
+          verify(
+            () => db.itemCode(
+              branchId: 'branchB',
+              countryCode: 'RW',
+              productType: '2',
+              packagingUnit: any(named: 'packagingUnit'),
+              quantityUnit: 'CT',
+            ),
+          ).called(1);
+        },
+      );
+
+      test(
+        'in leg: no out leg (non-EBM sender) is 04 with orgSarNo 0',
+        () async {
+          branchEbm('branchA', null);
+          final posted = await postTransferRraLeg(
+            request: _request(),
+            leg: TransferRraLeg(
+              id: 'leg-in',
+              kind: TransferRraLeg.inKind,
+              branchId: 'branchB',
+              sarNo: 200,
+              lines: _inLeg().lines,
+            ),
+            businessId: 'biz1',
+            resolveEbm: (_) async => businessEbm(),
+            resolveVariant: (id) async => id == 'vDst' ? _dst() : null,
+            persistVariant: (_) async {},
+          );
+
+          expect(posted.isSynced, isTrue);
+          final incoming = tax.ioCalls.single;
+          expect(incoming['sarTyCd'], StockInOutType.stockMovementIn);
+          expect(incoming['invoiceNumber'], 0);
+          expect(incoming['custBhfId'], isNull, reason: 'sender not on EBM');
+          expect(tax.order.first, 'item:vDst');
+        },
+      );
+
+      test('in leg: a failed item registration stops before the 04', () async {
+        tax.itemResponse = RwApiResponse(
+          resultCd: '910',
+          resultMsg: 'bad item',
+        );
+        final posted = await postTransferRraLeg(
+          request: _request(),
+          leg: _inLeg(),
+          businessId: 'biz1',
+          resolveEbm: (_) async => businessEbm(),
+          resolveVariant: (id) async => id == 'vDst' ? _dst() : null,
+          persistVariant: (_) async {},
+        );
+
+        expect(posted.status, TransferRraLeg.failed);
+        expect(tax.order, ['item:vDst']);
+      });
+
+      test('out leg never registers items', () async {
+        await postTransferRraLeg(
+          request: _request(),
+          leg: _outLeg(),
+          businessId: 'biz1',
+          resolveEbm: (_) async => businessEbm(),
+          resolveVariant: (id) async => id == 'vSrc' ? _src() : null,
+        );
+        expect(tax.savedItems, isEmpty);
+      });
+
+      test(
         'a sender on EBM still posts 13 when the receiver is off EBM',
         () async {
           branchEbm('branchB', null);
@@ -495,6 +631,7 @@ void main() {
           businessId: 'biz1',
           resolveEbm: (_) async => businessEbm(),
           resolveVariant: (id) async => _dst(taxTyCd: null),
+          persistVariant: (_) async {},
         );
 
         expect(tax.ioCalls.single['taxTyCd'], 'D');
