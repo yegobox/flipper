@@ -47,15 +47,41 @@ mixin CapellaStockMixin implements StockInterface {
     String? requestId,
   }) async {
     try {
-      // A caller that may send the same request twice (a retry after a
-      // failure) passes its own id. If the first try did land, the retry
-      // returns it as it stands: rewriting it would reset the supplier's
-      // progress (status, approved and shipped quantities) under them.
       final String id = stockRequestId(requestId);
-      if (requestId != null &&
-          (await requests(requestId: requestId)).isNotEmpty) {
-        talker.info('Stock request $requestId already sent; not sent again');
-        return requestId;
+      final ditto = dittoHandle;
+      if (ditto == null) {
+        throw Exception('Ditto not initialized:004');
+      }
+      // A caller that may send the same request twice (a retry after a
+      // failure) passes its own id. If an earlier try landed (perhaps only
+      // partly, or before the requester edited the draft), the retry stores
+      // what they see now and relinks the lines, while the supplier has not
+      // touched it. Once they have, it is kept as it stands: rewriting it
+      // would reset their progress (status, approved and shipped quantities).
+      final sent = requestId == null
+          ? null
+          : (await requests(requestId: requestId)).firstOrNull;
+      if (sent != null) {
+        if (!stockRequestUntouched(sent)) {
+          talker.info('Stock request $id already being handled; kept as is');
+          return id;
+        }
+        await ditto.store.execute(
+          'UPDATE stock_requests SET transactionItems = :lines, '
+          'itemCounts = :itemCounts, deliveryNote = :deliveryNote, '
+          'orderNote = :orderNote, updatedAt = :updatedAt '
+          "WHERE _id = :id AND status = '${RequestStatus.pending}'",
+          arguments: {
+            'lines': stockRequestLineDocs(items, id),
+            'itemCounts': items.length,
+            'deliveryNote': deliveryNote,
+            'orderNote': orderNote,
+            'updatedAt': DateTime.now().toUtc().toIso8601String(),
+            'id': id,
+          },
+        );
+        await _linkRequestLines(ditto, items, id);
+        return id;
       }
       final String? bhfId = await ProxyService.box.bhfId();
       int? tin = await effectiveTin(branchId: ProxyService.box.getBranchId()!);
@@ -104,11 +130,6 @@ mixin CapellaStockMixin implements StockInterface {
             .toList(),
       );
 
-      final ditto = dittoHandle;
-      if (ditto == null) {
-        throw Exception('Ditto not initialized:004');
-      }
-
       final requestDoc = {
         '_id': request.id,
         'mainBranchId': request.mainBranchId,
@@ -128,25 +149,7 @@ mixin CapellaStockMixin implements StockInterface {
         'bhfId': request.bhfId,
         'tinNumber': request.tinNumber,
         'financingId': request.financingId,
-        'transactionItems': request.transactionItems
-            ?.map(
-              (item) => {
-                'id': item.id,
-                'name': item.name,
-                'qty': item.qty,
-                'price': item.price,
-                'discount': item.discount,
-                'prc': item.prc,
-                'ttCatCd': item.ttCatCd,
-                'quantityRequested': item.qty,
-                'quantityApproved': 0,
-                'quantityShipped': 0,
-                'transactionId': item.transactionId,
-                'variantId': item.variantId,
-                'inventoryRequestId': item.inventoryRequestId,
-              },
-            )
-            .toList(),
+        'transactionItems': stockRequestLineDocs(items, id),
       };
 
       await ditto.store.execute(
@@ -158,29 +161,38 @@ mixin CapellaStockMixin implements StockInterface {
         arguments: {'request': requestDoc},
       );
 
-      // Link lines to the request and persist approval qty fields used by Approve All.
-      for (var item in items) {
-        final qtyRequested =
-            item.quantityRequested ?? item.qty.round().clamp(1, 1 << 30);
-        await ditto.store.execute(
-          'UPDATE transaction_items SET '
-          'inventoryRequestId = :requestId, '
-          'quantityRequested = :quantityRequested, '
-          'quantityApproved = :quantityApproved '
-          'WHERE _id = :id OR id = :id',
-          arguments: {
-            'requestId': id,
-            'quantityRequested': qtyRequested,
-            'quantityApproved': item.quantityApproved ?? 0,
-            'id': item.id,
-          },
-        );
-      }
+      await _linkRequestLines(ditto, items, id);
 
       return id;
     } catch (e) {
       talker.error('Error in createStockRequest: $e');
       rethrow;
+    }
+  }
+
+  /// Links the request's lines to it and stores the approval quantities
+  /// Approve All reads.
+  Future<void> _linkRequestLines(
+    dynamic ditto,
+    List<TransactionItem> items,
+    String id,
+  ) async {
+    for (var item in items) {
+      final qtyRequested =
+          item.quantityRequested ?? item.qty.round().clamp(1, 1 << 30);
+      await ditto.store.execute(
+        'UPDATE transaction_items SET '
+        'inventoryRequestId = :requestId, '
+        'quantityRequested = :quantityRequested, '
+        'quantityApproved = :quantityApproved '
+        'WHERE _id = :id OR id = :id',
+        arguments: {
+          'requestId': id,
+          'quantityRequested': qtyRequested,
+          'quantityApproved': item.quantityApproved ?? 0,
+          'id': item.id,
+        },
+      );
     }
   }
 

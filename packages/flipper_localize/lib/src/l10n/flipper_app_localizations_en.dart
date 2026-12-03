@@ -6124,7 +6124,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get receivedPendingHint =>
-      'Some lines are saved but not finished yet. Orders finishes them the next time it opens.';
+      'Some lines are saved but not finished yet. Orders finishes them when it opens, which can take a visit or two.';
 
   @override
   String handoverErrorTooMany(int seconds) {

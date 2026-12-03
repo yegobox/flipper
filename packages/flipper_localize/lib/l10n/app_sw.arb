@@ -3357,7 +3357,7 @@
   "dispatchDriversFailed": "Imeshindwa kupakia wafanyakazi.",
   "transferCartChanged": "Kikapu kimebadilika ulipokuwa ukichagua. Kikague kisha utume tena.",
   "receivedPendingTitle": "Imepokelewa, hisa inasubiri",
-  "receivedPendingHint": "Baadhi ya mistari imehifadhiwa lakini bado haijakamilika. Itakamilishwa Orders zitakapofunguliwa tena.",
+  "receivedPendingHint": "Baadhi ya mistari imehifadhiwa lakini bado haijakamilika. Orders itaikamilisha ikifunguliwa, huenda ikachukua mara moja au mbili.",
   "handoverErrorTooMany": "Misimbo mingi isiyo sahihi. Jaribu tena baada ya sekunde {seconds}.",
   "handoverTypeCodeTitle": "Andika msimbo",
   "handoverTypeCodeHint": "Tarakimu 6 kwenye simu ya {name}",

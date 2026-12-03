@@ -143,6 +143,63 @@ void main() {
     );
   });
 
+  test(
+    'a resend of a request nobody touched yet stores what is sent now',
+    () async {
+      // The first try landed but failed before linking its lines, and the
+      // requester then raised Tea from 5 to 8 and changed the note.
+      ditto.store.seed('stock_requests', {
+        '_id': 'req-2',
+        'mainBranchId': 'A',
+        'subBranchId': 'B',
+        'branchId': 'B',
+        'status': 'pending',
+        'createdAt': '2026-12-01T08:00:00.000Z',
+        'orderNote': 'old note',
+        'itemCounts': 1,
+        'transactionItems': [
+          {'id': 'line-9', 'name': 'Tea', 'qty': 5, 'quantityApproved': 0},
+        ],
+      });
+      ditto.store.seed('transaction_items', {'_id': 'line-9'});
+
+      final id = await sync.createStockRequest(
+        [
+          TransactionItem(
+            id: 'line-9',
+            name: 'Tea',
+            qty: 8,
+            price: 60,
+            discount: 0,
+            prc: 60,
+            ttCatCd: 'B',
+          ),
+        ],
+        mainBranchId: 'A',
+        subBranchId: 'B',
+        orderNote: 'new note',
+        requestId: 'req-2',
+      );
+
+      expect(id, 'req-2');
+      final doc = ditto.store
+          .docs('stock_requests')
+          .firstWhere((d) => d['_id'] == 'req-2');
+      expect(doc['status'], 'pending');
+      expect(doc['createdAt'], '2026-12-01T08:00:00.000Z');
+      expect(doc['orderNote'], 'new note');
+      final lines = (doc['transactionItems'] as List).cast<Map>();
+      expect(lines.single['qty'], 8);
+      expect(lines.single['quantityRequested'], 8);
+      expect(lines.single['inventoryRequestId'], 'req-2');
+      final row = ditto.store
+          .docs('transaction_items')
+          .firstWhere((d) => d['_id'] == 'line-9');
+      expect(row['inventoryRequestId'], 'req-2', reason: 'the line is linked');
+      expect(row['quantityRequested'], 8);
+    },
+  );
+
   test('requests() returns typed requests with their lines', () async {
     final found = await sync.requests(requestId: 'req-1');
 
