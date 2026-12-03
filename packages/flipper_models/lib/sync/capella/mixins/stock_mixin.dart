@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:ditto_live/ditto_live.dart' show SyncSubscription, QueryResult;
 import 'package:flipper_models/ebm_helper.dart';
 import 'package:flipper_models/helper_models.dart';
@@ -7,6 +8,7 @@ import 'package:flipper_models/sync/dql_for_sync_subscription.dart';
 import 'package:flipper_models/sync/keyed_sync_subscriptions.dart';
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
 import 'package:flipper_models/sync/utils/stock_qty_milli.dart';
+import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_web/services/ditto_service.dart';
@@ -928,10 +930,13 @@ mixin CapellaStockMixin implements StockInterface {
     final arguments = {'branchId': branchId, 'status': filter, 'limit': limit};
 
     // Add status filter if provided
-    // When 'pending' is selected, include both 'pending' and 'processing' orders
+    // 'pending' is everything still open for the requester: pending,
+    // processing, partly sent, and sent but not yet received (in transit).
     if (filter == RequestStatus.pending) {
       query +=
-          " AND (status = '${RequestStatus.pending}' OR status = '${RequestStatus.processing}')";
+          " AND (status = '${RequestStatus.pending}' OR status = '${RequestStatus.processing}'"
+          " OR status = '${RequestStatus.partiallyApproved}'"
+          " OR (status = '${RequestStatus.approved}' AND receiptRequired = true))";
     } else if (filter != 'all') {
       query += ' AND status = :status';
     }
@@ -1171,7 +1176,7 @@ mixin CapellaStockMixin implements StockInterface {
       approvedAt: data['approvedAt'] != null
           ? DateTime.tryParse(data['approvedAt'])
           : null,
-    );
+    )..readTransferFields(data);
   }
 
   @override
@@ -1351,6 +1356,48 @@ mixin CapellaStockMixin implements StockInterface {
         arguments: {...updateData, 'id': stockRequestId},
       );
     }
+  }
+
+  @override
+  Future<void> updateStockRequestFields({
+    required String requestId,
+    required Map<String, dynamic> fields,
+  }) async {
+    if (fields.isEmpty) return;
+    final ditto = dittoHandle;
+    if (ditto == null) {
+      throw Exception('Ditto not initialized: updateStockRequestFields');
+    }
+    await ditto.store.execute(
+      'UPDATE stock_requests SET '
+      '${fields.keys.map((key) => '$key = :$key').join(', ')} '
+      'WHERE _id = :id',
+      arguments: {...fields, 'id': requestId},
+    );
+  }
+
+  @override
+  Future<List<InventoryRequest>> stockRequestsForBranch({
+    required String branchId,
+    int limit = 200,
+  }) async {
+    final ditto = dittoHandle;
+    if (ditto == null || branchId.isEmpty) return [];
+    final byId = <String, InventoryRequest>{};
+    for (final column in const ['mainBranchId', 'subBranchId']) {
+      final result = await ditto.store.execute(
+        'SELECT * FROM stock_requests WHERE $column = :branchId '
+        'ORDER BY createdAt DESC LIMIT $limit',
+        arguments: {'branchId': branchId},
+      );
+      for (final item in result.items) {
+        final request = _convertInventoryRequestFromDitto(
+          Map<String, dynamic>.from(item.value as Map),
+        );
+        byId[request.id] = request;
+      }
+    }
+    return byId.values.toList();
   }
 
   @override

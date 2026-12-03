@@ -10175,6 +10175,130 @@ abstract class FlipperAppLocalizations {
   /// **'This request was already approved or closed'**
   String get stockApprovalAlreadyHandled;
 
+  /// No description provided for @stockApprovalDispatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock sent. The other branch confirms it when it arrives.'**
+  String get stockApprovalDispatched;
+
+  /// No description provided for @stockApprovalSmsDispatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Your stock request #{reference} is on the way. Confirm it in Orders when it arrives.'**
+  String stockApprovalSmsDispatched(String reference);
+
+  /// No description provided for @transferReceive.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive'**
+  String get transferReceive;
+
+  /// No description provided for @transferReceiveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm what arrived'**
+  String get transferReceiveTitle;
+
+  /// No description provided for @transferReceiveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter how many of each item arrived. Anything missing is recorded as lost in transit.'**
+  String get transferReceiveHint;
+
+  /// No description provided for @transferReceiveSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent: {count}'**
+  String transferReceiveSent(int count);
+
+  /// No description provided for @transferReceiveArrived.
+  ///
+  /// In en, this message translates to:
+  /// **'Arrived'**
+  String get transferReceiveArrived;
+
+  /// No description provided for @transferReceiveLost.
+  ///
+  /// In en, this message translates to:
+  /// **'Lost in transit: {count}'**
+  String transferReceiveLost(int count);
+
+  /// No description provided for @transferReceiveConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm receipt'**
+  String get transferReceiveConfirm;
+
+  /// No description provided for @transferReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Received {count} item(s)'**
+  String transferReceived(int count);
+
+  /// No description provided for @transferReceivedWithLoss.
+  ///
+  /// In en, this message translates to:
+  /// **'Received {received}; {lost} recorded as lost in transit'**
+  String transferReceivedWithLoss(int received, int lost);
+
+  /// No description provided for @transferNothingToReceive.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing left to receive on this transfer'**
+  String get transferNothingToReceive;
+
+  /// No description provided for @transferReceivePartialFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'Some items could not be received. Try again.'**
+  String get transferReceivePartialFailure;
+
+  /// No description provided for @transferRetryEbm.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry EBM sync'**
+  String get transferRetryEbm;
+
+  /// No description provided for @transferEbmSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'EBM sync done'**
+  String get transferEbmSynced;
+
+  /// No description provided for @transferEbmStillFailing.
+  ///
+  /// In en, this message translates to:
+  /// **'EBM sync still failing. It will retry later.'**
+  String get transferEbmStillFailing;
+
+  /// No description provided for @stockTransferSmsReceivedRef.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer #{reference}'**
+  String stockTransferSmsReceivedRef(String reference);
+
+  /// No description provided for @stockTransferSmsReceivedWithLoss.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer #{reference} ({received} received, {lost} lost in transit)'**
+  String stockTransferSmsReceivedWithLoss(
+    String reference,
+    int received,
+    int lost,
+  );
+
+  /// No description provided for @sentItemsToBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent {count} item(s) to {branch}. They confirm when it arrives.'**
+  String sentItemsToBranch(int count, String branch);
+
+  /// No description provided for @branchTransferSmsOnTheWay.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Stock transfer: 1 item is on the way from another branch (#{requestId}). Confirm it in Orders when it arrives.} other{Stock transfer: {count} items are on the way from another branch (#{requestId}). Confirm them in Orders when they arrive.}}'**
+  String branchTransferSmsOnTheWay(int count, String requestId);
+
   /// No description provided for @stockApprovalInProgress.
   ///
   /// In en, this message translates to:

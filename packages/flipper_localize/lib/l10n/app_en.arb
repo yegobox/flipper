@@ -4556,6 +4556,104 @@
     "stockApprovalPleaseApproveOne": "Please approve at least one item",
     "stockApprovalProcessFailed": "Failed to process approval",
     "stockApprovalAlreadyHandled": "This request was already approved or closed",
+    "stockApprovalDispatched": "Stock sent. The other branch confirms it when it arrives.",
+    "stockApprovalSmsDispatched": "Your stock request #{reference} is on the way. Confirm it in Orders when it arrives.",
+    "@stockApprovalSmsDispatched": {
+        "placeholders": {
+            "reference": {
+                "type": "String"
+            }
+        }
+    },
+    "transferReceive": "Receive",
+    "transferReceiveTitle": "Confirm what arrived",
+    "transferReceiveHint": "Enter how many of each item arrived. Anything missing is recorded as lost in transit.",
+    "transferReceiveSent": "Sent: {count}",
+    "@transferReceiveSent": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "transferReceiveArrived": "Arrived",
+    "transferReceiveLost": "Lost in transit: {count}",
+    "@transferReceiveLost": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "transferReceiveConfirm": "Confirm receipt",
+    "transferReceived": "Received {count} item(s)",
+    "@transferReceived": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "transferReceivedWithLoss": "Received {received}; {lost} recorded as lost in transit",
+    "@transferReceivedWithLoss": {
+        "placeholders": {
+            "received": {
+                "type": "int"
+            },
+            "lost": {
+                "type": "int"
+            }
+        }
+    },
+    "transferNothingToReceive": "Nothing left to receive on this transfer",
+    "transferReceivePartialFailure": "Some items could not be received. Try again.",
+    "transferRetryEbm": "Retry EBM sync",
+    "transferEbmSynced": "EBM sync done",
+    "transferEbmStillFailing": "EBM sync still failing. It will retry later.",
+    "stockTransferSmsReceivedRef": "Transfer #{reference}",
+    "@stockTransferSmsReceivedRef": {
+        "placeholders": {
+            "reference": {
+                "type": "String"
+            }
+        }
+    },
+    "stockTransferSmsReceivedWithLoss": "Transfer #{reference} ({received} received, {lost} lost in transit)",
+    "@stockTransferSmsReceivedWithLoss": {
+        "placeholders": {
+            "reference": {
+                "type": "String"
+            },
+            "received": {
+                "type": "int"
+            },
+            "lost": {
+                "type": "int"
+            }
+        }
+    },
+    "sentItemsToBranch": "Sent {count} item(s) to {branch}. They confirm when it arrives.",
+    "@sentItemsToBranch": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            },
+            "branch": {
+                "type": "String"
+            }
+        }
+    },
+    "branchTransferSmsOnTheWay": "{count, plural, =1{Stock transfer: 1 item is on the way from another branch (#{requestId}). Confirm it in Orders when it arrives.} other{Stock transfer: {count} items are on the way from another branch (#{requestId}). Confirm them in Orders when they arrive.}}",
+    "@branchTransferSmsOnTheWay": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            },
+            "requestId": {
+                "type": "String"
+            }
+        }
+    },
     "stockApprovalInProgress": "This request is already being approved",
     "exportDataTotalLabel": "Total:",
     "exportDataTotal": "Total",

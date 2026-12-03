@@ -11,6 +11,7 @@ import 'package:flipper_services/notifications/utils/notification_utils.dart';
 import 'package:flipper_services/storage/seen_requests_storage.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
 
 part 'orders_provider.g.dart';
 
@@ -178,24 +179,22 @@ class OutgoingStockRequests extends _$OutgoingStockRequests {
           (requests) {
             if (controller.isClosed) return;
 
-            // Destination branch: notify when a transfer / order for us arrives.
+            // Requesting branch: tell it once when stock is on the way to it.
+            // It used to say "Stock received" for its own pending requests and
+            // for approvals, before anything had arrived.
             for (final request in requests) {
-              if (!seenRequestIds.contains(request.id)) {
-                final status = request.status ?? '';
-                if (_status == RequestStatus.pending ||
-                    status == RequestStatus.pending ||
-                    status == RequestStatus.approved) {
-                  Future.microtask(() async {
-                    await NotificationHandler().showStockTransferNotification(
-                      requestId: request.id,
-                      title: 'Stock received',
-                      body: NotificationUtils.formatStockTransferBody(request),
-                    );
-                    await SeenRequestsStorage.markAsSeen(request.id);
-                  });
-                  seenRequestIds.add(request.id);
-                }
-              }
+              final key = transitNotificationKey(request.id);
+              if (seenRequestIds.contains(key)) continue;
+              if (!isTransferInTransit(request)) continue;
+              seenRequestIds.add(key);
+              Future.microtask(() async {
+                await NotificationHandler().showStockTransferNotification(
+                  requestId: request.id,
+                  title: 'Stock on the way',
+                  body: NotificationUtils.formatStockTransferBody(request),
+                );
+                await SeenRequestsStorage.markAsSeen(key);
+              });
             }
             controller.add(requests);
           },
@@ -226,3 +225,7 @@ class OutgoingStockRequests extends _$OutgoingStockRequests {
     }
   }
 }
+
+/// Seen-storage key for the "stock on the way" alert, separate from the
+/// request id so a request first seen while pending still alerts on dispatch.
+String transitNotificationKey(String requestId) => '$requestId:in-transit';

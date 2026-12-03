@@ -306,6 +306,26 @@ mixin StockMixin implements StockInterface {
   }
 
   @override
+  Future<void> updateStockRequestFields({
+    required String requestId,
+    required Map<String, dynamic> fields,
+  }) {
+    return ProxyService.getStrategy(
+      Strategy.capella,
+    ).updateStockRequestFields(requestId: requestId, fields: fields);
+  }
+
+  @override
+  Future<List<InventoryRequest>> stockRequestsForBranch({
+    required String branchId,
+    int limit = 200,
+  }) {
+    return ProxyService.getStrategy(
+      Strategy.capella,
+    ).stockRequestsForBranch(branchId: branchId, limit: limit);
+  }
+
+  @override
   Future<void> updateStockRequestItem({
     required String requestId,
     required String transactionItemId,

@@ -1,0 +1,108 @@
+import 'package:flipper_models/db_model_export.dart';
+
+/// Read-only views over a transfer's dispatch and receipt state.
+///
+/// A request approved before the receive step existed has no
+/// [InventoryRequest.receiptRequired]: its stock already reached the receiver
+/// at approval, so nothing is ever outstanding on it.
+
+int _requested(TransactionItem item) {
+  final requested = item.quantityRequested ?? item.qty.round();
+  return requested < 1 ? 0 : requested;
+}
+
+/// Units of [item] sent but not yet confirmed by the receiver (in transit).
+int transferOutstanding(InventoryRequest request, TransactionItem item) {
+  if (request.receiptRequired != true) return 0;
+  final receipt = request.receipts[item.id];
+  final left =
+      (item.quantityApproved ?? 0) -
+      (receipt?.received ?? 0) -
+      (receipt?.lost ?? 0);
+  return left < 0 ? 0 : left;
+}
+
+/// True while any line of [request] is on the road.
+bool isTransferInTransit(InventoryRequest request) =>
+    (request.transactionItems ?? const <TransactionItem>[]).any(
+      (item) => transferOutstanding(request, item) > 0,
+    );
+
+/// Units the receiver recorded as lost in transit, over all lines.
+int transferLostUnits(InventoryRequest request) =>
+    request.receipts.values.fold(0, (sum, receipt) => sum + receipt.lost);
+
+/// Units the receiver confirmed, over all lines.
+int transferReceivedUnits(InventoryRequest request) =>
+    request.receipts.values.fold(0, (sum, receipt) => sum + receipt.received);
+
+/// Everything requested was sent and every unit sent is accounted for
+/// (received or lost). Only then is the request `fulfilled`.
+bool isTransferFullyReceived(InventoryRequest request) {
+  if (request.receiptRequired != true) return false;
+  final items = request.transactionItems ?? const <TransactionItem>[];
+  if (items.isEmpty) return false;
+  return items.every(
+    (item) =>
+        (item.quantityApproved ?? 0) >= _requested(item) &&
+        transferOutstanding(request, item) == 0,
+  );
+}
+
+/// Whether the next approval of [request] should use the two-step flow
+/// (sender's stock leaves now, receiver's arrives on Receive).
+///
+/// True for new requests and for any request already in that flow. A request
+/// an older app half-approved (stock already given to the receiver, no
+/// [InventoryRequest.receiptRequired]) finishes the old way so the receiver is
+/// never credited twice.
+bool usesTransferReceiptStep(InventoryRequest request) {
+  if (request.receiptRequired == true) return true;
+  final items = request.transactionItems ?? const <TransactionItem>[];
+  return !items.any((item) => (item.quantityApproved ?? 0) > 0);
+}
+
+/// Reads the two-step transfer fields of a `stock_requests` document.
+extension StockTransferDocFields on InventoryRequest {
+  void readTransferFields(Map<String, dynamic> data) {
+    receiptRequired = data['receiptRequired'] == true;
+    destVariants = {
+      if (data['destVariants'] is Map)
+        for (final e in (data['destVariants'] as Map).entries)
+          if (e.value != null) e.key.toString(): e.value.toString(),
+    };
+    receiptClaims = TransferReceiptClaim.parseDocument(data);
+    receipts = TransferReceiptClaim.aggregate(receiptClaims);
+    receivedAt = data['receivedAt'] == null
+        ? null
+        : DateTime.tryParse(data['receivedAt'].toString());
+    receivedBy = data['receivedBy']?.toString();
+    rraOutLegs = TransferRraLeg.parseAll(data['rraOutLegs']);
+    rraInLegs = TransferRraLeg.parseAll(data['rraInLegs']);
+  }
+}
+
+/// Claims that came second for units another device already received.
+///
+/// Per line, claims are taken oldest first (every device sorts the same way)
+/// until the units sent are used up; the rest are duplicates. Each one is
+/// taken back only by the device that wrote it.
+List<TransferReceiptClaim> duplicateTransferClaims(InventoryRequest request) {
+  final sent = {
+    for (final item in request.transactionItems ?? const <TransactionItem>[])
+      item.id: item.quantityApproved ?? 0,
+  };
+  final used = <String, int>{};
+  final duplicates = <TransferReceiptClaim>[];
+  for (final claim in request.receiptClaims) {
+    if (claim.voided) continue;
+    final units = claim.received + claim.lost;
+    final soFar = used[claim.lineId] ?? 0;
+    if (soFar + units > (sent[claim.lineId] ?? 0)) {
+      duplicates.add(claim);
+    } else {
+      used[claim.lineId] = soFar + units;
+    }
+  }
+  return duplicates;
+}

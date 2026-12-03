@@ -87,6 +87,20 @@ abstract class StockInterface {
     String? deliveryNote,
     String? orderNote,
   });
+
+  /// Writes [fields] onto the `stock_requests` document [requestId] as-is
+  /// (top-level fields only). Each branch writes only its own transfer fields.
+  Future<void> updateStockRequestFields({
+    required String requestId,
+    required Map<String, dynamic> fields,
+  });
+
+  /// Recent requests where [branchId] is the sender or the requester.
+  Future<List<InventoryRequest>> stockRequestsForBranch({
+    required String branchId,
+    int limit = 200,
+  });
+
   Future<void> updateStockRequestItem({
     required String requestId,
     required String transactionItemId,

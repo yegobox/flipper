@@ -53,22 +53,17 @@ void main() {
     });
   });
 
-  group('destinationBranchRequiresTransferRra', () {
+  group('branchRequiresTransferRra', () {
     test('an EBM branch without VAT still reports transfers', () {
       expect(
-        destinationBranchRequiresTransferRra(
-          ebm(vatEnabled: false, ebmEnabled: true),
-        ),
+        branchRequiresTransferRra(ebm(vatEnabled: false, ebmEnabled: true)),
         isTrue,
       );
     });
 
     test('no EBM, no transfer reporting', () {
-      expect(destinationBranchRequiresTransferRra(null), isFalse);
-      expect(
-        destinationBranchRequiresTransferRra(ebm(vatEnabled: false)),
-        isFalse,
-      );
+      expect(branchRequiresTransferRra(null), isFalse);
+      expect(branchRequiresTransferRra(ebm(vatEnabled: false)), isFalse);
     });
   });
 

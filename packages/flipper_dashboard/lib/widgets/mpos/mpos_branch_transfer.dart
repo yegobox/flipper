@@ -160,7 +160,7 @@ class _MposBranchTransferFooterState
       final destName = dest.name ?? context.flipperL10n.branch;
       showSuccessNotification(
         context,
-        context.flipperL10n.transferredItemsToBranch(items.length, destName),
+        context.flipperL10n.sentItemsToBranch(items.length, destName),
       );
       final rootNav = Navigator.of(context, rootNavigator: true);
       if (rootNav.canPop()) {

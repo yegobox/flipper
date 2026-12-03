@@ -24,13 +24,18 @@ export 'report.model.dart';
 export 'setting.model.dart';
 export 'sku.model.dart';
 export 'tenant.model.dart';
+
 export 'package:supabase_models/brick/models/transaction.model.dart';
+
 export 'transaction_delegation.model.dart';
 export 'unit.model.dart';
 export 'universalProduct.model.dart';
+
 export 'package:supabase_models/brick/models/transactionItem.model.dart';
+
 // export 'access.model.dart';
 export 'inventory_request.model.dart';
+export 'stock_transfer.dart';
 export 'transaction_payment_record.model.dart';
 export 'flipperSaleCompagin.model.dart';
 export 'discount.model.dart';

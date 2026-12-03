@@ -1,4 +1,5 @@
-import 'package:flipper_dashboard/utils/branch_transfer_stock.dart';
+import 'package:flipper_dashboard/utils/transfer_destination_variant.dart';
+import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
@@ -11,7 +12,6 @@ import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_overlay/flipper_overlay.dart';
-import 'package:uuid/uuid.dart';
 import 'dart:async';
 import 'package:flipper_ui/snack_bar_utils.dart';
 
@@ -97,6 +97,8 @@ mixin StockRequestApprovalLogic {
         return false;
       }
       if (!context.mounted) return false;
+      await _beginDispatch(request, fresh);
+      if (!context.mounted) return false;
 
       _showLoadingDialog(context);
       loadingVisible = true;
@@ -146,7 +148,7 @@ mixin StockRequestApprovalLogic {
       }
 
       final List<TransactionItem> itemsNeedingApproval = [];
-      final List<BranchTransferApprovedLine> rraLines = [];
+      final List<_MovedLine> rraLines = [];
       bool isFullyApproved = true;
 
       for (var i = 0; i < items.length; i++) {
@@ -289,6 +291,8 @@ mixin StockRequestApprovalLogic {
   }) async {
     var loadingVisible = false;
     try {
+      await _beginDispatch(request, null);
+      if (!context.mounted) return;
       _showLoadingDialog(context);
       loadingVisible = true;
 
@@ -394,6 +398,27 @@ mixin StockRequestApprovalLogic {
     }
   }
 
+  /// Puts [request] in the two-step flow when it qualifies (see
+  /// [usesTransferReceiptStep]), stamping `receiptRequired` before any stock
+  /// moves so the receiver is never credited at approval.
+  Future<void> _beginDispatch(
+    InventoryRequest request,
+    InventoryRequest? fresh,
+  ) async {
+    final working = fresh ?? request;
+    if (!usesTransferReceiptStep(working)) {
+      request.receiptRequired = false;
+      return;
+    }
+    if (working.receiptRequired != true) {
+      await _capella.updateStockRequestFields(
+        requestId: request.id,
+        fields: {'receiptRequired': true},
+      );
+    }
+    request.receiptRequired = true;
+  }
+
   int _requestedQty(TransactionItem item) {
     final requested = item.quantityRequested ?? item.qty.round();
     return requested < 1 ? 0 : requested;
@@ -477,7 +502,7 @@ mixin StockRequestApprovalLogic {
     }
   }
 
-  Future<BranchTransferApprovedLine?> _approveItem({
+  Future<_MovedLine?> _approveItem({
     required TransactionItem item,
     required String subBranchId,
     required String sourceBranchId,
@@ -513,29 +538,12 @@ mixin StockRequestApprovalLogic {
     }
   }
 
-  Future<Stock> _createNewStockForSharedVariant({
-    required Variant variant,
-    required String destinationBranchId,
-    required int approvedQuantity,
-  }) async {
-    try {
-      return await applyDestinationStockDelta(
-        destVariant: variant,
-        destinationBranchId: destinationBranchId,
-        approvedQuantity: approvedQuantity,
-      );
-    } catch (e, s) {
-      talker.error('Error creating new stock for shared variant', e, s);
-      throw Exception('Failed to create new stock for shared variant');
-    }
-  }
-
   Future<_PartialApprovalResult> _handlePartialApproval({
     required List<TransactionItem> items,
     required InventoryRequest request,
     required BuildContext context,
   }) async {
-    final lines = <BranchTransferApprovedLine>[];
+    final lines = <_MovedLine>[];
     final partialApprovalResult = await _showPartialApprovalDialog(
       items: items,
       request: request,
@@ -580,7 +588,7 @@ mixin StockRequestApprovalLogic {
     required InventoryRequest request,
     required bool isFullyApproved,
     required BuildContext context,
-    List<BranchTransferApprovedLine> rraLines = const [],
+    List<_MovedLine> rraLines = const [],
     bool suppressCompletionSnackbars = false,
   }) async {
     try {
@@ -596,6 +604,21 @@ mixin StockRequestApprovalLogic {
         approvedAt: DateTime.now().toUtc(),
       );
 
+      // The receiver's own variant per line, so its device can receive
+      // without the sender's variants. Sender-owned field: merge, never drop.
+      if (rraLines.isNotEmpty) {
+        await _capella.updateStockRequestFields(
+          requestId: request.id,
+          fields: {
+            'destVariants': {
+              ...request.destVariants,
+              for (final line in rraLines) line.out.itemId: line.destVariantId,
+            },
+          },
+        );
+      }
+
+      final twoStep = request.receiptRequired == true;
       // Send SMS notification to requester (never pop navigator here).
       try {
         // subBranchId is always the requester; request.branch is the sender in
@@ -608,14 +631,15 @@ mixin StockRequestApprovalLogic {
               );
           final phone = requesterConfig?.smsPhoneNumber;
           if (phone != null && phone.isNotEmpty) {
+            final reference = request.id.substring(0, 5);
             await SmsNotificationService.sendOrderRequestNotification(
               receiverBranchId: requesterBranchId,
-              orderDetails: isFullyApproved
-                  ? FlipperL10n.current.stockApprovalSmsApproved(
-                      request.id.substring(0, 5),
-                    )
+              orderDetails: twoStep
+                  ? FlipperL10n.current.stockApprovalSmsDispatched(reference)
+                  : isFullyApproved
+                  ? FlipperL10n.current.stockApprovalSmsApproved(reference)
                   : FlipperL10n.current.stockApprovalSmsPartiallyApproved(
-                      request.id.substring(0, 5),
+                      reference,
                     ),
               requesterPhone: phone,
             );
@@ -626,13 +650,34 @@ mixin StockRequestApprovalLogic {
         // Don't show error to user as the main operation succeeded
       }
 
+      // RRA: the sender's 13 now. The receiver's 04 is posted when it confirms
+      // receipt, except on an old one-step request whose receiver was already
+      // credited above.
       if (rraLines.isNotEmpty) {
-        final rra = await reportBranchTransferToRra(
+        final out = await reportTransferLeg(
           request: request,
-          lines: rraLines,
+          kind: TransferRraLeg.outKind,
+          lines: [for (final line in rraLines) line.out],
         );
+        var rra = out;
+        final inLines = [
+          for (final line in rraLines)
+            if (line.inLine != null) line.inLine!,
+        ];
+        if (inLines.isNotEmpty) {
+          final withOut =
+              (await _capella.requests(requestId: request.id)).firstOrNull ??
+              request;
+          final inn = await reportTransferLeg(
+            request: withOut,
+            kind: TransferRraLeg.inKind,
+            lines: inLines,
+          );
+          if (out.succeeded) rra = inn;
+        }
         if (!rra.succeeded && context.mounted) {
-          // Soft failure: local stock already moved. Never surface Dio dumps.
+          // Soft failure: local stock already moved; the leg is kept and
+          // retried. Never surface Dio dumps.
           showWarningNotification(
             context,
             rra.message ?? userFacingBranchTransferRraFailure(),
@@ -643,7 +688,9 @@ mixin StockRequestApprovalLogic {
 
       if (!suppressCompletionSnackbars && context.mounted) {
         _showSnackBar(
-          message: isFullyApproved
+          message: twoStep
+              ? context.flipperL10n.stockApprovalDispatched
+              : isFullyApproved
               ? context.flipperL10n.stockApprovalRequestApproved
               : context.flipperL10n.stockApprovalRequestPartiallyApproved,
           context: context,
@@ -702,7 +749,7 @@ mixin StockRequestApprovalLogic {
     required List<TransactionItem> items,
     required InventoryRequest request,
     required BuildContext context,
-    required List<BranchTransferApprovedLine> outLines,
+    required List<_MovedLine> outLines,
   }) async {
     final List<int?> approvedQuantities = List.filled(items.length, null);
 
@@ -949,7 +996,7 @@ mixin StockRequestApprovalLogic {
     required List<int?> approvedQuantities,
     required InventoryRequest request,
     required BuildContext context,
-    required List<BranchTransferApprovedLine> outLines,
+    required List<_MovedLine> outLines,
   }) async {
     try {
       if (!approvedQuantities.any((qty) => qty != null && qty > 0)) {
@@ -992,9 +1039,10 @@ mixin StockRequestApprovalLogic {
     }
   }
 
-  /// Applies local Capella stock move for [approvedQuantity] and returns an RRA line
-  /// with post-move source/dest variants when both can be resolved.
-  Future<BranchTransferApprovedLine?> _processPartialApprovalItem({
+  /// Sends [approvedQuantity] of [item]: the sender's stock goes down now. In
+  /// the two-step flow the receiver's goes up when it confirms receipt
+  /// ([StockTransferReceiveLogic]); an old one-step request credits it here.
+  Future<_MovedLine?> _processPartialApprovalItem({
     required TransactionItem item,
     required int approvedQuantity,
     required InventoryRequest request,
@@ -1010,15 +1058,25 @@ mixin StockRequestApprovalLogic {
         throw Exception('Variant not found');
       }
 
-      // First handle the variant and stock creation/update
-      final destVariant = await _handleVariantAndStockInternal(
-        item: item,
-        request: request,
-        variant: reqVariant,
-        approvedQuantity: approvedQuantity,
-      );
+      final twoStep = request.receiptRequired == true;
 
-      // Then update the main branch stock. Source stock is unchanged until this
+      // The receiver's own variant, prepared here because this (sender's)
+      // device has the source variant. Its stock goes up only when the
+      // receiver confirms, except on an old one-step request.
+      final destVariant = await prepareTransferDestinationVariant(
+        sourceVariant: reqVariant,
+        sourceBranchId: request.mainBranchId!,
+        destinationBranchId: request.subBranchId!,
+      );
+      if (!twoStep) {
+        await creditTransferDestination(
+          destVariant: destVariant,
+          destinationBranchId: request.subBranchId!,
+          qty: approvedQuantity,
+        );
+      }
+
+      // The sender's stock leaves now. Source stock is unchanged until this
       // call, so the already-resolved variant is safe to reuse here.
       await _updateMainBranchStock(
         variantId: reqVariant.id,
@@ -1027,7 +1085,6 @@ mixin StockRequestApprovalLogic {
         variant: reqVariant,
       );
 
-      // Finally update the embedded transaction item in the request
       await _capella.updateStockRequestItem(
         requestId: request.id,
         transactionItemId: item.id,
@@ -1035,187 +1092,27 @@ mixin StockRequestApprovalLogic {
         addQuantityApproved: approvedQuantity,
       );
 
-      // Non-VAT / non-EBM destinations are local-only — no RRA StockIO / masters.
-      final destEbm = await _capella.ebm(
-        branchId: request.subBranchId!,
-        fetchRemote: false,
-      );
-      if (!destinationBranchRequiresTransferRra(destEbm)) {
-        return null;
-      }
-
-      // Post-mutation reads: must reflect the stock deduction above, so these
-      // are intentionally fresh (not reused from the resolved variant).
-      final sourceVariant = await _capella.getVariant(id: reqVariant.id);
-      final destFresh = await _capella.getVariant(id: destVariant.id);
-      if (sourceVariant == null || destFresh == null) return null;
-
-      return BranchTransferApprovedLine(
-        sourceVariant: sourceVariant,
-        destVariant: destFresh,
-        approvedQty: approvedQuantity,
-        itemName: item.name,
+      return _MovedLine(
+        out: TransferRraLegLine(
+          itemId: item.id,
+          variantId: reqVariant.id,
+          qty: approvedQuantity,
+          name: item.name,
+        ),
+        destVariantId: destVariant.id,
+        inLine: twoStep
+            ? null
+            : TransferRraLegLine(
+                itemId: item.id,
+                variantId: destVariant.id,
+                qty: approvedQuantity,
+                name: item.name,
+              ),
       );
     } catch (e, s) {
       talker.error('Error in _processPartialApprovalItem', e, s);
       throw Exception('Failed to process partial approval item');
     }
-  }
-
-  // this function is created and will create variant and stock and update transactionitem and return
-  // new variant so that it could be updated.
-  Future<Variant> _handleVariantAndStockInternal({
-    required TransactionItem item,
-    required InventoryRequest request,
-    required Variant variant,
-    required int approvedQuantity,
-  }) async {
-    variant.isShared = true;
-    await _capella.updateVariant(updatables: [variant]);
-
-    // The destination branch's POS catalog filters variants by a tax-code set
-    // derived from ITS VAT setting. A transferred variant that keeps the source
-    // branch's code is invisible (and mis-taxed) when the branches' VAT regimes
-    // differ, so resolve the destination VAT status and re-code accordingly.
-    // Local-first to stay off the network for the operator's own branch.
-    var destEbm = await ProxyService.strategy.ebm(
-      branchId: request.subBranchId!,
-      fetchRemote: false,
-    );
-    destEbm ??= await ProxyService.strategy.ebm(
-      branchId: request.subBranchId!,
-      fetchRemote: true,
-    );
-    final bool destVatEnabled = destEbm?.vatEnabled ?? false;
-
-    // Check if this variant has already been ordered by this branch
-    VariantBranch? existingVariantBranch = await _capella.variantBranch(
-      variantId: variant.id,
-      destinationBranchId: request.subBranchId!,
-    );
-
-    if (existingVariantBranch != null) {
-      // Variant already exists for this branch, use the existing one
-      final existingVariant = await _capella.getVariant(
-        id: existingVariantBranch.newVariantId,
-      );
-      if (existingVariant != null) {
-        prepareDestinationVariantForPosCatalog(existingVariant);
-
-        // Heal tax coding for the destination VAT regime — variants created by
-        // an earlier transfer (before this fix) may carry the source branch's
-        // code, keeping them hidden on the destination until re-transferred.
-        final healCode = destinationTaxTyCd(
-          sourceTaxTyCd: existingVariant.taxTyCd,
-          destVatEnabled: destVatEnabled,
-        );
-        if (existingVariant.taxTyCd != healCode) {
-          existingVariant.taxTyCd = healCode;
-          existingVariant.taxName = healCode;
-          existingVariant.taxPercentage = destinationTaxPercentage(
-            taxTyCd: healCode,
-            fallback: existingVariant.taxPercentage,
-          );
-        }
-        // Increment destination on-hand from Ditto truth (variant.stock / qty
-        // placeholders must not be used — they caused repeat transfers to reset
-        // or skip qty when stockId was missing on the variant document).
-        final stock = await applyDestinationStockDelta(
-          destVariant: existingVariant,
-          destinationBranchId: request.subBranchId!,
-          approvedQuantity: approvedQuantity,
-        );
-        existingVariant.stock = stock;
-        existingVariant.stockId = stock.id;
-        // Persist tax/import/purchase heals + stockId link for POS catalog.
-        await _capella.updateVariant(updatables: [existingVariant]);
-        talker.info(
-          'Branch transfer CREATE(existing): destVariant=${existingVariant.id} '
-          'name="${existingVariant.name}" branchId=${existingVariant.branchId} '
-          'taxTyCd=${existingVariant.taxTyCd} '
-          'stockId=${existingVariant.stockId} '
-          'destBranchId=${request.subBranchId} destVatEnabled=$destVatEnabled '
-          'stock.currentStock=${existingVariant.stock?.currentStock}',
-        );
-        return existingVariant;
-      }
-    }
-
-    // Create a new variant for this branch
-    final String newVariantId = const Uuid().v4();
-    final String newModrId = const Uuid().v4().substring(0, 5);
-
-    // Re-code the new destination variant for the destination VAT regime so it
-    // passes that branch's POS catalog taxTyCd filter (and taxes correctly).
-    final destTaxTyCd = destinationTaxTyCd(
-      sourceTaxTyCd: variant.taxTyCd,
-      destVatEnabled: destVatEnabled,
-    );
-    final now = DateTime.now().toUtc();
-    final newVariant = variant.copyWith(
-      id: newVariantId,
-      modrId: newModrId,
-      isShared: true,
-      branchId: request.subBranchId!,
-      taxTyCd: destTaxTyCd,
-      taxName: destTaxTyCd,
-      taxPercentage: destinationTaxPercentage(
-        taxTyCd: destTaxTyCd,
-        fallback: variant.taxPercentage,
-      ),
-      lastTouched: now,
-    );
-    prepareDestinationVariantForPosCatalog(newVariant);
-    // copyWith carried the SOURCE branch's stock/stockId over; without this the
-    // destination variant shares the source's stock document (and its
-    // currentStockMilli COUNTER), so the transfer adds to and deducts from the
-    // same on-hand.
-    detachInheritedStockLink(newVariant);
-
-    final createdVariant = await _capella.create<Variant>(data: newVariant);
-    if (createdVariant == null) {
-      throw Exception('Failed to create new variant');
-    }
-
-    // Create stock for the new variant
-    final stock = await _createNewStockForSharedVariant(
-      variant: createdVariant,
-      destinationBranchId: request.subBranchId!,
-      approvedQuantity: approvedQuantity,
-    );
-
-    // Update the variant with the new stock
-    createdVariant.stock = stock;
-    createdVariant.stockId = stock.id;
-    await _capella.updateVariant(updatables: [createdVariant]);
-
-    // Create the variant branch mapping
-    Branch? sourceBranch = await _capella.branch(
-      serverId: request.mainBranchId!,
-    );
-    if (sourceBranch == null) {
-      throw Exception('Source branch not found');
-    }
-
-    final variantBranch = VariantBranch(
-      variantId: variant.id,
-      newVariantId: newVariantId,
-      sourceBranchId: sourceBranch.id,
-      // The lookup above uses subBranchId; request.branch can be the sender.
-      destinationBranchId: request.subBranchId!,
-    );
-
-    await _capella.create<VariantBranch>(data: variantBranch);
-
-    talker.info(
-      'Branch transfer CREATE(new): destVariant=${createdVariant.id} '
-      'name="${createdVariant.name}" branchId=${createdVariant.branchId} '
-      'taxTyCd=${createdVariant.taxTyCd} stockId=${createdVariant.stockId} '
-      'destBranchId=${request.subBranchId} destVatEnabled=$destVatEnabled '
-      'stock.branchId=${stock.branchId} stock.currentStock=${stock.currentStock}',
-    );
-
-    return createdVariant;
   }
 
   Future<void> _updateMainBranchStock({
@@ -1286,14 +1183,14 @@ class _ItemApprovalResult {
   const _ItemApprovalResult({required this.ok, this.line});
 
   final bool ok;
-  final BranchTransferApprovedLine? line;
+  final _MovedLine? line;
 }
 
 class _PartialApprovalResult {
   const _PartialApprovalResult({required this.ok, this.lines = const []});
 
   final bool ok;
-  final List<BranchTransferApprovedLine> lines;
+  final List<_MovedLine> lines;
 }
 
 /// Statuses a sender may still approve. Anything else (approved, rejected,
@@ -1308,6 +1205,20 @@ bool isApprovableRequestStatus(String? status) =>
 int remainingToApprove({required int requested, required int approved}) {
   final left = requested - approved;
   return left < 0 ? 0 : left;
+}
+
+/// One line the sender dispatched: its RRA out line, the receiver's variant,
+/// and (old one-step requests only) the in line already credited.
+class _MovedLine {
+  const _MovedLine({
+    required this.out,
+    required this.destVariantId,
+    this.inLine,
+  });
+
+  final TransferRraLegLine out;
+  final String destVariantId;
+  final TransferRraLegLine? inLine;
 }
 
 /// What a bulk approval of one request came to.

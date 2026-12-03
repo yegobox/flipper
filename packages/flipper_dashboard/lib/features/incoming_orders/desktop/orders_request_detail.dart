@@ -113,6 +113,14 @@ class OrdersRequestDetail extends StatelessWidget {
             color: PosTokens.surface,
             child: ActionRow(request: request),
           ),
+        ColoredBox(
+          color: PosTokens.surface,
+          child: TransferFollowUpRow(
+            request: request,
+            isIncoming: isIncoming,
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          ),
+        ),
       ],
     );
   }

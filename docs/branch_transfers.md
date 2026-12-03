@@ -1,0 +1,130 @@
+# Branch stock transfers
+
+Stock moves between two branches of the same business in two steps:
+
+1. **Dispatch.** The sending branch approves a request. Its stock goes down
+   at once, and RRA gets a `13` (outgoing stock movement).
+2. **Receive.** The goods are now *in transit*. When they arrive, the
+   requesting branch opens the request under Orders → Outgoing, taps
+   **Receive**, and enters how many of each item arrived. Only that quantity
+   goes into its stock and into RRA as a `04` (incoming stock movement).
+   Anything sent but not received is recorded as **lost in transit**. The
+   sender's stock is not given back.
+
+A transfer is never a sale. Nothing calls `saveSales`, so there is no receipt
+and no invoice number.
+
+## Where it starts
+
+- **Orders (request).** The requester orders from a branch on the Ordering
+  screen. That creates a `stock_requests` document with `mainBranchId` = the
+  sender and `subBranchId` = the requester, status `pending`. The sender
+  approves it from Orders → Incoming (one request, or several with Bulk
+  Approve). Bulk Approve runs the same approval.
+- **POS transfer (push).** Desktop `QuickSellingView` or mobile
+  `mpos_branch_transfer`: `BranchTransferService.confirmBranchTransfer` creates
+  the request and dispatches it straight away. The receiver still confirms
+  receipt.
+
+## The `stock_requests` document
+
+Each branch writes only its own fields, so the two never overwrite each other:
+
+| Field | Written by | Meaning |
+|---|---|---|
+| `transactionItems[].quantityApproved` | sender | Total sent so far (added to on each dispatch, never overwritten) |
+| `receiptRequired` | sender | Set before the first stock moves. Requests without it were approved before the receive step existed: their receiver was credited at approval, and they can never be received again |
+| `destVariants` | sender | `{lineId: receiver's variantId}`. Prepared at dispatch on the sender's device, because the receiver's device may not have the sender's variants |
+| `rraOutLegs` | sender | RRA `13` movements |
+| `rc_<claimId>` | receiver | One field per line per Receive (`TransferReceiptClaim`): `received`, `lost`, the device, the batch, and its progress (`credited`, `stockId`, `linked`, `voided`, `rraSettled`). Summed per line into `receipts`, which is never stored |
+| `receivedAt`, `receivedBy`, `customerReceivedOrder` | receiver | Set on Receive |
+| `rraInLegs` | receiver | RRA `04` movements |
+
+In transit, per line: `quantityApproved − received − lost`
+(`transferOutstanding` in `flipper_models/lib/sync/utils/stock_transfer_state.dart`).
+
+**Statuses.**
+- `pending` → `partiallyApproved` / `approved` on dispatch.
+- `fulfilled` once every line is fully sent and every sent unit is received or
+  lost.
+- "In transit" is worked out from the fields above; it is never stored.
+- The requester's Pending filter also lists in-transit requests, and the
+  sender's lists partly approved ones.
+
+## RRA legs
+
+Each side posts its own leg, and only when **its own** branch is on EBM
+(`branchRequiresTransferRra` = `Ebm.isEbmOn`). Code:
+`flipper_models/lib/sync/utils/branch_transfer_rra.dart`.
+
+**Out leg** (sender):
+- `saveStockItems` with `sarTyCd 13` under the sender's `bhfId`.
+- `custTin` is the business's own TIN. `custBhfId` is the receiver's `bhfId`
+  when the receiver is on EBM; otherwise it is left out.
+- Then `saveStockMaster` with the sender's on-hand quantity.
+
+**In leg** (receiver):
+- `saveStockItems` with `sarTyCd 04` under the receiver's `bhfId`, for the
+  quantity received.
+- `orgSarNo` is the SAR number of the out leg that sent those lines.
+- Then `saveStockMaster` with the receiver's on-hand quantity.
+
+**Retries.**
+- The SAR number is reserved and the leg saved as `pending` **before** it is
+  posted.
+- A failed leg keeps its SAR number and is re-sent by
+  `retryPendingTransferLegs`. That runs, without being awaited, when Orders
+  opens, and from **Retry EBM sync** on the request.
+- Out legs are retried by the sender, in legs by the receiver.
+
+## Receiving: crashes and two phones
+
+Code: `flipper_dashboard/lib/stock_transfer_receive_logic.dart`. Each step
+saves its own progress on the claim, so a crash at any point is finished by the
+sweep that runs when Orders opens (`finishTransferReceipts`), and nothing runs
+twice:
+
+1. The claim is saved before any stock moves.
+2. The units go in with one counter increment. In the same moment the claim is
+   saved `credited` with its `stockId`, before anything else can fail.
+3. The receiving variant is pointed at that stock (`linked`). This moves no
+   units; if it fails, the sweep does it again.
+4. The `04` (`in_<batch>`) is opened and posted.
+
+**Two phones, same units.** Ditto has no cross-device lock, so two phones at
+the receiving branch that are out of sync can both receive the same transfer.
+Their claims merge rather than overwrite. Once synced, the phone whose claim
+came second (by time, then id) takes its own back:
+
+- The units come out, and the claim is saved `voided` straight after, so the
+  debit never runs twice.
+- RRA is settled as its own step (`rraSettled`). If that phone's `04` has not
+  reached RRA, the line is taken out of it (`trimUnpostedTransferLeg`), and a
+  leg left empty is `dropped`; its SAR number is never used. If the `04` has
+  reached RRA, a `16` (`rev_<claim>`) goes out with `orgSarNo` = the `04`'s
+  SAR. If the `04` is being posted right now, the next sweep decides.
+
+**Until then the stock is overstated.** The second phone takes its duplicate
+back only when it next opens Orders. Until it does, the receiving branch shows
+the duplicated units as on hand, and they can be sold.
+
+**Not confirmed with RRA:** whether VSDC accepts `custBhfId` on a `16`
+(it is sent as on a `13`, naming the sending branch). The `16` is only used for this rare
+case; if RRA rejects it, the leg stays `failed` and is retried.
+
+## Older app versions
+
+- An older app that approves a request credits the receiver at once and never
+  sets `receiptRequired`, so nothing is ever received twice.
+- A request an older app half-approved finishes the old one-step way
+  (`usesTransferReceiptStep`).
+- An older app on the **receiving** branch cannot confirm receipt. Its goods
+  stay in transit until that till is updated.
+
+## Not covered yet
+
+- **Transit loss is not booked to the ledger.** It shows on the request (and,
+  after the reporting change, on the Transfers report) only.
+- **Flo cannot answer questions about transfers or in-transit stock.**
+  `stock_requests` is Ditto-only and the data-connector doesn't read it. See
+  the Flo coverage table in `data-connector/AGENTS.md`.

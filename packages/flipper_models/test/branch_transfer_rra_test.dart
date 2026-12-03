@@ -124,33 +124,64 @@ Variant _variant({
   );
 }
 
-BranchTransferApprovedLine _line({String? taxTyCd = 'B'}) {
-  final source = _variant(
-    id: 'vSrc',
-    branchId: 'branchA',
-    taxTyCd: taxTyCd,
-    stock: Stock(id: 'sSrc', branchId: 'branchA', currentStock: 7, rsdQty: 7),
-  );
-  final dest = _variant(
-    id: 'vDst',
-    branchId: 'branchB',
-    taxTyCd: taxTyCd,
-    // Destination branch registers its own itemCd for the shared item.
-    itemCd: 'RW2AMCT0000999',
-    stock: Stock(id: 'sDst', branchId: 'branchB', currentStock: 3, rsdQty: 3),
-  );
-  return BranchTransferApprovedLine(
-    sourceVariant: source,
-    destVariant: dest,
-    approvedQty: 3,
-    itemName: 'Tea',
-  );
-}
+Variant _src({String? taxTyCd = 'B'}) => _variant(
+  id: 'vSrc',
+  branchId: 'branchA',
+  taxTyCd: taxTyCd,
+  stock: Stock(id: 'sSrc', branchId: 'branchA', currentStock: 7, rsdQty: 7),
+);
 
-InventoryRequest _request() => InventoryRequest(
+Variant _dst({String? taxTyCd = 'B'}) => _variant(
+  id: 'vDst',
+  branchId: 'branchB',
+  taxTyCd: taxTyCd,
+  // Destination branch registers its own itemCd for the shared item.
+  itemCd: 'RW2AMCT0000999',
+  stock: Stock(id: 'sDst', branchId: 'branchB', currentStock: 3, rsdQty: 3),
+);
+
+TransferRraLeg _outLeg({
+  int sarNo = 100,
+  String status = TransferRraLeg.pending,
+}) => TransferRraLeg(
+  id: 'leg-out',
+  kind: TransferRraLeg.outKind,
+  branchId: 'branchA',
+  sarNo: sarNo,
+  status: status,
+  lines: const [
+    TransferRraLegLine(itemId: 'l1', variantId: 'vSrc', qty: 3, name: 'Tea'),
+  ],
+);
+
+TransferRraLeg _inLeg({String status = TransferRraLeg.pending}) =>
+    TransferRraLeg(
+      id: 'leg-in',
+      kind: TransferRraLeg.inKind,
+      branchId: 'branchB',
+      sarNo: 200,
+      orgSarNo: 100,
+      status: status,
+      lines: const [
+        TransferRraLegLine(
+          itemId: 'l1',
+          variantId: 'vDst',
+          qty: 3,
+          name: 'Tea',
+        ),
+      ],
+    );
+
+InventoryRequest _request({
+  List<TransferRraLeg>? outLegs,
+  List<TransferRraLeg>? inLegs,
+}) => InventoryRequest(
+  id: 'req-1',
   mainBranchId: 'branchA',
   subBranchId: 'branchB',
   branchId: 'branchB',
+  rraOutLegs: outLegs,
+  rraInLegs: inLegs,
 );
 
 void main() {
@@ -215,10 +246,28 @@ void main() {
     });
   });
 
-  group('reportBranchTransferToRra', () {
+  group('transfer RRA legs', () {
     late RecordingTaxApi tax;
     late MockSyncStrategy strategy;
     late MockDatabaseSync db;
+
+    Ebm businessEbm() => _ebm(
+      branchId: 'branchA',
+      bhfId: '00',
+      taxServerUrl: 'https://tax.example/',
+    );
+
+    Future<Variant?> variants(String id) async =>
+        id == 'vSrc' ? _src() : (id == 'vDst' ? _dst() : null);
+
+    void branchEbm(String branchId, Ebm? ebm) {
+      when(
+        () => db.ebm(
+          branchId: branchId,
+          fetchRemote: any(named: 'fetchRemote'),
+        ),
+      ).thenAnswer((_) async => ebm);
+    }
 
     setUp(() async {
       await services_locator.getIt.reset();
@@ -232,400 +281,659 @@ void main() {
         instanceName: 'strategy',
       );
       when(() => strategy.current).thenReturn(db);
-    });
-
-    tearDown(() async {
-      await services_locator.getIt.reset();
-    });
-
-    test(
-      'skips when no vat-enabled business EBM resolves (no tax calls)',
-      () async {
-        // The destination is on EBM, so only the missing business EBM skips.
-        when(
-          () => db.ebm(
-            branchId: 'branchB',
-            fetchRemote: any(named: 'fetchRemote'),
-          ),
-        ).thenAnswer((_) async => _ebm(branchId: 'branchB', bhfId: '01'));
-        final result = await reportBranchTransferToRra(
-          request: _request(),
-          lines: [_line()],
-          businessId: 'biz1',
-          resolveEbm: (_) async => null,
-          nextBranchSar: (branchId) async => Sar(sarNo: 1, branchId: branchId),
-        );
-
-        expect(result.attempted, isFalse);
-        expect(tax.order, isEmpty);
-      },
-    );
-
-    test(
-      'skips when destination branch has no EBM / is non-VAT (no tax calls)',
-      () async {
-        when(
-          () => db.ebm(
-            branchId: 'branchB',
-            fetchRemote: any(named: 'fetchRemote'),
-          ),
-        ).thenAnswer((_) async => null);
-
-        final result = await reportBranchTransferToRra(
-          request: _request(),
-          lines: [_line()],
-          businessId: 'biz1',
-          resolveEbm: (_) async => _ebm(
-            branchId: 'branchA',
-            bhfId: '00',
-            taxServerUrl: 'https://tax.example/',
-          ),
-          nextBranchSar: (branchId) async => Sar(sarNo: 1, branchId: branchId),
-        );
-
-        expect(result.attempted, isFalse);
-        expect(result.succeeded, isTrue);
-        expect(tax.order, isEmpty);
-        verifyNever(
-          () => db.ebm(
-            branchId: 'branchA',
-            fetchRemote: any(named: 'fetchRemote'),
-          ),
-        );
-      },
-    );
-
-    test('skips when destination branch is explicitly non-VAT', () async {
-      when(
-        () => db.ebm(
-          branchId: 'branchB',
-          fetchRemote: any(named: 'fetchRemote'),
-        ),
-      ).thenAnswer(
-        (_) async => _ebm(branchId: 'branchB', bhfId: '01', vatEnabled: false),
-      );
-
-      final result = await reportBranchTransferToRra(
-        request: _request(),
-        lines: [_line()],
-        businessId: 'biz1',
-        resolveEbm: (_) async => _ebm(
-          branchId: 'branchA',
-          bhfId: '00',
-          taxServerUrl: 'https://tax.example/',
-        ),
-        nextBranchSar: (branchId) async => Sar(sarNo: 1, branchId: branchId),
-      );
-
-      expect(result.attempted, isFalse);
-      expect(result.succeeded, isTrue);
-      expect(tax.order, isEmpty);
-    });
-
-    test(
-      'skips + flags when a VAT destination bhfId cannot be resolved',
-      () async {
-        when(
-          () => db.ebm(
-            branchId: 'branchA',
-            fetchRemote: any(named: 'fetchRemote'),
-          ),
-        ).thenAnswer((_) async => _ebm(branchId: 'branchA', bhfId: '00'));
-        when(
-          () => db.ebm(
-            branchId: 'branchB',
-            fetchRemote: any(named: 'fetchRemote'),
-          ),
-        ).thenAnswer(
-          (_) async => _ebm(branchId: 'branchB', bhfId: '', vatEnabled: true),
-        );
-
-        final result = await reportBranchTransferToRra(
-          request: _request(),
-          lines: [_line()],
-          businessId: 'biz1',
-          resolveEbm: (_) async => _ebm(
-            branchId: 'branchA',
-            bhfId: '00',
-            taxServerUrl: 'https://tax.example/',
-          ),
-          nextBranchSar: (branchId) async => Sar(sarNo: 1, branchId: branchId),
-        );
-
-        expect(result.attempted, isFalse);
-        expect(result.succeeded, isFalse);
-        expect(tax.order, isEmpty);
-      },
-    );
-
-    test(
-      'posts OUT(13) → IN(04) → masters, links orgSarNo, cust* per side',
-      () async {
-        when(
-          () => db.ebm(
-            branchId: 'branchA',
-            fetchRemote: any(named: 'fetchRemote'),
-          ),
-        ).thenAnswer((_) async => _ebm(branchId: 'branchA', bhfId: '00'));
-        when(
-          () => db.ebm(
-            branchId: 'branchB',
-            fetchRemote: any(named: 'fetchRemote'),
-          ),
-        ).thenAnswer((_) async => _ebm(branchId: 'branchB', bhfId: '01'));
-        when(
-          () => db.updateStock(
-            stockId: any(named: 'stockId'),
-            ebmSynced: any(named: 'ebmSynced'),
-          ),
-        ).thenAnswer((_) async {});
-
-        final result = await reportBranchTransferToRra(
-          request: _request(),
-          lines: [_line()],
-          businessId: 'biz1',
-          resolveEbm: (_) async => _ebm(
-            branchId: 'branchA',
-            bhfId: '00',
-            taxServerUrl: 'https://tax.example/',
-          ),
-          // Distinct SARs per branch so the OUT→IN link is unambiguous.
-          nextBranchSar: (branchId) async =>
-              Sar(sarNo: branchId == 'branchA' ? 100 : 200, branchId: branchId),
-        );
-
-        expect(result.attempted, isTrue);
-        expect(result.succeeded, isTrue);
-
-        // Call order: source OUT, then dest IN, then both masters.
-        expect(tax.order, ['io:13', 'io:04', 'master:vSrc', 'master:vDst']);
-
-        final out = tax.ioCalls[0];
-        expect(out['sarTyCd'], StockInOutType.stockMovementOut);
-        expect(out['bhFId'], '00');
-        expect(out['custBhfId'], '01'); // counterparty = destination
-        expect(out['isStockIn'], isFalse);
-        expect(out['includeCustomerFields'], isFalse);
-        expect(out['sarNo'], '100');
-        expect(out['invoiceNumber'], 100);
-        expect(out['URI'], 'https://tax.example/');
-        expect(out['itemCd'], 'RW2AMCT0000138'); // source item identity
-
-        final incoming = tax.ioCalls[1];
-        expect(incoming['sarTyCd'], StockInOutType.stockMovementIn);
-        expect(incoming['bhFId'], '01');
-        expect(incoming['custBhfId'], '00'); // counterparty = source
-        expect(incoming['isStockIn'], isTrue);
-        expect(incoming['includeCustomerFields'], isTrue);
-        expect(incoming['sarNo'], '200');
-        // orgSarNo on IN links back to A's OUT sarNo.
-        expect(incoming['invoiceNumber'], 100);
-        expect(incoming['invoiceNumber'], out['invoiceNumber']);
-        expect(
-          incoming['itemCd'],
-          'RW2AMCT0000999',
-        ); // destination item identity
-
-        // Local stocks flagged ebmSynced once masters return 000.
-        verify(
-          () => db.updateStock(stockId: 'sSrc', ebmSynced: true),
-        ).called(1);
-        verify(
-          () => db.updateStock(stockId: 'sDst', ebmSynced: true),
-        ).called(1);
-      },
-    );
-
-    test(
-      'uncoded lines default per branch VAT: D on a non-VAT EBM branch',
-      () async {
-        // Source is VAT-registered; the destination is on EBM without VAT,
-        // which RRA allows only D from.
-        when(
-          () => db.ebm(
-            branchId: 'branchA',
-            fetchRemote: any(named: 'fetchRemote'),
-          ),
-        ).thenAnswer((_) async => _ebm(branchId: 'branchA', bhfId: '00'));
-        when(
-          () => db.ebm(
-            branchId: 'branchB',
-            fetchRemote: any(named: 'fetchRemote'),
-          ),
-        ).thenAnswer(
-          (_) async => _ebm(
-            branchId: 'branchB',
-            bhfId: '01',
-            vatEnabled: false,
-            ebmEnabled: true,
-          ),
-        );
-        when(
-          () => db.updateStock(
-            stockId: any(named: 'stockId'),
-            ebmSynced: any(named: 'ebmSynced'),
-          ),
-        ).thenAnswer((_) async {});
-
-        final result = await reportBranchTransferToRra(
-          request: _request(),
-          lines: [_line(taxTyCd: null)],
-          businessId: 'biz1',
-          resolveEbm: (_) async => _ebm(
-            branchId: 'branchA',
-            bhfId: '00',
-            taxServerUrl: 'https://tax.example/',
-          ),
-          nextBranchSar: (branchId) async =>
-              Sar(sarNo: branchId == 'branchA' ? 100 : 200, branchId: branchId),
-        );
-
-        expect(result.attempted, isTrue);
-        expect(tax.ioCalls[0]['taxTyCd'], 'B'); // OUT from the VAT branch
-        expect(tax.ioCalls[0]['ttCatCd'], 'B');
-        expect(tax.ioCalls[1]['taxTyCd'], 'D'); // IN to the non-VAT branch
-        expect(tax.ioCalls[1]['ttCatCd'], 'D');
-      },
-    );
-
-    test('an explicit tax code is kept on a non-VAT EBM branch', () async {
-      when(
-        () => db.ebm(
-          branchId: 'branchA',
-          fetchRemote: any(named: 'fetchRemote'),
-        ),
-      ).thenAnswer(
-        (_) async => _ebm(
-          branchId: 'branchA',
-          bhfId: '00',
-          vatEnabled: false,
-          ebmEnabled: true,
-        ),
-      );
-      when(
-        () => db.ebm(
-          branchId: 'branchB',
-          fetchRemote: any(named: 'fetchRemote'),
-        ),
-      ).thenAnswer(
-        (_) async => _ebm(
-          branchId: 'branchB',
-          bhfId: '01',
-          vatEnabled: false,
-          ebmEnabled: true,
-        ),
-      );
+      when(() => strategy.getStrategy(any())).thenReturn(db);
       when(
         () => db.updateStock(
           stockId: any(named: 'stockId'),
           ebmSynced: any(named: 'ebmSynced'),
         ),
       ).thenAnswer((_) async {});
-
-      await reportBranchTransferToRra(
-        request: _request(),
-        lines: [_line(taxTyCd: 'A')],
-        businessId: 'biz1',
-        resolveEbm: (_) async => _ebm(
-          branchId: 'branchA',
-          bhfId: '00',
-          taxServerUrl: 'https://tax.example/',
-        ),
-        nextBranchSar: (branchId) async =>
-            Sar(sarNo: branchId == 'branchA' ? 100 : 200, branchId: branchId),
-      );
-
-      expect(tax.ioCalls.map((c) => c['taxTyCd']), ['A', 'A']);
+      branchEbm('branchA', _ebm(branchId: 'branchA', bhfId: '00'));
+      branchEbm('branchB', _ebm(branchId: 'branchB', bhfId: '01'));
     });
 
-    test('OUT failure aborts before IN / masters', () async {
-      when(
-        () => db.ebm(
-          branchId: 'branchA',
-          fetchRemote: any(named: 'fetchRemote'),
-        ),
-      ).thenAnswer((_) async => _ebm(branchId: 'branchA', bhfId: '00'));
-      when(
-        () => db.ebm(
-          branchId: 'branchB',
-          fetchRemote: any(named: 'fetchRemote'),
-        ),
-      ).thenAnswer((_) async => _ebm(branchId: 'branchB', bhfId: '01'));
-      tax.ioResponse = RwApiResponse(resultCd: '894', resultMsg: 'rejected');
-
-      final result = await reportBranchTransferToRra(
-        request: _request(),
-        lines: [_line()],
-        businessId: 'biz1',
-        resolveEbm: (_) async => _ebm(
-          branchId: 'branchA',
-          bhfId: '00',
-          taxServerUrl: 'https://tax.example/',
-        ),
-        nextBranchSar: (branchId) async =>
-            Sar(sarNo: branchId == 'branchA' ? 100 : 200, branchId: branchId),
-      );
-
-      expect(result.attempted, isTrue);
-      expect(result.succeeded, isFalse);
-      expect(result.message, contains('rejected'));
-      // Only the OUT call happened.
-      expect(tax.order, ['io:13']);
+    tearDown(() async {
+      await services_locator.getIt.reset();
     });
 
-    test(
-      'master failure after successful IO yields not-succeeded result',
-      () async {
-        when(
-          () => db.ebm(
-            branchId: 'branchA',
-            fetchRemote: any(named: 'fetchRemote'),
-          ),
-        ).thenAnswer((_) async => _ebm(branchId: 'branchA', bhfId: '00'));
-        when(
-          () => db.ebm(
+    group('openTransferRraLeg', () {
+      test('reserves a SAR at the sender for the out leg', () async {
+        final leg = await openTransferRraLeg(
+          request: _request(),
+          kind: TransferRraLeg.outKind,
+          lines: const [
+            TransferRraLegLine(
+              itemId: 'l1',
+              variantId: 'vSrc',
+              qty: 3,
+              name: 'Tea',
+            ),
+            TransferRraLegLine(
+              itemId: 'l2',
+              variantId: 'vSrc',
+              qty: 0,
+              name: 'Nothing sent',
+            ),
+          ],
+          nextBranchSar: (branchId) async =>
+              Sar(sarNo: 100, branchId: branchId),
+        );
+
+        expect(leg, isNotNull);
+        expect(leg!.branchId, 'branchA');
+        expect(leg.sarNo, 100);
+        expect(leg.orgSarNo, isNull);
+        expect(leg.status, TransferRraLeg.pending);
+        expect(leg.lines.map((l) => l.itemId), ['l1'], reason: 'qty 0 dropped');
+      });
+
+      test('the in leg links to the out leg that sent its lines', () async {
+        final request = _request(
+          outLegs: [
+            _outLeg(sarNo: 100),
+            TransferRraLeg(
+              id: 'leg-out-2',
+              kind: TransferRraLeg.outKind,
+              branchId: 'branchA',
+              sarNo: 105,
+              lines: const [
+                TransferRraLegLine(
+                  itemId: 'l9',
+                  variantId: 'vOther',
+                  qty: 1,
+                  name: 'Other',
+                ),
+              ],
+            ),
+          ],
+        );
+        final leg = await openTransferRraLeg(
+          request: request,
+          kind: TransferRraLeg.inKind,
+          lines: const [
+            TransferRraLegLine(
+              itemId: 'l1',
+              variantId: 'vDst',
+              qty: 2,
+              name: 'Tea',
+            ),
+          ],
+          nextBranchSar: (branchId) async =>
+              Sar(sarNo: 200, branchId: branchId),
+        );
+
+        expect(leg!.branchId, 'branchB');
+        expect(leg.sarNo, 200);
+        expect(leg.orgSarNo, 100, reason: 'out leg 100 sent l1, not 105');
+      });
+
+      test('a side off EBM opens nothing and reserves no SAR', () async {
+        branchEbm(
+          'branchB',
+          _ebm(branchId: 'branchB', bhfId: '01', vatEnabled: false),
+        );
+        var reserved = false;
+        final leg = await openTransferRraLeg(
+          request: _request(),
+          kind: TransferRraLeg.inKind,
+          lines: const [
+            TransferRraLegLine(
+              itemId: 'l1',
+              variantId: 'vDst',
+              qty: 3,
+              name: 'Tea',
+            ),
+          ],
+          nextBranchSar: (branchId) async {
+            reserved = true;
+            return Sar(sarNo: 1, branchId: branchId);
+          },
+        );
+
+        expect(leg, isNull);
+        expect(reserved, isFalse);
+      });
+    });
+
+    group('linkedOutSarNo', () {
+      test('falls back to the newest out leg, or none', () {
+        expect(linkedOutSarNo(_request(), ['l1']), isNull);
+        expect(
+          linkedOutSarNo(_request(outLegs: [_outLeg(sarNo: 7)]), ['zz']),
+          7,
+        );
+      });
+    });
+
+    group('postTransferRraLeg', () {
+      test('out leg: 13 at the sender, then its stock master', () async {
+        final posted = await postTransferRraLeg(
+          request: _request(),
+          leg: _outLeg(),
+          businessId: 'biz1',
+          resolveEbm: (_) async => businessEbm(),
+          resolveVariant: variants,
+        );
+
+        expect(posted.status, TransferRraLeg.synced);
+        expect(posted.error, isNull);
+        expect(tax.order, ['io:13', 'master:vSrc']);
+        final out = tax.ioCalls.single;
+        expect(out['sarTyCd'], StockInOutType.stockMovementOut);
+        expect(out['bhFId'], '00');
+        expect(out['custBhfId'], '01');
+        expect(out['custTin'], '999909695');
+        expect(out['isStockIn'], isFalse);
+        expect(out['includeCustomerFields'], isFalse);
+        expect(out['sarNo'], '100');
+        expect(out['invoiceNumber'], 100);
+        expect(out['URI'], 'https://tax.example/');
+        expect(out['itemCd'], 'RW2AMCT0000138');
+        verify(
+          () => db.updateStock(stockId: 'sSrc', ebmSynced: true),
+        ).called(1);
+      });
+
+      test('in leg: 04 at the receiver, linked to the out SAR', () async {
+        final posted = await postTransferRraLeg(
+          request: _request(),
+          leg: _inLeg(),
+          businessId: 'biz1',
+          resolveEbm: (_) async => businessEbm(),
+          resolveVariant: variants,
+        );
+
+        expect(posted.isSynced, isTrue);
+        expect(tax.order, ['io:04', 'master:vDst']);
+        final incoming = tax.ioCalls.single;
+        expect(incoming['sarTyCd'], StockInOutType.stockMovementIn);
+        expect(incoming['bhFId'], '01');
+        expect(incoming['custBhfId'], '00');
+        expect(incoming['isStockIn'], isTrue);
+        expect(incoming['includeCustomerFields'], isTrue);
+        expect(incoming['sarNo'], '200');
+        expect(incoming['invoiceNumber'], 100, reason: 'orgSarNo = out SAR');
+        expect(incoming['itemCd'], 'RW2AMCT0000999');
+      });
+
+      test(
+        'a sender on EBM still posts 13 when the receiver is off EBM',
+        () async {
+          branchEbm('branchB', null);
+
+          final posted = await postTransferRraLeg(
+            request: _request(),
+            leg: _outLeg(),
+            businessId: 'biz1',
+            resolveEbm: (_) async => businessEbm(),
+            resolveVariant: variants,
+          );
+
+          expect(posted.isSynced, isTrue);
+          expect(
+            tax.ioCalls.single['sarTyCd'],
+            StockInOutType.stockMovementOut,
+          );
+          expect(tax.ioCalls.single['custBhfId'], isNull);
+        },
+      );
+
+      test('an uncoded line defaults per branch VAT: D off VAT', () async {
+        branchEbm(
+          'branchB',
+          _ebm(
             branchId: 'branchB',
-            fetchRemote: any(named: 'fetchRemote'),
+            bhfId: '01',
+            vatEnabled: false,
+            ebmEnabled: true,
           ),
-        ).thenAnswer((_) async => _ebm(branchId: 'branchB', bhfId: '01'));
+        );
+
+        await postTransferRraLeg(
+          request: _request(),
+          leg: _inLeg(),
+          businessId: 'biz1',
+          resolveEbm: (_) async => businessEbm(),
+          resolveVariant: (id) async => _dst(taxTyCd: null),
+        );
+
+        expect(tax.ioCalls.single['taxTyCd'], 'D');
+        expect(tax.ioCalls.single['ttCatCd'], 'D');
+      });
+
+      test('an RRA rejection marks the leg failed, no master', () async {
+        tax.ioResponse = RwApiResponse(resultCd: '910', resultMsg: 'Bad SAR');
+
+        final posted = await postTransferRraLeg(
+          request: _request(),
+          leg: _outLeg(),
+          businessId: 'biz1',
+          resolveEbm: (_) async => businessEbm(),
+          resolveVariant: variants,
+        );
+
+        expect(posted.status, TransferRraLeg.failed);
+        expect(posted.error, contains('Bad SAR'));
+        expect(posted.attemptedAt, isNotNull);
+        expect(tax.order, ['io:13']);
+      });
+
+      test('a failed stock master leaves the leg failed', () async {
+        tax.masterResponse = RwApiResponse(resultCd: '999', resultMsg: 'x');
+
+        final posted = await postTransferRraLeg(
+          request: _request(),
+          leg: _outLeg(),
+          businessId: 'biz1',
+          resolveEbm: (_) async => businessEbm(),
+          resolveVariant: variants,
+        );
+
+        expect(posted.status, TransferRraLeg.failed);
+        verifyNever(
+          () => db.updateStock(stockId: any(named: 'stockId'), ebmSynced: true),
+        );
+      });
+
+      test(
+        'no business EBM, no branch code or no item: failed, no post',
+        () async {
+          final noBusiness = await postTransferRraLeg(
+            request: _request(),
+            leg: _outLeg(),
+            businessId: 'biz1',
+            resolveEbm: (_) async => null,
+            resolveVariant: variants,
+          );
+          expect(noBusiness.status, TransferRraLeg.failed);
+
+          branchEbm('branchA', _ebm(branchId: 'branchA', bhfId: ''));
+          final noBhf = await postTransferRraLeg(
+            request: _request(),
+            leg: _outLeg(),
+            businessId: 'biz1',
+            resolveEbm: (_) async => businessEbm(),
+            resolveVariant: variants,
+          );
+          expect(noBhf.status, TransferRraLeg.failed);
+
+          branchEbm('branchA', _ebm(branchId: 'branchA', bhfId: '00'));
+          final noItem = await postTransferRraLeg(
+            request: _request(),
+            leg: _outLeg(),
+            businessId: 'biz1',
+            resolveEbm: (_) async => businessEbm(),
+            resolveVariant: (_) async => null,
+          );
+          expect(noItem.status, TransferRraLeg.failed);
+          expect(tax.order, isEmpty);
+        },
+      );
+    });
+
+    group('saveTransferRraLeg', () {
+      late Map<String, dynamic> written;
+
+      setUp(() {
+        written = {};
         when(
-          () => db.updateStock(
-            stockId: any(named: 'stockId'),
-            ebmSynced: any(named: 'ebmSynced'),
+          () => db.updateStockRequestFields(
+            requestId: any(named: 'requestId'),
+            fields: any(named: 'fields'),
+          ),
+        ).thenAnswer((inv) async {
+          written = Map<String, dynamic>.from(
+            inv.namedArguments[#fields] as Map,
+          );
+        });
+      });
+
+      test('replaces a leg with the same id and keeps the others', () async {
+        final stored = _request(
+          outLegs: [
+            _outLeg(),
+            TransferRraLeg(
+              id: 'leg-out-2',
+              kind: TransferRraLeg.outKind,
+              branchId: 'branchA',
+              sarNo: 105,
+              lines: const [],
+            ),
+          ],
+        );
+        when(
+          () => db.requests(requestId: 'req-1'),
+        ).thenAnswer((_) async => [stored]);
+
+        await saveTransferRraLeg(
+          requestId: 'req-1',
+          leg: _outLeg().copyWith(status: TransferRraLeg.synced),
+        );
+
+        final legs = TransferRraLeg.parseAll(written['rraOutLegs']);
+        expect(written.keys, ['rraOutLegs'], reason: 'sender field only');
+        expect(legs.map((l) => l.id), ['leg-out', 'leg-out-2']);
+        expect(legs.first.isSynced, isTrue);
+      });
+
+      test('appends a new in leg to the receiver field', () async {
+        when(
+          () => db.requests(requestId: 'req-1'),
+        ).thenAnswer((_) async => [_request()]);
+
+        await saveTransferRraLeg(requestId: 'req-1', leg: _inLeg());
+
+        expect(written.keys, ['rraInLegs']);
+        expect(
+          TransferRraLeg.parseAll(written['rraInLegs']).single.id,
+          'leg-in',
+        );
+      });
+    });
+
+    group('retryPendingTransferLegs', () {
+      test(
+        're-sends only this branch\'s unsynced legs, with their stored SAR',
+        () async {
+          when(
+            () => db.requests(requestId: 'req-1'),
+          ).thenAnswer((_) async => [_request()]);
+          when(
+            () => db.updateStockRequestFields(
+              requestId: any(named: 'requestId'),
+              fields: any(named: 'fields'),
+            ),
+          ).thenAnswer((_) async {});
+
+          final request = _request(
+            outLegs: [
+              _outLeg(sarNo: 100, status: TransferRraLeg.failed),
+              TransferRraLeg(
+                id: 'done',
+                kind: TransferRraLeg.outKind,
+                branchId: 'branchA',
+                sarNo: 90,
+                status: TransferRraLeg.synced,
+                lines: const [],
+              ),
+            ],
+            // The receiver's leg is the receiver's to retry.
+            inLegs: [_inLeg(status: TransferRraLeg.failed)],
+          );
+
+          final synced = await retryPendingTransferLegs(
+            branchId: 'branchA',
+            requests: [request],
+            businessId: 'biz1',
+            resolveEbm: (_) async => businessEbm(),
+            resolveVariant: variants,
+          );
+
+          expect(synced, 1);
+          expect(tax.order, ['io:13', 'master:vSrc']);
+          expect(tax.ioCalls.single['sarNo'], '100', reason: 'same SAR');
+          // The posting lease first, then the outcome.
+          verify(
+            () => db.updateStockRequestFields(
+              requestId: 'req-1',
+              fields: any(named: 'fields'),
+            ),
+          ).called(2);
+        },
+      );
+
+      test('a leg another sweep is posting is left alone', () async {
+        final request = _request(
+          outLegs: [
+            _outLeg(status: TransferRraLeg.posting).copyWith(
+              status: TransferRraLeg.posting,
+              attemptedAt: DateTime.now().toUtc(),
+            ),
+          ],
+        );
+
+        final synced = await retryPendingTransferLegs(
+          branchId: 'branchA',
+          requests: [request],
+          businessId: 'biz1',
+          resolveEbm: (_) async => businessEbm(),
+          resolveVariant: variants,
+        );
+
+        expect(synced, 0);
+        expect(tax.order, isEmpty);
+      });
+
+      test('an expired lease is posted again', () async {
+        when(
+          () => db.requests(requestId: 'req-1'),
+        ).thenAnswer((_) async => [_request()]);
+        when(
+          () => db.updateStockRequestFields(
+            requestId: any(named: 'requestId'),
+            fields: any(named: 'fields'),
           ),
         ).thenAnswer((_) async {});
-        // OUT/IN succeed, masters do not.
-        tax.masterResponse = RwApiResponse(
-          resultCd: '894',
-          resultMsg: 'no item',
+        final request = _request(
+          outLegs: [
+            _outLeg().copyWith(
+              status: TransferRraLeg.posting,
+              attemptedAt: DateTime.now().toUtc().subtract(
+                const Duration(minutes: 5),
+              ),
+            ),
+          ],
         );
 
-        final result = await reportBranchTransferToRra(
-          request: _request(),
-          lines: [_line()],
+        final synced = await retryPendingTransferLegs(
+          branchId: 'branchA',
+          requests: [request],
           businessId: 'biz1',
-          resolveEbm: (_) async => _ebm(
-            branchId: 'branchA',
-            bhfId: '00',
-            taxServerUrl: 'https://tax.example/',
-          ),
-          nextBranchSar: (branchId) async =>
-              Sar(sarNo: branchId == 'branchA' ? 100 : 200, branchId: branchId),
+          resolveEbm: (_) async => businessEbm(),
+          resolveVariant: variants,
+        );
+        expect(synced, 1);
+      });
+    });
+
+    group('reverse and idempotent legs', () {
+      test('a reverse leg is a 16 at the receiver, linked to the 04', () async {
+        final reverse = TransferRraLeg(
+          id: 'rev_c1',
+          kind: TransferRraLeg.reverseKind,
+          branchId: 'branchB',
+          sarNo: 300,
+          orgSarNo: 200,
+          lines: const [
+            TransferRraLegLine(
+              itemId: 'l1',
+              variantId: 'vDst',
+              qty: 2,
+              name: 'Tea',
+            ),
+          ],
+        );
+        final posted = await postTransferRraLeg(
+          request: _request(),
+          leg: reverse,
+          businessId: 'biz1',
+          resolveEbm: (_) async => businessEbm(),
+          resolveVariant: variants,
         );
 
-        expect(result.attempted, isTrue);
-        expect(result.succeeded, isFalse);
-        // IO fully ran; masters were attempted but failed.
-        expect(tax.order, ['io:13', 'io:04', 'master:vSrc', 'master:vDst']);
-        // No stock is flagged synced when its master failed.
-        verifyNever(
-          () => db.updateStock(
-            stockId: any(named: 'stockId'),
-            ebmSynced: any(named: 'ebmSynced'),
+        expect(posted.isSynced, isTrue);
+        final io = tax.ioCalls.single;
+        expect(io['sarTyCd'], StockInOutType.adjustmentOut);
+        expect(io['bhFId'], '01');
+        expect(io['isStockIn'], isFalse);
+        expect(io['sarNo'], '300');
+        expect(io['invoiceNumber'], 200);
+        expect(transferLegField(TransferRraLeg.reverseKind), 'rraInLegs');
+      });
+
+      test('a reverse leg opens at the receiver with the given 04', () async {
+        final leg = await openTransferRraLeg(
+          request: _request(),
+          kind: TransferRraLeg.reverseKind,
+          id: 'rev_c1',
+          orgSarNo: 200,
+          lines: const [
+            TransferRraLegLine(
+              itemId: 'l1',
+              variantId: 'vDst',
+              qty: 2,
+              name: 'Tea',
+            ),
+          ],
+          nextBranchSar: (b) async => Sar(sarNo: 301, branchId: b),
+        );
+        expect(leg!.id, 'rev_c1');
+        expect(leg.branchId, 'branchB');
+        expect(leg.orgSarNo, 200);
+      });
+
+      test('a leg with a known id is not opened or posted twice', () async {
+        final request = _request(
+          inLegs: [_inLeg(status: TransferRraLeg.synced)],
+        );
+        final result = await reportTransferLeg(
+          request: request,
+          kind: TransferRraLeg.inKind,
+          id: 'leg-in',
+          lines: const [],
+        );
+        expect(result.succeeded, isTrue);
+        expect(tax.order, isEmpty);
+      });
+    });
+
+    group('trimUnpostedTransferLeg', () {
+      late Map<String, dynamic> written;
+
+      TransferRraLeg twoLines({String status = TransferRraLeg.pending}) =>
+          TransferRraLeg(
+            id: 'leg-in',
+            kind: TransferRraLeg.inKind,
+            branchId: 'branchB',
+            sarNo: 200,
+            status: status,
+            lines: const [
+              TransferRraLegLine(
+                itemId: 'l1',
+                variantId: 'vDst',
+                qty: 3,
+                name: 'Tea',
+              ),
+              TransferRraLegLine(
+                itemId: 'l2',
+                variantId: 'vDst2',
+                qty: 2,
+                name: 'Milk',
+              ),
+            ],
+          );
+
+      void stored(TransferRraLeg leg) =>
+          when(() => db.requests(requestId: 'req-1')).thenAnswer(
+            (_) async => [
+              _request(inLegs: [leg]),
+            ],
+          );
+
+      Future<bool> trim(String itemId, int qty) => trimUnpostedTransferLeg(
+        requestId: 'req-1',
+        kind: TransferRraLeg.inKind,
+        legId: 'leg-in',
+        itemId: itemId,
+        qty: qty,
+      );
+
+      setUp(() {
+        written = {};
+        when(
+          () => db.updateStockRequestFields(
+            requestId: any(named: 'requestId'),
+            fields: any(named: 'fields'),
+          ),
+        ).thenAnswer((inv) async {
+          written = Map<String, dynamic>.from(
+            inv.namedArguments[#fields] as Map,
+          );
+        });
+      });
+
+      test('takes the units out of an unposted 04', () async {
+        stored(twoLines(status: TransferRraLeg.failed));
+        expect(await trim('l1', 3), isTrue);
+        final leg = TransferRraLeg.parseAll(written['rraInLegs']).single;
+        expect(leg.lines.map((l) => l.itemId), ['l2']);
+        expect(leg.status, TransferRraLeg.failed, reason: 'still to post');
+        expect(leg.sarNo, 200);
+      });
+
+      test('a leg left empty is dropped and never posted', () async {
+        stored(_inLeg());
+        expect(await trim('l1', 3), isTrue);
+        final leg = TransferRraLeg.parseAll(written['rraInLegs']).single;
+        expect(leg.lines, isEmpty);
+        expect(leg.status, TransferRraLeg.dropped);
+        expect(leg.isDone, isTrue);
+
+        final synced = await retryPendingTransferLegs(
+          branchId: 'branchB',
+          requests: [
+            _request(inLegs: [leg]),
+          ],
+          businessId: 'biz1',
+          resolveEbm: (_) async => businessEbm(),
+          resolveVariant: variants,
+        );
+        expect(synced, 0);
+        expect(tax.order, isEmpty);
+      });
+
+      test('a posted or leased leg is not changed', () async {
+        stored(_inLeg(status: TransferRraLeg.synced));
+        expect(await trim('l1', 3), isFalse, reason: 'needs a 16');
+        stored(
+          _inLeg().copyWith(
+            status: TransferRraLeg.posting,
+            attemptedAt: DateTime.now().toUtc(),
           ),
         );
-      },
-    );
+        expect(await trim('l1', 3), isFalse, reason: 'try again later');
+        expect(written, isEmpty);
+      });
+
+      test('a leg that was never opened has nothing to trim', () async {
+        when(
+          () => db.requests(requestId: 'req-1'),
+        ).thenAnswer((_) async => [_request()]);
+        expect(await trim('l1', 3), isTrue);
+        expect(written, isEmpty);
+      });
+
+      test('a retry posts the stored lines, not a stale copy', () async {
+        final stale = twoLines();
+        // Since the sweep read it, l2 was taken back (its variant is gone
+        // too, so posting the stale copy would fail).
+        stored(stale.copyWith(lines: [stale.lines.first]));
+
+        final synced = await retryPendingTransferLegs(
+          branchId: 'branchB',
+          requests: [
+            _request(inLegs: [stale]),
+          ],
+          businessId: 'biz1',
+          resolveEbm: (_) async => businessEbm(),
+          resolveVariant: variants,
+        );
+
+        expect(synced, 1);
+        expect(tax.order.first, 'io:04');
+        expect(tax.order.where((o) => o.startsWith('master:')), hasLength(1));
+      });
+    });
   });
 
   group('userFacingBranchTransferRraFailure', () {
