@@ -12,7 +12,7 @@ import 'package:flipper_services/proxy.dart';
 import 'package:supabase_models/brick/repository.dart';
 import 'package:flipper_web/services/ditto_service.dart';
 import 'package:talker/talker.dart';
-import 'package:flipper_models/sync/ditto_observer_registry.dart';
+import 'package:flipper_models/sync/shared_store_observers.dart';
 import 'package:ditto_live/ditto_live.dart' show QueryResult;
 
 /// Prefer explicit `id` (UUID) over Ditto's auto-generated `_id`.
@@ -679,7 +679,11 @@ mixin CapellaTransactionItemMixin implements TransactionItemInterface {
     final controller = StreamController<List<TransactionItem>>.broadcast();
     dynamic observer;
 
-    observer = registerTrackedObserver(
+    // Shared: the cart's lines are watched again on every rebuild of the
+    // cart providers, and registering is a synchronous FFI call that blocks
+    // the UI while Ditto is busy. A rebuild rejoins the registered observer;
+    // the execute below seeds it, since a joiner gets no initial result.
+    observer = sharedStoreObservers.register(
       ditto: ditto,
       name: 'transactionItems',
       collection: 'transaction_items',

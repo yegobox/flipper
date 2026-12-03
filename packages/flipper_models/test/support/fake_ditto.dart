@@ -133,13 +133,23 @@ class FakeDittoStore {
   /// simulate a write failing partway through a transaction.
   String? failOn;
 
+  /// How many more statements [failOn] fails before it clears itself; null
+  /// fails every one. `1` makes a read fail once, then work.
+  int? failOnTimes;
+
   Future<FakeDittoResult> execute(
     String sql, {
     Map<String, dynamic>? arguments,
   }) async {
     executed.add(sql);
-    if (failOn != null && sql.contains(failOn!)) {
-      throw StateError('FakeDitto: simulated failure on $failOn');
+    final failing = failOn;
+    if (failing != null && sql.contains(failing)) {
+      final left = failOnTimes;
+      if (left != null) {
+        failOnTimes = left - 1;
+        if (left <= 1) failOn = null;
+      }
+      throw StateError('FakeDitto: simulated failure on $failing');
     }
     final args = arguments ?? const <String, dynamic>{};
     final trimmed = sql.trim();
@@ -324,8 +334,8 @@ class FakeDittoStore {
 }
 
 /// Predicate grammar: conjunctions of terms, where a term is
-/// `field = :param`, `field = 'literal'`, `field IN (…)`, `field IS NOT NULL`,
-/// or a parenthesised `a OR b`.
+/// `field = :param`, `field = 'literal'`, `field != …`, `field > <number>`,
+/// `field IN (…)`, `field IS NOT NULL`, or a parenthesised `a OR b`.
 abstract final class _Where {
   static bool matches(
     String? clause,
@@ -371,6 +381,10 @@ abstract final class _Where {
   static final _eq = RegExp(r'^(\w+)\s*=\s*(.+)$');
   static final _ne = RegExp(r'^(\w+)\s*!=\s*(.+)$');
 
+  /// `>` alone: `>=` is not supported and must fall through to the
+  /// [UnsupportedError] below, not be read as `>` with an operand `= 0`.
+  static final _gt = RegExp(r'^(\w+)\s*>(?!=)\s*(.+)$');
+
   static bool _term(
     String clause,
     Map<String, dynamic> doc,
@@ -395,6 +409,13 @@ abstract final class _Where {
     final ne = _ne.firstMatch(term);
     if (ne != null) {
       return !_same(doc[ne.group(1)!], value(ne.group(2)!.trim(), args));
+    }
+
+    final gt = _gt.firstMatch(term);
+    if (gt != null) {
+      final field = num.tryParse('${doc[gt.group(1)!]}');
+      final bound = num.tryParse('${value(gt.group(2)!.trim(), args)}');
+      return field != null && bound != null && field > bound;
     }
 
     final eq = _eq.firstMatch(term);
