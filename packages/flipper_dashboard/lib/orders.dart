@@ -1,16 +1,15 @@
 import 'package:flipper_models/providers/cached_pending_cart_transaction_provider.dart';
-import 'package:flipper_models/providers/pos_cart_display_provider.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/providers/selected_provider.dart';
 import 'package:flipper_models/providers/transactions_provider.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/view_models/mixins/riverpod_states.dart';
-import 'package:flipper_services/proxy.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:flipper_dashboard/OrderingView.dart';
 import 'package:flipper_dashboard/ordering/ordering_desktop_view.dart';
+import 'package:flipper_dashboard/ordering/ordering_mode_lease.dart';
 import 'package:flipper_dashboard/ordering/unified_search_field.dart';
 import 'package:flipper_dashboard/functions.dart';
 import 'package:flipper_services/constants.dart';
@@ -46,23 +45,20 @@ class Orders extends HookConsumerWidget {
     // flush ('!_debugLocked' is not true) — so the dialog reappeared and the
     // operator was stuck on the order.
     final allowExit = useState(false);
+    // However this screen goes away, the POS leaves ordering mode with it.
+    useOrderingModeLease(ref);
     return PopScope(
       canPop: allowExit.value,
       onPopInvokedWithResult: (bool didPop, dynamic other) {
         // The confirmed pop; nothing left to ask.
         if (didPop) return;
-        ProxyService.box.writeBool(key: 'isOrdering', value: false);
-        ProxyService.box.writeBool(key: 'isOrdering', value: true);
-        // Hand the cart providers back to whichever mode the box now holds.
-        syncPosCartIsExpenseWidget(ref);
         ref.read(previewingCart.notifier).state = false;
         onWillPop(
           context: context,
           navigationPurpose: NavigationPurpose.home,
           message: context.flipperL10n.ordersDoneShopping,
           onConfirmed: () {
-            ProxyService.box.writeBool(key: 'isOrdering', value: false);
-            syncPosCartIsExpenseWidget(ref);
+            leaveOrderingMode(ref.container);
             allowExit.value = true;
             // After this frame: the dialog's own pop is still flushing, and
             // navigating inside that flush is what asserted before.
