@@ -242,6 +242,11 @@ void main() {
         ),
       );
       expect(ring, findsOneWidget);
+      // The ring visibly grows past the badge (not clamped to its size).
+      final badge = tester.getRect(find.byType(HandoverCheckBadge));
+      final grown = tester.getRect(ring);
+      expect(grown.width, greaterThan(badge.width * 1.2));
+      expect(grown.center.dx, closeTo(badge.center.dx, 0.5));
 
       await tester.pumpAndSettle();
       expect(ring, findsNothing);

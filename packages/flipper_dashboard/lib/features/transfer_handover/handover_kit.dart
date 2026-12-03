@@ -298,21 +298,28 @@ class _HandoverCheckBadgeState extends State<HandoverCheckBadge>
         clipBehavior: Clip.none,
         alignment: Alignment.center,
         children: [
-          // A soft ring that leaves the badge as it lands.
+          // A soft ring that leaves the badge as it lands. Laid out at the
+          // badge's size (the Stack clamps it there) and grown when painted,
+          // which layout cannot clamp.
           AnimatedBuilder(
             animation: _controller,
             builder: (context, _) {
               final t = Curves.easeOutCubic.transform(_controller.value);
               if (t >= 1) return const SizedBox.shrink();
               return IgnorePointer(
-                child: Container(
-                  width: size * (1 + 0.7 * t),
-                  height: size * (1 + 0.7 * t),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: MposTokens.gain.withValues(alpha: 0.35 * (1 - t)),
-                      width: 2,
+                child: Transform.scale(
+                  scale: 1 + 0.7 * t,
+                  child: Container(
+                    width: size,
+                    height: size,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: MposTokens.gain.withValues(
+                          alpha: 0.35 * (1 - t),
+                        ),
+                        width: 2,
+                      ),
                     ),
                   ),
                 ),
