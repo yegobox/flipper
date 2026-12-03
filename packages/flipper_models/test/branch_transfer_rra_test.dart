@@ -807,7 +807,10 @@ void main() {
       test(
         'a sender on EBM still posts 13 when the receiver is off EBM',
         () async {
-          branchEbm('branchB', null);
+          branchEbm(
+            'branchB',
+            _ebm(branchId: 'branchB', bhfId: '01', ebmEnabled: false),
+          );
 
           final posted = await postTransferRraLeg(
             request: _request(),
@@ -822,7 +825,33 @@ void main() {
             tax.ioCalls.single['sarTyCd'],
             StockInOutType.stockMovementOut,
           );
-          expect(tax.ioCalls.single['custBhfId'], isNull);
+          // RRA rejects a 13 without it ("<custBhfId> : required").
+          expect(tax.ioCalls.single['custBhfId'], '01');
+        },
+      );
+
+      test(
+        'a receiver with no branch code fails the 13 before posting',
+        () async {
+          for (final ebm in [
+            null,
+            _ebm(branchId: 'branchB', bhfId: ' ', ebmEnabled: false),
+          ]) {
+            branchEbm('branchB', ebm);
+
+            final posted = await postTransferRraLeg(
+              request: _request(),
+              leg: _outLeg(),
+              businessId: 'biz1',
+              resolveEbm: (_) async => businessEbm(),
+              resolveVariant: variants,
+            );
+
+            expect(posted.status, TransferRraLeg.failed);
+            expect(posted.error, contains('branch code'));
+            expect(posted.sarNo, _outLeg().sarNo, reason: 'kept for retry');
+          }
+          expect(tax.ioCalls, isEmpty);
         },
       );
 

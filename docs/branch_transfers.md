@@ -59,8 +59,10 @@ Each side posts its own leg, and only when **its own** branch is on EBM
 
 **Out leg** (sender):
 - `saveStockItems` with `sarTyCd 13` under the sender's `bhfId`.
-- `custTin` is the business's own TIN. `custBhfId` is the receiver's `bhfId`
-  when the receiver is on EBM; otherwise it is left out.
+- `custTin` is the business's own TIN. `custBhfId` is the receiver's `bhfId`,
+  sent even when the receiver is off EBM: RRA rejects a `13` without it
+  (`910 <custBhfId> : required`). A receiver with no branch code at all fails
+  the leg before it is posted; it keeps its SAR and retries once the code is set.
 - Then `saveStockMaster` with the sender's on-hand quantity.
 
 **In leg** (receiver):
@@ -100,10 +102,17 @@ twice:
 
 1. The claim is saved before any stock moves.
 2. The units go in with one counter increment. In the same moment the claim is
-   saved `credited` with its `stockId`, before anything else can fail.
+   saved `credited` with its `stockId`, before anything else can fail. If that
+   save fails, the app remembers the claim as landed, and a retry or the sweep
+   only saves it again, never adding the units twice. (The one window left is
+   the app being killed between the increment and that save.)
 3. The receiving variant is pointed at that stock (`linked`). This moves no
    units; if it fails, the sweep does it again.
 4. The `04` (`in_<batch>`) is opened and posted.
+
+The logic reads its store once, before its first await: a Receive keeps
+writing after its row leaves the Orders list, when the widget's `ref` can no
+longer be read.
 
 **Two phones, same units.** Ditto has no cross-device lock, so two phones at
 the receiving branch that are out of sync can both receive the same transfer.

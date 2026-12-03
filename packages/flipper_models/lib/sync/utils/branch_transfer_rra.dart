@@ -287,10 +287,23 @@ Future<TransferRraLeg> postTransferRraLeg({
             branchId: otherBranchId,
             fetchRemote: false,
           );
-    // The other side's branch code only when it is on EBM itself.
-    final otherBhfId = branchRequiresTransferRra(otherEbm)
-        ? otherEbm!.bhfId.trim()
-        : null;
+    final otherCode = otherEbm?.bhfId.trim();
+    final String? otherBhfId;
+    if (atReceiver) {
+      // The sender's branch code only when it posted a 13 (it is on EBM);
+      // otherwise RRA sees stock arriving from a non-EBM source.
+      otherBhfId = branchRequiresTransferRra(otherEbm) ? otherCode : null;
+    } else {
+      // RRA requires custBhfId on every 13 ("<custBhfId> : required"), even
+      // when the receiver is off EBM: send whatever branch code it has.
+      if (otherCode == null || otherCode.isEmpty) {
+        return fail(
+          'The receiving branch has no EBM branch code (bhfId), which RRA '
+          'needs to record stock moving out to it.',
+        );
+      }
+      otherBhfId = otherCode;
+    }
 
     Future<Variant?> variantOf(String id) =>
         resolveVariant?.call(id) ??
