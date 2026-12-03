@@ -80,6 +80,8 @@ Each side posts its own leg, and only when **its own** branch is on EBM
   asking each time Orders opens. Goods received while the branch was off EBM
   are never posted later, even if it goes on EBM. If the EBM row has not
   reached the device yet, nothing is saved and the next sweep asks again.
+  "Off" is confirmed with one server read before the drop (the local row
+  may be stale); a failed or slow read drops nothing.
 
 **Retries.**
 - The SAR number is reserved and the leg saved as `pending` **before** it is

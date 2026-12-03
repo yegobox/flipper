@@ -614,9 +614,17 @@ Future<BranchTransferRraResult> reportTransferLeg({
   }
 }
 
+/// How long [_recordLegOffEbm] waits for the server's EBM row.
+@visibleForTesting
+Duration transferEbmConfirmTimeout = const Duration(seconds: 5);
+
 /// Saves leg [id] as [TransferRraLeg.dropped] when its branch's EBM row is
-/// known and off. An unknown row (not synced to this device yet) records
-/// nothing: the next sweep asks again rather than lose a real `04`.
+/// known and off, here and on the server. An unknown row (not synced to this
+/// device yet) records nothing: the next sweep asks again rather than lose a
+/// real `04`. The local row can be stale (the branch went on EBM on another
+/// device), so "off" is confirmed with one remote read before the drop; a
+/// failed or slow read drops nothing. Once dropped, the leg is never asked
+/// about again, so that read happens once per leg.
 Future<void> _recordLegOffEbm({
   required InventoryRequest request,
   required String kind,
@@ -631,6 +639,16 @@ Future<void> _recordLegOffEbm({
     fetchRemote: false,
   );
   if (ebm == null || branchRequiresTransferRra(ebm)) return;
+  final Ebm? confirmed;
+  try {
+    confirmed = await ProxyService.strategy
+        .ebm(branchId: branchId, fetchRemote: true)
+        .timeout(transferEbmConfirmTimeout);
+  } catch (e) {
+    talker.info('BranchTransferRra: $kind leg $id kept open, EBM unconfirmed');
+    return;
+  }
+  if (confirmed == null || branchRequiresTransferRra(confirmed)) return;
   await saveTransferRraLeg(
     requestId: request.id,
     leg: TransferRraLeg(

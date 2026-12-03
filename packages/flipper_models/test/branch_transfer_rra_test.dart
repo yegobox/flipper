@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
@@ -523,6 +525,58 @@ void main() {
           0,
         );
         expect(tax.order, isEmpty);
+      });
+
+      test(
+        'a stale local "off" row: the server says on, nothing dropped',
+        () async {
+          // Went on EBM on another device; this one still holds the old row.
+          when(
+            () => db.ebm(branchId: 'branchB', fetchRemote: false),
+          ).thenAnswer(
+            (_) async =>
+                _ebm(branchId: 'branchB', bhfId: '01', vatEnabled: false),
+          );
+          when(
+            () => db.ebm(branchId: 'branchB', fetchRemote: true),
+          ).thenAnswer((_) async => _ebm(branchId: 'branchB', bhfId: '01'));
+
+          final result = await receive();
+
+          expect(result.attempted, isFalse);
+          expect(writes, isEmpty, reason: 'the 04 stays possible');
+          verify(
+            () => db.ebm(branchId: 'branchB', fetchRemote: true),
+          ).called(1);
+        },
+      );
+
+      test('the server read failing or slow drops nothing', () async {
+        final off = _ebm(branchId: 'branchB', bhfId: '01', vatEnabled: false);
+        when(
+          () => db.ebm(branchId: 'branchB', fetchRemote: false),
+        ).thenAnswer((_) async => off);
+
+        when(
+          () => db.ebm(branchId: 'branchB', fetchRemote: true),
+        ).thenThrow(Exception('offline'));
+        await receive();
+        expect(writes, isEmpty);
+
+        final saved = transferEbmConfirmTimeout;
+        addTearDown(() => transferEbmConfirmTimeout = saved);
+        transferEbmConfirmTimeout = const Duration(milliseconds: 20);
+        when(
+          () => db.ebm(branchId: 'branchB', fetchRemote: true),
+        ).thenAnswer((_) => Completer<Ebm?>().future);
+        await receive();
+        expect(writes, isEmpty);
+
+        when(
+          () => db.ebm(branchId: 'branchB', fetchRemote: true),
+        ).thenAnswer((_) async => null);
+        await receive();
+        expect(writes, isEmpty);
       });
 
       test('an EBM row not on this device yet records nothing', () async {
