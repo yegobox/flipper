@@ -133,13 +133,23 @@ class FakeDittoStore {
   /// simulate a write failing partway through a transaction.
   String? failOn;
 
+  /// How many more statements [failOn] fails before it clears itself; null
+  /// fails every one. `1` makes a read fail once, then work.
+  int? failOnTimes;
+
   Future<FakeDittoResult> execute(
     String sql, {
     Map<String, dynamic>? arguments,
   }) async {
     executed.add(sql);
-    if (failOn != null && sql.contains(failOn!)) {
-      throw StateError('FakeDitto: simulated failure on $failOn');
+    final failing = failOn;
+    if (failing != null && sql.contains(failing)) {
+      final left = failOnTimes;
+      if (left != null) {
+        failOnTimes = left - 1;
+        if (left <= 1) failOn = null;
+      }
+      throw StateError('FakeDitto: simulated failure on $failing');
     }
     final args = arguments ?? const <String, dynamic>{};
     final trimmed = sql.trim();
@@ -370,7 +380,10 @@ abstract final class _Where {
   );
   static final _eq = RegExp(r'^(\w+)\s*=\s*(.+)$');
   static final _ne = RegExp(r'^(\w+)\s*!=\s*(.+)$');
-  static final _gt = RegExp(r'^(\w+)\s*>\s*(.+)$');
+
+  /// `>` alone: `>=` is not supported and must fall through to the
+  /// [UnsupportedError] below, not be read as `>` with an operand `= 0`.
+  static final _gt = RegExp(r'^(\w+)\s*>(?!=)\s*(.+)$');
 
   static bool _term(
     String clause,
