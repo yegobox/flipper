@@ -344,14 +344,12 @@ class _DeliveryDetailScreenState extends ConsumerState<DeliveryDetailScreen>
                           _units(request),
                         ),
                       ),
-                      if (request.pickedUpAt != null) ...[
+                      if (currentPickupAt(request) case final pickedUp?) ...[
                         const SizedBox(height: 10),
                         _Fact(
                           icon: Icons.schedule_rounded,
                           text: l10n.deliveryPickedUpAt(
-                            DateFormat.Hm().format(
-                              request.pickedUpAt!.toLocal(),
-                            ),
+                            DateFormat.Hm().format(pickedUp.toLocal()),
                           ),
                         ),
                       ],

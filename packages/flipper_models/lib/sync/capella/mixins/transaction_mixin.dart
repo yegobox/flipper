@@ -111,6 +111,10 @@ mixin CapellaTransactionMixin implements TransactionInterface {
   Talker get talker;
   DittoService get dittoService => DittoService.instance;
 
+  /// The Ditto instance; tests hand in a fake here (as the other Capella
+  /// mixins do).
+  dynamic get dittoHandle => dittoService.dittoInstance;
+
   /// True when [priorRow] is the active Ditto POS cart for this device/agent
   /// (matches [pendingTransaction] filters) and was still [PENDING] before update.
   Future<bool> _priorRowWasActivePosPendingCart(
@@ -2715,7 +2719,7 @@ mixin CapellaTransactionMixin implements TransactionInterface {
     bool awaitRemote = false,
   }) async {
     try {
-      final ditto = dittoService.dittoInstance;
+      final ditto = dittoHandle;
       if (ditto == null) {
         talker.error('Ditto not initialized for getTransaction');
         return null;

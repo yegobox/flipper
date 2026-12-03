@@ -61,15 +61,22 @@ mixin StockRequestApprovalLogic {
       }
       return false;
     }
+    final run = _DispatchRun();
     try {
-      return await _approve(
+      final ok = await _approve(
         request: request,
         context: context,
         suppressCompletionSnackbars: suppressCompletionSnackbars,
         askForPartial: askForPartial,
         report: report,
         driver: driver,
+        run: run,
       );
+      // A run that sent nothing must not leave its driver on the request.
+      if (!ok && run.moved.isEmpty) {
+        await _undoDriverAssignment(request.id, run.priorDriver);
+      }
+      return ok;
     } finally {
       _approving.remove(request.id);
     }
@@ -82,6 +89,7 @@ mixin StockRequestApprovalLogic {
     required bool askForPartial,
     ApprovalReport? report,
     TransferDriver? driver,
+    required _DispatchRun run,
   }) async {
     var loadingVisible = false;
     try {
@@ -104,7 +112,7 @@ mixin StockRequestApprovalLogic {
         return false;
       }
       if (!context.mounted) return false;
-      await _beginDispatch(request, fresh);
+      run.priorDriver = await _beginDispatch(request, fresh, driver: driver);
       if (!context.mounted) return false;
 
       _showLoadingDialog(context);
@@ -155,7 +163,7 @@ mixin StockRequestApprovalLogic {
       }
 
       final List<TransactionItem> itemsNeedingApproval = [];
-      final List<_MovedLine> rraLines = [];
+      final List<_MovedLine> rraLines = run.moved;
       bool isFullyApproved = true;
 
       for (var i = 0; i < items.length; i++) {
@@ -195,8 +203,9 @@ mixin StockRequestApprovalLogic {
           context: context,
         );
 
-        if (!partial.ok) return false;
+        // Lines the dialog sent count even when it was then cancelled.
         rraLines.addAll(partial.lines);
+        if (!partial.ok) return false;
       }
 
       // Same source as approveSingleItem: Capella embedded items after writes.
@@ -238,7 +247,6 @@ mixin StockRequestApprovalLogic {
         context: context,
         rraLines: rraLines,
         suppressCompletionSnackbars: suppressCompletionSnackbars,
-        driver: driver,
       );
       return true;
     } catch (e, s) {
@@ -409,22 +417,64 @@ mixin StockRequestApprovalLogic {
   /// Puts [request] in the two-step flow when it qualifies (see
   /// [usesTransferReceiptStep]), stamping `receiptRequired` before any stock
   /// moves so the receiver is never credited at approval.
-  Future<void> _beginDispatch(
+  ///
+  /// [driver] (two-step only) goes in that same write, with a fresh handover
+  /// secret, before any line's `quantityApproved`: from the first unit sent,
+  /// receiving needs this driver's handover (`transferNeedsHandover` compares
+  /// `driverAssignedAt`, so an earlier dispatch's handover does not count).
+  /// An earlier dispatch's driver stays when no new one is chosen.
+  ///
+  /// Returns the driver fields the assignment replaced, for
+  /// [_undoDriverAssignment], or null when no driver was written.
+  Future<Map<String, dynamic>?> _beginDispatch(
     InventoryRequest request,
-    InventoryRequest? fresh,
-  ) async {
+    InventoryRequest? fresh, {
+    TransferDriver? driver,
+  }) async {
     final working = fresh ?? request;
     if (!usesTransferReceiptStep(working)) {
       request.receiptRequired = false;
-      return;
+      return null;
     }
-    if (working.receiptRequired != true) {
+    final assign = driver == null
+        ? const <String, dynamic>{}
+        : driverAssignmentFields(driver, at: DateTime.now().toUtc());
+    final fields = <String, dynamic>{
+      if (working.receiptRequired != true) 'receiptRequired': true,
+      ...assign,
+    };
+    if (fields.isNotEmpty) {
       await _capella.updateStockRequestFields(
         requestId: request.id,
-        fields: {'receiptRequired': true},
+        fields: fields,
       );
     }
     request.receiptRequired = true;
+    if (assign.isEmpty) return null;
+    return {
+      'driverUserId': working.driverUserId,
+      'driverName': working.driverName,
+      'driverAssignedAt': working.driverAssignedAt?.toUtc().toIso8601String(),
+      'handoverSecret': working.handoverSecret,
+    };
+  }
+
+  /// Puts back the driver [prior] held before [_beginDispatch] assigned one,
+  /// when the approval then sent nothing. Best effort: a driver left on an
+  /// unsent request only asks for a handover that never comes.
+  Future<void> _undoDriverAssignment(
+    String requestId,
+    Map<String, dynamic>? prior,
+  ) async {
+    if (prior == null) return;
+    try {
+      await _capella.updateStockRequestFields(
+        requestId: requestId,
+        fields: prior,
+      );
+    } catch (e) {
+      talker.warning('Driver assignment on $requestId not undone: $e');
+    }
   }
 
   int _requestedQty(TransactionItem item) {
@@ -565,7 +615,7 @@ mixin StockRequestApprovalLogic {
         context: context,
         isError: true,
       );
-      return const _PartialApprovalResult(ok: false);
+      return _PartialApprovalResult(ok: false, lines: lines);
     }
     return _PartialApprovalResult(ok: true, lines: lines);
   }
@@ -598,21 +648,14 @@ mixin StockRequestApprovalLogic {
     required BuildContext context,
     List<_MovedLine> rraLines = const [],
     bool suppressCompletionSnackbars = false,
-    TransferDriver? driver,
   }) async {
     try {
-      // One write: status, approver, the receiver's variants and the driver
-      // land together, so the receiver never sees the transfer approved
-      // without its driver (and handover) or its variants.
+      // One write: status, approver and the receiver's variants land
+      // together, so the receiver never sees the transfer approved without
+      // its variants. The driver is already on it (_beginDispatch).
       // - destVariants: the receiver's own variant per line, so its device can
       //   receive without the sender's variants (sender-owned: merge).
-      // - A driver only on the two-step flow; an earlier dispatch's driver and
-      //   secret stay unless a new driver is chosen, and a new one asks for a
-      //   new handover (transferNeedsHandover compares driverAssignedAt).
       final now = DateTime.now().toUtc();
-      final assignDriver = driver != null && request.receiptRequired == true
-          ? driverAssignmentFields(driver, at: now)
-          : const <String, dynamic>{};
       await _capella.updateStockRequestFields(
         requestId: request.id,
         fields: {
@@ -627,7 +670,6 @@ mixin StockRequestApprovalLogic {
               ...request.destVariants,
               for (final line in rraLines) line.out.itemId: line.destVariantId,
             },
-          ...assignDriver,
         },
       );
 
@@ -1218,6 +1260,15 @@ bool isApprovableRequestStatus(String? status) =>
 int remainingToApprove({required int requested, required int approved}) {
   final left = requested - approved;
   return left < 0 ? 0 : left;
+}
+
+/// What one [StockRequestApprovalLogic.approveRequest] run did so far.
+class _DispatchRun {
+  /// Driver fields the run's assignment replaced (null: none written).
+  Map<String, dynamic>? priorDriver;
+
+  /// Lines whose stock left the sender in this run.
+  final List<_MovedLine> moved = [];
 }
 
 /// One line the sender dispatched: its RRA out line, the receiver's variant,

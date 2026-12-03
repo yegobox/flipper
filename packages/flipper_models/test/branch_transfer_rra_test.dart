@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
@@ -421,6 +423,216 @@ void main() {
           linkedOutSarNo(_request(outLegs: [_outLeg(sarNo: 7)]), ['zz']),
           7,
         );
+      });
+
+      test('a dropped out leg links nothing', () {
+        final dropped = _outLeg(sarNo: 0, status: TransferRraLeg.dropped);
+        expect(linkedOutSarNo(_request(outLegs: [dropped]), ['l1']), isNull);
+        expect(
+          linkedOutSarNo(_request(outLegs: [_outLeg(sarNo: 7), dropped]), [
+            'zz',
+          ]),
+          7,
+        );
+      });
+    });
+
+    group('a receiver off EBM', () {
+      late List<Map<String, dynamic>> writes;
+      late InventoryRequest stored;
+
+      const lines = [
+        TransferRraLegLine(
+          itemId: 'l1',
+          variantId: 'vDst',
+          qty: 3,
+          name: 'Tea',
+        ),
+      ];
+
+      Future<BranchTransferRraResult> receive() => reportTransferLeg(
+        request: stored,
+        kind: TransferRraLeg.inKind,
+        lines: lines,
+        id: 'in_b1',
+      );
+
+      setUp(() {
+        final savedServer = serverBranchEbmOn;
+        addTearDown(() => serverBranchEbmOn = savedServer);
+        serverBranchEbmOn = (_) async => false;
+        writes = [];
+        stored = _request(outLegs: [_outLeg()]);
+        when(
+          () => db.requests(requestId: any(named: 'requestId')),
+        ).thenAnswer((_) async => [stored]);
+        when(
+          () => db.updateStockRequestFields(
+            requestId: any(named: 'requestId'),
+            fields: any(named: 'fields'),
+          ),
+        ).thenAnswer((inv) async {
+          writes.add(
+            Map<String, dynamic>.from(inv.namedArguments[#fields] as Map),
+          );
+        });
+      });
+
+      test('records the in leg once as dropped: no SAR, no lines', () async {
+        branchEbm(
+          'branchB',
+          _ebm(branchId: 'branchB', bhfId: '01', vatEnabled: false),
+        );
+
+        final result = await receive();
+
+        expect(result.attempted, isFalse);
+        expect(tax.order, isEmpty);
+        final legs = (writes.single['rraInLegs'] as List)
+            .map((m) => TransferRraLeg.fromMap(Map<String, dynamic>.from(m)))
+            .toList();
+        expect(legs.single.id, 'in_b1');
+        expect(legs.single.status, TransferRraLeg.dropped);
+        expect(legs.single.isDone, isTrue);
+        expect(legs.single.lines, isEmpty);
+        expect(legs.single.sarNo, 0);
+        expect(legs.single.branchId, 'branchB');
+      });
+
+      test('a recorded drop is never opened or posted again', () async {
+        stored = _request(
+          outLegs: [_outLeg()],
+          inLegs: [
+            const TransferRraLeg(
+              id: 'in_b1',
+              kind: TransferRraLeg.inKind,
+              branchId: 'branchB',
+              sarNo: 0,
+              lines: [],
+              status: TransferRraLeg.dropped,
+            ),
+          ],
+        );
+        // Even once the branch is on EBM: goods received while it was off
+        // are not posted as late 04s.
+        final result = await receive();
+
+        expect(result.attempted, isFalse);
+        expect(writes, isEmpty);
+        expect(tax.order, isEmpty);
+        expect(
+          await retryPendingTransferLegs(
+            branchId: 'branchB',
+            requests: [stored],
+          ),
+          0,
+        );
+        expect(tax.order, isEmpty);
+      });
+
+      void localOff() =>
+          when(
+            () => db.ebm(
+              branchId: 'branchB',
+              fetchRemote: any(named: 'fetchRemote'),
+            ),
+          ).thenAnswer(
+            (_) async =>
+                _ebm(branchId: 'branchB', bhfId: '01', vatEnabled: false),
+          );
+
+      test(
+        'a stale local "off" row: the server says on, nothing dropped',
+        () async {
+          // Went on EBM on another device; this one still holds the old row.
+          localOff();
+          final asked = <String>[];
+          serverBranchEbmOn = (b) async {
+            asked.add(b);
+            return true;
+          };
+
+          final result = await receive();
+
+          expect(result.attempted, isFalse);
+          expect(writes, isEmpty, reason: 'the 04 stays possible');
+          expect(asked, ['branchB']);
+        },
+      );
+
+      test('a failed server read never counts the cached "off"', () async {
+        // ebm(fetchRemote: true) falls back to the cache when Supabase
+        // fails, so it says "off" here too; only the server-only read counts.
+        localOff();
+        serverBranchEbmOn = (_) async => throw Exception('offline');
+        await receive();
+        expect(writes, isEmpty);
+
+        serverBranchEbmOn = (_) async => null; // no row on the server
+        await receive();
+        expect(writes, isEmpty);
+
+        final saved = transferEbmConfirmTimeout;
+        addTearDown(() => transferEbmConfirmTimeout = saved);
+        transferEbmConfirmTimeout = const Duration(milliseconds: 20);
+        serverBranchEbmOn = (_) => Completer<bool?>().future;
+        await receive();
+        expect(writes, isEmpty);
+      });
+
+      test(
+        'a leg opened while the server was read is not overwritten',
+        () async {
+          localOff();
+          // Another sweep opened, stored and posted in_b1 meanwhile.
+          final opened = TransferRraLeg(
+            id: 'in_b1',
+            kind: TransferRraLeg.inKind,
+            branchId: 'branchB',
+            sarNo: 201,
+            orgSarNo: 100,
+            status: TransferRraLeg.synced,
+            lines: lines,
+          );
+          serverBranchEbmOn = (_) async {
+            when(
+              () => db.requests(requestId: any(named: 'requestId')),
+            ).thenAnswer(
+              (_) async => [
+                _request(outLegs: [_outLeg()], inLegs: [opened]),
+              ],
+            );
+            return false;
+          };
+
+          final result = await receive();
+
+          expect(result.attempted, isFalse);
+          expect(writes, isEmpty, reason: 'the posted 04 stays as it is');
+        },
+      );
+
+      test('an EBM row not on this device yet records nothing', () async {
+        branchEbm('branchB', null);
+
+        final result = await receive();
+
+        expect(result.attempted, isFalse);
+        expect(writes, isEmpty, reason: 'unknown is asked again next time');
+      });
+
+      test('without a fixed id nothing is recorded', () async {
+        branchEbm(
+          'branchB',
+          _ebm(branchId: 'branchB', bhfId: '01', vatEnabled: false),
+        );
+        final result = await reportTransferLeg(
+          request: stored,
+          kind: TransferRraLeg.inKind,
+          lines: lines,
+        );
+        expect(result.attempted, isFalse);
+        expect(writes, isEmpty);
       });
     });
 

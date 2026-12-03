@@ -1,3 +1,4 @@
+import 'package:flipper_models/providers/cached_pending_cart_transaction_provider.dart';
 import 'package:flipper_models/providers/pos_cart_display_provider.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/providers/selected_provider.dart';
@@ -25,9 +26,16 @@ class Orders extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final pendingTransaction = ref.watch(
+    // The purchase cart the cart panel shows: its cached row when there is
+    // one (no wait, and never a newer empty row the stream emitted over it),
+    // else the pending stream's. Nothing waits on it to draw the screen.
+    final cachedCart = ref.watch(cachedPendingCartTransactionProvider(true));
+    final streamed = ref.watch(
       pendingTransactionStreamProvider(isExpense: true),
     );
+    final cart = cachedCart ?? streamed.value;
+    // No cart and the stream failed: offer a retry, never an endless spinner.
+    final cartFailed = cart == null && streamed.hasError;
     // The three-pane purchase order needs real desktop width; below that the
     // mobile flow (search, then grid) still applies.
     final isDesktop = MediaQuery.sizeOf(context).width > 600;
@@ -87,15 +95,12 @@ class Orders extends HookConsumerWidget {
                 backgroundColor: theme.colorScheme.surface,
               ),
         body: isDesktop
-            ? _buildDesktopLayout(
-                context,
-                ref,
-                transaction: pendingTransaction.value,
-              )
+            ? _buildDesktopLayout(context, ref, transaction: cart)
             : _buildMobileLayout(
                 context,
                 ref,
-                transaction: pendingTransaction.value,
+                transaction: cart,
+                cartFailed: cartFailed,
               ),
       ),
     );
@@ -106,7 +111,7 @@ class Orders extends HookConsumerWidget {
     WidgetRef ref, {
     ITransaction? transaction,
   }) {
-    if (transaction == null) return const SizedBox.shrink();
+    // Drawn at once: supplier picker and catalogue do not need the cart row.
     return OrderingDesktopView(transaction);
   }
 
@@ -114,8 +119,28 @@ class Orders extends HookConsumerWidget {
     BuildContext context,
     WidgetRef ref, {
     ITransaction? transaction,
+    bool cartFailed = false,
   }) {
-    if (transaction == null) return const SizedBox.shrink();
+    if (transaction == null && cartFailed) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(context.flipperL10n.error),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => ref.invalidate(
+                pendingTransactionStreamProvider(isExpense: true),
+              ),
+              child: Text(context.flipperL10n.retry),
+            ),
+          ],
+        ),
+      );
+    }
+    if (transaction == null) {
+      return const Center(child: CircularProgressIndicator(strokeWidth: 2.4));
+    }
 
     final selectedSupplier = ref.watch(selectedSupplierProvider);
 

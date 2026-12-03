@@ -738,6 +738,7 @@ void main() {
       WidgetTester tester, {
       Branch? supplier,
       Size size = const Size(1280, 200),
+      bool cartLoaded = true,
     }) async {
       _useDesktopSurface(tester, size);
 
@@ -755,23 +756,25 @@ void main() {
             supportedLocales: FlipperLocalizationDelegates.supportedLocales,
             home: Scaffold(
               body: OrderingTopBar(
-                transaction: ITransaction(
-                  id: 'ab12cd34-0000-0000-0000-000000000000',
-                  transactionNumber: '2026-0418',
-                  status: 'pending',
-                  transactionType: 'purchase',
-                  subTotal: 0,
-                  paymentType: 'Cash',
-                  cashReceived: 0,
-                  customerChangeDue: 0,
-                  createdAt: DateTime(2026, 9, 18),
-                  receiptType: 'NS',
-                  updatedAt: DateTime(2026, 9, 18),
-                  isIncome: false,
-                  isExpense: true,
-                  branchId: 'b1',
-                  agentId: null,
-                ),
+                transaction: !cartLoaded
+                    ? null
+                    : ITransaction(
+                        id: 'ab12cd34-0000-0000-0000-000000000000',
+                        transactionNumber: '2026-0418',
+                        status: 'pending',
+                        transactionType: 'purchase',
+                        subTotal: 0,
+                        paymentType: 'Cash',
+                        cashReceived: 0,
+                        customerChangeDue: 0,
+                        createdAt: DateTime(2026, 9, 18),
+                        receiptType: 'NS',
+                        updatedAt: DateTime(2026, 9, 18),
+                        isIncome: false,
+                        isExpense: true,
+                        branchId: 'b1',
+                        agentId: null,
+                      ),
                 supplier: supplier,
                 onBack: () {},
                 onClearSupplier: () {},
@@ -794,6 +797,15 @@ void main() {
       // Shortcut hints only where there is room for them.
       expect(find.text('search'), findsOneWidget);
       expect(find.text('add top match'), findsOneWidget);
+    });
+
+    testWidgets('draws before the cart row has loaded', (tester) async {
+      await pumpTopBar(tester, cartLoaded: false);
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('New purchase order'), findsOneWidget);
+      // No order reference yet, just the branch.
+      expect(find.text('Kigali · Main'), findsOneWidget);
     });
 
     testWidgets('a long supplier chip elides instead of overflowing', (

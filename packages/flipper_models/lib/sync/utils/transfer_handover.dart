@@ -14,8 +14,10 @@ import 'package:flipper_models/db_model_export.dart';
 /// transfer, so both sides work with no network.
 ///
 /// What it proves: the driver's phone was at the handover, or its code was
-/// relayed within one step. It cannot stop a receiver who controls their own
-/// app; it is a delivery record, not a fraud control.
+/// relayed soon after: [verifyHandover] also accepts the [handoverSkewSteps]
+/// steps either side, so a relayed code passes for up to about 90 s. It cannot
+/// stop a receiver who controls their own app; it is a delivery record, not a
+/// fraud control.
 
 /// How long one code is shown.
 const Duration handoverStep = Duration(seconds: 30);
@@ -222,16 +224,33 @@ class HandoverRequiredException implements Exception {
 /// How long after the scan the count may be confirmed with that proof.
 const Duration handoverProofLifetime = Duration(minutes: 30);
 
+/// [at] happened under the current driver assignment: not before
+/// [InventoryRequest.driverAssignedAt]. With no assignment time, any recorded
+/// moment counts.
+bool _sinceAssignment(InventoryRequest request, DateTime? at) {
+  if (at == null) return false;
+  final assigned = request.driverAssignedAt;
+  return assigned == null || !at.isBefore(assigned);
+}
+
+/// The current assignment was handed over. A handover from an earlier
+/// dispatch (before [InventoryRequest.driverAssignedAt]) does not count: one
+/// driver's handover never completes another assignment.
+bool transferHandedOver(InventoryRequest request) =>
+    _sinceAssignment(request, request.handoverAt);
+
+/// When the current driver picked the goods up, or null. An earlier driver's
+/// pickup belongs to that dispatch: the new driver records their own.
+DateTime? currentPickupAt(InventoryRequest request) =>
+    _sinceAssignment(request, request.pickedUpAt) ? request.pickedUpAt : null;
+
 /// A driver is assigned and has not handed over since that assignment. A
 /// later dispatch with a driver needs its own handover, even if an earlier
 /// one happened.
 bool transferNeedsHandover(InventoryRequest request) {
   final driver = request.driverUserId;
   if (driver == null || driver.isEmpty) return false;
-  final handedOver = request.handoverAt;
-  if (handedOver == null) return true;
-  final assigned = request.driverAssignedAt;
-  return assigned != null && handedOver.isBefore(assigned);
+  return !transferHandedOver(request);
 }
 
 /// Whether [proof] lets the receive go on: a manager's skip (recorded with
@@ -306,12 +325,15 @@ class HandoverAttempts {
 /// Where a delivery is, from the driver's side.
 enum DeliveryStage { readyToPickUp, onTheWay, delivered }
 
+/// The stage of the current assignment: a handover, receipt or pickup from
+/// an earlier dispatch (before [InventoryRequest.driverAssignedAt]) belongs
+/// to that dispatch, so a reassigned transfer starts over for its new driver.
 DeliveryStage deliveryStage(InventoryRequest request) {
-  if (request.handoverAt != null ||
+  if (transferHandedOver(request) ||
       request.status == 'fulfilled' ||
-      request.receivedAt != null) {
+      _sinceAssignment(request, request.receivedAt)) {
     return DeliveryStage.delivered;
   }
-  if (request.pickedUpAt != null) return DeliveryStage.onTheWay;
+  if (currentPickupAt(request) != null) return DeliveryStage.onTheWay;
   return DeliveryStage.readyToPickUp;
 }

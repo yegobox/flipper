@@ -6017,7 +6017,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String deliveryItemsSummary(int lines, int units) {
-    return 'Ibicuruzwa $lines · $units';
+    return 'Ibicuruzwa $lines · ibice $units';
   }
 
   @override
@@ -6119,7 +6119,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get handoverErrorWrongDriver => 'Iyi kode ni iy\'undi mushoferi.';
 
   @override
-  String get handoverErrorExpired => 'Iyo kode yahindutse. Soma inshya.';
+  String get handoverErrorExpired =>
+      'Kode ntiyemewe. Soma cyangwa wandike kode iri kuri telefoni y\'umushoferi ubu.';
 
   @override
   String get handoverErrorInvalid => 'Iyo si kode yo gutanga.';
@@ -6138,11 +6139,30 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       'Ntibyashobotse gusoma telefoni. Zigumishe hamwe akanya gato.';
 
   @override
+  String get handoverNfcDriverNotReady =>
+      'Telefoni y\'umushoferi ntiri gutanga. Musabe yongere afungure «Tanga».';
+
+  @override
   String get handoverNfcTapPhones => 'Egeranya telefoni';
 
   @override
   String get handoverNfcIosAlert =>
       'Egereza hejuru y\'iyi iPhone inyuma ya telefoni y\'umushoferi.';
+  String get handoverAckFailed => 'Ntibirabikwa kuri telefoni yawe.';
+
+  @override
+  String get dispatchDriversFailed => 'Ntibyakunze kuzana abakozi.';
+
+  @override
+  String get transferCartChanged =>
+      'Igitebo cyahindutse mu gihe wahitagamo. Gisuzume wongere wohereze.';
+
+  @override
+  String get receivedPendingTitle => 'Byakiriwe, ububiko butegereje';
+
+  @override
+  String get receivedPendingHint =>
+      'Imirongo imwe yabitswe ariko ntiragera mu bubiko. Izongerwamo ubutaha Orders ifunguwe.';
 
   @override
   String handoverErrorTooMany(int seconds) {
@@ -6256,7 +6276,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get dispatchNoDriversYet =>
-      'Ha abakozi uburenganzira bwa Driver muri User management kugira ngo bagaragare hano.';
+      'Ha abakozi uburenganzira bwa Umushoferi muri Icungabakoresha kugira ngo bagaragare hano.';
 
   @override
   String get dispatchSend => 'Ohereza';
@@ -18482,6 +18502,10 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   @override
   String get orderingCartEmptyAddProduct =>
       'Agaseke karimo ubusa — ongeramo igicuruzwa mbere yo gutumiza.';
+
+  @override
+  String get orderingCartStillSaving =>
+      'Igitebo kiracyabikwa. Ongera ugerageze mu kanya.';
 
   @override
   String get createCategoryTitle => 'Shyiraho icyiciro';

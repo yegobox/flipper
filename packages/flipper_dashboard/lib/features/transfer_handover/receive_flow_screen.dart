@@ -52,11 +52,15 @@ class _ReceiveFlowScreenState extends ConsumerState<ReceiveFlowScreen>
   TransferHandoverProof? _proof;
   bool _saving = false;
 
+  /// The transfer as last read. Read again when a proof stops holding: the
+  /// sender may have assigned another driver, whose code the next scan needs.
+  late InventoryRequest _request = widget.request;
+
   @override
   DatabaseSyncInterface get transferStore =>
       ref.read(branchServicesProvider).strategy;
 
-  bool get _needsDriver => transferNeedsHandover(widget.request);
+  bool get _needsDriver => transferNeedsHandover(_request);
   bool get _onCount => !_needsDriver || _proof != null;
 
   Future<void> _confirm(Map<String, int> arrived) async {
@@ -65,7 +69,7 @@ class _ReceiveFlowScreenState extends ConsumerState<ReceiveFlowScreen>
     try {
       final userId = ref.read(handoverUserIdProvider);
       final result = await receiveTransfer(
-        requestId: widget.request.id,
+        requestId: _request.id,
         receivedByItemId: arrived,
         userId: userId.isEmpty ? null : userId,
         handover: _proof,
@@ -88,7 +92,7 @@ class _ReceiveFlowScreenState extends ConsumerState<ReceiveFlowScreen>
         MaterialPageRoute<void>(
           fullscreenDialog: true,
           builder: (_) => TransferReceivedScreen(
-            request: widget.request,
+            request: _request,
             result: result,
             proof: _proof,
           ),
@@ -96,9 +100,20 @@ class _ReceiveFlowScreenState extends ConsumerState<ReceiveFlowScreen>
       );
     } on HandoverRequiredException {
       // The proof did not hold up (scanned too long ago, or a new driver was
-      // assigned meanwhile): scan the driver's code again.
+      // assigned meanwhile): scan the current driver's code again.
+      InventoryRequest? fresh;
+      try {
+        fresh = (await transferStore.requests(
+          requestId: _request.id,
+        )).firstOrNull;
+      } catch (e) {
+        talker.warning('Reloading transfer ${_request.id} failed: $e');
+      }
       if (mounted) {
-        setState(() => _proof = null);
+        setState(() {
+          _proof = null;
+          if (fresh != null) _request = fresh;
+        });
         showErrorNotification(context, l10n.handoverErrorExpired);
       }
     } catch (e, s) {
@@ -115,8 +130,7 @@ class _ReceiveFlowScreenState extends ConsumerState<ReceiveFlowScreen>
   Widget build(BuildContext context) {
     final l10n = context.flipperL10n;
     final from =
-        ref.watch(transferBranchNameProvider(widget.request.mainBranchId)) ??
-        '—';
+        ref.watch(transferBranchNameProvider(_request.mainBranchId)) ?? '—';
     final steps = _needsDriver ? 2 : 1;
     final step = _onCount ? steps : 1;
     return Scaffold(
@@ -144,13 +158,13 @@ class _ReceiveFlowScreenState extends ConsumerState<ReceiveFlowScreen>
         child: _onCount
             ? _CountStep(
                 key: const ValueKey('count'),
-                request: widget.request,
+                request: _request,
                 saving: _saving,
                 onConfirm: _confirm,
               )
             : _DriverStep(
                 key: const ValueKey('driver'),
-                request: widget.request,
+                request: _request,
                 scans: widget.scans,
                 clock: widget.clock,
                 onProof: (proof) => setState(() => _proof = proof),
@@ -252,6 +266,20 @@ class _DriverStepState extends ConsumerState<_DriverStep>
           _touching = false;
           _error = context.flipperL10n.handoverNfcReadFailed;
         });
+      case HandoverNfcNotReady():
+        // The driver's Hand over is closed or stale: holding on longer will
+        // not help, reopening it will. Not a wrong code either.
+        final error = context.flipperL10n.handoverNfcDriverNotReady;
+        setState(() {
+          _touching = false;
+          _error = error;
+        });
+        if (_tapMode == HandoverNfcMode.onDemand) {
+          unawaited(_reader.stop(iosError: error));
+        }
+      case HandoverNfcIgnored():
+        // A wallet card or another app's tag: say nothing.
+        setState(() => _touching = false);
     }
   }
 
