@@ -21,6 +21,7 @@
 // exits 0, so a hiccup here never fails a deploy that already succeeded.
 
 import { createSign } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 
 const HOSTING = 'https://firebasehosting.googleapis.com/v1beta1';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -67,19 +68,30 @@ export async function keepOneRelease(site, channel, token) {
   return body.retainedReleaseCount;
 }
 
+/** The deploy's service account, parsed without echoing it: Node's
+ * JSON.parse error quotes the input, which would print part of the key. */
+function serviceAccount() {
+  try {
+    return JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || '{}');
+  } catch {
+    throw new Error('FIREBASE_SERVICE_ACCOUNT is not valid JSON');
+  }
+}
+
 async function main() {
   const [site, channel] = process.argv.slice(2);
   if (!site || !channel || channel === 'live') {
     console.log(`::warning::preview retention skipped (site=${site || '-'}, channel=${channel || '-'})`);
     return;
   }
-  const token =
-    process.env.FIREBASE_ACCESS_TOKEN ||
-    (await accessToken(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || '{}')));
+  const token = process.env.FIREBASE_ACCESS_TOKEN || (await accessToken(serviceAccount()));
   const kept = await keepOneRelease(site, channel, token);
   console.log(`${site}/${channel} keeps ${kept} release(s)`);
 }
 
-main().catch((e) => {
-  console.log(`::warning::preview retention not applied: ${e.message}`);
-});
+// Only when run as a script, so importing the helpers fires no request.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((e) => {
+    console.log(`::warning::preview retention not applied: ${e.message}`);
+  });
+}

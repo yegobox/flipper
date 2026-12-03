@@ -300,7 +300,9 @@ jobs:
         # channels filled the project's 10 GB Hosting storage and every deploy,
         # live included, failed with 429 from 2026-11-26 to 2026-12-03.
         # Best effort: the script warns and exits 0 on any failure.
-        if: github.ref != 'refs/heads/main'
+        # Also after a failed deploy: a 429 for a full quota is exactly when the
+        # existing channel most needs trimming.
+        if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_YEGOBOX_2EE43 }}
         run: node scripts/ci/firebase_preview_retention.mjs flipper-uat "${{ steps.web_channel.outputs.id }}"
@@ -428,7 +430,9 @@ jobs:
       - name: Keep one release on the HR preview channel
         # Same reason as the web job's step: default retention of 10 releases
         # per channel filled the 10 GB Hosting storage quota.
-        if: github.ref != 'refs/heads/main'
+        # Also after a failed deploy: a 429 for a full quota is exactly when the
+        # existing channel most needs trimming.
+        if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_YEGOBOX_2EE43 }}
         run: node scripts/ci/firebase_preview_retention.mjs flipper-hr "${{ steps.hr_channel.outputs.id }}"
