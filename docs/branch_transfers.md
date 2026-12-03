@@ -68,6 +68,13 @@ Each side posts its own leg, and only when **its own** branch is on EBM
   quantity received.
 - `orgSarNo` is the SAR number of the out leg that sent those lines.
 - Then `saveStockMaster` with the receiver's on-hand quantity.
+- **Item registration first.** Before the `04`, each item not yet registered
+  at the receiver (no `itemCd`, or not `ebmSynced` under the receiver's TIN and
+  `bhfId`) is sent with `saveItems` under the receiver's own identity, and the
+  variant is saved so a retry skips it (`registerTransferVariantAtBranch`).
+- **Sender not on EBM** (another business, or a branch RRA does not know): no
+  `13` exists, so the receiver posts the same `04` with `orgSarNo` 0 and no
+  `custBhfId`. To RRA the stock simply arrives from a non-EBM source.
 
 **Retries.**
 - The SAR number is reserved and the leg saved as `pending` **before** it is
