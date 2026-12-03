@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flipper_dashboard/features/transfer_handover/handover_kit.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_nfc.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_tap_rings.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_providers.dart';
 import 'package:flipper_dashboard/theme/mpos_motion.dart';
 import 'package:flipper_dashboard/theme/mpos_tokens.dart';
@@ -20,7 +22,9 @@ import 'package:flipper_dashboard/features/branch_location/branch_services.dart'
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 
 /// The driver shows this to the receiving branch: a QR and the same 6 digits,
-/// both changing every 30 s. When the receiver accepts this assignment (the
+/// both changing every 30 s. On an Android phone with NFC on, the phone also
+/// answers a tap with the same payload while this screen is open
+/// ([HandoverNfcCard]). When the receiver accepts this assignment (the
 /// transfer gains a `handoverAt` after `driverAssignedAt`, over the cloud or
 /// phone to phone) it turns into a confirmation, and this phone records the
 /// driver's side.
@@ -37,12 +41,18 @@ class HandoverScreen extends ConsumerStatefulWidget {
 }
 
 class _HandoverScreenState extends ConsumerState<HandoverScreen>
-    with TransferDriverLogic {
+    with TransferDriverLogic, WidgetsBindingObserver {
   @override
   DatabaseSyncInterface get transferStore =>
       ref.read(branchServicesProvider).strategy;
 
   Timer? _tick;
+  late final HandoverNfcCard _card = ref.read(handoverNfcCardProvider);
+  bool _tapReady = false;
+
+  /// The payload the card has taken, and the one being handed to it now.
+  String? _tapPayload;
+  String? _tapSending;
   bool _delivered = false;
 
   /// The driver's acknowledgement: written, being written, or failed (and
@@ -56,14 +66,71 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      _syncTap();
+      setState(() {});
     });
+    // Hand the code over as soon as the request is on the device, then on
+    // every tick (a new code, or a retry after the card did not take one).
+    ref.listenManual(
+      driverDeliveryProvider((
+        driver: ref.read(handoverUserIdProvider),
+        id: widget.requestId,
+      )),
+      (_, _) => _syncTap(),
+      fireImmediately: true,
+    );
+    _checkTap();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // NFC may have been switched on in settings meanwhile.
+    if (state == AppLifecycleState.resumed) _checkTap();
+  }
+
+  Future<void> _checkTap() async {
+    final ready = await _card.ready();
+    if (!mounted || ready == _tapReady) return;
+    setState(() {
+      _tapReady = ready;
+      _tapPayload = null;
+    });
+    _syncTap();
+  }
+
+  /// Keeps the card answering with the current code, and only until it
+  /// changes, so a phone left in a pocket never hands out an old one.
+  ///
+  /// Runs from the tick and when the card becomes ready, never from build.
+  /// A code the card did not take is handed over again on the next tick.
+  Future<void> _syncTap() async {
+    if (!_tapReady || _delivered) return;
+    final uid = ref.read(handoverUserIdProvider);
+    final request = ref
+        .read(driverDeliveryProvider((driver: uid, id: widget.requestId)))
+        .value;
+    if (request == null || transferHandedOver(request)) return;
+    final now = _now();
+    final payload = handoverPayload(request, now);
+    if (payload == null || payload == _tapPayload || payload == _tapSending) {
+      return;
+    }
+    _tapSending = payload;
+    final validUntil = now.add(Duration(seconds: handoverSecondsLeft(now) + 2));
+    final taken = await _card.show(payload, validUntil);
+    if (!mounted || _tapSending != payload) return;
+    _tapSending = null;
+    if (taken) _tapPayload = payload;
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tick?.cancel();
+    unawaited(_card.clear());
     super.dispose();
   }
 
@@ -71,6 +138,7 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen>
     if (_delivered) return;
     _delivered = true;
     _tick?.cancel();
+    unawaited(_card.clear());
     HapticFeedback.heavyImpact();
     unawaited(_acknowledge(request.id));
   }
@@ -113,6 +181,7 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen>
     // Only a handover of this assignment: an earlier dispatch's must not
     // complete a new one.
     final delivered = request != null && transferHandedOver(request);
+    final now = _now();
     if (delivered) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _onDelivered(request),
@@ -137,7 +206,8 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen>
                 key: const ValueKey('code'),
                 request: request,
                 to: to ?? '—',
-                now: _now(),
+                now: now,
+                tap: _tapReady,
               ),
       ),
       bottomNavigationBar: delivered
@@ -174,11 +244,15 @@ class _ShowCode extends StatelessWidget {
     required this.request,
     required this.to,
     required this.now,
+    this.tap = false,
   });
 
   final InventoryRequest request;
   final String to;
   final DateTime now;
+
+  /// This phone also answers a tap.
+  final bool tap;
 
   @override
   Widget build(BuildContext context) {
@@ -295,6 +369,10 @@ class _ShowCode extends StatelessWidget {
                   ],
                 ),
               ),
+              if (tap) ...[
+                const SizedBox(height: 18),
+                HandoverTapHint(text: l10n.handoverNfcHint),
+              ],
               const SizedBox(height: 22),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,

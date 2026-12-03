@@ -4732,6 +4732,22 @@
     "handoverErrorWrongDriver": "This code is from a different driver.",
     "handoverErrorExpired": "Code not accepted. Scan or type the current code on the driver's phone.",
     "handoverErrorInvalid": "That isn't a handover code.",
+    "handoverNfcHint": "Or hold your phones back to back",
+    "handoverNfcReceiverHint": "Or hold {name}'s phone to the back of this one",
+    "@handoverNfcReceiverHint": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "handoverNfcReadFailed": "Couldn't read the phone. Hold them together a little longer.",
+    "handoverNfcDriverNotReady": "The driver's phone isn't handing over. Ask them to open Hand over again.",
+    "@handoverNfcDriverNotReady": {
+        "description": "Receiver tap: the driver's phone answered but has no current code (Hand over closed or in the background)"
+    },
+    "handoverNfcTapPhones": "Tap phones",
+    "handoverNfcIosAlert": "Hold the top of this iPhone to the back of the driver's phone.",
     "handoverAckFailed": "Not saved on your phone yet.",
     "dispatchDriversFailed": "Couldn't load staff.",
     "transferCartChanged": "The cart changed while you were choosing. Check it and send again.",

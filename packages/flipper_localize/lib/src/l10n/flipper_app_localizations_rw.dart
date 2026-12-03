@@ -6126,6 +6126,28 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get handoverErrorInvalid => 'Iyo si kode yo gutanga.';
 
   @override
+  String get handoverNfcHint =>
+      'Cyangwa egeranya telefoni zanyu inyuma ku nyuma';
+
+  @override
+  String handoverNfcReceiverHint(String name) {
+    return 'Cyangwa egereza telefoni ya $name inyuma y\'iyi';
+  }
+
+  @override
+  String get handoverNfcReadFailed =>
+      'Ntibyashobotse gusoma telefoni. Zigumishe hamwe akanya gato.';
+
+  @override
+  String get handoverNfcDriverNotReady =>
+      'Telefoni y\'umushoferi ntiri gutanga. Musabe yongere afungure «Tanga».';
+
+  @override
+  String get handoverNfcTapPhones => 'Egeranya telefoni';
+
+  @override
+  String get handoverNfcIosAlert =>
+      'Egereza hejuru y\'iyi iPhone inyuma ya telefoni y\'umushoferi.';
   String get handoverAckFailed => 'Ntibirabikwa kuri telefoni yawe.';
 
   @override

@@ -10511,6 +10511,41 @@ abstract class FlipperAppLocalizations {
   /// **'That isn\'t a handover code.'**
   String get handoverErrorInvalid;
 
+  /// No description provided for @handoverNfcHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Or hold your phones back to back'**
+  String get handoverNfcHint;
+
+  /// No description provided for @handoverNfcReceiverHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Or hold {name}\'s phone to the back of this one'**
+  String handoverNfcReceiverHint(String name);
+
+  /// No description provided for @handoverNfcReadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t read the phone. Hold them together a little longer.'**
+  String get handoverNfcReadFailed;
+
+  /// Receiver tap: the driver's phone answered but has no current code (Hand over closed or in the background)
+  ///
+  /// In en, this message translates to:
+  /// **'The driver's phone isn't handing over. Ask them to open Hand over again.'**
+  String get handoverNfcDriverNotReady;
+
+  /// No description provided for @handoverNfcTapPhones.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap phones'**
+  String get handoverNfcTapPhones;
+
+  /// No description provided for @handoverNfcIosAlert.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold the top of this iPhone to the back of the driver\'s phone.'**
+  String get handoverNfcIosAlert;
   /// No description provided for @handoverAckFailed.
   ///
   /// In en, this message translates to:

@@ -6176,6 +6176,27 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get handoverErrorInvalid => 'Ce n\'est pas un code de remise.';
 
   @override
+  String get handoverNfcHint => 'Ou placez vos téléphones dos à dos';
+
+  @override
+  String handoverNfcReceiverHint(String name) {
+    return 'Ou placez le téléphone de $name contre le dos de celui-ci';
+  }
+
+  @override
+  String get handoverNfcReadFailed =>
+      'Lecture impossible. Gardez les téléphones l\'un contre l\'autre un peu plus longtemps.';
+
+  @override
+  String get handoverNfcDriverNotReady =>
+      'Le téléphone du chauffeur ne remet rien. Demandez-lui de rouvrir « Remettre ».';
+
+  @override
+  String get handoverNfcTapPhones => 'Toucher les téléphones';
+
+  @override
+  String get handoverNfcIosAlert =>
+      'Placez le haut de cet iPhone contre le dos du téléphone du chauffeur.';
   String get handoverAckFailed => 'Pas encore enregistré sur votre téléphone.';
 
   @override

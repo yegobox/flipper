@@ -146,7 +146,7 @@ Code: `flipper_models/lib/sync/utils/transfer_handover.dart`, screens in
   A business admin, or Admin level on Orders or Inventory, can skip it with a
   reason; the skip is recorded (`handoverOverrideBy`, `handoverOverrideReason`).
 - A verified handover writes `handoverAt`, `handoverMethod` (`qr`, `code`,
-  later `nfc`) and `handedOverBy` (receiver-owned), with the first receipt
+  `nfc`) and `handedOverBy` (receiver-owned), with the first receipt
   claim. The driver's screen sees `handoverAt` arrive (cloud or Ditto phone to
   phone) and writes `driverConfirmedAt` and the legacy
   `driverRequestDeliveryConfirmation` (driver-owned).
@@ -168,6 +168,37 @@ Code: `flipper_models/lib/sync/utils/transfer_handover.dart`, screens in
 - Desktop: the receiver types the 6 digits before the existing dialog; the
   manager skip is on phones.
 
+### Tap (NFC)
+
+The tap carries the same payload as the QR and is verified by the same
+`verifyHandover`, so it proves exactly what a scan does. Dart:
+`flipper_dashboard/lib/features/transfer_handover/handover_nfc.dart`.
+
+- **Driver's phone (Android only)** acts as a contactless card while *Hand
+  over* is open: `HandoverHceService` (`apps/flipper/android/.../rw/flipper/`)
+  answers the private AID `F0464C495050455201` (`F0` + "FLIPPER" + version
+  `01`, in `res/xml/handover_apdu_service.xml`, category `other`, unlocked
+  phone only). The screen hands it the current payload over the
+  `rw.flipper/handover_hce` channel with a deadline of the end of the code's
+  30 s step (+2 s), and clears it when the screen closes or the handover lands.
+  After the deadline the service answers `69 85`, so a phone left in a pocket
+  never hands out an old code. `SELECT` and `GET DATA` (`80 CA`) both return
+  `<payload> 90 00`.
+- **Receiver's phone** reads it with `nfc_manager`: on Android, reader mode
+  runs silently beside the camera for the whole step ("Or hold Jean's phone to
+  the back of this one"); a read that breaks off is not counted as a wrong
+  code.
+- **iPhone driver**: QR only. iOS does not let an app act as a card.
+- **iPhone receiver**: needs Apple's NFC Tag Reading capability on the App ID
+  and the `com.apple.developer.nfc.readersession.formats` (`TAG`) entitlement
+  in `ios/Runner/*.entitlements`. Neither is set yet, since adding the
+  entitlement before the provisioning profile has it breaks signing. Once both
+  are set, build with `--dart-define=HANDOVER_NFC_IOS=true`, which shows a
+  *Tap phones* button that opens iOS's reading sheet. `Info.plist` already
+  lists the AID and `NFCReaderUsageDescription`.
+- Phones without NFC, or with it switched off, show no tap UI. The driver's
+  screen re-checks when the app comes back from settings.
+
 ## Older app versions
 
 - An older app that approves a request credits the receiver at once and never
@@ -179,8 +210,8 @@ Code: `flipper_models/lib/sync/utils/transfer_handover.dart`, screens in
 
 ## Not covered yet
 
-- **NFC tap** (Android driver phone acting as a card; Android or iPhone
-  receiver reading it) is the next PR.
+- **iPhone receivers cannot read a tap yet**: this needs the Apple
+  capability above.
 
 - **Transit loss is not booked to the ledger.** It shows on the request (and,
   after the reporting change, on the Transfers report) only.
