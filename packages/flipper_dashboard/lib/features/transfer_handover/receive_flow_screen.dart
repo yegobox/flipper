@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flipper_dashboard/features/transfer_handover/handover_kit.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_motion.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_nfc.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_tap_rings.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_providers.dart';
@@ -915,10 +916,9 @@ class _LineCounter extends StatelessWidget {
             onTap: () => _type(context),
             child: SizedBox(
               width: 56,
-              child: Text(
-                '$value',
+              child: HandoverRollingNumber(
+                value,
                 key: ValueKey('count-$name'),
-                textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.w800,

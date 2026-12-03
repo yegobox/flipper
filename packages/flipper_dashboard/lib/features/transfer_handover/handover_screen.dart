@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flipper_dashboard/features/transfer_handover/handover_kit.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_motion.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_nfc.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_tap_rings.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_providers.dart';
@@ -303,26 +304,33 @@ class _ShowCode extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(28, 28, 28, 22),
                 child: Column(
                   children: [
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 260),
-                      child: QrImageView(
+                    // A new code every step: the old one clears before the
+                    // new one settles, so a scan never meets a blend of two.
+                    // Each QR paints once into its own layer: while they
+                    // fade and scale, frames reuse it instead of re-running
+                    // the QR painter on the main thread.
+                    HandoverSwap(
+                      fromScale: 0.94,
+                      child: RepaintBoundary(
                         key: ValueKey(payload),
-                        data: payload,
-                        size: qrSize,
-                        padding: EdgeInsets.zero,
-                        eyeStyle: const QrEyeStyle(
-                          eyeShape: QrEyeShape.square,
-                          color: PosTokens.ink1,
-                        ),
-                        dataModuleStyle: const QrDataModuleStyle(
-                          dataModuleShape: QrDataModuleShape.square,
-                          color: PosTokens.ink1,
+                        child: QrImageView(
+                          data: payload,
+                          size: qrSize,
+                          padding: EdgeInsets.zero,
+                          eyeStyle: const QrEyeStyle(
+                            eyeShape: QrEyeShape.square,
+                            color: PosTokens.ink1,
+                          ),
+                          dataModuleStyle: const QrDataModuleStyle(
+                            dataModuleShape: QrDataModuleShape.square,
+                            color: PosTokens.ink1,
+                          ),
                         ),
                       ),
                     ),
                     const SizedBox(height: 22),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
+                    HandoverSwap(
+                      offset: 0.5,
                       child: Text(
                         '${code.substring(0, 3)} ${code.substring(3)}',
                         key: ValueKey(code),
@@ -351,7 +359,11 @@ class _ShowCode extends StatelessWidget {
                                   value: value,
                                   strokeWidth: 2.4,
                                   backgroundColor: PosTokens.line,
-                                  color: PosTokens.blue,
+                                  // Amber for the last seconds: a scan now
+                                  // may meet the next code.
+                                  color: left <= 5
+                                      ? MposTokens.warnAmber
+                                      : PosTokens.blue,
                                 ),
                           ),
                         ),
@@ -427,22 +439,28 @@ class _Delivered extends ConsumerWidget {
           const SizedBox(width: double.infinity),
           const HandoverCheckBadge(),
           const SizedBox(height: 20),
-          Text(
-            l10n.handoverDoneTitle,
-            style: const TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w800,
-              color: PosTokens.ink1,
-              letterSpacing: -0.4,
+          HandoverRiseIn(
+            delay: const Duration(milliseconds: 160),
+            child: Text(
+              l10n.handoverDoneTitle,
+              style: const TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+                color: PosTokens.ink1,
+                letterSpacing: -0.4,
+              ),
             ),
           ),
           const SizedBox(height: 6),
-          Text(
-            at == null
-                ? to
-                : l10n.handoverDoneSubtitle(to, DateFormat.Hm().format(at)),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 14, color: PosTokens.ink3),
+          HandoverRiseIn(
+            delay: const Duration(milliseconds: 230),
+            child: Text(
+              at == null
+                  ? to
+                  : l10n.handoverDoneSubtitle(to, DateFormat.Hm().format(at)),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 14, color: PosTokens.ink3),
+            ),
           ),
         ],
       ),

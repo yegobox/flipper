@@ -1,4 +1,5 @@
 import 'package:flipper_dashboard/features/transfer_handover/handover_kit.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_motion.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_providers.dart';
 import 'package:flipper_dashboard/stock_transfer_receive_logic.dart';
 import 'package:flipper_dashboard/theme/mpos_motion.dart';
@@ -118,22 +119,30 @@ class _TransferReceivedScreenState extends ConsumerState<TransferReceivedScreen>
                     else
                       const HandoverCheckBadge(),
                     const SizedBox(height: 20),
-                    Text(
-                      pending ? l10n.receivedPendingTitle : l10n.receivedTitle,
-                      style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        color: PosTokens.ink1,
-                        letterSpacing: -0.4,
+                    HandoverRiseIn(
+                      delay: const Duration(milliseconds: 120),
+                      child: Text(
+                        pending
+                            ? l10n.receivedPendingTitle
+                            : l10n.receivedTitle,
+                        style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          color: PosTokens.ink1,
+                          letterSpacing: -0.4,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text(
-                      l10n.receivedSubtitle(from, DateFormat.Hm().format(at)),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: PosTokens.ink3,
+                    HandoverRiseIn(
+                      delay: const Duration(milliseconds: 180),
+                      child: Text(
+                        l10n.receivedSubtitle(from, DateFormat.Hm().format(at)),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: PosTokens.ink3,
+                        ),
                       ),
                     ),
                     if (pending) ...[

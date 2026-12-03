@@ -22,6 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
 
 import 'test_helpers/mocks.dart';
@@ -570,6 +571,16 @@ void main() {
         findsOneWidget,
       );
       expect(find.text(l10n.handoverShowTo('Remera')), findsOneWidget);
+      // The QR paints into its own layer, so its swap animation reuses it.
+      final qr = find.byType(QrImageView);
+      expect(qr, findsOneWidget);
+      final boundary = tester.widget<RepaintBoundary>(
+        find.ancestor(of: qr, matching: find.byType(RepaintBoundary)).first,
+      );
+      expect(
+        boundary.key,
+        ValueKey(handoverPayload(_request(withDriver: true), _t0)!),
+      );
 
       feed.add([_request(withDriver: true, pickedUpAt: _t0, handoverAt: _t0)]);
       await tester.pump();

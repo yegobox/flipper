@@ -1,4 +1,5 @@
 import 'package:flipper_dashboard/features/transfer_handover/handover_kit.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_motion.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_providers.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_screen.dart';
 import 'package:flipper_dashboard/theme/mpos_tokens.dart';
@@ -75,8 +76,12 @@ class DriverDeliveriesScreen extends ConsumerWidget {
                 if (active.isNotEmpty) ...[
                   MposSectionLabel(l10n.myDeliveriesActive),
                   const SizedBox(height: 10),
-                  for (final r in active) ...[
-                    _DeliveryCard(request: r),
+                  for (final (i, r) in active.indexed) ...[
+                    HandoverRiseIn(
+                      key: ValueKey('active-${r.id}'),
+                      delay: HandoverRiseIn.stagger(i),
+                      child: _DeliveryCard(request: r),
+                    ),
                     const SizedBox(height: 12),
                   ],
                 ],
@@ -84,8 +89,12 @@ class DriverDeliveriesScreen extends ConsumerWidget {
                   const SizedBox(height: 8),
                   MposSectionLabel(l10n.myDeliveriesDoneToday),
                   const SizedBox(height: 10),
-                  for (final r in doneToday) ...[
-                    _DeliveryCard(request: r),
+                  for (final (i, r) in doneToday.indexed) ...[
+                    HandoverRiseIn(
+                      key: ValueKey('done-${r.id}'),
+                      delay: HandoverRiseIn.stagger(active.length + i),
+                      child: _DeliveryCard(request: r),
+                    ),
                     const SizedBox(height: 12),
                   ],
                 ],
