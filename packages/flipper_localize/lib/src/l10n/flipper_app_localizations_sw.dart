@@ -6110,6 +6110,25 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get handoverErrorInvalid => 'Huo si msimbo wa kukabidhi.';
 
   @override
+  String get handoverNfcHint => 'Au shikanisha simu zenu mgongo kwa mgongo';
+
+  @override
+  String handoverNfcReceiverHint(String name) {
+    return 'Au weka simu ya $name nyuma ya hii';
+  }
+
+  @override
+  String get handoverNfcReadFailed =>
+      'Imeshindwa kusoma simu. Ziweke pamoja kwa muda kidogo zaidi.';
+
+  @override
+  String get handoverNfcTapPhones => 'Gusisha simu';
+
+  @override
+  String get handoverNfcIosAlert =>
+      'Weka sehemu ya juu ya iPhone hii nyuma ya simu ya dereva.';
+
+  @override
   String handoverErrorTooMany(int seconds) {
     return 'Misimbo mingi isiyo sahihi. Jaribu tena baada ya sekunde $seconds.';
   }

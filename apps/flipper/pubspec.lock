@@ -2196,6 +2196,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.0.0"
+  nfc_manager:
+    dependency: transitive
+    description:
+      name: nfc_manager
+      sha256: "72a331ea179d1dbe16533aa3fe7f7d2d43600386e39fbbf9592e4c254b3822ce"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.4.0"
   nm:
     dependency: transitive
     description:

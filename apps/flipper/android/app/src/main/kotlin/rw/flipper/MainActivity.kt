@@ -2,9 +2,11 @@ package rw.flipper
 
 import android.app.ActivityManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
+import android.nfc.NfcAdapter
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -27,8 +29,38 @@ class MainActivity : FlutterActivity() {
         dispatchWarmShortcut(intent)
     }
 
+    override fun onDestroy() {
+        // The Hand over screen clears it too; never leave a code answering
+        // after the app is gone.
+        HandoverHce.clear()
+        super.onDestroy()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Driver handover by tap: the Hand over screen hands its payload to
+        // HandoverHceService while it is open.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, HANDOVER_HCE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "ready" -> result.success(handoverHceReady())
+                    "show" -> {
+                        val payload = call.argument<String>("payload")
+                        val validUntil = call.argument<Number>("validUntil")?.toLong()
+                        if (payload == null || validUntil == null) {
+                            result.error("bad_args", "payload and validUntil", null)
+                            return@setMethodCallHandler
+                        }
+                        HandoverHce.show(payload, validUntil - System.currentTimeMillis())
+                        result.success(null)
+                    }
+                    "clear" -> {
+                        HandoverHce.clear()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         // Raw signals of an automated test device (Play's pre-launch robots,
         // Firebase Test Lab, device farms). Dart decides, and keeps those
         // devices out of analytics.
@@ -121,6 +153,13 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    private fun handoverHceReady(): Boolean = try {
+        packageManager.hasSystemFeature(PackageManager.FEATURE_NFC_HOST_CARD_EMULATION) &&
+            NfcAdapter.getDefaultAdapter(this)?.isEnabled == true
+    } catch (e: Exception) {
+        false
+    }
+
     private fun deviceEnvironment(): Map<String, Any?> {
         fun read(block: () -> Any?): Any? = try {
             block()
@@ -165,6 +204,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "rw.flipper/app_shortcuts"
         private const val DEVICE_ENV_CHANNEL = "rw.flipper/device_env"
+        private const val HANDOVER_HCE_CHANNEL = "rw.flipper/handover_hce"
         private const val TEST_LAB_KEY = "firebase.test.lab"
         private const val EXTRA_SHORTCUT_PAGE = "shortcut_page"
 

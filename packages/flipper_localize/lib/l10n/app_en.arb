@@ -4732,6 +4732,18 @@
     "handoverErrorWrongDriver": "This code is from a different driver.",
     "handoverErrorExpired": "That code has changed. Scan the new one.",
     "handoverErrorInvalid": "That isn't a handover code.",
+    "handoverNfcHint": "Or hold your phones back to back",
+    "handoverNfcReceiverHint": "Or hold {name}'s phone to the back of this one",
+    "@handoverNfcReceiverHint": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "handoverNfcReadFailed": "Couldn't read the phone. Hold them together a little longer.",
+    "handoverNfcTapPhones": "Tap phones",
+    "handoverNfcIosAlert": "Hold the top of this iPhone to the back of the driver's phone.",
     "handoverErrorTooMany": "Too many wrong codes. Try again in {seconds}s.",
     "@handoverErrorTooMany": {
         "placeholders": {

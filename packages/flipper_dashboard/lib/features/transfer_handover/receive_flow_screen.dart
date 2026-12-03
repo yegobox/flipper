@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flipper_dashboard/features/transfer_handover/handover_kit.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_nfc.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_tap_rings.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_providers.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_sheets.dart';
 import 'package:flipper_dashboard/features/transfer_handover/transfer_received_screen.dart';
@@ -191,9 +193,15 @@ class _DriverStepState extends ConsumerState<_DriverStep>
   String? _error;
   bool _verified = false;
 
+  // Tap: read the driver's phone (see handover_nfc.dart).
+  late final HandoverNfcReader _reader = ref.read(handoverNfcReaderProvider);
+  HandoverNfcMode _tapMode = HandoverNfcMode.off;
+  bool _touching = false;
+
   @override
   void initState() {
     super.initState();
+    unawaited(_initTap());
     if (widget.scans != null) {
       _scanSub = widget.scans!.listen((raw) => _check(raw, HandoverMethod.qr));
     } else {
@@ -208,8 +216,43 @@ class _DriverStepState extends ConsumerState<_DriverStep>
   void dispose() {
     _scanSub?.cancel();
     _camera?.dispose();
+    unawaited(_reader.stop());
     _shake.dispose();
     super.dispose();
+  }
+
+  Future<void> _initTap() async {
+    final mode = await _reader.mode();
+    if (!mounted || _verified) return;
+    setState(() => _tapMode = mode);
+    if (mode == HandoverNfcMode.background) await _startTap();
+  }
+
+  Future<void> _startTap() async {
+    final l10n = context.flipperL10n;
+    await _reader.start(iosAlert: l10n.handoverNfcIosAlert, onEvent: _onTap);
+  }
+
+  void _onTap(HandoverNfcEvent event) {
+    if (!mounted || _verified) return;
+    switch (event) {
+      case HandoverNfcTouched():
+        HapticFeedback.selectionClick();
+        setState(() => _touching = true);
+      case HandoverNfcRead(:final payload):
+        setState(() => _touching = false);
+        final error = _check(payload, HandoverMethod.nfc);
+        // iOS shows its own sheet: end it with the reason, tap again to retry.
+        if (error != null && _tapMode == HandoverNfcMode.onDemand) {
+          unawaited(_reader.stop(iosError: error));
+        }
+      case HandoverNfcFailed():
+        // Parted too soon: not a wrong code, so it does not count as one.
+        setState(() {
+          _touching = false;
+          _error = context.flipperL10n.handoverNfcReadFailed;
+        });
+    }
   }
 
   DateTime _now() => widget.clock?.call() ?? DateTime.now();
@@ -237,6 +280,7 @@ class _DriverStepState extends ConsumerState<_DriverStep>
         _error = null;
       });
       _camera?.stop();
+      unawaited(_reader.stop());
       final proof = TransferHandoverProof.verified(
         method: method,
         driverUserId: widget.request.driverUserId!,
@@ -376,7 +420,20 @@ class _DriverStepState extends ConsumerState<_DriverStep>
                     : const SizedBox(height: 0),
               ),
               const SizedBox(height: 18),
+              if (!_verified && _tapMode == HandoverNfcMode.background) ...[
+                HandoverTapHint(
+                  text: l10n.handoverNfcReceiverHint(firstName),
+                  active: _touching,
+                ),
+                const SizedBox(height: 10),
+              ],
               if (!_verified) ...[
+                if (_tapMode == HandoverNfcMode.onDemand)
+                  _QuietAction(
+                    icon: Icons.contactless_rounded,
+                    label: l10n.handoverNfcTapPhones,
+                    onTap: () => unawaited(_startTap()),
+                  ),
                 _QuietAction(
                   icon: Icons.dialpad_rounded,
                   label: l10n.handoverTypeCode,

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flipper_dashboard/features/transfer_handover/handover_kit.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_nfc.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_tap_rings.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_providers.dart';
 import 'package:flipper_dashboard/theme/mpos_motion.dart';
 import 'package:flipper_dashboard/theme/mpos_tokens.dart';
@@ -19,7 +21,9 @@ import 'package:flipper_dashboard/features/branch_location/branch_services.dart'
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 
 /// The driver shows this to the receiving branch: a QR and the same 6 digits,
-/// both changing every 30 s. When the receiver accepts (the transfer gains
+/// both changing every 30 s. On an Android phone with NFC on, the phone also
+/// answers a tap with the same payload while this screen is open
+/// ([HandoverNfcCard]). When the receiver accepts (the transfer gains
 /// `handoverAt`, over the cloud or phone to phone) it turns into a
 /// confirmation, and this phone records the driver's side.
 class HandoverScreen extends ConsumerStatefulWidget {
@@ -35,27 +39,59 @@ class HandoverScreen extends ConsumerStatefulWidget {
 }
 
 class _HandoverScreenState extends ConsumerState<HandoverScreen>
-    with TransferDriverLogic {
+    with TransferDriverLogic, WidgetsBindingObserver {
   @override
   DatabaseSyncInterface get transferStore =>
       ref.read(branchServicesProvider).strategy;
 
   Timer? _tick;
   bool _confirmed = false;
+  late final HandoverNfcCard _card = ref.read(handoverNfcCardProvider);
+  bool _tapReady = false;
+  String? _tapPayload;
 
   DateTime _now() => widget.clock?.call() ?? DateTime.now();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
+    _checkTap();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // NFC may have been switched on in settings meanwhile.
+    if (state == AppLifecycleState.resumed) _checkTap();
+  }
+
+  Future<void> _checkTap() async {
+    final ready = await _card.ready();
+    if (!mounted || ready == _tapReady) return;
+    setState(() {
+      _tapReady = ready;
+      _tapPayload = null;
+    });
+  }
+
+  /// Keeps the card answering with the current code, and only until it
+  /// changes, so a phone left in a pocket never hands out an old one.
+  void _syncTap(String? payload, DateTime now) {
+    if (!_tapReady || _confirmed || payload == null) return;
+    if (payload == _tapPayload) return;
+    _tapPayload = payload;
+    final validUntil = now.add(Duration(seconds: handoverSecondsLeft(now) + 2));
+    unawaited(_card.show(payload, validUntil));
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tick?.cancel();
+    unawaited(_card.clear());
     super.dispose();
   }
 
@@ -63,6 +99,7 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen>
     if (_confirmed) return;
     _confirmed = true;
     _tick?.cancel();
+    unawaited(_card.clear());
     HapticFeedback.heavyImpact();
     // The driver's own record; the screen does not wait for it.
     unawaited(confirmDeliveredByDriver(request.id).catchError((_) {}));
@@ -81,10 +118,13 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen>
               ref.watch(transferBranchNameProvider(request.subBranchId));
 
     final delivered = request != null && request.handoverAt != null;
+    final now = _now();
     if (delivered) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _onDelivered(request),
       );
+    } else if (request != null) {
+      _syncTap(handoverPayload(request, now), now);
     }
 
     return Scaffold(
@@ -105,7 +145,8 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen>
                 key: const ValueKey('code'),
                 request: request,
                 to: to ?? '—',
-                now: _now(),
+                now: now,
+                tap: _tapReady,
               ),
       ),
       bottomNavigationBar: delivered
@@ -128,11 +169,15 @@ class _ShowCode extends StatelessWidget {
     required this.request,
     required this.to,
     required this.now,
+    this.tap = false,
   });
 
   final InventoryRequest request;
   final String to;
   final DateTime now;
+
+  /// This phone also answers a tap.
+  final bool tap;
 
   @override
   Widget build(BuildContext context) {
@@ -249,6 +294,10 @@ class _ShowCode extends StatelessWidget {
                   ],
                 ),
               ),
+              if (tap) ...[
+                const SizedBox(height: 18),
+                HandoverTapHint(text: l10n.handoverNfcHint),
+              ],
               const SizedBox(height: 22),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,

@@ -14,6 +14,10 @@
     <!-- Your existing permissions -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.NFC" />
+    <!-- Driver handover by tap (HandoverHceService). Optional: phones without
+         NFC or card emulation still install and hand over by QR. -->
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+    <uses-feature android:name="android.hardware.nfc.hce" android:required="false" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Dictation in the Flo composer (speech_to_text). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -125,6 +129,19 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Driver handover by tap: answers only the private handover AID,
+             and only while the Hand over screen has set a payload. -->
+        <service
+            android:name=".HandoverHceService"
+            android:exported="true"
+            android:permission="android.permission.BIND_NFC_SERVICE">
+            <intent-filter>
+                <action android:name="android.nfc.cardemulation.action.HOST_APDU_SERVICE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.nfc.cardemulation.host_apdu_service"
+                android:resource="@xml/handover_apdu_service" />
+        </service>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="rw.flipper.provider"

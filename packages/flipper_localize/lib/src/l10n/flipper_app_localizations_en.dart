@@ -6088,6 +6088,25 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get handoverErrorInvalid => 'That isn\'t a handover code.';
 
   @override
+  String get handoverNfcHint => 'Or hold your phones back to back';
+
+  @override
+  String handoverNfcReceiverHint(String name) {
+    return 'Or hold $name\'s phone to the back of this one';
+  }
+
+  @override
+  String get handoverNfcReadFailed =>
+      'Couldn\'t read the phone. Hold them together a little longer.';
+
+  @override
+  String get handoverNfcTapPhones => 'Tap phones';
+
+  @override
+  String get handoverNfcIosAlert =>
+      'Hold the top of this iPhone to the back of the driver\'s phone.';
+
+  @override
   String handoverErrorTooMany(int seconds) {
     return 'Too many wrong codes. Try again in ${seconds}s.';
   }

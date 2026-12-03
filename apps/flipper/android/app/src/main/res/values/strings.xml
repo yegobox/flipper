@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="financeName">finance</string>
+  <!-- Shown in Android's NFC settings for the driver handover card service. -->
+  <string name="handover_hce_description">Flipper delivery handover</string>
 </resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Driver handover by tap. The AID must match HandoverHce.AID and
+     handover_nfc.dart (and the iOS Info.plist list). "other" category: never
+     competes with payment cards for the default tap-to-pay service. -->
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/handover_hce_description"
+    android:requireDeviceUnlock="true">
+    <aid-group
+        android:category="other"
+        android:description="@string/handover_hce_description">
+        <aid-filter android:name="F0464C495050455201" />
+    </aid-group>
+</host-apdu-service>

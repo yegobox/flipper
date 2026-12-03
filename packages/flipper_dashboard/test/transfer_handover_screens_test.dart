@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flipper_dashboard/features/transfer_handover/dispatch_sheet.dart';
 import 'package:flipper_dashboard/features/transfer_handover/driver_deliveries_screen.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_nfc.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_providers.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_screen.dart';
 import 'package:flipper_dashboard/features/transfer_handover/receive_flow_screen.dart';
@@ -23,6 +24,57 @@ import 'package:supabase_models/brick/repository/storage.dart';
 import 'test_helpers/mocks.dart';
 
 class _Capella extends Mock implements DatabaseSyncInterface {}
+
+/// The driver's phone as a card, without NFC.
+class _FakeCard implements HandoverNfcCard {
+  _FakeCard({this.isReady = false});
+
+  final bool isReady;
+  final List<String> shown = [];
+  DateTime? validUntil;
+  int clears = 0;
+
+  @override
+  Future<bool> ready() async => isReady;
+
+  @override
+  Future<void> show(String payload, DateTime validUntil) async {
+    shown.add(payload);
+    this.validUntil = validUntil;
+  }
+
+  @override
+  Future<void> clear() async => clears++;
+}
+
+/// The receiver's reader; the test plays the phone being tapped.
+class _FakeReader implements HandoverNfcReader {
+  _FakeReader([this.tapMode = HandoverNfcMode.off]);
+
+  final HandoverNfcMode tapMode;
+  void Function(HandoverNfcEvent event)? emit;
+  int starts = 0;
+  int stops = 0;
+  String? iosError;
+
+  @override
+  Future<HandoverNfcMode> mode() async => tapMode;
+
+  @override
+  Future<void> start({
+    required void Function(HandoverNfcEvent event) onEvent,
+    String? iosAlert,
+  }) async {
+    emit = onEvent;
+    starts++;
+  }
+
+  @override
+  Future<void> stop({String? iosError}) async {
+    stops++;
+    this.iosError = iosError ?? this.iosError;
+  }
+}
 
 final _t0 = DateTime.utc(2026, 12, 2, 10, 0, 5);
 final _secret = newHandoverSecret();
@@ -141,9 +193,13 @@ void main() {
     bool canOverride = false,
     Stream<List<InventoryRequest>>? deliveries,
     List<TransferDriver> drivers = const [],
+    HandoverNfcCard? card,
+    HandoverNfcReader? reader,
   }) {
     return ProviderScope(
       overrides: [
+        handoverNfcCardProvider.overrideWithValue(card ?? _FakeCard()),
+        handoverNfcReaderProvider.overrideWithValue(reader ?? _FakeReader()),
         handoverUserIdProvider.overrideWithValue('user-1'),
         canOverrideHandoverProvider.overrideWithValue(canOverride),
         transferBranchNameProvider.overrideWith(
@@ -259,6 +315,89 @@ void main() {
       expect(writes.first['handoverMethod'], HandoverMethod.qr);
       expect(writes.first['handedOverBy'], 'driver-1');
       expect(find.text('Jean Ndayishimiye'), findsOneWidget);
+    });
+
+    testWidgets('a tap reads the driver\'s phone like a scan', (tester) async {
+      phone(tester);
+      final now = DateTime.now().toUtc();
+      stored = _request(withDriver: true);
+      final scans = StreamController<String>();
+      addTearDown(scans.close);
+      final reader = _FakeReader(HandoverNfcMode.background);
+      await tester.pumpWidget(
+        app(
+          ReceiveFlowScreen(
+            request: stored,
+            scans: scans.stream,
+            clock: () => now,
+          ),
+          reader: reader,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      // Android listens without being asked.
+      expect(reader.starts, 1);
+      expect(find.text(l10n.handoverNfcReceiverHint('Jean')), findsOneWidget);
+      expect(find.text(l10n.handoverNfcTapPhones), findsNothing);
+
+      reader.emit!(const HandoverNfcTouched());
+      await tester.pump();
+      reader.emit!(const HandoverNfcFailed());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(l10n.handoverNfcReadFailed), findsOneWidget);
+
+      reader.emit!(HandoverNfcRead(handoverPayload(stored, now)!));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text(l10n.handoverDeliveredBy), findsOneWidget);
+      expect(reader.stops, greaterThanOrEqualTo(1));
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+
+      await tester.tap(find.text(l10n.receiveConfirmItems(5)));
+      await tester.pumpAndSettle();
+      expect(writes.first['handoverMethod'], HandoverMethod.nfc);
+      expect(writes.first['handedOverBy'], 'driver-1');
+    });
+
+    testWidgets('iPhone: Tap phones starts reading; a wrong tap ends it', (
+      tester,
+    ) async {
+      phone(tester);
+      final now = DateTime.now().toUtc();
+      stored = _request(withDriver: true);
+      final scans = StreamController<String>();
+      addTearDown(scans.close);
+      final reader = _FakeReader(HandoverNfcMode.onDemand);
+      await tester.pumpWidget(
+        app(
+          ReceiveFlowScreen(
+            request: stored,
+            scans: scans.stream,
+            clock: () => now,
+          ),
+          reader: reader,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(reader.starts, 0);
+      expect(find.text(l10n.handoverNfcReceiverHint('Jean')), findsNothing);
+
+      await tester.tap(find.text(l10n.handoverNfcTapPhones));
+      await tester.pump();
+      expect(reader.starts, 1);
+
+      final other = InventoryRequest(
+        id: 'req-9',
+        branchId: 'B',
+        driverUserId: 'driver-1',
+        handoverSecret: _secret,
+      );
+      reader.emit!(HandoverNfcRead(handoverPayload(other, now)!));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.handoverErrorWrongTransfer), findsOneWidget);
+      expect(reader.iosError, l10n.handoverErrorWrongTransfer);
     });
 
     testWidgets('a manager can skip the handover, with a reason', (
@@ -402,6 +541,63 @@ void main() {
       expect(find.text(l10n.handoverDoneTitle), findsOneWidget);
       expect(writes.single['driverConfirmedAt'], isNotNull);
       expect(writes.single['driverRequestDeliveryConfirmation'], isTrue);
+    });
+
+    testWidgets('Hand over also answers a tap while open', (tester) async {
+      phone(tester);
+      final feed = StreamController<List<InventoryRequest>>();
+      addTearDown(feed.close);
+      final card = _FakeCard(isReady: true);
+      await tester.pumpWidget(
+        app(
+          HandoverScreen(requestId: 'req-1', clock: () => _t0),
+          deliveries: feed.stream,
+          card: card,
+        ),
+      );
+      final request = _request(withDriver: true, pickedUpAt: _t0);
+      feed.add([request]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text(l10n.handoverNfcHint), findsOneWidget);
+      expect(card.shown, [handoverPayload(request, _t0)]);
+      expect(
+        card.validUntil,
+        _t0.add(Duration(seconds: handoverSecondsLeft(_t0) + 2)),
+      );
+
+      // The same code is not handed over again every second.
+      await tester.pump(const Duration(seconds: 1));
+      expect(card.shown, hasLength(1));
+
+      feed.add([_request(withDriver: true, pickedUpAt: _t0, handoverAt: _t0)]);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text(l10n.handoverDoneTitle), findsOneWidget);
+      expect(card.clears, greaterThanOrEqualTo(1));
+    });
+
+    testWidgets('no NFC: Hand over shows only the QR', (tester) async {
+      phone(tester);
+      final feed = StreamController<List<InventoryRequest>>();
+      addTearDown(feed.close);
+      final card = _FakeCard();
+      await tester.pumpWidget(
+        app(
+          HandoverScreen(requestId: 'req-1', clock: () => _t0),
+          deliveries: feed.stream,
+          card: card,
+        ),
+      );
+      feed.add([_request(withDriver: true, pickedUpAt: _t0)]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(l10n.handoverNfcHint), findsNothing);
+      expect(card.shown, isEmpty);
+
+      await tester.pumpWidget(const SizedBox());
+      expect(card.clears, 1);
     });
   });
 

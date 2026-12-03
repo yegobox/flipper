@@ -111,5 +111,11 @@
 	<string>https://us.i.posthog.com</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Flipper uses speech recognition to transcribe the question you dictated so Flo can read it.</string>
+	<key>NFCReaderUsageDescription</key>
+	<string>Flipper reads the delivery driver's phone to confirm a stock transfer handover.</string>
+	<key>com.apple.developer.nfc.readersession.iso7816.select-identifiers</key>
+	<array>
+		<string>F0464C495050455201</string>
+	</array>
 </dict>
 </plist>
