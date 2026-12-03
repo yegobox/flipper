@@ -6104,7 +6104,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get handoverErrorWrongDriver => 'Msimbo huu ni wa dereva mwingine.';
 
   @override
-  String get handoverErrorExpired => 'Msimbo huo umebadilika. Skani mpya.';
+  String get handoverErrorExpired =>
+      'Msimbo haukukubaliwa. Skani au andika msimbo wa sasa kwenye simu ya dereva.';
 
   @override
   String get handoverErrorInvalid => 'Huo si msimbo wa kukabidhi.';
@@ -6131,6 +6132,21 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   @override
   String get handoverNfcIosAlert =>
       'Weka sehemu ya juu ya iPhone hii nyuma ya simu ya dereva.';
+  String get handoverAckFailed => 'Bado haijahifadhiwa kwenye simu yako.';
+
+  @override
+  String get dispatchDriversFailed => 'Imeshindwa kupakia wafanyakazi.';
+
+  @override
+  String get transferCartChanged =>
+      'Kikapu kimebadilika ulipokuwa ukichagua. Kikague kisha utume tena.';
+
+  @override
+  String get receivedPendingTitle => 'Imepokelewa, hisa inasubiri';
+
+  @override
+  String get receivedPendingHint =>
+      'Baadhi ya mistari imehifadhiwa lakini bado haiko kwenye hisa. Itaongezwa Orders zitakapofunguliwa tena.';
 
   @override
   String handoverErrorTooMany(int seconds) {
@@ -6245,7 +6261,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get dispatchNoDriversYet =>
-      'Wape wafanyakazi ruhusa ya Driver kwenye User management ili waonekane hapa.';
+      'Wape wafanyakazi ruhusa ya Dereva kwenye Usimamizi wa watumiaji ili waonekane hapa.';
 
   @override
   String get dispatchSend => 'Tuma';
@@ -18344,6 +18360,10 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   @override
   String get orderingCartEmptyAddProduct =>
       'Kikapu ni tupu — ongeza bidhaa kabla ya kuagiza.';
+
+  @override
+  String get orderingCartStillSaving =>
+      'Kikapu bado kinahifadhiwa. Jaribu tena baada ya muda mfupi.';
 
   @override
   String get createCategoryTitle => 'Unda Kategoria';

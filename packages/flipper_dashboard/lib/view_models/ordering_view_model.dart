@@ -5,12 +5,20 @@ import 'dart:async';
 import 'package:flipper_dashboard/SnackBarMixin.dart';
 import 'package:flipper_dashboard/TextEditingControllersMixin.dart';
 import 'package:flipper_dashboard/dialog_status.dart';
+import 'package:flipper_dashboard/mixins/previewCart.dart'
+    show awaitQueuedCartWritesWhileProgressing;
+import 'package:flipper_dashboard/transaction_item_adder_persist.dart'
+    show awaitQueuedCartWrites;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/providers/cached_pending_cart_transaction_provider.dart';
+import 'package:flipper_models/providers/optimistic_cart_provider.dart';
+import 'package:flipper_models/providers/pos_cart_display_provider.dart';
 import 'package:flipper_models/providers/selected_provider.dart';
 import 'package:flipper_models/providers/transaction_items_provider.dart';
 import 'package:flipper_models/providers/transactions_provider.dart';
+import 'package:flipper_models/sync/utils/ordering_cart.dart';
 import 'package:flipper_models/view_models/mixins/riverpod_states.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/proxy.dart';
@@ -89,7 +97,10 @@ class OrderingViewModel extends ProductViewModel
   /// twice, once in a modal and once on the screen behind it.
   Future<bool> handleOrderPlacement(
     WidgetRef ref,
-    ITransaction transaction,
+
+    /// The cart the screen was built with; null while it is still loading.
+    /// The cart the panel shows wins (see `resolveOrderingCart`).
+    ITransaction? screenTransaction,
     bool isOrdering,
 
     /// Null when the business has no finance provider configured.
@@ -101,6 +112,33 @@ class OrderingViewModel extends ProductViewModel
   }) async {
     try {
       setLoading(true);
+
+      // Lines tapped a moment ago may still be on their way to the database;
+      // the read below must see them.
+      await awaitQueuedCartWritesWhileProgressing(
+        ref.read(optimisticCartProvider.notifier),
+      );
+      try {
+        await awaitQueuedCartWrites().timeout(const Duration(seconds: 5));
+      } on TimeoutException {
+        // Placing now would send fewer lines than the panel shows.
+        throw Exception(FlipperL10n.current.orderingCartStillSaving);
+      }
+
+      // The cart the panel shows, and only if it is this branch's pending
+      // purchase cart (a pinned POS sale must never become an order).
+      final transaction = await resolveOrderingCart(
+        screen: screenTransaction,
+        shownId: ref.read(posCartPendingTransactionIdProvider(isOrdering)),
+        cached: ref.read(cachedPendingCartTransactionProvider(isOrdering)),
+        branchId: ProxyService.box.getBranchId(),
+        getTransaction: ProxyService.getStrategy(
+          Strategy.capella,
+        ).getTransaction,
+      );
+      if (transaction == null) {
+        throw Exception(FlipperL10n.current.orderingCartEmptyAddProduct);
+      }
 
       // Place the order
       await placeFinalOrder(
@@ -219,6 +257,7 @@ class OrderingViewModel extends ProductViewModel
           );
 
       if (items.isEmpty) {
+        talker.warning('Ordering: no lines on purchase cart ${transaction.id}');
         // Returning quietly here let the caller go on to "Order Placed
         // Successfully" over an order that was never created.
         throw Exception(FlipperL10n.current.orderingCartEmptyAddProduct);

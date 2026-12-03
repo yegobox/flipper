@@ -1,4 +1,5 @@
 import 'package:flipper_dashboard/stockApprovalMixin.dart';
+import 'package:flipper_dashboard/transfer_driver_logic.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
@@ -106,6 +107,8 @@ void main() {
     late MockBox box;
     late InventoryRequest stored;
     late List<Map<String, dynamic>> fieldWrites;
+    // Every request write in order: 'fields' or 'item'.
+    late List<String> writeOrder;
 
     setUpAll(() {
       registerFallbackValue(<Variant>[]);
@@ -181,6 +184,7 @@ void main() {
           ignoreForReport: any(named: 'ignoreForReport'),
         ),
       ).thenAnswer((inv) async {
+        writeOrder.add('item');
         final add = inv.namedArguments[#addQuantityApproved] as int?;
         if (add != null) {
           stored = _request(approved: 3 + add);
@@ -196,12 +200,14 @@ void main() {
         ),
       ).thenAnswer((_) async {});
       fieldWrites = [];
+      writeOrder = [];
       when(
         () => capella.updateStockRequestFields(
           requestId: any(named: 'requestId'),
           fields: any(named: 'fields'),
         ),
       ).thenAnswer((inv) async {
+        writeOrder.add('fields');
         fieldWrites.add(
           Map<String, dynamic>.from(inv.namedArguments[#fields] as Map),
         );
@@ -547,6 +553,137 @@ void main() {
         ),
       );
       expect(fieldWrites.where((w) => w.containsKey('status')), isEmpty);
+    });
+
+    group('with a driver', () {
+      const driver = TransferDriver(userId: 'drv-1', name: 'Jean');
+      final earlier = DateTime.utc(2026, 11, 30, 8);
+
+      void noStock() {
+        when(() => capella.getVariant(id: 'vSrc')).thenAnswer(
+          (_) async => _src()
+            ..stock = Stock(id: _srcStockId, branchId: 'A', currentStock: 0),
+        );
+      }
+
+      Future<bool> approveWith(WidgetTester tester) async {
+        final context = await host(tester);
+        final results = await settle(tester, [
+          _Approver().approveRequest(
+            request: stored,
+            context: context,
+            suppressCompletionSnackbars: true,
+            askForPartial: false,
+            driver: driver,
+          ),
+        ]);
+        return results.single;
+      }
+
+      testWidgets(
+        'lands with receiptRequired, before any line is sent, in one write',
+        (tester) async {
+          stored = _request(status: RequestStatus.pending, approved: 0);
+
+          expect(await approveWith(tester), isTrue);
+
+          // Receiving needs this driver's handover from the first unit sent:
+          // no line's quantityApproved lands before the driver does.
+          expect(writeOrder.first, 'fields');
+          expect(writeOrder, contains('item'));
+          final first = fieldWrites.first;
+          expect(first['receiptRequired'], isTrue);
+          expect(first['driverUserId'], 'drv-1');
+          expect(first['driverName'], 'Jean');
+          expect(first['driverAssignedAt'], isA<String>());
+          expect(first['handoverSecret'], isNotEmpty);
+          // Written once: approval does not assign it again.
+          expect(
+            fieldWrites.where((w) => w.containsKey('driverUserId')),
+            hasLength(1),
+          );
+        },
+      );
+
+      testWidgets('a two-step request already flagged still gets it first', (
+        tester,
+      ) async {
+        stored = _request(status: RequestStatus.pending, approved: 0)
+          ..receiptRequired = true;
+
+        expect(await approveWith(tester), isTrue);
+
+        expect(writeOrder.first, 'fields');
+        expect(fieldWrites.first.containsKey('receiptRequired'), isFalse);
+        expect(fieldWrites.first['driverUserId'], 'drv-1');
+      });
+
+      testWidgets('a run that sends nothing puts the earlier driver back', (
+        tester,
+      ) async {
+        noStock();
+        stored = _request(status: RequestStatus.pending, approved: 0)
+          ..receiptRequired = true
+          ..driverUserId = 'drv-0'
+          ..driverName = 'Ann'
+          ..driverAssignedAt = earlier
+          ..handoverSecret = 's0';
+
+        expect(await approveWith(tester), isFalse);
+
+        expect(fieldWrites.first['driverUserId'], 'drv-1');
+        expect(fieldWrites.last, {
+          'driverUserId': 'drv-0',
+          'driverName': 'Ann',
+          'driverAssignedAt': earlier.toIso8601String(),
+          'handoverSecret': 's0',
+        });
+        expect(writeOrder, isNot(contains('item')));
+      });
+
+      testWidgets('a run that sends nothing clears a first driver', (
+        tester,
+      ) async {
+        noStock();
+        stored = _request(status: RequestStatus.pending, approved: 0);
+
+        expect(await approveWith(tester), isFalse);
+
+        expect(fieldWrites.last, {
+          'driverUserId': null,
+          'driverName': null,
+          'driverAssignedAt': null,
+          'handoverSecret': null,
+        });
+      });
+
+      testWidgets('a failed undo is logged, not thrown', (tester) async {
+        noStock();
+        stored = _request(status: RequestStatus.pending, approved: 0);
+        when(
+          () => capella.updateStockRequestFields(
+            requestId: any(named: 'requestId'),
+            fields: any(named: 'fields'),
+          ),
+        ).thenAnswer((inv) async {
+          final fields = inv.namedArguments[#fields] as Map;
+          if (fields.containsKey('driverUserId') &&
+              fields['driverUserId'] == null) {
+            throw StateError('offline');
+          }
+        });
+
+        expect(await approveWith(tester), isFalse);
+      });
+
+      testWidgets('a one-step request never gets a driver', (tester) async {
+        // approved 3 and no receiptRequired: the old one-step flow.
+        stored = _request(approved: 3);
+
+        expect(await approveWith(tester), isTrue);
+
+        expect(fieldWrites.any((w) => w.containsKey('driverUserId')), isFalse);
+      });
     });
   });
 }

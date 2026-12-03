@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:supabase_models/brick/models/transaction.model.dart';
 import 'package:flipper_dashboard/features/transfer_handover/dispatch_sheet.dart';
+import 'package:flipper_dashboard/services/transfer_cart_guard.dart';
 
 export 'package:flipper_dashboard/providers/checkout_cart_mode_provider.dart'
     show CheckoutCartMode, canOfferBranchTransferProvider;
@@ -150,6 +151,17 @@ class _MposBranchTransferFooterState
       ),
     );
     if (choice == null || !mounted) return;
+    // The sheet waited on a person: stop before any write (stock request,
+    // stock, RRA) unless this till still holds the same cart.
+    if (!transferCartStillOurs(
+      ref.read,
+      transactionId: txn.id,
+      items: items,
+      activeOnly: true,
+    )) {
+      showErrorNotification(context, context.flipperL10n.transferCartChanged);
+      return;
+    }
 
     setState(() => _busy = true);
     try {

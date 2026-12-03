@@ -6082,7 +6082,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       'This code is from a different driver.';
 
   @override
-  String get handoverErrorExpired => 'That code has changed. Scan the new one.';
+  String get handoverErrorExpired =>
+      'Code not accepted. Scan or type the current code on the driver\'s phone.';
 
   @override
   String get handoverErrorInvalid => 'That isn\'t a handover code.';
@@ -6109,6 +6110,21 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   @override
   String get handoverNfcIosAlert =>
       'Hold the top of this iPhone to the back of the driver\'s phone.';
+  String get handoverAckFailed => 'Not saved on your phone yet.';
+
+  @override
+  String get dispatchDriversFailed => 'Couldn\'t load staff.';
+
+  @override
+  String get transferCartChanged =>
+      'The cart changed while you were choosing. Check it and send again.';
+
+  @override
+  String get receivedPendingTitle => 'Received, stock pending';
+
+  @override
+  String get receivedPendingHint =>
+      'Some lines are saved but not in stock yet. They are added the next time Orders opens.';
 
   @override
   String handoverErrorTooMany(int seconds) {
@@ -18250,6 +18266,10 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   @override
   String get orderingCartEmptyAddProduct =>
       'The cart is empty — add a product before ordering.';
+
+  @override
+  String get orderingCartStillSaving =>
+      'The cart is still saving. Try again in a moment.';
 
   @override
   String get createCategoryTitle => 'Create Category';

@@ -113,7 +113,7 @@ class ActionRow extends ConsumerWidget
             _OmBtn(
               onPressed: approveDisabled
                   ? null
-                  : () => _handleApproveRequest(context, ref, request),
+                  : () => _handleApproveRequest(context, ref, request, items),
               icon: Icons.check_circle_outline,
               label: isProcessing
                   ? l10n.incomingOrdersInProduction
@@ -136,10 +136,13 @@ class ActionRow extends ConsumerWidget
     );
   }
 
+  /// [items]: the lines [build] resolved (embedded, or loaded when the
+  /// request has none embedded), so the summary counts what will be sent.
   Future<void> _handleApproveRequest(
     BuildContext context,
     WidgetRef ref,
     InventoryRequest request,
+    List<TransactionItem> items,
   ) async {
     if (!ref.read(sideMenuShowIncomingOrdersProvider)) {
       showCustomSnackBarUtil(
@@ -149,7 +152,6 @@ class ActionRow extends ConsumerWidget
       );
       return;
     }
-    final items = request.transactionItems ?? const <TransactionItem>[];
     final choice = await showDispatchSheet(
       context,
       destinationName:
@@ -476,7 +478,9 @@ class _TransferFollowUpRowState extends ConsumerState<TransferFollowUpRow>
       ...widget.request.rraOutLegs,
       ...widget.request.rraInLegs,
     ])
-      if (!leg.isSynced && leg.branchId == _myBranchId) leg,
+      // Dropped legs (taken back, or the branch is off EBM) have nothing
+      // to send: no Retry EBM for them.
+      if (!leg.isDone && leg.branchId == _myBranchId) leg,
   ];
 
   Future<void> _receive() async {

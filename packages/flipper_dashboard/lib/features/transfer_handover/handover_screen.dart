@@ -11,6 +11,7 @@ import 'package:flipper_dashboard/transfer_driver_logic.dart';
 import 'package:flipper_dashboard/widgets/mpos/mpos_card.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/sync/utils/transfer_handover.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -23,9 +24,10 @@ import 'package:flipper_models/DatabaseSyncInterface.dart';
 /// The driver shows this to the receiving branch: a QR and the same 6 digits,
 /// both changing every 30 s. On an Android phone with NFC on, the phone also
 /// answers a tap with the same payload while this screen is open
-/// ([HandoverNfcCard]). When the receiver accepts (the transfer gains
-/// `handoverAt`, over the cloud or phone to phone) it turns into a
-/// confirmation, and this phone records the driver's side.
+/// ([HandoverNfcCard]). When the receiver accepts this assignment (the
+/// transfer gains a `handoverAt` after `driverAssignedAt`, over the cloud or
+/// phone to phone) it turns into a confirmation, and this phone records the
+/// driver's side.
 class HandoverScreen extends ConsumerStatefulWidget {
   const HandoverScreen({super.key, required this.requestId, this.clock});
 
@@ -45,13 +47,19 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen>
       ref.read(branchServicesProvider).strategy;
 
   Timer? _tick;
-  bool _confirmed = false;
   late final HandoverNfcCard _card = ref.read(handoverNfcCardProvider);
   bool _tapReady = false;
 
   /// The payload the card has taken, and the one being handed to it now.
   String? _tapPayload;
   String? _tapSending;
+  bool _delivered = false;
+
+  /// The driver's acknowledgement: written, being written, or failed (and
+  /// offered again).
+  bool _acked = false;
+  bool _acking = false;
+  bool _ackFailed = false;
 
   DateTime _now() => widget.clock?.call() ?? DateTime.now();
 
@@ -99,12 +107,12 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen>
   /// Runs from the tick and when the card becomes ready, never from build.
   /// A code the card did not take is handed over again on the next tick.
   Future<void> _syncTap() async {
-    if (!_tapReady || _confirmed) return;
+    if (!_tapReady || _delivered) return;
     final uid = ref.read(handoverUserIdProvider);
     final request = ref
         .read(driverDeliveryProvider((driver: uid, id: widget.requestId)))
         .value;
-    if (request == null || request.handoverAt != null) return;
+    if (request == null || transferHandedOver(request)) return;
     final now = _now();
     final payload = handoverPayload(request, now);
     if (payload == null || payload == _tapPayload || payload == _tapSending) {
@@ -127,13 +135,35 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen>
   }
 
   void _onDelivered(InventoryRequest request) {
-    if (_confirmed) return;
-    _confirmed = true;
+    if (_delivered) return;
+    _delivered = true;
     _tick?.cancel();
     unawaited(_card.clear());
     HapticFeedback.heavyImpact();
-    // The driver's own record; the screen does not wait for it.
-    unawaited(confirmDeliveredByDriver(request.id).catchError((_) {}));
+    unawaited(_acknowledge(request.id));
+  }
+
+  /// The driver's own record. The confirmation shows either way; a failed
+  /// write is offered again instead of being dropped.
+  Future<void> _acknowledge(String requestId) async {
+    if (_acked || _acking) return;
+    setState(() {
+      _acking = true;
+      _ackFailed = false;
+    });
+    var ok = false;
+    try {
+      await confirmDeliveredByDriver(requestId);
+      ok = true;
+    } catch (e) {
+      talker.warning('Driver acknowledgement for $requestId failed: $e');
+    }
+    if (!mounted) return;
+    setState(() {
+      _acking = false;
+      _acked = ok;
+      _ackFailed = !ok;
+    });
   }
 
   @override
@@ -148,7 +178,9 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen>
         : request.branch?.name ??
               ref.watch(transferBranchNameProvider(request.subBranchId));
 
-    final delivered = request != null && request.handoverAt != null;
+    // Only a handover of this assignment: an earlier dispatch's must not
+    // complete a new one.
+    final delivered = request != null && transferHandedOver(request);
     final now = _now();
     if (delivered) {
       WidgetsBinding.instance.addPostFrameCallback(
@@ -181,6 +213,20 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen>
       bottomNavigationBar: delivered
           ? HandoverFooter(
               children: [
+                if (_ackFailed) ...[
+                  Text(
+                    l10n.handoverAckFailed,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      color: PosTokens.ink3,
+                    ),
+                  ),
+                  HandoverSecondaryButton(
+                    label: l10n.retry,
+                    onPressed: () => _acknowledge(request.id),
+                  ),
+                ],
                 HandoverPrimaryButton(
                   label: l10n.done,
                   onPressed: () => Navigator.of(context).maybePop(),

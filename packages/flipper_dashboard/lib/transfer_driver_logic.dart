@@ -41,9 +41,10 @@ Map<String, dynamic> driverAssignmentFields(
 };
 
 /// Whether [tenant] may carry transfers: the Driver user type, or an active
-/// Driver permission in [accesses].
-bool isTransferDriver(Tenant tenant, List<Access> accesses, DateTime now) {
-  if ((tenant.type ?? '').trim().toLowerCase() == 'driver') return true;
+/// Driver permission in [accesses]. The one rule for both sides: the sender's
+/// driver list and the driver's Deliveries tile ([dashboardCanOpenDeliveries]).
+bool isTransferDriver(Tenant? tenant, List<Access> accesses, DateTime now) {
+  if ((tenant?.type ?? '').trim().toLowerCase() == 'driver') return true;
   return accesses.any(
     (a) =>
         a.featureName == AppFeature.Driver &&

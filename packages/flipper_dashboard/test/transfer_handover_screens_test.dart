@@ -6,6 +6,8 @@ import 'package:flipper_dashboard/features/transfer_handover/handover_nfc.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_providers.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_screen.dart';
 import 'package:flipper_dashboard/features/transfer_handover/receive_flow_screen.dart';
+import 'package:flipper_dashboard/features/transfer_handover/transfer_received_screen.dart';
+import 'package:flipper_dashboard/stock_transfer_receive_logic.dart';
 import 'package:flipper_dashboard/transfer_driver_logic.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
@@ -18,6 +20,7 @@ import 'package:flipper_services/locator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
 
@@ -104,6 +107,7 @@ InventoryRequest _request({
   bool withDriver = false,
   DateTime? pickedUpAt,
   DateTime? handoverAt,
+  DateTime? driverAssignedAt,
 }) => InventoryRequest(
   id: 'req-1',
   mainBranchId: 'A',
@@ -118,6 +122,7 @@ InventoryRequest _request({
   handoverSecret: withDriver ? _secret : null,
   pickedUpAt: pickedUpAt,
   handoverAt: handoverAt,
+  driverAssignedAt: driverAssignedAt,
 );
 
 void main() {
@@ -203,8 +208,11 @@ void main() {
     List<TransferDriver> drivers = const [],
     HandoverNfcCard? card,
     HandoverNfcReader? reader,
+    Future<List<TransferDriver>> Function()? loadDrivers,
   }) {
     return ProviderScope(
+      // A failing provider must stay failed, not retry on a timer.
+      retry: (_, _) => null,
       overrides: [
         handoverNfcCardProvider.overrideWithValue(card ?? _FakeCard()),
         handoverNfcReaderProvider.overrideWithValue(reader ?? _FakeReader()),
@@ -213,7 +221,9 @@ void main() {
         transferBranchNameProvider.overrideWith(
           (ref, id) => id == 'A' ? 'Kimironko' : 'Remera',
         ),
-        transferDriversProvider.overrideWith((ref) async => drivers),
+        transferDriversProvider.overrideWith(
+          (ref) => loadDrivers?.call() ?? Future.value(drivers),
+        ),
         if (deliveries != null)
           driverDeliveriesProvider.overrideWith((ref, _) => deliveries),
       ],
@@ -746,6 +756,296 @@ void main() {
         'driverAssignedAt': now.toIso8601String(),
         'handoverSecret': 'abc',
       });
+    });
+  });
+
+  group('reassigned and failed paths', () {
+    final reassigned = _t0.add(const Duration(hours: 1));
+
+    testWidgets('an earlier handover does not complete a new assignment', (
+      tester,
+    ) async {
+      phone(tester);
+      final feed = StreamController<List<InventoryRequest>>();
+      addTearDown(feed.close);
+      await tester.pumpWidget(
+        app(
+          HandoverScreen(requestId: 'req-1', clock: () => _t0),
+          deliveries: feed.stream,
+        ),
+      );
+      // Handed over at _t0 by the last driver, assigned again an hour later.
+      feed.add([
+        _request(
+          withDriver: true,
+          handoverAt: _t0,
+          driverAssignedAt: reassigned,
+        ),
+      ]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(l10n.handoverShowTo('Remera')), findsOneWidget);
+      expect(find.text(l10n.handoverDoneTitle), findsNothing);
+      expect(writes, isEmpty);
+
+      feed.add([
+        _request(
+          withDriver: true,
+          handoverAt: reassigned.add(const Duration(minutes: 20)),
+          driverAssignedAt: reassigned,
+        ),
+      ]);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text(l10n.handoverDoneTitle), findsOneWidget);
+      expect(writes.single['driverConfirmedAt'], isNotNull);
+    });
+
+    testWidgets('a failed acknowledgement is offered again', (tester) async {
+      phone(tester);
+      var calls = 0;
+      when(
+        () => capella.updateStockRequestFields(
+          requestId: any(named: 'requestId'),
+          fields: any(named: 'fields'),
+        ),
+      ).thenAnswer((inv) async {
+        if (calls++ == 0) throw StateError('offline');
+        writes.add(
+          Map<String, dynamic>.from(inv.namedArguments[#fields] as Map),
+        );
+      });
+      await tester.pumpWidget(
+        app(
+          HandoverScreen(requestId: 'req-1', clock: () => _t0),
+          deliveries: Stream.value([
+            _request(withDriver: true, pickedUpAt: _t0, handoverAt: _t0),
+          ]),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text(l10n.handoverDoneTitle), findsOneWidget);
+      expect(find.text(l10n.handoverAckFailed), findsOneWidget);
+      expect(writes, isEmpty);
+
+      await tester.tap(find.text(l10n.retry));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(writes.single['driverRequestDeliveryConfirmation'], isTrue);
+      expect(find.text(l10n.handoverAckFailed), findsNothing);
+    });
+
+    testWidgets('a reassigned delivery is the new driver\'s to start', (
+      tester,
+    ) async {
+      phone(tester);
+      final request = _request(
+        withDriver: true,
+        pickedUpAt: _t0,
+        handoverAt: _t0,
+        driverAssignedAt: reassigned,
+      );
+      await tester.pumpWidget(
+        app(
+          const DriverDeliveriesScreen(),
+          deliveries: Stream.value([request]),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.myDeliveriesActiveCount(1)), findsOneWidget);
+      expect(find.text(l10n.deliveryStageReady.toUpperCase()), findsOneWidget);
+
+      await tester.pumpWidget(
+        app(
+          const DeliveryDetailScreen(requestId: 'req-1'),
+          deliveries: Stream.value([request]),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.deliveryStart), findsOneWidget);
+      expect(find.textContaining(l10n.deliveryPickedUpAt('')), findsNothing);
+    });
+
+    testWidgets('a pickup under this assignment shows its time', (
+      tester,
+    ) async {
+      phone(tester);
+      final at = reassigned.add(const Duration(minutes: 5));
+      await tester.pumpWidget(
+        app(
+          const DeliveryDetailScreen(requestId: 'req-1'),
+          deliveries: Stream.value([
+            _request(
+              withDriver: true,
+              pickedUpAt: at,
+              driverAssignedAt: reassigned,
+            ),
+          ]),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          l10n.deliveryPickedUpAt(DateFormat.Hm().format(at.toLocal())),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    Future<void> scanThenSwapDriver(
+      WidgetTester tester, {
+      required DateTime now,
+      bool reloadFails = false,
+    }) async {
+      // Broadcast: the driver step listens again when it comes back.
+      final scans = StreamController<String>.broadcast();
+      addTearDown(scans.close);
+      await tester.pumpWidget(
+        app(
+          ReceiveFlowScreen(
+            request: stored,
+            scans: scans.stream,
+            clock: () => now,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      scans.add(handoverPayload(stored, now)!);
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(find.text(l10n.receiveCountTitle), findsOneWidget);
+
+      // Meanwhile the sender gave the transfer to another driver.
+      stored = InventoryRequest(
+        id: 'req-1',
+        mainBranchId: 'A',
+        subBranchId: 'B',
+        branchId: 'B',
+        status: RequestStatus.approved,
+        receiptRequired: true,
+        transactionItems: [_line()],
+        destVariants: const {'line-1': 'vDst'},
+        driverUserId: 'driver-2',
+        driverName: 'Eric Mugisha',
+        driverAssignedAt: now,
+        handoverSecret: newHandoverSecret(),
+      );
+      if (reloadFails) {
+        var reads = 0;
+        when(
+          () => capella.requests(requestId: any(named: 'requestId')),
+        ).thenAnswer((_) async {
+          // The receive reads it first; the reload after the refusal fails.
+          if (reads++ > 0) throw StateError('offline');
+          return [stored];
+        });
+      }
+      await tester.tap(find.text(l10n.receiveConfirmItems(5)));
+      await tester.pumpAndSettle();
+      expect(writes, isEmpty, reason: 'nothing received without a proof');
+      expect(find.text(l10n.handoverErrorExpired), findsOneWidget);
+    }
+
+    testWidgets('a refused proof reloads the transfer for the new driver', (
+      tester,
+    ) async {
+      phone(tester);
+      stored = _request(withDriver: true);
+      await scanThenSwapDriver(tester, now: DateTime.now().toUtc());
+      expect(find.text(l10n.handoverScanTitle('Eric')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('a refused proof with no reload scans the same driver again', (
+      tester,
+    ) async {
+      phone(tester);
+      stored = _request(withDriver: true);
+      await scanThenSwapDriver(
+        tester,
+        now: DateTime.now().toUtc(),
+        reloadFails: true,
+      );
+      expect(find.text(l10n.handoverScanTitle('Jean')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('stock not credited yet: no green check, says it is pending', (
+      tester,
+    ) async {
+      phone(tester);
+      await tester.pumpWidget(
+        app(
+          TransferReceivedScreen(
+            request: _request(),
+            result: const TransferReceiveResult(
+              receivedUnits: 5,
+              failedLines: 1,
+            ),
+            receivedAt: _t0,
+          ),
+        ),
+      );
+      // The card fades in after a short delay.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.receivedPendingTitle), findsOneWidget);
+      expect(find.text(l10n.receivedPendingHint), findsOneWidget);
+      expect(find.text(l10n.receivedTitle), findsNothing);
+    });
+
+    testWidgets('staff that failed to load can be loaded again', (
+      tester,
+    ) async {
+      phone(tester);
+      var loads = 0;
+      await tester.pumpWidget(
+        app(
+          Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => showDispatchSheet(
+                  context,
+                  destinationName: 'Remera',
+                  summary: '1 item · 5 units',
+                ),
+                child: const Text('go'),
+              ),
+            ),
+          ),
+          loadDrivers: () async {
+            if (loads++ == 0) throw StateError('offline');
+            return const [TransferDriver(userId: 'driver-1', name: 'Jean')];
+          },
+        ),
+      );
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.dispatchDriversFailed), findsOneWidget);
+      expect(find.text(l10n.dispatchNoDriversYet), findsNothing);
+
+      await tester.tap(find.text(l10n.retry));
+      await tester.pumpAndSettle();
+      expect(find.text('Jean'), findsOneWidget);
+      expect(find.text(l10n.dispatchDriversFailed), findsNothing);
+    });
+
+    testWidgets('the six code boxes fit a 320-wide phone', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.reset);
+      stored = _request(withDriver: true);
+      final scans = StreamController<String>();
+      addTearDown(scans.close);
+      await tester.pumpWidget(
+        app(ReceiveFlowScreen(request: stored, scans: scans.stream)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.handoverTypeCode));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text(l10n.handoverTypeCodeTitle), findsOneWidget);
     });
   });
 }
