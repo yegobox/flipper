@@ -6,6 +6,8 @@ import 'package:flipper_web/modules/accounting/data/mapper/ledger_row_mapper.dar
 import 'package:flutter/foundation.dart' hide Category;
 import 'ditto_core_mixin.dart';
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
+import 'ditto_rows_off_ui.dart';
+import 'shared_change_feeds.dart';
 
 mixin AccountingMixin on DittoCore {
   Future<void> upsertChartOfAccount(
@@ -212,7 +214,8 @@ mixin AccountingMixin on DittoCore {
       return handleNotInitializedAndReturn('queryCollection', []);
     }
     final result = await dittoInstance!.store.execute(query, arguments: args);
-    return dittoQueryRows(result);
+    // The ledger reads the business's whole journal through here.
+    return dittoRowsOffUi(result);
   }
 
   Stream<List<Map<String, dynamic>>> watchCollection(
@@ -267,8 +270,16 @@ mixin AccountingMixin on DittoCore {
   @visibleForTesting
   dynamic get changeFeedStore => dittoInstance?.store;
 
+  /// The change feeds [watchChanges] hands out, one observer per query.
+  @visibleForTesting
+  final SharedChangeFeeds changeFeeds = SharedChangeFeeds();
+
   /// Like [watchCollection] but carries no rows: the observer's items are
   /// never read, so Ditto never decodes them on this isolate.
+  ///
+  /// Every stream over the same query shares one observer, which outlives
+  /// its last listener briefly (see [SharedChangeFeeds]), so Books coming
+  /// back to a query does not register it again on the UI thread.
   Stream<void> watchChanges(
     String collection,
     String query,
@@ -276,33 +287,11 @@ mixin AccountingMixin on DittoCore {
   ) {
     final store = changeFeedStore;
     if (store == null) return const Stream<void>.empty();
-
-    dynamic observer;
-    var cancelled = false;
-    late final StreamController<void> controller;
-    controller = StreamController<void>(
-      onListen: () {
-        try {
-          observer = registerTrackedObserver(
-            store: store,
-            name: 'watchChanges',
-            collection: collection,
-            query: query,
-            arguments: args,
-            onChange: (_) {
-              if (!cancelled && !controller.isClosed) controller.add(null);
-            },
-          );
-        } catch (e) {
-          debugPrint('watchChanges($collection): $e');
-          controller.addError(e);
-        }
-      },
-      onCancel: () async {
-        cancelled = true;
-        await cancelDittoStoreObserver(observer);
-      },
+    return changeFeeds.watch(
+      store: store,
+      collection: collection,
+      query: query,
+      arguments: args,
     );
-    return controller.stream;
   }
 }

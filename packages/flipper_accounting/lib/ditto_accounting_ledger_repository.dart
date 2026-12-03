@@ -227,6 +227,16 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
     StreamSubscription<_JournalLedgerSnapshot>? sub;
     late final StreamController<List<JournalEntry>> out;
 
+    List<JournalEntry> pick(_JournalLedgerSnapshot snap) =>
+        snap.entriesIn(startDate: startDate, endDate: endDate);
+
+    void follow(_JournalLedgerSource s) {
+      sub = s.snapshots.listen(
+        (snap) => out.add(pick(snap)),
+        onError: out.addError,
+      );
+    }
+
     void attach() {
       final s = source = _ledgerSources.putIfAbsent(
         businessId,
@@ -237,12 +247,8 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
         ),
       );
       s.listeners++;
-      List<JournalEntry> pick(_JournalLedgerSnapshot snap) =>
-          snap.entriesIn(startDate: startDate, endDate: endDate);
-      sub = s.snapshots.listen(
-        (snap) => out.add(pick(snap)),
-        onError: out.addError,
-      );
+      s.active++;
+      follow(s);
       final latest = s.latest;
       if (latest != null) out.add(pick(latest));
       s.start();
@@ -251,13 +257,14 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
       s.retryIfFailed();
     }
 
-    // The bookkeeping is synchronous, so a resume right after a pause attaches
-    // to a fresh source rather than to one that is being disposed.
+    // The bookkeeping is synchronous, so a listen right after a cancel
+    // attaches to a fresh source rather than to one that is being disposed.
     Future<void> detach() async {
       final current = sub;
       sub = null;
       final s = source;
       source = null;
+      if (s != null && current != null) s.active--;
       final last = s != null && --s.listeners == 0;
       if (last && identical(_ledgerSources[businessId], s)) {
         _ledgerSources.remove(businessId);
@@ -269,13 +276,29 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
     out = StreamController<List<JournalEntry>>(
       onListen: attach,
       // Books' providers are not auto-dispose: leaving Books only pauses
-      // them. A paused caller lets go of the journal like one that left, so
-      // the last one stops its observers and reads; otherwise every sale
-      // re-read the business's whole journal on the UI isolate off-screen,
-      // and the paused stream buffered each copy. Resuming reads afresh.
-      onPause: () => unawaited(detach()),
+      // them. A paused caller stops following the journal, so once every
+      // caller is paused the source stops reading (every sale re-read the
+      // business's whole journal off-screen, and the paused stream buffered
+      // each copy). It stays attached, though: the source keeps its change
+      // feeds, because registering them again is a synchronous Ditto call on
+      // the UI thread that blocked for a minute or more on a busy till.
+      onPause: () {
+        final s = source;
+        final current = sub;
+        if (s == null || current == null) return;
+        sub = null;
+        s.active--;
+        unawaited(current.cancel());
+      },
       onResume: () {
-        if (source == null) attach();
+        final s = source;
+        if (s == null || sub != null) return;
+        s.active++;
+        follow(s);
+        // Current: hand it over now. Stale: the catch-up read sends it.
+        final latest = s.latest;
+        if (latest != null && !s.stale) out.add(pick(latest));
+        s.resumed();
       },
       onCancel: detach,
     );
@@ -669,8 +692,16 @@ class _JournalLedgerSource {
   final String businessId;
   final _LedgerWriteHolds _holds;
 
-  /// Callers currently listening; maintained by the repository.
+  /// Callers attached, paused ones included; maintained by the repository.
   int listeners = 0;
+
+  /// Callers attached and not paused. With none, changes are only noted.
+  int active = 0;
+
+  /// The journal changed (or a refresh was put off) while every caller was
+  /// paused: [latest] is out of date.
+  bool get stale => _stale;
+  var _stale = false;
 
   /// A change arrived while a write held the refresh back.
   var _changedWhileHeld = false;
@@ -711,6 +742,16 @@ class _JournalLedgerSource {
     if (_failed) _schedule();
   }
 
+  /// A paused caller is back: catch up on what changed meanwhile.
+  void resumed() {
+    if (_stale) {
+      _stale = false;
+      _schedule();
+    } else {
+      retryIfFailed();
+    }
+  }
+
   void _watch(String collection, String query) {
     StreamSubscription<void>? sub;
     sub = _ditto
@@ -743,6 +784,10 @@ class _JournalLedgerSource {
   /// by later changes, so a steady stream of them cannot starve the ledger.
   void _schedule() {
     if (_disposed) return;
+    if (active == 0) {
+      _stale = true;
+      return;
+    }
     // A save is mid-write: read once when it is done, not after every line.
     if (_holds.isHeld(businessId)) {
       _changedWhileHeld = true;
@@ -760,6 +805,11 @@ class _JournalLedgerSource {
 
   Future<void> _refresh() async {
     if (_disposed || _loading) return;
+    // Everyone paused since this was scheduled: read when one is back.
+    if (active == 0 && latest != null) {
+      _stale = true;
+      return;
+    }
     // A timer armed before a save began fires mid-save: read once the save
     // is done instead. The first read still runs, so Books never opens
     // empty because a save happened to be in progress.

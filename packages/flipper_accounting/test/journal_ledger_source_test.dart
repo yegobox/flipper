@@ -525,9 +525,12 @@ void main() {
 
     // Books' providers are not auto-dispose, so leaving Books pauses them
     // (Riverpod 3) instead of cancelling. A paused caller must not keep the
-    // journal's observers and reads running off-screen.
+    // journal's reads running off-screen, and must not make the till
+    // register the journal's observers again when it comes back: each
+    // registration is a synchronous Ditto call on the UI thread.
     test(
-      'a paused caller stops the reads until it resumes, buffering nothing',
+      'a paused caller stops the reads, keeps the feeds, and catches up once '
+      'on resume, buffering nothing',
       () async {
         final store = _seed(entries: 20, orphans: 0);
         final repo = DittoAccountingLedgerRepository(store);
@@ -537,11 +540,12 @@ void main() {
             .listen(emitted.add);
         await pumpEventQueue();
         expect(emitted, hasLength(1));
+        expect(store.changeFeedsOpened, 2);
 
         sub.pause();
         await pumpEventQueue();
-        expect(repo.ledgerSourceCount, 0);
-        expect(store.activeChangeFeeds, 0);
+        expect(repo.ledgerSourceCount, 1);
+        expect(store.activeChangeFeeds, 2);
 
         // A day of sales on the POS while Books is closed.
         for (var i = 0; i < 20; i++) {
@@ -552,14 +556,105 @@ void main() {
 
         sub.resume();
         await Future<void>.delayed(const Duration(milliseconds: 400));
-        expect(store.activeChangeFeeds, 2);
+        // No new observer, one catch-up read.
+        expect(store.changeFeedsOpened, 2);
         expect(store.queriesOf('journal_entries', 'businessId'), 2);
         // Only the fresh read arrives: nothing piled up while paused.
         expect(emitted, hasLength(2));
         await sub.cancel();
         expect(repo.ledgerSourceCount, 0);
+        expect(store.activeChangeFeeds, 0);
       },
     );
+
+    test('resuming with nothing changed reads nothing and hands over the '
+        'journal it has', () async {
+      final store = _seed(entries: 20, orphans: 0);
+      final repo = DittoAccountingLedgerRepository(store);
+      final emitted = <List<JournalEntry>>[];
+      final sub = repo
+          .watchJournalEntries(businessId: _biz)
+          .listen(emitted.add);
+      await pumpEventQueue();
+
+      sub.pause();
+      await pumpEventQueue();
+      sub.resume();
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+
+      expect(store.changeFeedsOpened, 2);
+      expect(store.queriesOf('journal_entries', 'businessId'), 1);
+      expect(emitted, hasLength(2));
+      expect(emitted.last, hasLength(20));
+      await sub.cancel();
+    });
+
+    test('a refresh already due when the caller pauses waits for it to '
+        'resume', () async {
+      final store = _seed(entries: 20, orphans: 0);
+      final repo = DittoAccountingLedgerRepository(store);
+      final sub = repo.watchJournalEntries(businessId: _biz).listen((_) {});
+      await pumpEventQueue();
+
+      // The change arms the coalesce timer; the pause comes before it fires.
+      store.notifyChange('journal_entries');
+      sub.pause();
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(store.queriesOf('journal_entries', 'businessId'), 1);
+
+      sub.resume();
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(store.queriesOf('journal_entries', 'businessId'), 2);
+      await sub.cancel();
+    });
+
+    test(
+      'a failed read is retried on resume when nothing else changed',
+      () async {
+        final store = _seed(entries: 20, orphans: 0);
+        var fail = true;
+        store.beforeQuery = (q) async {
+          if (fail && q.contains('FROM journal_entries WHERE businessId')) {
+            throw StateError('ditto closed');
+          }
+        };
+        final repo = DittoAccountingLedgerRepository(store);
+        final errors = <Object>[];
+        final emitted = <List<JournalEntry>>[];
+        final sub = repo
+            .watchJournalEntries(businessId: _biz)
+            .listen(emitted.add, onError: errors.add);
+        await pumpEventQueue();
+        expect(errors, hasLength(1));
+
+        sub.pause();
+        await pumpEventQueue();
+        fail = false;
+        sub.resume();
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        expect(emitted.single, hasLength(20));
+        await sub.cancel();
+      },
+    );
+
+    test('pausing or resuming twice, or cancelling while paused, keeps the '
+        'count right', () async {
+      final store = _seed(entries: 5, orphans: 0);
+      final repo = DittoAccountingLedgerRepository(store);
+      final sub = repo.watchJournalEntries(businessId: _biz).listen((_) {});
+      await pumpEventQueue();
+
+      sub.pause();
+      sub.pause();
+      sub.resume();
+      sub.resume();
+      await pumpEventQueue();
+      sub.pause();
+      await pumpEventQueue();
+      await sub.cancel();
+      expect(repo.ledgerSourceCount, 0);
+      expect(store.activeChangeFeeds, 0);
+    });
 
     test('a paused caller leaves the source to callers still watching, and '
         'gets the latest journal at once on resume', () async {
@@ -577,10 +672,15 @@ void main() {
       expect(repo.ledgerSourceCount, 1);
       expect(store.activeChangeFeeds, 2);
 
+      // The visible caller keeps the source current.
+      store.notifyChange('journal_entries');
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(store.queriesOf('journal_entries', 'businessId'), 2);
+
       hidden.resume();
       await pumpEventQueue();
       // Served from the shared source without another read.
-      expect(store.queriesOf('journal_entries', 'businessId'), 1);
+      expect(store.queriesOf('journal_entries', 'businessId'), 2);
       expect(paused, hasLength(2));
 
       await hidden.cancel();

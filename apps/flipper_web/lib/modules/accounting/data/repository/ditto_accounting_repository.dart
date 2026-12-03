@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:flipper_models/sync/ditto_observer_utils.dart';
 import 'package:flipper_web/modules/accounting/data/mapper/accounting_transaction_semantics.dart';
 import 'package:flipper_web/modules/accounting/data/repository/accounting_repository.dart';
 import 'package:flipper_web/modules/accounting/data/repository/coalesced_rows.dart';
 import 'package:flipper_web/services/ditto_mixins/accounting_mixin.dart';
+import 'package:flipper_web/services/ditto_mixins/ditto_rows_off_ui.dart';
 import 'package:flutter/foundation.dart';
 
 /// Ditto DQL implementation — swap in via the [accountingRepositoryProvider]
@@ -14,6 +14,16 @@ import 'package:flutter/foundation.dart';
 /// The mapper layer accepts both camelCase and snake_case, so switching
 /// backends requires no mapper changes.
 class DittoAccountingRepository implements AccountingRepository {
+  /// What the change feed watches: the branch's finalized sales, any date.
+  /// No `ORDER BY`, as only whether something changed matters, and Ditto
+  /// would otherwise sort the branch's sales again on every write.
+  @visibleForTesting
+  static const branchSalesChangeQuery =
+      'SELECT * FROM transactions '
+      'WHERE (branchId = :branchId OR branch_id = :branchId) '
+      'AND (status = :completed OR status = :parked) '
+      'AND (subTotal > 0 OR sub_total > 0)';
+
   const DittoAccountingRepository(
     this._dittoService, {
     @visibleForTesting dynamic Function()? store,
@@ -69,7 +79,7 @@ class DittoAccountingRepository implements AccountingRepository {
     query += ' ORDER BY createdAt DESC';
 
     final result = await store.execute(query, arguments: args);
-    return dittoQueryRows(result);
+    return dittoRowsOffUi(result);
   }
 
   @override
@@ -93,7 +103,7 @@ class DittoAccountingRepository implements AccountingRepository {
       'SELECT * FROM transaction_items WHERE transactionId IN ($placeholders)',
       arguments: args,
     );
-    return dittoQueryRows(result);
+    return dittoRowsOffUi(result);
   }
 
   @override
@@ -138,8 +148,16 @@ class DittoAccountingRepository implements AccountingRepository {
           ? 'books.transactions_all_refresh'
           : 'books.transactions_refresh',
       read: () async =>
-          dittoQueryRows(await store.execute(query, arguments: args)),
-      changes: () => _dittoService.watchChanges('transactions', query, args),
+          dittoRowsOffUi(await store.execute(query, arguments: args)),
+      // One feed for the branch, whatever the period: the period stream,
+      // the all-history stream and every period picked later share a single
+      // observer instead of registering their own on the UI thread.
+      changes: () =>
+          _dittoService.watchChanges('transactions', branchSalesChangeQuery, {
+            'branchId': branchId,
+            'completed': accountingSaleStatusCompleted,
+            'parked': accountingSaleStatusParked,
+          }),
     );
   }
 }
