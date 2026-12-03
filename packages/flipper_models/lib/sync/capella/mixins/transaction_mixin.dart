@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
+import 'package:flipper_models/sync/shared_store_observers.dart';
 import 'package:ditto_live/ditto_live.dart' show QueryResult;
 import 'package:flipper_models/sync/utils/cart_line_doc_cache.dart';
 import 'package:flipper_models/sync/utils/kitchen_orders_store.dart';
@@ -88,6 +89,22 @@ String? _dittoDocumentId(Map<String, dynamic> data) {
 /// Minting on a transient empty is destructive — the new row wins the query's
 /// `ORDER BY lastTouched DESC` and orphans the lines already on the old id.
 const int _pendingCartEmptySettleMs = 750;
+
+/// How long the POS's shared observers (the cart, open tickets) stay
+/// registered after the POS stops listening. Registering one again can block
+/// a busy till for minutes, so a cashier who opens Books or Settings and comes
+/// back within this should not pay for it; an idle observer costs Ditto one
+/// small query per matching write.
+const Duration _posObserverLinger = Duration(minutes: 5);
+
+/// How many times [CapellaTransactionMixin.pendingTransaction] reads its first
+/// cart before falling back to [CapellaTransactionMixin.manageTransaction].
+/// A stream that joins the shared cart observer gets no initial result from
+/// Ditto, so this read is its only way to the cart until the next write.
+const int _pendingSeedAttempts = 3;
+
+/// Wait before the next seed read; the n-th retry waits n times this.
+const Duration _pendingSeedRetryDelay = Duration(milliseconds: 250);
 
 /// Scopes whose resumed tickets were already swept back to PARKED in this
 /// process — see [CapellaTransactionMixin.reparkOrphanedResumedTickets]. Keyed
@@ -471,7 +488,7 @@ mixin CapellaTransactionMixin implements TransactionInterface {
     }
 
     try {
-      final ditto = dittoService.dittoInstance;
+      final ditto = dittoHandle;
       if (ditto == null) {
         talker.error('Ditto not initialized: openPosTicketsTransactionsStream');
         return Stream.value([]);
@@ -586,12 +603,16 @@ mixin CapellaTransactionMixin implements TransactionInterface {
 
               if (cancelled || controller.isClosed) return;
 
-              observer = registerTrackedObserver(
+              // Shared like the cart's observer: the Tickets badge and list
+              // rebuild with the POS, and each rebuild used to register again.
+              // [executeAndEmit] seeds a stream that joins an existing one.
+              observer = sharedStoreObservers.register(
                 ditto: ditto,
                 name: 'openPosTicketsTransactionsStream',
                 collection: 'transactions',
                 query: query,
                 arguments: arguments,
+                linger: _posObserverLinger,
                 onChange: (queryResult) {
                   unawaited(emitIfOpen(queryResult));
                 },
@@ -4300,13 +4321,13 @@ mixin CapellaTransactionMixin implements TransactionInterface {
 
       unawaited(() async {
         try {
-          var ditto = dittoService.dittoInstance;
+          var ditto = dittoHandle;
           var dittoWaitAttempts = 0;
           while (ditto == null &&
               dittoWaitAttempts < 150 &&
               !controller.isClosed) {
             await Future.delayed(const Duration(milliseconds: 100));
-            ditto = dittoService.dittoInstance;
+            ditto = dittoHandle;
             dittoWaitAttempts++;
           }
           if (ditto == null) {
@@ -4432,12 +4453,50 @@ mixin CapellaTransactionMixin implements TransactionInterface {
             }
           }
 
-          observerSlot[0] = registerTrackedObserver(
+          /// [ensureInitialPendingEmit], retried. A stream that joins the
+          /// shared observer below gets no initial result, so one failed read
+          /// (Ditto busy, a store error) would leave checkout without a cart
+          /// until the next matching write. After [_pendingSeedAttempts] it
+          /// returns, and the caller falls back to [manageTransaction] as it
+          /// does when the read finds nothing.
+          Future<void> seedInitialPending() async {
+            for (var attempt = 1; ; attempt++) {
+              try {
+                await ensureInitialPendingEmit();
+                return;
+              } catch (e, s) {
+                talker.warning(
+                  'pendingTransaction initial snapshot failed '
+                  '(attempt $attempt of $_pendingSeedAttempts): $e',
+                  s,
+                );
+                if (attempt >= _pendingSeedAttempts) return;
+              }
+              await Future<void>.delayed(_pendingSeedRetryDelay * attempt);
+              // Cancelled, or the shared observer delivered the cart meanwhile.
+              if (controller.isClosed || lastEmitted != null) return;
+            }
+          }
+
+          // Cancelled during the awaits above: attaching now would keep the
+          // shared observer alive for a stream nobody can cancel any more.
+          if (controller.isClosed) return;
+
+          // Shared, not registered per stream: every rebuild of
+          // pendingTransactionStreamProvider (each sale, resume, customer
+          // change...) used to register a new observer, a synchronous FFI
+          // call that blocked Windows tills for 60-120 s while Ditto was busy.
+          // A rebuild now rejoins the one already registered, and
+          // [seedInitialPending] below seeds this stream, since a joiner
+          // gets no initial result. It stays registered for a while
+          // after the POS closes, so going back to it costs nothing either.
+          observerSlot[0] = sharedStoreObservers.register(
             ditto: activeDitto,
             name: 'pendingTransaction',
             collection: 'transactions',
             query: query,
             arguments: arguments,
+            linger: _posObserverLinger,
             onChange: (QueryResult queryResult) {
               if (controller.isClosed) return;
 
@@ -4520,7 +4579,7 @@ mixin CapellaTransactionMixin implements TransactionInterface {
 
           if (branchId != null && branchId.isNotEmpty) {
             try {
-              await ensureInitialPendingEmit();
+              await seedInitialPending();
               if (lastEmitted == null && !controller.isClosed) {
                 final txn = await manageTransaction(
                   transactionType: transactionType,
