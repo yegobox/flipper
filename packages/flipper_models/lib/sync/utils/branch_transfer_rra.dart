@@ -103,7 +103,10 @@ final Set<String> _legsInFlight = <String>{};
 /// The SAR number an `in` leg links to: the newest out leg that sent any of
 /// [itemIds], else the newest out leg, else none.
 int? linkedOutSarNo(InventoryRequest request, Iterable<String> itemIds) {
-  final outs = request.rraOutLegs;
+  // A dropped leg never reached RRA, so its SAR links nothing.
+  final outs = request.rraOutLegs
+      .where((l) => l.status != TransferRraLeg.dropped)
+      .toList();
   if (outs.isEmpty) return null;
   final ids = itemIds.toSet();
   for (final leg in outs.reversed) {
@@ -555,7 +558,11 @@ Future<bool> trimUnpostedTransferLeg({
 /// when this side is not on EBM.
 ///
 /// With an [id] it is idempotent: a leg with that id already on the request
-/// is posted again if it has not gone through, never opened twice.
+/// is posted again if it has not gone through, never opened twice. A leg
+/// skipped because its branch is off EBM is recorded once as
+/// [TransferRraLeg.dropped] (no SAR reserved, no lines), so the receipt sweep
+/// stops asking on every Orders open, and goods received while off EBM are
+/// never posted as late `04`s should the branch go on EBM later.
 Future<BranchTransferRraResult> reportTransferLeg({
   required InventoryRequest request,
   required String kind,
@@ -567,6 +574,9 @@ Future<BranchTransferRraResult> reportTransferLeg({
     final existing = id == null
         ? null
         : transferLegsOf(request, kind).where((l) => l.id == id).firstOrNull;
+    if (existing?.status == TransferRraLeg.dropped) {
+      return BranchTransferRraResult.skipped;
+    }
     final leg =
         existing ??
         await openTransferRraLeg(
@@ -576,7 +586,12 @@ Future<BranchTransferRraResult> reportTransferLeg({
           id: id,
           orgSarNo: orgSarNo,
         );
-    if (leg == null) return BranchTransferRraResult.skipped;
+    if (leg == null) {
+      if (id != null) {
+        await _recordLegOffEbm(request: request, kind: kind, id: id);
+      }
+      return BranchTransferRraResult.skipped;
+    }
     if (existing == null) {
       await saveTransferRraLeg(requestId: request.id, leg: leg);
     }
@@ -597,6 +612,37 @@ Future<BranchTransferRraResult> reportTransferLeg({
       message: userFacingBranchTransferRraFailure(e),
     );
   }
+}
+
+/// Saves leg [id] as [TransferRraLeg.dropped] when its branch's EBM row is
+/// known and off. An unknown row (not synced to this device yet) records
+/// nothing: the next sweep asks again rather than lose a real `04`.
+Future<void> _recordLegOffEbm({
+  required InventoryRequest request,
+  required String kind,
+  required String id,
+}) async {
+  final branchId = isReceiverLeg(kind)
+      ? request.subBranchId
+      : request.mainBranchId;
+  if (branchId == null || branchId.isEmpty) return;
+  final ebm = await ProxyService.strategy.ebm(
+    branchId: branchId,
+    fetchRemote: false,
+  );
+  if (ebm == null || branchRequiresTransferRra(ebm)) return;
+  await saveTransferRraLeg(
+    requestId: request.id,
+    leg: TransferRraLeg(
+      id: id,
+      kind: kind,
+      branchId: branchId,
+      sarNo: 0,
+      lines: const [],
+      status: TransferRraLeg.dropped,
+      error: 'Branch not on EBM',
+    ),
+  );
 }
 
 /// Re-posts this branch's legs that never reached RRA (pending or failed),

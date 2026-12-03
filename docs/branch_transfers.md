@@ -75,6 +75,11 @@ Each side posts its own leg, and only when **its own** branch is on EBM
 - **Sender not on EBM** (another business, or a branch RRA does not know): no
   `13` exists, so the receiver posts the same `04` with `orgSarNo` 0 and no
   `custBhfId`. To RRA the stock simply arrives from a non-EBM source.
+- **Receiver not on EBM**: no `04`. The in leg (`in_<batch>`) is saved once
+  as `dropped`, with no SAR number and no lines, so the receipt sweep stops
+  asking each time Orders opens. Goods received while the branch was off EBM
+  are never posted later, even if it goes on EBM. If the EBM row has not
+  reached the device yet, nothing is saved and the next sweep asks again.
 
 **Retries.**
 - The SAR number is reserved and the leg saved as `pending` **before** it is

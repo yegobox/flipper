@@ -499,7 +499,9 @@ class _TransferFollowUpRowState extends ConsumerState<TransferFollowUpRow>
       ...widget.request.rraOutLegs,
       ...widget.request.rraInLegs,
     ])
-      if (!leg.isSynced && leg.branchId == _myBranchId) leg,
+      // Dropped legs (taken back, or the branch is off EBM) have nothing
+      // to send: no Retry EBM for them.
+      if (!leg.isDone && leg.branchId == _myBranchId) leg,
   ];
 
   Future<void> _receive() async {
