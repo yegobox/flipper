@@ -120,9 +120,9 @@ void main() {
       expect(items.single.variantId, 'v1');
     });
 
-    test('send refuses an empty request and asking itself', () {
-      expect(
-        () => RequestStockDraft().send(
+    test('send refuses an empty request and asking itself', () async {
+      await expectLater(
+        RequestStockDraft().send(
           store: capella,
           supplierBranchId: 'B',
           requesterBranchId: 'A',
@@ -130,14 +130,55 @@ void main() {
         throwsStateError,
       );
       final d = RequestStockDraft()..set(_variant('v1', 'Milk'), 1);
-      expect(
-        () => d.send(
-          store: capella,
-          supplierBranchId: 'A',
-          requesterBranchId: 'A',
-        ),
+      await expectLater(
+        d.send(store: capella, supplierBranchId: 'A', requesterBranchId: 'A'),
         throwsStateError,
       );
+    });
+
+    test('a double tap sends one request', () async {
+      final d = RequestStockDraft()..set(_variant('v1', 'Milk'), 2);
+      Future<String> send() =>
+          d.send(store: capella, supplierBranchId: 'B', requesterBranchId: 'A');
+
+      final ids = await Future.wait([send(), send()]);
+      expect(ids, ['req-new', 'req-new']);
+      expect(await send(), 'req-new', reason: 'already sent');
+      verify(
+        () => capella.createStockRequest(
+          any(),
+          mainBranchId: 'B',
+          subBranchId: 'A',
+          orderNote: any(named: 'orderNote'),
+        ),
+      ).called(1);
+    });
+
+    test('a failed send can be tried again', () async {
+      var calls = 0;
+      when(
+        () => capella.createStockRequest(
+          any(),
+          mainBranchId: any(named: 'mainBranchId'),
+          subBranchId: any(named: 'subBranchId'),
+          orderNote: any(named: 'orderNote'),
+        ),
+      ).thenAnswer((_) async {
+        if (calls++ == 0) throw StateError('offline');
+        return 'req-2';
+      });
+      final d = RequestStockDraft()..set(_variant('v1', 'Milk'), 2);
+      Future<String> send() =>
+          d.send(store: capella, supplierBranchId: 'B', requesterBranchId: 'A');
+
+      await expectLater(send(), throwsStateError);
+      expect(await send(), 'req-2');
+      expect(calls, 2);
+    });
+
+    test('a line asks for at most kMaxRequestQty', () {
+      final d = RequestStockDraft()..set(_variant('v1', 'Milk'), 5000000);
+      expect(d.qtyOf('v1'), kMaxRequestQty);
     });
   });
 

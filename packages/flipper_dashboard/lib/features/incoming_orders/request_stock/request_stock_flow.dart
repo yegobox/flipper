@@ -629,7 +629,9 @@ Future<int?> showRequestQuantitySheet(
     builder: (sheet) {
       void submit() {
         final v = int.tryParse(controller.text.trim());
-        Navigator.of(sheet).pop(v == null || v < 0 ? null : v);
+        Navigator.of(sheet).pop(
+          v == null || v < 0 ? null : (v > kMaxRequestQty ? kMaxRequestQty : v),
+        );
       }
 
       return Padding(
@@ -656,7 +658,10 @@ Future<int?> showRequestQuantitySheet(
               controller: controller,
               autofocus: true,
               keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter('$kMaxRequestQty'.length),
+              ],
               textAlign: TextAlign.center,
               onSubmitted: (_) => submit(),
               style: const TextStyle(
@@ -722,10 +727,16 @@ class _RequestStockReviewPageState
   }
 
   Future<void> _send() async {
+    // A second tap in the same frame, before the button shows busy.
+    if (_sending) return;
     final l10n = context.flipperL10n;
     final services = ref.read(branchServicesProvider);
     final requester = services.box.getBranchId();
-    if (requester == null) return;
+    if (requester == null) {
+      talker.error('Request stock: no active branch on this device');
+      _showFailed(l10n.requestStockFailed);
+      return;
+    }
     setState(() => _sending = true);
     try {
       await widget.draft.send(
@@ -757,13 +768,14 @@ class _RequestStockReviewPageState
       talker.error('Request stock failed: $e', e, s);
       if (!mounted) return;
       setState(() => _sending = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: PosTokens.lossInk,
-          content: Text(l10n.requestStockFailed),
-        ),
-      );
+      _showFailed(l10n.requestStockFailed);
     }
+  }
+
+  void _showFailed(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(backgroundColor: PosTokens.lossInk, content: Text(message)),
+    );
   }
 
   @override

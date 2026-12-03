@@ -23,6 +23,10 @@ class RequestStockLine {
 /// The request a phone is putting together: which products, how many.
 ///
 /// Lives only while the flow is open. Nothing is written until [send].
+/// The most one line can ask for: a typo of extra zeros shouldn't reach the
+/// supplier as a real request.
+const int kMaxRequestQty = 99999;
+
 class RequestStockDraft extends ChangeNotifier {
   final Map<String, RequestStockLine> _lines = {};
 
@@ -37,8 +41,10 @@ class RequestStockDraft extends ChangeNotifier {
 
   int qtyOf(String variantId) => _lines[variantId]?.qty ?? 0;
 
-  /// Sets [variant] to [qty]; zero or less takes it off the request.
+  /// Sets [variant] to [qty] (at most [kMaxRequestQty]); zero or less takes
+  /// it off the request.
   void set(Variant variant, int qty) {
+    if (qty > kMaxRequestQty) qty = kMaxRequestQty;
     if (qty <= 0) {
       if (_lines.remove(variant.id) == null) return;
     } else {
@@ -72,12 +78,36 @@ class RequestStockDraft extends ChangeNotifier {
 
   /// Sends the request to [supplierBranchId] for [requesterBranchId] and
   /// returns its id. The supplier then sees it under Needs you.
+  ///
+  /// One request per draft: a second call while the first is on its way, or
+  /// after it was sent, returns the same request instead of sending a
+  /// duplicate (a double tap). A failed send can be tried again.
   Future<String> send({
     required DatabaseSyncInterface store,
     required String supplierBranchId,
     required String requesterBranchId,
     String? note,
   }) {
+    return _sent ??=
+        _post(
+          store: store,
+          supplierBranchId: supplierBranchId,
+          requesterBranchId: requesterBranchId,
+          note: note,
+        ).catchError((Object e, StackTrace s) {
+          _sent = null;
+          Error.throwWithStackTrace(e, s);
+        });
+  }
+
+  Future<String>? _sent;
+
+  Future<String> _post({
+    required DatabaseSyncInterface store,
+    required String supplierBranchId,
+    required String requesterBranchId,
+    String? note,
+  }) async {
     if (_lines.isEmpty) {
       throw StateError('a stock request needs at least one line');
     }
@@ -85,7 +115,7 @@ class RequestStockDraft extends ChangeNotifier {
       throw StateError('a branch cannot request stock from itself');
     }
     final trimmed = note?.trim();
-    return store.createStockRequest(
+    return await store.createStockRequest(
       toTransactionItems(),
       mainBranchId: supplierBranchId,
       subBranchId: requesterBranchId,
