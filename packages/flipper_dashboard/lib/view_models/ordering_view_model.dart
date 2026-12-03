@@ -18,6 +18,7 @@ import 'package:flipper_models/providers/pos_cart_display_provider.dart';
 import 'package:flipper_models/providers/selected_provider.dart';
 import 'package:flipper_models/providers/transaction_items_provider.dart';
 import 'package:flipper_models/providers/transactions_provider.dart';
+import 'package:flipper_models/sync/utils/ordering_cart.dart';
 import 'package:flipper_models/view_models/mixins/riverpod_states.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/proxy.dart';
@@ -27,31 +28,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:stacked_services/stacked_services.dart';
 import 'package:flipper_routing/app.locator.dart';
 import 'package:flipper_routing/app.dialogs.dart';
-
-/// The purchase cart Place order acts on: the one the cart panel shows.
-///
-/// The pending-cart stream emits the newest PENDING purchase row, which can be
-/// an empty one minted a moment ago, while the panel keeps the cart that has
-/// lines ([shouldAdoptEmittedPendingCart]). Ordering from the stream's row
-/// read no lines and said "The cart is empty" over a full cart.
-///
-/// [shownId] is the panel's cart ([posCartPendingTransactionIdProvider]);
-/// [screen] is what the screen was built with; [load] fetches a row by id.
-@visibleForTesting
-Future<ITransaction?> resolveOrderingCart({
-  required ITransaction? screen,
-  required String? shownId,
-  ITransaction? cached,
-  required Future<ITransaction?> Function(String id) load,
-}) async {
-  if (shownId != null && shownId.isNotEmpty) {
-    if (screen?.id == shownId) return screen;
-    if (cached?.id == shownId) return cached;
-    final loaded = await load(shownId);
-    if (loaded != null) return loaded;
-  }
-  return screen ?? cached;
-}
 
 class OrderingViewModel extends ProductViewModel
     with TextEditingControllersMixin, SnackBarMixin {
@@ -123,7 +99,7 @@ class OrderingViewModel extends ProductViewModel
     WidgetRef ref,
 
     /// The cart the screen was built with; null while it is still loading.
-    /// The cart the panel shows wins (see [resolveOrderingCart]).
+    /// The cart the panel shows wins (see `resolveOrderingCart`).
     ITransaction? screenTransaction,
     bool isOrdering,
 
@@ -145,15 +121,20 @@ class OrderingViewModel extends ProductViewModel
       try {
         await awaitQueuedCartWrites().timeout(const Duration(seconds: 5));
       } on TimeoutException {
-        // Read what is there; an empty read is reported below.
+        // Placing now would send fewer lines than the panel shows.
+        throw Exception(FlipperL10n.current.orderingCartStillSaving);
       }
 
+      // The cart the panel shows, and only if it is this branch's pending
+      // purchase cart (a pinned POS sale must never become an order).
       final transaction = await resolveOrderingCart(
         screen: screenTransaction,
         shownId: ref.read(posCartPendingTransactionIdProvider(isOrdering)),
         cached: ref.read(cachedPendingCartTransactionProvider(isOrdering)),
-        load: (id) =>
-            ProxyService.getStrategy(Strategy.capella).getTransaction(id: id),
+        branchId: ProxyService.box.getBranchId(),
+        getTransaction: ProxyService.getStrategy(
+          Strategy.capella,
+        ).getTransaction,
       );
       if (transaction == null) {
         throw Exception(FlipperL10n.current.orderingCartEmptyAddProduct);

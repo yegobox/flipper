@@ -30,10 +30,12 @@ class Orders extends HookConsumerWidget {
     // one (no wait, and never a newer empty row the stream emitted over it),
     // else the pending stream's. Nothing waits on it to draw the screen.
     final cachedCart = ref.watch(cachedPendingCartTransactionProvider(true));
-    final streamedCart = ref
-        .watch(pendingTransactionStreamProvider(isExpense: true))
-        .value;
-    final cart = cachedCart ?? streamedCart;
+    final streamed = ref.watch(
+      pendingTransactionStreamProvider(isExpense: true),
+    );
+    final cart = cachedCart ?? streamed.value;
+    // No cart and the stream failed: offer a retry, never an endless spinner.
+    final cartFailed = cart == null && streamed.hasError;
     // The three-pane purchase order needs real desktop width; below that the
     // mobile flow (search, then grid) still applies.
     final isDesktop = MediaQuery.sizeOf(context).width > 600;
@@ -94,7 +96,12 @@ class Orders extends HookConsumerWidget {
               ),
         body: isDesktop
             ? _buildDesktopLayout(context, ref, transaction: cart)
-            : _buildMobileLayout(context, ref, transaction: cart),
+            : _buildMobileLayout(
+                context,
+                ref,
+                transaction: cart,
+                cartFailed: cartFailed,
+              ),
       ),
     );
   }
@@ -112,7 +119,25 @@ class Orders extends HookConsumerWidget {
     BuildContext context,
     WidgetRef ref, {
     ITransaction? transaction,
+    bool cartFailed = false,
   }) {
+    if (transaction == null && cartFailed) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(context.flipperL10n.error),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => ref.invalidate(
+                pendingTransactionStreamProvider(isExpense: true),
+              ),
+              child: Text(context.flipperL10n.retry),
+            ),
+          ],
+        ),
+      );
+    }
     if (transaction == null) {
       return const Center(child: CircularProgressIndicator(strokeWidth: 2.4));
     }
