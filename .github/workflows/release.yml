@@ -295,6 +295,15 @@ jobs:
           # Same as HR: feat/refactor/fix branches each get a preview channel,
           # and the site caps at 50. Ignored for the live channel.
           expires: 3d
+      - name: Keep one release on the web preview channel
+        # A channel keeps 10 releases by default (~40 MB each); per-branch
+        # channels filled the project's 10 GB Hosting storage and every deploy,
+        # live included, failed with 429 from 2026-11-26 to 2026-12-03.
+        # Best effort: the script warns and exits 0 on any failure.
+        if: github.ref != 'refs/heads/main'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_YEGOBOX_2EE43 }}
+        run: node scripts/ci/firebase_preview_retention.mjs flipper-uat "${{ steps.web_channel.outputs.id }}"
       - name: Echo Flipper Web URL
         # The live-channel deploy above publishes to the default `yegobox-2ee43`
         # Hosting site, which owns BOTH custom domains flipper.yegobox.com AND
@@ -415,6 +424,14 @@ jobs:
           channelId: ${{ github.ref == 'refs/heads/main' && 'live' || steps.hr_channel.outputs.id }}
           expires: 3d
           projectId: yegobox-2ee43
+
+      - name: Keep one release on the HR preview channel
+        # Same reason as the web job's step: default retention of 10 releases
+        # per channel filled the 10 GB Hosting storage quota.
+        if: github.ref != 'refs/heads/main'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_YEGOBOX_2EE43 }}
+        run: node scripts/ci/firebase_preview_retention.mjs flipper-hr "${{ steps.hr_channel.outputs.id }}"
 
       - name: Echo Flipper HR URL
         run: echo "Flipper HR app (serves hr.useflipper.com) deployed to ${{ steps.deploy_flipper_hr.outputs.urls }}"
