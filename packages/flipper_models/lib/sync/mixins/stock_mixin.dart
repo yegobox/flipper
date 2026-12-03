@@ -316,6 +316,13 @@ mixin StockMixin implements StockInterface {
   }
 
   @override
+  Stream<InventoryRequest?> requestStream({required String requestId}) {
+    return ProxyService.getStrategy(
+      Strategy.capella,
+    ).requestStream(requestId: requestId);
+  }
+
+  @override
   Future<void> updateStockRequestFields({
     required String requestId,
     required Map<String, dynamic> fields,

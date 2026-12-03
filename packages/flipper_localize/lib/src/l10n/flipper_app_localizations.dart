@@ -27073,6 +27073,66 @@ abstract class FlipperAppLocalizations {
   /// **'Incoming'**
   String get incomingOrdersIncoming;
 
+  /// Phone Orders inbox: heading over the requests this branch must act on next (approve or receive)
+  ///
+  /// In en, this message translates to:
+  /// **'Needs you'**
+  String get ordersInboxNeedsYou;
+
+  /// Phone Orders inbox tab: requests where the other branch acts next
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get ordersTabWaiting;
+
+  /// Phone Orders inbox tab: received, rejected or voided requests
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get ordersTabDone;
+
+  /// Phone Orders inbox: heading over requests this branch must approve
+  ///
+  /// In en, this message translates to:
+  /// **'To approve'**
+  String get ordersToApprove;
+
+  /// Phone Orders inbox: heading over stock on its way to this branch
+  ///
+  /// In en, this message translates to:
+  /// **'To receive'**
+  String get ordersToReceive;
+
+  /// Phone Orders inbox row: stock going from this branch to {branch}
+  ///
+  /// In en, this message translates to:
+  /// **'To {branch}'**
+  String ordersToBranch(String branch);
+
+  /// Phone Orders inbox: empty Needs you tab
+  ///
+  /// In en, this message translates to:
+  /// **'You're all caught up'**
+  String get ordersAllCaughtUp;
+
+  /// Phone Orders inbox: line under the empty Needs you tab
+  ///
+  /// In en, this message translates to:
+  /// **'Requests to approve and stock to receive show up here.'**
+  String get ordersAllCaughtUpHint;
+
+  /// Phone Orders inbox: empty Waiting tab
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing waiting on other branches'**
+  String get ordersNothingWaiting;
+
+  /// Phone Orders inbox: empty Done tab
+  ///
+  /// In en, this message translates to:
+  /// **'No finished orders yet'**
+  String get ordersNothingDone;
+
   /// No description provided for @incomingOrdersOutgoing.
   ///
   /// In en, this message translates to:

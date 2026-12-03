@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_dashboard/checkout.dart' show OrderStatus;
 import 'package:flipper_dashboard/features/incoming_orders/desktop/orders_desktop_view.dart';
+import 'package:flipper_dashboard/features/incoming_orders/mobile/orders_inbox_host.dart';
 import 'package:flipper_dashboard/features/incoming_orders/om_tokens.dart';
 import 'package:flipper_dashboard/features/incoming_orders/widgets/bulk_action_bar.dart';
 import 'package:flipper_dashboard/features/incoming_orders/widgets/om_segmented.dart';
@@ -106,13 +107,24 @@ class IncomingOrdersScreen extends HookConsumerWidget {
           };
         }
 
-        // Desktop: toolbar + request table + detail pane. Phones (and the
-        // mobile shell, which names the page in its own app bar) keep the
-        // card list below.
-        if (!compact && showTitle) {
-          final provider = isIncoming
-              ? stockRequestsProvider(status: status, search: search)
-              : outgoingStockRequestsProvider(status: status, search: search);
+        final provider = isIncoming
+            ? stockRequestsProvider(status: status, search: search)
+            : outgoingStockRequestsProvider(status: status, search: search);
+
+        // Phones: an inbox by what happens next (Needs you, Waiting, Done),
+        // each request on its own page with its actions pinned to the bottom.
+        if (compact) {
+          return OrdersPhoneInbox(
+            shopAvailable: shopAvailable,
+            newOnline: newOnline,
+            search: search,
+          );
+        }
+
+        // Desktop: toolbar + request table + detail pane. The mobile shell on
+        // a tablet (it names the page in its own app bar) keeps the card
+        // list below.
+        if (showTitle) {
           return OrdersDesktopView(
             direction: direction,
             onDirection: (v) => picked.value = v,

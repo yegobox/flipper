@@ -34,11 +34,24 @@ import 'package:flipper_models/sync/utils/transfer_handover.dart';
 import 'package:flipper_dashboard/features/branch_location/branch_services.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 
+/// The branch told that its request was declined: the requester. Read from
+/// the document's `subBranchId` (always there), not the resolved `branch`,
+/// which the live phone detail page does not have.
+String? voidSmsRequesterBranchId(InventoryRequest request) {
+  final id = request.subBranchId ?? request.branch?.id;
+  return id == null || id.isEmpty ? null : id;
+}
+
 class ActionRow extends ConsumerWidget
     with StockRequestApprovalLogic, SnackBarMixin {
   final InventoryRequest request;
 
-  const ActionRow({Key? key, required this.request}) : super(key: key);
+  /// The phone detail page's pinned footer: Approve full width on top, the
+  /// rest quiet below it.
+  final bool phoneFooter;
+
+  const ActionRow({Key? key, required this.request, this.phoneFooter = false})
+    : super(key: key);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -62,6 +75,7 @@ class ActionRow extends ConsumerWidget
 
     return itemsAsync.when(
       loading: () => _ActionsBar(
+        phone: phoneFooter,
         children: [
           _OmBtn(
             onPressed: null,
@@ -91,11 +105,14 @@ class ActionRow extends ConsumerWidget
         );
         final voidDisabled =
             !canManageOrders || hasApprovedItems || isProcessing;
-        final approveDisabled =
-            !canManageOrders || isFullyApproved || isProcessing;
+        // Approve stays open while in production: the sender may send what
+        // it has whenever it is ready (approval accepts `processing`), and a
+        // Finish production that never lands must not leave it stuck.
+        final approveDisabled = !canManageOrders || isFullyApproved;
         final produceDisabled = !canManageOrders;
 
         return _ActionsBar(
+          phone: phoneFooter,
           children: [
             _OmBtn(
               onPressed: produceDisabled
@@ -115,9 +132,7 @@ class ActionRow extends ConsumerWidget
                   ? null
                   : () => _handleApproveRequest(context, ref, request, items),
               icon: Icons.check_circle_outline,
-              label: isProcessing
-                  ? l10n.incomingOrdersInProduction
-                  : l10n.incomingOrdersApprove,
+              label: l10n.incomingOrdersApprove,
               variant: _OmBtnVariant.primary,
               isDisabled: approveDisabled,
             ),
@@ -245,13 +260,15 @@ class ActionRow extends ConsumerWidget
                   // Keep the voided request for history / audit — do not delete.
 
                   try {
-                    final requesterConfig =
-                        await SmsNotificationService.getBranchSmsConfig(
-                          request.branch!.id,
-                        );
+                    final requesterId = voidSmsRequesterBranchId(request);
+                    final requesterConfig = requesterId == null
+                        ? null
+                        : await SmsNotificationService.getBranchSmsConfig(
+                            requesterId,
+                          );
                     if (requesterConfig?.smsPhoneNumber != null) {
                       await SmsNotificationService.sendOrderRequestNotification(
-                        receiverBranchId: request.branch!.id,
+                        receiverBranchId: requesterId!,
                         orderDetails: l10n.incomingOrdersDeclinedSms(
                           request.id.substring(0, 5),
                         ),
@@ -312,10 +329,19 @@ class ActionRow extends ConsumerWidget
   ) async {
     final l10n = context.flipperL10n;
     try {
-      await ProxyService.strategy.updateStockRequest(
+      final store = ProxyService.strategy;
+      await store.updateStockRequest(
         stockRequestId: request.id,
         status: RequestStatus.pending,
       );
+      // Only say it is done once the request reads back as no longer in
+      // production: the write can be skipped (no Ditto yet) without throwing.
+      final after = (await store.requests(requestId: request.id)).firstOrNull;
+      if (after?.status == RequestStatus.processing) {
+        throw StateError(
+          'request ${request.id} still processing after Finish production',
+        );
+      }
 
       final stringValue = ref.read(stringProvider);
       final search = stringValue?.isNotEmpty == true ? stringValue : null;
@@ -446,9 +472,13 @@ class TransferFollowUpRow extends ConsumerStatefulWidget {
     required this.request,
     required this.isIncoming,
     this.padding = EdgeInsets.zero,
+    this.phoneFooter = false,
   });
 
   final InventoryRequest request;
+
+  /// See [ActionRow.phoneFooter].
+  final bool phoneFooter;
 
   /// True on the sender's (Incoming) side; false on the requester's.
   final bool isIncoming;
@@ -600,6 +630,7 @@ class _TransferFollowUpRowState extends ConsumerState<TransferFollowUpRow>
     if (!canReceive && !canRetry) return const SizedBox.shrink();
     final l10n = context.flipperL10n;
     final bar = _ActionsBar(
+      phone: widget.phoneFooter,
       children: [
         if (canRetry)
           _OmBtn(
@@ -624,12 +655,17 @@ class _TransferFollowUpRowState extends ConsumerState<TransferFollowUpRow>
 enum _OmBtnVariant { ghost, primary, voidDisabled }
 
 class _ActionsBar extends StatelessWidget {
-  const _ActionsBar({required this.children});
+  const _ActionsBar({required this.children, this.phone = false});
 
   final List<Widget> children;
 
+  /// One full-width primary (52 px) above the other actions; no divider,
+  /// since the footer it sits in already separates it from the page.
+  final bool phone;
+
   @override
   Widget build(BuildContext context) {
+    if (phone) return _phoneLayout();
     return LayoutBuilder(
       builder: (context, constraints) {
         final stretch = constraints.maxWidth < OmTokens.compactBreakpoint;
@@ -642,6 +678,36 @@ class _ActionsBar extends StatelessWidget {
           child: wrapActions(stretch: stretch, children: children),
         );
       },
+    );
+  }
+
+  Widget _phoneLayout() {
+    final buttons = children.whereType<_OmBtn>().toList();
+    final primary = buttons
+        .where((b) => b.variant == _OmBtnVariant.primary)
+        .toList();
+    final rest = buttons
+        .where((b) => b.variant != _OmBtnVariant.primary)
+        .toList();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final b in primary) SizedBox(height: 52, child: b),
+          if (primary.isNotEmpty && rest.isNotEmpty) const SizedBox(height: 10),
+          if (rest.isNotEmpty)
+            Row(
+              children: [
+                for (var i = 0; i < rest.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 10),
+                  Expanded(child: SizedBox(height: 44, child: rest[i])),
+                ],
+              ],
+            ),
+        ],
+      ),
     );
   }
 

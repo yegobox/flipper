@@ -1,4 +1,5 @@
 import 'package:flipper_dashboard/features/incoming_orders/desktop/orders_desktop_view.dart';
+import 'package:flipper_dashboard/features/incoming_orders/mobile/orders_inbox_view.dart';
 import 'package:flipper_dashboard/features/incoming_orders/desktop/orders_request_detail.dart';
 import 'package:flipper_dashboard/features/incoming_orders/desktop/orders_request_table.dart';
 import 'package:flipper_dashboard/features/incoming_orders/screens/incoming_orders_screen.dart';
@@ -322,12 +323,11 @@ void main() {
     expect(material.color, PosTokens.blue);
   });
 
-  testWidgets('narrow windows keep the card list', (tester) async {
+  testWidgets('narrow windows get the phone inbox', (tester) async {
     await _pump(tester, size: const Size(700, 900));
 
     expect(find.byType(OrdersDesktopView), findsNothing);
-    expect(find.byType(RequestCard), findsNWidgets(2));
-    expect(find.text('Orders Management'), findsOneWidget);
+    expect(find.byType(OrdersInboxView), findsOneWidget);
   });
 }
 

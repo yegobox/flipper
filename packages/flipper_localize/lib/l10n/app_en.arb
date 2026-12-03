@@ -13948,6 +13948,51 @@
     "productionOutputNoWorkOrdersFound": "No work orders found",
     "productionOutputTableEmptyHint": "Create a work order to start tracking production",
     "incomingOrdersIncoming": "Incoming",
+    "ordersInboxNeedsYou": "Needs you",
+    "@ordersInboxNeedsYou": {
+        "description": "Phone Orders inbox: heading over the requests this branch must act on next (approve or receive)"
+    },
+    "ordersTabWaiting": "Waiting",
+    "@ordersTabWaiting": {
+        "description": "Phone Orders inbox tab: requests where the other branch acts next"
+    },
+    "ordersTabDone": "Done",
+    "@ordersTabDone": {
+        "description": "Phone Orders inbox tab: received, rejected or voided requests"
+    },
+    "ordersToApprove": "To approve",
+    "@ordersToApprove": {
+        "description": "Phone Orders inbox: heading over requests this branch must approve"
+    },
+    "ordersToReceive": "To receive",
+    "@ordersToReceive": {
+        "description": "Phone Orders inbox: heading over stock on its way to this branch"
+    },
+    "ordersToBranch": "To {branch}",
+    "@ordersToBranch": {
+        "description": "Phone Orders inbox row: stock going from this branch to {branch}",
+        "placeholders": {
+            "branch": {
+                "type": "String"
+            }
+        }
+    },
+    "ordersAllCaughtUp": "You're all caught up",
+    "@ordersAllCaughtUp": {
+        "description": "Phone Orders inbox: empty Needs you tab"
+    },
+    "ordersAllCaughtUpHint": "Requests to approve and stock to receive show up here.",
+    "@ordersAllCaughtUpHint": {
+        "description": "Phone Orders inbox: line under the empty Needs you tab"
+    },
+    "ordersNothingWaiting": "Nothing waiting on other branches",
+    "@ordersNothingWaiting": {
+        "description": "Phone Orders inbox: empty Waiting tab"
+    },
+    "ordersNothingDone": "No finished orders yet",
+    "@ordersNothingDone": {
+        "description": "Phone Orders inbox: empty Done tab"
+    },
     "incomingOrdersOutgoing": "Outgoing",
     "incomingOrdersBranchNotFound": "Branch not found",
     "incomingOrdersBranchLoadFailed": "Could not load active branch",
