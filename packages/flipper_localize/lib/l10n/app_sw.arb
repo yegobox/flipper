@@ -3350,6 +3350,7 @@
   "handoverNfcHint": "Au shikanisha simu zenu mgongo kwa mgongo",
   "handoverNfcReceiverHint": "Au weka simu ya {name} nyuma ya hii",
   "handoverNfcReadFailed": "Imeshindwa kusoma simu. Ziweke pamoja kwa muda kidogo zaidi.",
+  "handoverNfcDriverNotReady": "Simu ya dereva haikabidhi. Mwombe afungue «Kabidhi» tena.",
   "handoverNfcTapPhones": "Gusisha simu",
   "handoverNfcIosAlert": "Weka sehemu ya juu ya iPhone hii nyuma ya simu ya dereva.",
   "handoverErrorTooMany": "Misimbo mingi isiyo sahihi. Jaribu tena baada ya sekunde {seconds}.",

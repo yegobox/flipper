@@ -6122,6 +6122,10 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       'Imeshindwa kusoma simu. Ziweke pamoja kwa muda kidogo zaidi.';
 
   @override
+  String get handoverNfcDriverNotReady =>
+      'Simu ya dereva haikabidhi. Mwombe afungue «Kabidhi» tena.';
+
+  @override
   String get handoverNfcTapPhones => 'Gusisha simu';
 
   @override

@@ -6138,6 +6138,10 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       'Ntibyashobotse gusoma telefoni. Zigumishe hamwe akanya gato.';
 
   @override
+  String get handoverNfcDriverNotReady =>
+      'Telefoni y\'umushoferi ntiri gutanga. Musabe yongere afungure «Tanga».';
+
+  @override
   String get handoverNfcTapPhones => 'Egeranya telefoni';
 
   @override

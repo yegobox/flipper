@@ -1757,6 +1757,7 @@
     "handoverNfcHint": "Ou placez vos téléphones dos à dos",
     "handoverNfcReceiverHint": "Ou placez le téléphone de {name} contre le dos de celui-ci",
     "handoverNfcReadFailed": "Lecture impossible. Gardez les téléphones l'un contre l'autre un peu plus longtemps.",
+    "handoverNfcDriverNotReady": "Le téléphone du chauffeur ne remet rien. Demandez-lui de rouvrir « Remettre ».",
     "handoverNfcTapPhones": "Toucher les téléphones",
     "handoverNfcIosAlert": "Placez le haut de cet iPhone contre le dos du téléphone du chauffeur.",
     "handoverErrorTooMany": "Trop de codes erronés. Réessayez dans {seconds} s.",

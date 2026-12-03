@@ -6100,6 +6100,10 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       'Couldn\'t read the phone. Hold them together a little longer.';
 
   @override
+  String get handoverNfcDriverNotReady =>
+      'The driver\'s phone isn\'t handing over. Ask them to open Hand over again.';
+
+  @override
   String get handoverNfcTapPhones => 'Tap phones';
 
   @override

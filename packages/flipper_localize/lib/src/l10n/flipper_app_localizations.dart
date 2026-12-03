@@ -10529,6 +10529,12 @@ abstract class FlipperAppLocalizations {
   /// **'Couldn\'t read the phone. Hold them together a little longer.'**
   String get handoverNfcReadFailed;
 
+  /// Receiver tap: the driver's phone answered but has no current code (Hand over closed or in the background)
+  ///
+  /// In en, this message translates to:
+  /// **'The driver's phone isn't handing over. Ask them to open Hand over again.'**
+  String get handoverNfcDriverNotReady;
+
   /// No description provided for @handoverNfcTapPhones.
   ///
   /// In en, this message translates to:

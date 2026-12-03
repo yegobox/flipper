@@ -6187,6 +6187,10 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       'Lecture impossible. Gardez les téléphones l\'un contre l\'autre un peu plus longtemps.';
 
   @override
+  String get handoverNfcDriverNotReady =>
+      'Le téléphone du chauffeur ne remet rien. Demandez-lui de rouvrir « Remettre ».';
+
+  @override
   String get handoverNfcTapPhones => 'Toucher les téléphones';
 
   @override

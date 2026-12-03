@@ -252,6 +252,20 @@ class _DriverStepState extends ConsumerState<_DriverStep>
           _touching = false;
           _error = context.flipperL10n.handoverNfcReadFailed;
         });
+      case HandoverNfcNotReady():
+        // The driver's Hand over is closed or stale: holding on longer will
+        // not help, reopening it will. Not a wrong code either.
+        final error = context.flipperL10n.handoverNfcDriverNotReady;
+        setState(() {
+          _touching = false;
+          _error = error;
+        });
+        if (_tapMode == HandoverNfcMode.onDemand) {
+          unawaited(_reader.stop(iosError: error));
+        }
+      case HandoverNfcIgnored():
+        // A wallet card or another app's tag: say nothing.
+        setState(() => _touching = false);
     }
   }
 

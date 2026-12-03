@@ -48,7 +48,10 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen>
   bool _confirmed = false;
   late final HandoverNfcCard _card = ref.read(handoverNfcCardProvider);
   bool _tapReady = false;
+
+  /// The payload the card has taken, and the one being handed to it now.
   String? _tapPayload;
+  String? _tapSending;
 
   DateTime _now() => widget.clock?.call() ?? DateTime.now();
 
@@ -57,8 +60,20 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      _syncTap();
+      setState(() {});
     });
+    // Hand the code over as soon as the request is on the device, then on
+    // every tick (a new code, or a retry after the card did not take one).
+    ref.listenManual(
+      driverDeliveryProvider((
+        driver: ref.read(handoverUserIdProvider),
+        id: widget.requestId,
+      )),
+      (_, _) => _syncTap(),
+      fireImmediately: true,
+    );
     _checkTap();
   }
 
@@ -75,16 +90,32 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen>
       _tapReady = ready;
       _tapPayload = null;
     });
+    _syncTap();
   }
 
   /// Keeps the card answering with the current code, and only until it
   /// changes, so a phone left in a pocket never hands out an old one.
-  void _syncTap(String? payload, DateTime now) {
-    if (!_tapReady || _confirmed || payload == null) return;
-    if (payload == _tapPayload) return;
-    _tapPayload = payload;
+  ///
+  /// Runs from the tick and when the card becomes ready, never from build.
+  /// A code the card did not take is handed over again on the next tick.
+  Future<void> _syncTap() async {
+    if (!_tapReady || _confirmed) return;
+    final uid = ref.read(handoverUserIdProvider);
+    final request = ref
+        .read(driverDeliveryProvider((driver: uid, id: widget.requestId)))
+        .value;
+    if (request == null || request.handoverAt != null) return;
+    final now = _now();
+    final payload = handoverPayload(request, now);
+    if (payload == null || payload == _tapPayload || payload == _tapSending) {
+      return;
+    }
+    _tapSending = payload;
     final validUntil = now.add(Duration(seconds: handoverSecondsLeft(now) + 2));
-    unawaited(_card.show(payload, validUntil));
+    final taken = await _card.show(payload, validUntil);
+    if (!mounted || _tapSending != payload) return;
+    _tapSending = null;
+    if (taken) _tapPayload = payload;
   }
 
   @override
@@ -123,8 +154,6 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen>
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _onDelivered(request),
       );
-    } else if (request != null) {
-      _syncTap(handoverPayload(request, now), now);
     }
 
     return Scaffold(

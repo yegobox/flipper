@@ -3342,6 +3342,7 @@
   "handoverNfcHint": "Cyangwa egeranya telefoni zanyu inyuma ku nyuma",
   "handoverNfcReceiverHint": "Cyangwa egereza telefoni ya {name} inyuma y'iyi",
   "handoverNfcReadFailed": "Ntibyashobotse gusoma telefoni. Zigumishe hamwe akanya gato.",
+  "handoverNfcDriverNotReady": "Telefoni y'umushoferi ntiri gutanga. Musabe yongere afungure «Tanga».",
   "handoverNfcTapPhones": "Egeranya telefoni",
   "handoverNfcIosAlert": "Egereza hejuru y'iyi iPhone inyuma ya telefoni y'umushoferi.",
   "handoverErrorTooMany": "Kode nyinshi zitari zo. Ongera ugerageze mu masegonda {seconds}.",

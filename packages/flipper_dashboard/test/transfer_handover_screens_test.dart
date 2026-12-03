@@ -27,9 +27,12 @@ class _Capella extends Mock implements DatabaseSyncInterface {}
 
 /// The driver's phone as a card, without NFC.
 class _FakeCard implements HandoverNfcCard {
-  _FakeCard({this.isReady = false});
+  _FakeCard({this.isReady = false, this.refusals = 0});
 
   final bool isReady;
+
+  /// How many shows fail before the card takes one.
+  int refusals;
   final List<String> shown = [];
   DateTime? validUntil;
   int clears = 0;
@@ -38,9 +41,14 @@ class _FakeCard implements HandoverNfcCard {
   Future<bool> ready() async => isReady;
 
   @override
-  Future<void> show(String payload, DateTime validUntil) async {
+  Future<bool> show(String payload, DateTime validUntil) async {
     shown.add(payload);
     this.validUntil = validUntil;
+    if (refusals > 0) {
+      refusals--;
+      return false;
+    }
+    return true;
   }
 
   @override
@@ -347,6 +355,24 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text(l10n.handoverNfcReadFailed), findsOneWidget);
 
+      // A driver whose Hand over is closed: not "hold on longer".
+      reader.emit!(const HandoverNfcTouched());
+      await tester.pump();
+      reader.emit!(const HandoverNfcNotReady());
+      await tester.pump();
+      // Past the message's cross-fade.
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text(l10n.handoverNfcDriverNotReady), findsOneWidget);
+      expect(find.text(l10n.handoverNfcReadFailed), findsNothing);
+
+      // A wallet card resting on the phone says nothing new.
+      reader.emit!(const HandoverNfcTouched());
+      await tester.pump();
+      reader.emit!(const HandoverNfcIgnored());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(l10n.handoverNfcDriverNotReady), findsOneWidget);
+      expect(find.text(l10n.handoverNfcReadFailed), findsNothing);
+
       reader.emit!(HandoverNfcRead(handoverPayload(stored, now)!));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
@@ -576,6 +602,34 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.text(l10n.handoverDoneTitle), findsOneWidget);
       expect(card.clears, greaterThanOrEqualTo(1));
+    });
+
+    testWidgets('a code the card did not take is handed over again', (
+      tester,
+    ) async {
+      phone(tester);
+      final feed = StreamController<List<InventoryRequest>>();
+      addTearDown(feed.close);
+      final card = _FakeCard(isReady: true, refusals: 1);
+      await tester.pumpWidget(
+        app(
+          HandoverScreen(requestId: 'req-1', clock: () => _t0),
+          deliveries: feed.stream,
+          card: card,
+        ),
+      );
+      final request = _request(withDriver: true, pickedUpAt: _t0);
+      feed.add([request]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(card.shown, [handoverPayload(request, _t0)]);
+
+      // The next tick tries the same code again; once taken, it stops.
+      await tester.pump(const Duration(seconds: 1));
+      expect(card.shown, hasLength(2));
+      await tester.pump(const Duration(seconds: 1));
+      expect(card.shown, hasLength(2));
+      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('no NFC: Hand over shows only the QR', (tester) async {

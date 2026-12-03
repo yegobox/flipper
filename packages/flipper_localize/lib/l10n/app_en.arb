@@ -4742,6 +4742,10 @@
         }
     },
     "handoverNfcReadFailed": "Couldn't read the phone. Hold them together a little longer.",
+    "handoverNfcDriverNotReady": "The driver's phone isn't handing over. Ask them to open Hand over again.",
+    "@handoverNfcDriverNotReady": {
+        "description": "Receiver tap: the driver's phone answered but has no current code (Hand over closed or in the background)"
+    },
     "handoverNfcTapPhones": "Tap phones",
     "handoverNfcIosAlert": "Hold the top of this iPhone to the back of the driver's phone.",
     "handoverErrorTooMany": "Too many wrong codes. Try again in {seconds}s.",
