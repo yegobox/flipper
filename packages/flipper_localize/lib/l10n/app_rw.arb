@@ -6538,6 +6538,7 @@
   "orderingPlacedDescription": "Komande yawe yakozwe kandi yemejwe.",
   "orderingPlacedSnack": "Komande yoherejwe neza",
   "orderingCartEmptyAddProduct": "Agaseke karimo ubusa — ongeramo igicuruzwa mbere yo gutumiza.",
+  "orderingCartStillSaving": "Igitebo kiracyabikwa. Ongera ugerageze mu kanya.",
   "createCategoryTitle": "Shyiraho icyiciro",
   "createCategoryEnterName": "Andika izina ry'icyiciro",
   "createCategoryNameHint": "Izina ry'icyiciro",
