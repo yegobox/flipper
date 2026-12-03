@@ -7,6 +7,8 @@ import 'package:flipper_dashboard/features/incoming_orders/mobile/orders_inbox_d
 import 'package:flipper_dashboard/features/incoming_orders/mobile/orders_inbox_view.dart';
 import 'package:flipper_dashboard/features/incoming_orders/screens/incoming_orders_screen.dart'
     show OmDirection;
+import 'package:flipper_dashboard/features/incoming_orders/widgets/action_row.dart'
+    show voidSmsRequesterBranchId;
 import 'package:flipper_dashboard/features/transfer_handover/handover_providers.dart';
 import 'package:flipper_dashboard/providers/navigation_providers.dart';
 import 'package:flipper_localize/flipper_localize.dart';
@@ -149,6 +151,32 @@ void main() {
       ),
     );
   }
+
+  group('voidSmsRequesterBranchId', () {
+    test('the requester, from the document even without a resolved branch', () {
+      // The live detail page's document has no `branch`; Void threw on
+      // `branch!` and the requester never got the SMS.
+      expect(_pending().branch, isNull);
+      expect(voidSmsRequesterBranchId(_pending()), 'B');
+      expect(
+        voidSmsRequesterBranchId(
+          InventoryRequest(
+            id: 'r',
+            branchId: 'A',
+            mainBranchId: 'A',
+            branch: Branch(id: 'B2', name: 'Remera', businessId: 'biz'),
+          ),
+        ),
+        'B2',
+      );
+      expect(
+        voidSmsRequesterBranchId(
+          InventoryRequest(id: 'r', branchId: 'A', subBranchId: ''),
+        ),
+        isNull,
+      );
+    });
+  });
 
   group('ordersNextStep', () {
     test('the sender approves; the requester receives what is on its way', () {

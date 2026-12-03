@@ -34,6 +34,14 @@ import 'package:flipper_models/sync/utils/transfer_handover.dart';
 import 'package:flipper_dashboard/features/branch_location/branch_services.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 
+/// The branch told that its request was declined: the requester. Read from
+/// the document's `subBranchId` (always there), not the resolved `branch`,
+/// which the live phone detail page does not have.
+String? voidSmsRequesterBranchId(InventoryRequest request) {
+  final id = request.subBranchId ?? request.branch?.id;
+  return id == null || id.isEmpty ? null : id;
+}
+
 class ActionRow extends ConsumerWidget
     with StockRequestApprovalLogic, SnackBarMixin {
   final InventoryRequest request;
@@ -250,13 +258,15 @@ class ActionRow extends ConsumerWidget
                   // Keep the voided request for history / audit — do not delete.
 
                   try {
-                    final requesterConfig =
-                        await SmsNotificationService.getBranchSmsConfig(
-                          request.branch!.id,
-                        );
+                    final requesterId = voidSmsRequesterBranchId(request);
+                    final requesterConfig = requesterId == null
+                        ? null
+                        : await SmsNotificationService.getBranchSmsConfig(
+                            requesterId,
+                          );
                     if (requesterConfig?.smsPhoneNumber != null) {
                       await SmsNotificationService.sendOrderRequestNotification(
-                        receiverBranchId: request.branch!.id,
+                        receiverBranchId: requesterId!,
                         orderDetails: l10n.incomingOrdersDeclinedSms(
                           request.id.substring(0, 5),
                         ),
