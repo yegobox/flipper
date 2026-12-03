@@ -280,6 +280,7 @@ mixin StockMixin implements StockInterface {
     String? deliveryNote,
     String? orderNote,
     String? financingId,
+    String? requestId,
   }) async {
     throw UnimplementedError();
   }

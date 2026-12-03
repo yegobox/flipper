@@ -84,6 +84,11 @@ mixin StockTransferReceiveLogic {
   /// Claims whose units reached stock but whose credited save failed, by
   /// claim id. Only the save is left: [_credit] saves them again and never
   /// adds their units a second time.
+  ///
+  /// In memory only (#1013): if the app is killed before the save goes
+  /// through, the stored claim is still uncredited and the next sweep adds
+  /// its units again. Closing that needs a credit marker written with the
+  /// stock increment itself.
   static final Map<String, TransferReceiptClaim> _landed = {};
 
   /// Runs [body] after any Receive or sweep of [requestId] already running on
@@ -185,8 +190,13 @@ mixin StockTransferReceiveLogic {
         .where((c) => c.credited)
         .fold(0, (sum, c) => sum + c.received);
     final lostUnits = claims.fold(0, (sum, c) => sum + c.lost);
+    // Not done: lines whose units are not in yet, and lines whose units are
+    // in but whose credited record is not saved (the sweep saves it). The
+    // latter still count as received: their stock did go up.
     final failedLines = settled
-        .where((c) => !c.credited && c.received > 0)
+        .where(
+          (c) => (!c.credited && c.received > 0) || _landed.containsKey(c.id),
+        )
         .length;
 
     final after = await _read(requestId) ?? request;

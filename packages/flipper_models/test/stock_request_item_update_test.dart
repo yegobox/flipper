@@ -1,3 +1,4 @@
+import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/sync/capella/mixins/stock_mixin.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_models/brick/repository.dart';
@@ -97,6 +98,107 @@ void main() {
     expect(line('line-1')['quantityApproved'], 1);
     expect(ditto.store.docs('transaction_items').single['quantityApproved'], 1);
   });
+
+  test('a resend under an id already sent leaves that request alone', () async {
+    // The supplier already acted on req-1 (partly approved, transfer state
+    // recorded). A late retry of the original send must not reset it.
+    await sync.updateStockRequestFields(
+      requestId: 'req-1',
+      fields: {
+        'receiptRequired': true,
+        'destVariants': {'line-1': 'vDst'},
+      },
+    );
+    final before = Map<String, dynamic>.from(
+      ditto.store.docs('stock_requests').single,
+    );
+    final rowsBefore = ditto.store
+        .docs('transaction_items')
+        .map(Map<String, dynamic>.from)
+        .toList();
+
+    final id = await sync.createStockRequest(
+      [
+        TransactionItem(
+          name: 'Tea',
+          qty: 5,
+          price: 60,
+          discount: 0,
+          prc: 60,
+          ttCatCd: 'B',
+        ),
+      ],
+      mainBranchId: 'A',
+      subBranchId: 'B',
+      requestId: 'req-1',
+    );
+
+    expect(id, 'req-1');
+    final after = ditto.store.docs('stock_requests').single;
+    expect(after, before, reason: 'status, quantities and transfer state kept');
+    expect(after['status'], 'partiallyApproved');
+    expect(
+      ditto.store.docs('transaction_items').map(Map<String, dynamic>.from),
+      rowsBefore,
+    );
+  });
+
+  test(
+    'a resend of a request nobody touched yet stores what is sent now',
+    () async {
+      // The first try landed but failed before linking its lines, and the
+      // requester then raised Tea from 5 to 8 and changed the note.
+      ditto.store.seed('stock_requests', {
+        '_id': 'req-2',
+        'mainBranchId': 'A',
+        'subBranchId': 'B',
+        'branchId': 'B',
+        'status': 'pending',
+        'createdAt': '2026-12-01T08:00:00.000Z',
+        'orderNote': 'old note',
+        'itemCounts': 1,
+        'transactionItems': [
+          {'id': 'line-9', 'name': 'Tea', 'qty': 5, 'quantityApproved': 0},
+        ],
+      });
+      ditto.store.seed('transaction_items', {'_id': 'line-9'});
+
+      final id = await sync.createStockRequest(
+        [
+          TransactionItem(
+            id: 'line-9',
+            name: 'Tea',
+            qty: 8,
+            price: 60,
+            discount: 0,
+            prc: 60,
+            ttCatCd: 'B',
+          ),
+        ],
+        mainBranchId: 'A',
+        subBranchId: 'B',
+        orderNote: 'new note',
+        requestId: 'req-2',
+      );
+
+      expect(id, 'req-2');
+      final doc = ditto.store
+          .docs('stock_requests')
+          .firstWhere((d) => d['_id'] == 'req-2');
+      expect(doc['status'], 'pending');
+      expect(doc['createdAt'], '2026-12-01T08:00:00.000Z');
+      expect(doc['orderNote'], 'new note');
+      final lines = (doc['transactionItems'] as List).cast<Map>();
+      expect(lines.single['qty'], 8);
+      expect(lines.single['quantityRequested'], 8);
+      expect(lines.single['inventoryRequestId'], 'req-2');
+      final row = ditto.store
+          .docs('transaction_items')
+          .firstWhere((d) => d['_id'] == 'line-9');
+      expect(row['inventoryRequestId'], 'req-2', reason: 'the line is linked');
+      expect(row['quantityRequested'], 8);
+    },
+  );
 
   test('requests() returns typed requests with their lines', () async {
     final found = await sync.requests(requestId: 'req-1');

@@ -6146,7 +6146,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get receivedPendingHint =>
-      'Baadhi ya mistari imehifadhiwa lakini bado haiko kwenye hisa. Itaongezwa Orders zitakapofunguliwa tena.';
+      'Baadhi ya mistari imehifadhiwa lakini bado haijakamilika. Orders itaikamilisha ikifunguliwa, huenda ikachukua mara moja au mbili.';
 
   @override
   String handoverErrorTooMany(int seconds) {
