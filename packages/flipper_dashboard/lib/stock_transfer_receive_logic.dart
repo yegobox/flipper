@@ -9,6 +9,7 @@ import 'package:flipper_models/helperModels/sale_device_id.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/sync/utils/branch_transfer_rra.dart';
 import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
+import 'package:flipper_models/sync/utils/transfer_handover.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/sms/sms_notification_service.dart';
 import 'package:uuid/uuid.dart';
@@ -95,18 +96,27 @@ mixin StockTransferReceiveLogic {
     required String requestId,
     Map<String, int> receivedByItemId = const {},
     String? userId,
+
+    /// Required when a driver carried it: the driver's code (checked again
+    /// here, not only on screen) or a manager's recorded skip.
+    TransferHandoverProof? handover,
   }) => _oneAtATime(
     requestId,
-    () => _receive(requestId, receivedByItemId, userId),
+    () => _receive(requestId, receivedByItemId, userId, handover),
   );
 
   Future<TransferReceiveResult> _receive(
     String requestId,
     Map<String, int> receivedByItemId,
     String? userId,
+    TransferHandoverProof? handover,
   ) async {
     final request = await _read(requestId);
     if (request == null) throw StateError('Transfer $requestId not found');
+    final needsHandover = transferNeedsHandover(request);
+    if (needsHandover && !handoverProofHolds(request, handover)) {
+      throw HandoverRequiredException(requestId);
+    }
     final destinationBranchId = request.subBranchId;
     if (destinationBranchId == null || destinationBranchId.isEmpty) {
       throw StateError('Transfer $requestId has no receiving branch');
@@ -143,7 +153,11 @@ mixin StockTransferReceiveLogic {
     // device's receive.
     await transferStore.updateStockRequestFields(
       requestId: requestId,
-      fields: {for (final c in claims) c.field: c.toMap()},
+      fields: {
+        for (final c in claims) c.field: c.toMap(),
+        // The handover record rides on the claim write.
+        if (needsHandover) ...handover!.toFields(now),
+      },
     );
 
     final settled = await _credit(request, claims);

@@ -306,6 +306,16 @@ mixin StockMixin implements StockInterface {
   }
 
   @override
+  Stream<List<InventoryRequest>> requestsStreamForDriver({
+    required String driverUserId,
+    int limit = 50,
+  }) {
+    return ProxyService.getStrategy(
+      Strategy.capella,
+    ).requestsStreamForDriver(driverUserId: driverUserId, limit: limit);
+  }
+
+  @override
   Future<void> updateStockRequestFields({
     required String requestId,
     required Map<String, dynamic> fields,

@@ -5977,6 +5977,294 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       'Kohereza kuri EBM biracyanga. Bizongera kugeragezwa nyuma.';
 
   @override
+  String get deliveryStageReady => 'Biteguye gutwarwa';
+
+  @override
+  String get deliveryStageOnTheWay => 'Biri mu nzira';
+
+  @override
+  String get deliveryStageDelivered => 'Byagejejwe';
+
+  @override
+  String get dashboardAppDeliveries => 'Ibyo gutwara';
+
+  @override
+  String get myDeliveriesTitle => 'Ibyo ntwara';
+
+  @override
+  String myDeliveriesActiveCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ibyo gutwara: $count',
+      zero: 'Nta cyo gutwara',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get myDeliveriesActive => 'Ibyo gutwara';
+
+  @override
+  String get myDeliveriesDoneToday => 'Byagejejwe uyu munsi';
+
+  @override
+  String get myDeliveriesEmptyTitle => 'Nta byo gutwara';
+
+  @override
+  String get myDeliveriesEmptyBody =>
+      'Ishami nirikohereza ibicuruzwa uri umushoferi, bizagaragara hano.';
+
+  @override
+  String deliveryItemsSummary(int lines, int units) {
+    return 'Ibicuruzwa $lines · ibice $units';
+  }
+
+  @override
+  String get deliveryDetailTitle => 'Itwarwa';
+
+  @override
+  String get deliveryNotFound => 'Iri twarwa ntirikiri iryawe.';
+
+  @override
+  String get deliverTo => 'Gutwara kuri';
+
+  @override
+  String deliveryPickedUpAt(String time) {
+    return 'Byatwawe saa $time';
+  }
+
+  @override
+  String get deliveryItems => 'Ibicuruzwa';
+
+  @override
+  String get deliveryStart => 'Tangira gutwara';
+
+  @override
+  String get deliveryHandOver => 'Tanga';
+
+  @override
+  String get handoverUnavailable =>
+      'Iri yoherezwa ntirifite kode yo gutanga. Saba uwohereje kongera kucyohereza uri umushoferi.';
+
+  @override
+  String handoverShowTo(String branch) {
+    return 'Erekana ibi kuri $branch';
+  }
+
+  @override
+  String get handoverShowHint => 'Barayisoma muri Akira, cyangwa bandike kode.';
+
+  @override
+  String handoverCodeChangesIn(int seconds) {
+    return 'Kode nshya mu masegonda $seconds';
+  }
+
+  @override
+  String get handoverWaitingForReceiver => 'Dutegereje ko ishami ryemeza…';
+
+  @override
+  String get handoverDoneTitle => 'Byatanzwe';
+
+  @override
+  String handoverDoneSubtitle(String branch, String time) {
+    return '$branch · $time';
+  }
+
+  @override
+  String get receiveDriverTitle => 'Emeza umushoferi';
+
+  @override
+  String get receiveCountTitle => 'Bara ibyageze';
+
+  @override
+  String receiveStepOf(int step, int steps, String branch) {
+    return 'Intambwe $step kuri $steps · bivuye $branch';
+  }
+
+  @override
+  String receiveFrom(String branch) {
+    return 'Bivuye $branch';
+  }
+
+  @override
+  String get handoverTheDriver => 'umushoferi';
+
+  @override
+  String handoverScanTitle(String name) {
+    return 'Soma kode ya $name';
+  }
+
+  @override
+  String handoverScanHint(String name) {
+    return '$name ayifungura muri Tanga.';
+  }
+
+  @override
+  String get handoverTypeCode => 'Andika kode';
+
+  @override
+  String get handoverDriverCannot => 'Umushoferi ntashobora gutanga';
+
+  @override
+  String get handoverCameraOff => 'Kamera irafunze. Andika kode.';
+
+  @override
+  String get handoverDeliveredBy => 'Byazanywe na';
+
+  @override
+  String get handoverErrorWrongTransfer => 'Iyi kode ni iy\'irindi yoherezwa.';
+
+  @override
+  String get handoverErrorWrongDriver => 'Iyi kode ni iy\'undi mushoferi.';
+
+  @override
+  String get handoverErrorExpired =>
+      'Kode ntiyemewe. Soma cyangwa wandike kode iri kuri telefoni y\'umushoferi ubu.';
+
+  @override
+  String get handoverErrorInvalid => 'Iyo si kode yo gutanga.';
+
+  @override
+  String get handoverAckFailed => 'Ntibirabikwa kuri telefoni yawe.';
+
+  @override
+  String get dispatchDriversFailed => 'Ntibyakunze kuzana abakozi.';
+
+  @override
+  String get transferCartChanged =>
+      'Igitebo cyahindutse mu gihe wahitagamo. Gisuzume wongere wohereze.';
+
+  @override
+  String get receivedPendingTitle => 'Byakiriwe, ububiko butegereje';
+
+  @override
+  String get receivedPendingHint =>
+      'Imirongo imwe yabitswe ariko ntiragera mu bubiko. Izongerwamo ubutaha Orders ifunguwe.';
+
+  @override
+  String handoverErrorTooMany(int seconds) {
+    return 'Kode nyinshi zitari zo. Ongera ugerageze mu masegonda $seconds.';
+  }
+
+  @override
+  String get handoverTypeCodeTitle => 'Andika kode';
+
+  @override
+  String handoverTypeCodeHint(String name) {
+    return 'Imibare 6 iri kuri telefone ya $name';
+  }
+
+  @override
+  String get handoverTypeCodeFooter => 'Ihinduka buri masegonda 30.';
+
+  @override
+  String get handoverOverrideTitle => 'Simbuka gutanga';
+
+  @override
+  String get handoverOverrideHint => 'Bizandikwa ku iyoherezwa n\'izina ryawe.';
+
+  @override
+  String get handoverReasonPhoneDead => 'Telefone yazimye';
+
+  @override
+  String get handoverReasonPhoneLost => 'Telefone yabuze';
+
+  @override
+  String get handoverReasonNoApp => 'Nta Flipper kuri telefone';
+
+  @override
+  String get handoverReasonOther => 'Ibindi';
+
+  @override
+  String get handoverOverrideConfirm => 'Simbuka ubare';
+
+  @override
+  String receiveArrivedOf(int arrived, int sent) {
+    return '$arrived kuri $sent byageze';
+  }
+
+  @override
+  String get receiveAllArrivedHint => 'Ibyoherejwe byose byageze.';
+
+  @override
+  String get receiveAllArrived => 'Byose byageze';
+
+  @override
+  String receiveLineLost(int count) {
+    return '$count byabuze';
+  }
+
+  @override
+  String receiveLess(String name) {
+    return 'Gabanya $name';
+  }
+
+  @override
+  String receiveMore(String name) {
+    return 'Ongera $name';
+  }
+
+  @override
+  String receiveConfirmItems(int count) {
+    return 'Emeza ibicuruzwa $count';
+  }
+
+  @override
+  String get receiveConfirmNothing => 'Emeza ko nta cyageze';
+
+  @override
+  String get receiveSetCount => 'Emeza umubare';
+
+  @override
+  String get receivedTitle => 'Ibicuruzwa byakiriwe';
+
+  @override
+  String receivedSubtitle(String branch, String time) {
+    return 'Bivuye $branch · $time';
+  }
+
+  @override
+  String get receivedArrived => 'Byageze';
+
+  @override
+  String get receivedNoDriver => 'Nta mushoferi';
+
+  @override
+  String receivedHandoverSkipped(String driver, String reason) {
+    return '$driver · byasimbutswe ($reason)';
+  }
+
+  @override
+  String dispatchTitle(String branch) {
+    return 'Ohereza kuri $branch';
+  }
+
+  @override
+  String get dispatchDriverLabel => 'Umushoferi';
+
+  @override
+  String get dispatchSearchDriver => 'Shakisha abakozi';
+
+  @override
+  String get dispatchNoDriver => 'Nta mushoferi';
+
+  @override
+  String get dispatchNoDriverHint => 'Ishami ryemeza nibigera';
+
+  @override
+  String get dispatchNoDriversYet =>
+      'Ha abakozi uburenganzira bwa Umushoferi muri Icungabakoresha kugira ngo bagaragare hano.';
+
+  @override
+  String get dispatchSend => 'Ohereza';
+
+  @override
+  String dispatchSendWith(String name) {
+    return 'Ohereza na $name';
+  }
+
+  @override
   String stockTransferSmsReceivedRef(String reference) {
     return 'Iyoherezwa #$reference';
   }

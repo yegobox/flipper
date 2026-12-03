@@ -9,6 +9,7 @@ import 'package:flipper_dashboard/features/services_gigs/providers/services_gig_
 import 'package:flipper_dashboard/providers/agent_commission_access_provider.dart';
 import 'package:flipper_dashboard/providers/navigation_providers.dart';
 import 'package:flipper_dashboard/widgets/admin_dashboard_svgs.dart';
+import 'package:flipper_dashboard/widgets/dashboard_app_access.dart';
 import 'package:flipper_dashboard/widgets/dashboard_quick_access_svgs.dart';
 import 'package:flipper_models/providers/all_providers.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
@@ -149,6 +150,13 @@ class AppIconsGrid extends ConsumerWidget {
           'feature': 'Orders',
         },
         {
+          'icon': Icons.local_shipping_outlined,
+          'color': const Color(0xFF0EA5E9),
+          'page': "Deliveries",
+          'label': l10n.dashboardAppDeliveries,
+          'feature': AppFeature.Driver,
+        },
+        {
           'icon': FluentIcons.drink_beer_24_regular,
           'color': const Color(0xFF7C3AED),
           'page': barModeDashboardPage,
@@ -184,6 +192,7 @@ class AppIconsGrid extends ConsumerWidget {
       if (app['page'] == 'Chat') {
         return signedInUserMayOpen(ref, AppFeature.Flo);
       }
+      if (app['page'] == 'Deliveries') return dashboardCanOpenDeliveries(ref);
       final feature = app['feature'] as String;
       // The Tickets screen also hosts the Review Queue and Record Handover
       // actions, so let review-only / handover-only staff reach it. Each

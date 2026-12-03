@@ -126,6 +126,48 @@ the duplicated units as on hand, and they can be sold.
 (it is sent as on a `13`, naming the sending branch). The `16` is only used for this rare
 case; if RRA rejects it, the leg stays `failed` and is retried.
 
+## Driver handover
+
+The sender can name a **driver** (a staff member with the Driver permission, or
+the Driver user type) in the Send sheet when approving or doing a POS transfer.
+Code: `flipper_models/lib/sync/utils/transfer_handover.dart`, screens in
+`flipper_dashboard/lib/features/transfer_handover/`.
+
+- **Dispatch** writes `driverUserId`, `driverName`, `driverAssignedAt` and a
+  random `handoverSecret` (sender-owned).
+- **Driver's phone** (Deliveries tile): *Start delivery* writes `pickedUpAt`;
+  *Hand over* shows a QR (`flipper-handover:v1:<requestId>:<driverUserId>:<code>`)
+  and the same 6 digits. The code is a TOTP (HMAC-SHA256, 30 s steps) of the
+  secret, so both phones derive it with no network.
+- **Receiver's phone**: when a driver is assigned, Receive starts with *Scan the
+  driver's code* (or type the 6 digits); up to two steps (60 s) of clock skew
+  either way is accepted.
+  `receiveTransfer` refuses to count without it (`HandoverRequiredException`).
+  A business admin, or Admin level on Orders or Inventory, can skip it with a
+  reason; the skip is recorded (`handoverOverrideBy`, `handoverOverrideReason`).
+- A verified handover writes `handoverAt`, `handoverMethod` (`qr`, `code`,
+  later `nfc`) and `handedOverBy` (receiver-owned), with the first receipt
+  claim. The driver's screen sees `handoverAt` arrive (cloud or Ditto phone to
+  phone) and writes `driverConfirmedAt` and the legacy
+  `driverRequestDeliveryConfirmation` (driver-owned).
+- The driver's list reads `stock_requests WHERE driverUserId = :me` from any
+  branch. Whether Ditto lets a driver read a branch they are not signed into
+  depends on the server's permission rules (not in this repo); check that on a
+  real device first.
+- What it proves: the driver's phone was at the handover, or its code was
+  relayed to the receiver soon after. The receiver accepts the current code and
+  the two before it (clock skew), so a relayed code passes for up to about 90
+  seconds after it first showed; a 30-second rotation is not a 30-second relay
+  limit. It is a delivery record, not a fraud control.
+- Reassigning: each dispatch with a driver stamps `driverAssignedAt` (in the
+  same write as `receiptRequired`, before any line's `quantityApproved`, so no
+  unit is receivable without that driver's handover). A handover, receipt or
+  pickup from before it belongs to the earlier dispatch: the new driver needs
+  their own handover and sees the delivery as not yet picked up
+  (`transferHandedOver`, `currentPickupAt`).
+- Desktop: the receiver types the 6 digits before the existing dialog; the
+  manager skip is on phones.
+
 ## Older app versions
 
 - An older app that approves a request credits the receiver at once and never
@@ -136,6 +178,9 @@ case; if RRA rejects it, the leg stays `failed` and is retried.
   stay in transit until that till is updated.
 
 ## Not covered yet
+
+- **NFC tap** (Android driver phone acting as a card; Android or iPhone
+  receiver reading it) is the next PR.
 
 - **Transit loss is not booked to the ledger.** It shows on the request (and,
   after the reporting change, on the Transfers report) only.

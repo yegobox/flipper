@@ -408,4 +408,61 @@ void main() {
       expect(request.receipts['l1']!.received, 4);
     });
   });
+
+  group('InventoryRequest driver handover fields', () {
+    InventoryRequest withDriver() => InventoryRequest(
+          id: 'r2',
+          branchId: 'br-2',
+          status: 'approved',
+          driverUserId: 'd1',
+          driverName: 'Jean N.',
+          driverAssignedAt: _at,
+          handoverSecret: 'JBSWY3DPEHPK3PXP',
+          pickedUpAt: _at.add(const Duration(minutes: 5)),
+          driverConfirmedAt: _at.add(const Duration(hours: 1)),
+          handoverAt: _at.add(const Duration(minutes: 59)),
+          handoverMethod: 'qr',
+          handedOverBy: 'u2',
+          handoverOverrideBy: 'm1',
+          handoverOverrideReason: 'Phone dead',
+        );
+
+    test('default to unset', () {
+      final request = InventoryRequest(branchId: 'br-2');
+      expect(request.driverUserId, isNull);
+      expect(request.driverName, isNull);
+      expect(request.driverAssignedAt, isNull);
+      expect(request.handoverSecret, isNull);
+      expect(request.pickedUpAt, isNull);
+      expect(request.driverConfirmedAt, isNull);
+      expect(request.handoverAt, isNull);
+      expect(request.handoverMethod, isNull);
+      expect(request.handedOverBy, isNull);
+      expect(request.handoverOverrideBy, isNull);
+      expect(request.handoverOverrideReason, isNull);
+    });
+
+    test('copyWith keeps every driver field', () async {
+      final copy = await withDriver().copyWith();
+      expect(copy.driverUserId, 'd1');
+      expect(copy.driverName, 'Jean N.');
+      expect(copy.driverAssignedAt, _at);
+      expect(copy.handoverSecret, 'JBSWY3DPEHPK3PXP');
+      expect(copy.pickedUpAt, _at.add(const Duration(minutes: 5)));
+      expect(copy.driverConfirmedAt, _at.add(const Duration(hours: 1)));
+      expect(copy.handoverAt, _at.add(const Duration(minutes: 59)));
+      expect(copy.handoverMethod, 'qr');
+      expect(copy.handedOverBy, 'u2');
+      expect(copy.handoverOverrideBy, 'm1');
+      expect(copy.handoverOverrideReason, 'Phone dead');
+    });
+
+    test('copyWithReceipts keeps who carries it and the handover', () {
+      final next = withDriver().copyWithReceipts(const {});
+      expect(next.driverUserId, 'd1');
+      expect(next.driverName, 'Jean N.');
+      expect(next.handoverSecret, 'JBSWY3DPEHPK3PXP');
+      expect(next.handoverAt, _at.add(const Duration(minutes: 59)));
+    });
+  });
 }
