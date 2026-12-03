@@ -16,7 +16,8 @@ class OrderingTopBar extends ConsumerWidget {
     required this.onClearSupplier,
   });
 
-  final ITransaction transaction;
+  /// Null while the cart row is still loading: the reference is left out.
+  final ITransaction? transaction;
   final Branch? supplier;
   final VoidCallback onBack;
   final VoidCallback onClearSupplier;
@@ -62,7 +63,9 @@ class OrderingTopBar extends ConsumerWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${_orderRef(transaction)} · $branchLabel',
+                        transaction == null
+                            ? branchLabel
+                            : '${_orderRef(transaction!)} · $branchLabel',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         softWrap: false,

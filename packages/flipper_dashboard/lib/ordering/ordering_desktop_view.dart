@@ -32,7 +32,9 @@ import 'package:stacked_services/stacked_services.dart';
 class OrderingDesktopView extends HookConsumerWidget {
   const OrderingDesktopView(this.transaction, {super.key});
 
-  final ITransaction transaction;
+  /// The pending purchase cart; null while it is still loading. Nothing here
+  /// waits for it: Place order resolves the cart when pressed.
+  final ITransaction? transaction;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -112,7 +114,7 @@ class _OrderingWorkspace extends HookConsumerWidget {
     required this.searchFocusNode,
   });
 
-  final ITransaction transaction;
+  final ITransaction? transaction;
   final Branch supplier;
   final OrderingViewModel model;
   final TextEditingController searchController;
