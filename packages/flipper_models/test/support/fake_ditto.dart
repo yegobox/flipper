@@ -324,8 +324,8 @@ class FakeDittoStore {
 }
 
 /// Predicate grammar: conjunctions of terms, where a term is
-/// `field = :param`, `field = 'literal'`, `field IN (…)`, `field IS NOT NULL`,
-/// or a parenthesised `a OR b`.
+/// `field = :param`, `field = 'literal'`, `field != …`, `field > <number>`,
+/// `field IN (…)`, `field IS NOT NULL`, or a parenthesised `a OR b`.
 abstract final class _Where {
   static bool matches(
     String? clause,
@@ -370,6 +370,7 @@ abstract final class _Where {
   );
   static final _eq = RegExp(r'^(\w+)\s*=\s*(.+)$');
   static final _ne = RegExp(r'^(\w+)\s*!=\s*(.+)$');
+  static final _gt = RegExp(r'^(\w+)\s*>\s*(.+)$');
 
   static bool _term(
     String clause,
@@ -395,6 +396,13 @@ abstract final class _Where {
     final ne = _ne.firstMatch(term);
     if (ne != null) {
       return !_same(doc[ne.group(1)!], value(ne.group(2)!.trim(), args));
+    }
+
+    final gt = _gt.firstMatch(term);
+    if (gt != null) {
+      final field = num.tryParse('${doc[gt.group(1)!]}');
+      final bound = num.tryParse('${value(gt.group(2)!.trim(), args)}');
+      return field != null && bound != null && field > bound;
     }
 
     final eq = _eq.firstMatch(term);
