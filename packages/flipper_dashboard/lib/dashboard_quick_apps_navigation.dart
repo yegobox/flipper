@@ -24,6 +24,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stacked_services/stacked_services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:flipper_dashboard/features/transfer_handover/driver_deliveries_screen.dart';
 
 /// A second tap inside this window is a double tap, not a new request.
 const Duration _dashboardNavDoubleTapWindow = Duration(milliseconds: 600);
@@ -146,6 +147,13 @@ Future<void> navigateToDashboardAppPage({
       break;
     case 'Orders':
       await routerService.navigateTo(InventoryRequestMobileViewRoute());
+      break;
+    case 'Deliveries':
+      await nav?.push(
+        MaterialPageRoute<void>(
+          builder: (context) => const DriverDeliveriesScreen(),
+        ),
+      );
       break;
     case 'Purchases':
       // Supplier purchases (RRA + manually recorded, incl. bought on credit).

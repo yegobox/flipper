@@ -6016,6 +6016,312 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       'La synchro EBM échoue encore. Elle sera relancée plus tard.';
 
   @override
+  String get deliveryStageReady => 'Prêt à récupérer';
+
+  @override
+  String get deliveryStageOnTheWay => 'En route';
+
+  @override
+  String get deliveryStageDelivered => 'Livré';
+
+  @override
+  String get dashboardAppDeliveries => 'Livraisons';
+
+  @override
+  String get myDeliveriesTitle => 'Mes livraisons';
+
+  @override
+  String myDeliveriesActiveCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count à livrer',
+      one: '1 à livrer',
+      zero: 'Rien à livrer',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get myDeliveriesActive => 'À livrer';
+
+  @override
+  String get myDeliveriesDoneToday => 'Livré aujourd\'hui';
+
+  @override
+  String get myDeliveriesEmptyTitle => 'Aucune livraison';
+
+  @override
+  String get myDeliveriesEmptyBody =>
+      'Quand une succursale envoie du stock avec vous comme chauffeur, il apparaît ici.';
+
+  @override
+  String deliveryItemsSummary(int lines, int units) {
+    String _temp0 = intl.Intl.pluralLogic(
+      lines,
+      locale: localeName,
+      other: '$lines articles',
+      one: '1 article',
+    );
+    return '$_temp0 · $units unités';
+  }
+
+  @override
+  String get deliveryDetailTitle => 'Livraison';
+
+  @override
+  String get deliveryNotFound => 'Cette livraison ne vous est plus attribuée.';
+
+  @override
+  String get deliverTo => 'Livrer à';
+
+  @override
+  String deliveryPickedUpAt(String time) {
+    return 'Récupéré à $time';
+  }
+
+  @override
+  String get deliveryItems => 'Articles';
+
+  @override
+  String get deliveryStart => 'Commencer la livraison';
+
+  @override
+  String get deliveryHandOver => 'Remettre';
+
+  @override
+  String get handoverUnavailable =>
+      'Ce transfert n\'a pas de code de remise. Demandez à l\'expéditeur de le renvoyer avec vous comme chauffeur.';
+
+  @override
+  String handoverShowTo(String branch) {
+    return 'Montrez ceci à $branch';
+  }
+
+  @override
+  String get handoverShowHint =>
+      'Ils le scannent dans Réceptionner, ou saisissent le code.';
+
+  @override
+  String handoverCodeChangesIn(int seconds) {
+    return 'Nouveau code dans $seconds s';
+  }
+
+  @override
+  String get handoverWaitingForReceiver =>
+      'En attente de la confirmation de la succursale…';
+
+  @override
+  String get handoverDoneTitle => 'Remis';
+
+  @override
+  String handoverDoneSubtitle(String branch, String time) {
+    return '$branch · $time';
+  }
+
+  @override
+  String get receiveDriverTitle => 'Confirmez le chauffeur';
+
+  @override
+  String get receiveCountTitle => 'Comptez ce qui est arrivé';
+
+  @override
+  String receiveStepOf(int step, int steps, String branch) {
+    return 'Étape $step sur $steps · de $branch';
+  }
+
+  @override
+  String receiveFrom(String branch) {
+    return 'De $branch';
+  }
+
+  @override
+  String get handoverTheDriver => 'le chauffeur';
+
+  @override
+  String handoverScanTitle(String name) {
+    return 'Scannez le code de $name';
+  }
+
+  @override
+  String handoverScanHint(String name) {
+    return '$name l\'ouvre dans Remettre.';
+  }
+
+  @override
+  String get handoverTypeCode => 'Saisir le code';
+
+  @override
+  String get handoverDriverCannot => 'Le chauffeur ne peut pas remettre';
+
+  @override
+  String get handoverCameraOff =>
+      'La caméra est désactivée. Saisissez le code.';
+
+  @override
+  String get handoverDeliveredBy => 'Livré par';
+
+  @override
+  String get handoverErrorWrongTransfer =>
+      'Ce code concerne un autre transfert.';
+
+  @override
+  String get handoverErrorWrongDriver => 'Ce code vient d\'un autre chauffeur.';
+
+  @override
+  String get handoverErrorExpired =>
+      'Code refusé. Scannez ou saisissez le code actuel du téléphone du livreur.';
+
+  @override
+  String get handoverErrorInvalid => 'Ce n\'est pas un code de remise.';
+
+  @override
+  String get handoverAckFailed => 'Pas encore enregistré sur votre téléphone.';
+
+  @override
+  String get dispatchDriversFailed => 'Impossible de charger le personnel.';
+
+  @override
+  String get transferCartChanged =>
+      'Le panier a changé pendant votre choix. Vérifiez-le et renvoyez.';
+
+  @override
+  String get receivedPendingTitle => 'Réceptionné, stock en attente';
+
+  @override
+  String get receivedPendingHint =>
+      'Certaines lignes sont enregistrées mais pas encore en stock. Elles seront ajoutées à la prochaine ouverture des Commandes.';
+
+  @override
+  String handoverErrorTooMany(int seconds) {
+    return 'Trop de codes erronés. Réessayez dans $seconds s.';
+  }
+
+  @override
+  String get handoverTypeCodeTitle => 'Saisissez le code';
+
+  @override
+  String handoverTypeCodeHint(String name) {
+    return 'Les 6 chiffres sur le téléphone de $name';
+  }
+
+  @override
+  String get handoverTypeCodeFooter => 'Il change toutes les 30 secondes.';
+
+  @override
+  String get handoverOverrideTitle => 'Passer la remise';
+
+  @override
+  String get handoverOverrideHint =>
+      'Enregistré sur le transfert avec votre nom.';
+
+  @override
+  String get handoverReasonPhoneDead => 'Téléphone déchargé';
+
+  @override
+  String get handoverReasonPhoneLost => 'Téléphone perdu';
+
+  @override
+  String get handoverReasonNoApp => 'Pas de Flipper sur le téléphone';
+
+  @override
+  String get handoverReasonOther => 'Autre';
+
+  @override
+  String get handoverOverrideConfirm => 'Passer et compter';
+
+  @override
+  String receiveArrivedOf(int arrived, int sent) {
+    return '$arrived sur $sent arrivés';
+  }
+
+  @override
+  String get receiveAllArrivedHint => 'Tout ce qui a été envoyé est arrivé.';
+
+  @override
+  String get receiveAllArrived => 'Tout est arrivé';
+
+  @override
+  String receiveLineLost(int count) {
+    return '$count perdu(s)';
+  }
+
+  @override
+  String receiveLess(String name) {
+    return 'Un $name de moins';
+  }
+
+  @override
+  String receiveMore(String name) {
+    return 'Un $name de plus';
+  }
+
+  @override
+  String receiveConfirmItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Confirmer $count articles',
+      one: 'Confirmer 1 article',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get receiveConfirmNothing => 'Confirmer que rien n\'est arrivé';
+
+  @override
+  String get receiveSetCount => 'Valider';
+
+  @override
+  String get receivedTitle => 'Stock réceptionné';
+
+  @override
+  String receivedSubtitle(String branch, String time) {
+    return 'De $branch · $time';
+  }
+
+  @override
+  String get receivedArrived => 'Arrivé';
+
+  @override
+  String get receivedNoDriver => 'Aucun chauffeur';
+
+  @override
+  String receivedHandoverSkipped(String driver, String reason) {
+    return '$driver · passé ($reason)';
+  }
+
+  @override
+  String dispatchTitle(String branch) {
+    return 'Envoyer à $branch';
+  }
+
+  @override
+  String get dispatchDriverLabel => 'Chauffeur';
+
+  @override
+  String get dispatchSearchDriver => 'Rechercher';
+
+  @override
+  String get dispatchNoDriver => 'Aucun chauffeur';
+
+  @override
+  String get dispatchNoDriverHint => 'La succursale confirme à l\'arrivée';
+
+  @override
+  String get dispatchNoDriversYet =>
+      'Donnez la permission Livreur dans Gestion des utilisateurs pour les voir ici.';
+
+  @override
+  String get dispatchSend => 'Envoyer';
+
+  @override
+  String dispatchSendWith(String name) {
+    return 'Envoyer avec $name';
+  }
+
+  @override
   String stockTransferSmsReceivedRef(String reference) {
     return 'Transfert #$reference';
   }

@@ -199,4 +199,32 @@ void main() {
     expect(forB.map((r) => r.id).toSet(), {'req-1', 'req-2'});
     expect(await sync.stockRequestsForBranch(branchId: ''), isEmpty);
   });
+
+  test('driver handover fields are read back', () async {
+    await sync.updateStockRequestFields(
+      requestId: 'req-1',
+      fields: {
+        'driverUserId': 'driver-1',
+        'driverName': 'Jean',
+        'driverAssignedAt': '2026-12-02T09:00:00.000Z',
+        'handoverSecret': 'c2VjcmV0',
+        'pickedUpAt': '2026-12-02T09:30:00.000Z',
+        'handoverAt': '2026-12-02T10:00:00.000Z',
+        'handoverMethod': 'qr',
+        'handedOverBy': 'driver-1',
+        'driverConfirmedAt': '2026-12-02T10:00:05.000Z',
+      },
+    );
+
+    final r = (await sync.requests(requestId: 'req-1')).single;
+    expect(r.driverUserId, 'driver-1');
+    expect(r.driverName, 'Jean');
+    expect(r.handoverSecret, 'c2VjcmV0');
+    expect(r.pickedUpAt, DateTime.utc(2026, 12, 2, 9, 30));
+    expect(r.handoverAt, DateTime.utc(2026, 12, 2, 10));
+    expect(r.handoverMethod, 'qr');
+    expect(r.handedOverBy, 'driver-1');
+    expect(r.driverConfirmedAt, isNotNull);
+    expect(r.handoverOverrideBy, isNull);
+  });
 }

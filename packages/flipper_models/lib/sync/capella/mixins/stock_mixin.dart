@@ -8,6 +8,7 @@ import 'package:flipper_models/sync/dql_for_sync_subscription.dart';
 import 'package:flipper_models/sync/keyed_sync_subscriptions.dart';
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
 import 'package:flipper_models/sync/utils/stock_qty_milli.dart';
+import 'package:flipper_models/sync/utils/inventory_request_doc.dart';
 import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_services/constants.dart';
@@ -814,9 +815,7 @@ mixin CapellaStockMixin implements StockInterface {
 
     return [
       for (final item in result.items)
-        _convertInventoryRequestFromDitto(
-          Map<String, dynamic>.from(item.value as Map),
-        ),
+        inventoryRequestFromDitto(Map<String, dynamic>.from(item.value as Map)),
     ];
   }
 
@@ -899,9 +898,7 @@ mixin CapellaStockMixin implements StockInterface {
       onChange: (QueryResult queryResult) => feed.emit(
         () => [
           for (final item in queryResult.items)
-            _convertInventoryRequestFromDitto(
-              Map<String, dynamic>.from(item.value),
-            ),
+            inventoryRequestFromDitto(Map<String, dynamic>.from(item.value)),
         ].where((r) => matchesTransferTab(r, filter)).take(limit).toList(),
       ),
     );
@@ -992,14 +989,76 @@ mixin CapellaStockMixin implements StockInterface {
       onChange: (QueryResult queryResult) => feed.emit(
         () => [
           for (final item in queryResult.items)
-            _convertInventoryRequestFromDitto(
-              Map<String, dynamic>.from(item.value),
-            ),
+            inventoryRequestFromDitto(Map<String, dynamic>.from(item.value)),
         ].where((r) => matchesTransferTab(r, filter)).take(limit).toList(),
       ),
     );
     feed.cancelObserver = observer.cancel;
 
+    return feed.stream;
+  }
+
+  @override
+  Stream<List<InventoryRequest>> requestsStreamForDriver({
+    required String driverUserId,
+    int limit = 50,
+  }) {
+    final ditto = dittoService.dittoInstance;
+    if (ditto == null || driverUserId.isEmpty) return Stream.value([]);
+
+    // A driver's deliveries, whichever branch the driver is signed into.
+    final query =
+        'SELECT * FROM stock_requests WHERE driverUserId = :driverUserId '
+        'ORDER BY createdAt DESC LIMIT $limit';
+    final arguments = {'driverUserId': driverUserId};
+    final prepared = prepareDqlSyncSubscription(query, arguments);
+    final SyncSubscription subscription = ditto.sync.registerSubscription(
+      prepared.dql,
+      arguments: prepared.arguments,
+    );
+    final feed = KeyedObserverFeed<InventoryRequest>(
+      cancelSubscription: subscription.cancel,
+      subscriptions: KeyedSyncSubscriptions((branchId) {
+        final preparedBranch = prepareDqlSyncSubscription(
+          'SELECT * FROM branches WHERE _id = :id',
+          {'id': branchId},
+        );
+        return ditto.sync
+            .registerSubscription(
+              preparedBranch.dql,
+              arguments: preparedBranch.arguments,
+            )
+            .cancel;
+      }),
+      // Destination branch, for the delivery's headline.
+      keyOf: (request) => request.subBranchId,
+      resolve: (request, subBranchId) async {
+        final branchResult = await ditto.store.execute(
+          'SELECT * FROM branches WHERE _id = :id',
+          arguments: {'id': subBranchId},
+        );
+        if (branchResult.items.isNotEmpty) {
+          request.branch = Branch.fromMap(
+            Map<String, dynamic>.from(branchResult.items.first.value),
+          );
+        }
+      },
+      onError: (e) => talker.error('Error in driver deliveries stream: $e'),
+    );
+    final observer = registerTrackedObserver(
+      ditto: ditto,
+      name: 'stockRequestsDriver',
+      collection: 'stock_requests',
+      query: query,
+      arguments: arguments,
+      onChange: (QueryResult queryResult) => feed.emit(
+        () => [
+          for (final item in queryResult.items)
+            inventoryRequestFromDitto(Map<String, dynamic>.from(item.value)),
+        ],
+      ),
+    );
+    feed.cancelObserver = observer.cancel;
     return feed.stream;
   }
 
@@ -1038,9 +1097,8 @@ mixin CapellaStockMixin implements StockInterface {
 
     var converted = result.items
         .map(
-          (item) => _convertInventoryRequestFromDitto(
-            Map<String, dynamic>.from(item.value),
-          ),
+          (item) =>
+              inventoryRequestFromDitto(Map<String, dynamic>.from(item.value)),
         )
         .where((r) => matchesTransferTab(r, status))
         .toList();
@@ -1097,83 +1155,6 @@ mixin CapellaStockMixin implements StockInterface {
     }
 
     return requests;
-  }
-
-  InventoryRequest _convertInventoryRequestFromDitto(
-    Map<String, dynamic> data,
-  ) {
-    // Parse transactionItems from embedded data
-    List<TransactionItem>? items;
-    if (data['transactionItems'] != null) {
-      if (data['transactionItems'] is List) {
-        talker.info(
-          'Parsing ${data['transactionItems'].length} embedded items for Request ${data['_id']}',
-        );
-        try {
-          items = (data['transactionItems'] as List).map((itemData) {
-            final itemMap = Map<String, dynamic>.from(itemData);
-            return TransactionItem(
-              id: itemMap['id'],
-              name: itemMap['name'],
-              qty: (itemMap['qty'] as num?)?.toDouble() ?? 0.0,
-              price: (itemMap['price'] as num?)?.toDouble() ?? 0.0,
-              discount: (itemMap['discount'] as num?)?.toDouble() ?? 0.0,
-              prc: (itemMap['prc'] as num?)?.toDouble() ?? 0.0,
-              ttCatCd: itemMap['ttCatCd'],
-              quantityRequested:
-                  (itemMap['quantityRequested'] as num?)?.toInt() ?? 0,
-              quantityApproved:
-                  (itemMap['quantityApproved'] as num?)?.toInt() ?? 0,
-              quantityShipped:
-                  (itemMap['quantityShipped'] as num?)?.toInt() ?? 0,
-              transactionId: itemMap['transactionId'],
-              variantId: itemMap['variantId'],
-              inventoryRequestId: itemMap['inventoryRequestId'],
-            );
-          }).toList();
-        } catch (e) {
-          talker.error('Error parsing embedded items: $e');
-        }
-      } else {
-        talker.error(
-          'transactionItems is not a List: ${data['transactionItems'].runtimeType}',
-        );
-      }
-    } else {
-      talker.warning('No transactionItems found in request ${data['_id']}');
-    }
-
-    return InventoryRequest(
-      id: data['_id'] ?? data['id'],
-      mainBranchId: data['mainBranchId'],
-      subBranchId: data['subBranchId'],
-      branchId: data['branchId'],
-      createdAt: data['createdAt'] != null
-          ? DateTime.tryParse(data['createdAt'])
-          : null,
-      status: data['status'],
-      deliveryDate: data['deliveryDate'] != null
-          ? DateTime.tryParse(data['deliveryDate'])
-          : null,
-      deliveryNote: data['deliveryNote'],
-      orderNote: data['orderNote'],
-      customerReceivedOrder: data['customerReceivedOrder'],
-      driverRequestDeliveryConfirmation:
-          data['driverRequestDeliveryConfirmation'],
-      driverId: data['driverId'],
-      updatedAt: data['updatedAt'] != null
-          ? DateTime.tryParse(data['updatedAt'])
-          : null,
-      itemCounts: data['itemCounts'],
-      bhfId: data['bhfId'],
-      tinNumber: data['tinNumber'],
-      financingId: data['financingId'],
-      transactionItems: items,
-      approvedBy: data['approvedBy'],
-      approvedAt: data['approvedAt'] != null
-          ? DateTime.tryParse(data['approvedAt'])
-          : null,
-    )..readTransferFields(data);
   }
 
   @override
@@ -1388,7 +1369,7 @@ mixin CapellaStockMixin implements StockInterface {
         arguments: {'branchId': branchId},
       );
       for (final item in result.items) {
-        final request = _convertInventoryRequestFromDitto(
+        final request = inventoryRequestFromDitto(
           Map<String, dynamic>.from(item.value as Map),
         );
         byId[request.id] = request;
