@@ -62,6 +62,7 @@ void main() {
         mainBranchId: any(named: 'mainBranchId'),
         subBranchId: any(named: 'subBranchId'),
         orderNote: any(named: 'orderNote'),
+        requestId: any(named: 'requestId'),
       ),
     ).thenAnswer((_) async => 'req-new');
   });
@@ -114,6 +115,7 @@ void main() {
           mainBranchId: 'B',
           subBranchId: 'A',
           orderNote: 'before noon',
+          requestId: any(named: 'requestId'),
         ),
       )..called(1);
       final items = call.captured.single as List<TransactionItem>;
@@ -150,20 +152,24 @@ void main() {
           mainBranchId: 'B',
           subBranchId: 'A',
           orderNote: any(named: 'orderNote'),
+          requestId: any(named: 'requestId'),
         ),
       ).called(1);
     });
 
-    test('a failed send can be tried again', () async {
+    test('a failed send can be tried again, as the same request', () async {
       var calls = 0;
+      final ids = <String?>[];
       when(
         () => capella.createStockRequest(
           any(),
           mainBranchId: any(named: 'mainBranchId'),
           subBranchId: any(named: 'subBranchId'),
           orderNote: any(named: 'orderNote'),
+          requestId: any(named: 'requestId'),
         ),
-      ).thenAnswer((_) async {
+      ).thenAnswer((inv) async {
+        ids.add(inv.namedArguments[#requestId] as String?);
         if (calls++ == 0) throw StateError('offline');
         return 'req-2';
       });
@@ -174,6 +180,9 @@ void main() {
       await expectLater(send(), throwsStateError);
       expect(await send(), 'req-2');
       expect(calls, 2);
+      // The retry upserts the first try's request if that one did land.
+      expect(ids, [d.requestId, d.requestId]);
+      expect(RequestStockDraft().requestId, isNot(d.requestId));
     });
 
     test('a line asks for at most kMaxRequestQty', () {
@@ -279,6 +288,7 @@ void main() {
           mainBranchId: 'B',
           subBranchId: 'A',
           orderNote: 'For the weekend',
+          requestId: any(named: 'requestId'),
         ),
       )..called(1);
       final items = call.captured.single as List<TransactionItem>;
@@ -316,6 +326,7 @@ void main() {
           mainBranchId: any(named: 'mainBranchId'),
           subBranchId: any(named: 'subBranchId'),
           orderNote: any(named: 'orderNote'),
+          requestId: any(named: 'requestId'),
         ),
       );
     });
@@ -327,6 +338,7 @@ void main() {
           mainBranchId: any(named: 'mainBranchId'),
           subBranchId: any(named: 'subBranchId'),
           orderNote: any(named: 'orderNote'),
+          requestId: any(named: 'requestId'),
         ),
       ).thenThrow(Exception('offline'));
       bool? sent;

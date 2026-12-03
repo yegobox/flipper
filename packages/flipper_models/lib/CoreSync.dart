@@ -3048,6 +3048,7 @@ class CoreSync extends AiStrategyImpl
     String? deliveryNote,
     String? orderNote,
     String? financingId,
+    String? requestId,
   }) {
     throw UnimplementedError();
   }

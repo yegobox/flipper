@@ -43,9 +43,13 @@ mixin CapellaStockMixin implements StockInterface {
     String? deliveryNote,
     String? orderNote,
     String? financingId,
+    String? requestId,
   }) async {
     try {
-      final String requestId = const Uuid().v4();
+      // A caller that may send the same request twice (a retry after a
+      // failure) passes its own id: the write below is an upsert, so the
+      // second send updates the request instead of making a duplicate.
+      final String id = requestId ?? const Uuid().v4();
       final String? bhfId = await ProxyService.box.bhfId();
       int? tin = await effectiveTin(branchId: ProxyService.box.getBranchId()!);
 
@@ -73,7 +77,7 @@ mixin CapellaStockMixin implements StockInterface {
       // await repository.upsert(financing);
 
       final InventoryRequest request = InventoryRequest(
-        id: requestId,
+        id: id,
         mainBranchId: mainBranchId,
         subBranchId: subBranchId,
         financing: financing,
@@ -89,7 +93,7 @@ mixin CapellaStockMixin implements StockInterface {
         financingId: financingId,
         itemCounts: items.length,
         transactionItems: items
-            .map((item) => item.copyWith(inventoryRequestId: requestId))
+            .map((item) => item.copyWith(inventoryRequestId: id))
             .toList(),
       );
 
@@ -158,7 +162,7 @@ mixin CapellaStockMixin implements StockInterface {
           'quantityApproved = :quantityApproved '
           'WHERE _id = :id OR id = :id',
           arguments: {
-            'requestId': requestId,
+            'requestId': id,
             'quantityRequested': qtyRequested,
             'quantityApproved': item.quantityApproved ?? 0,
             'id': item.id,
@@ -166,7 +170,7 @@ mixin CapellaStockMixin implements StockInterface {
         );
       }
 
-      return requestId;
+      return id;
     } catch (e) {
       talker.error('Error in createStockRequest: $e');
       rethrow;

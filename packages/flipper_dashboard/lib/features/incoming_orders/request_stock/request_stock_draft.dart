@@ -102,6 +102,11 @@ class RequestStockDraft extends ChangeNotifier {
 
   Future<String>? _sent;
 
+  /// Chosen once per draft and sent with every try: a retry after a send
+  /// that failed late (the request written, the reply lost) updates that
+  /// request instead of adding a second one.
+  final String requestId = const Uuid().v4();
+
   Future<String> _post({
     required DatabaseSyncInterface store,
     required String supplierBranchId,
@@ -120,6 +125,7 @@ class RequestStockDraft extends ChangeNotifier {
       mainBranchId: supplierBranchId,
       subBranchId: requesterBranchId,
       orderNote: trimmed == null || trimmed.isEmpty ? null : trimmed,
+      requestId: requestId,
     );
   }
 }

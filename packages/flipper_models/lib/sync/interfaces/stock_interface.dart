@@ -77,6 +77,7 @@ abstract class StockInterface {
     String? deliveryNote,
     String? orderNote,
     String? financingId,
+    String? requestId,
   });
   FutureOr<void> updateStockRequest({
     required String stockRequestId,
