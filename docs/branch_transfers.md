@@ -21,6 +21,12 @@ and no invoice number.
   sender and `subBranchId` = the requester, status `pending`. The sender
   approves it from Orders → Incoming (one request, or several with Bulk
   Approve). Bulk Approve runs the same approval.
+- **Request stock (phone).** Orders → *Request stock*: pick the branch, add
+  products from its catalogue (`productFromSupplier`, with its stock on hand)
+  with steppers, review, add a note, send. `RequestStockDraft.send` builds the
+  lines in memory (the supplier's variant ids, nothing approved) and calls the
+  same `createStockRequest`; it does not use the POS ordering cart. The sent
+  request shows under Waiting, and for the sender under Needs you → To approve.
 - **POS transfer (push).** Desktop `QuickSellingView` or mobile
   `mpos_branch_transfer`: `BranchTransferService.confirmBranchTransfer` creates
   the request and dispatches it straight away. The receiver still confirms

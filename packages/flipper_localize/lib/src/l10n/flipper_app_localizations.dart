@@ -27098,6 +27098,96 @@ abstract class FlipperAppLocalizations {
   /// **'No finished orders yet'**
   String get ordersNothingDone;
 
+  /// Phone Orders: button that starts a stock request to another branch
+  ///
+  /// In en, this message translates to:
+  /// **'Request stock'**
+  String get requestStockAction;
+
+  /// Request stock, step 1 title: pick the branch to ask
+  ///
+  /// In en, this message translates to:
+  /// **'Request stock from'**
+  String get requestStockFromTitle;
+
+  /// Request stock: step counter under the title
+  ///
+  /// In en, this message translates to:
+  /// **'Step {step} of 3'**
+  String requestStockStep(int step);
+
+  /// Request stock: the other branch has none of this product
+  ///
+  /// In en, this message translates to:
+  /// **'None in stock'**
+  String get requestStockNoneInStock;
+
+  /// Request stock: add a product to the request
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get requestStockAdd;
+
+  /// Request stock: button and title of the review step
+  ///
+  /// In en, this message translates to:
+  /// **'Review request'**
+  String get requestStockReview;
+
+  /// Request stock: optional note field for the branch asked
+  ///
+  /// In en, this message translates to:
+  /// **'Note for {branch} (optional)'**
+  String requestStockNoteHint(String branch);
+
+  /// Request stock: send the request
+  ///
+  /// In en, this message translates to:
+  /// **'Send request'**
+  String get requestStockSend;
+
+  /// Request stock: confirmation headline
+  ///
+  /// In en, this message translates to:
+  /// **'Request sent to {branch}'**
+  String requestStockSent(String branch);
+
+  /// Request stock: confirmation, where the request now waits
+  ///
+  /// In en, this message translates to:
+  /// **'It waits under Waiting until {branch} approves it.'**
+  String requestStockSentHint(String branch);
+
+  /// Request stock: catalogue search found nothing
+  ///
+  /// In en, this message translates to:
+  /// **'No products found'**
+  String get requestStockNoProducts;
+
+  /// Request stock: sending failed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not send the request. Try again.'**
+  String get requestStockFailed;
+
+  /// Request stock: leaving with products picked
+  ///
+  /// In en, this message translates to:
+  /// **'Discard this request?'**
+  String get requestStockDiscard;
+
+  /// Request stock: confirm leaving without sending
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get requestStockDiscardYes;
+
+  /// Request stock: stay on the request
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get requestStockKeep;
+
   /// No description provided for @incomingOrdersOutgoing.
   ///
   /// In en, this message translates to:

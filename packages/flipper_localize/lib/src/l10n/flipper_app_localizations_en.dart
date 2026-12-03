@@ -16377,6 +16377,59 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get ordersNothingDone => 'No finished orders yet';
 
   @override
+  String get requestStockAction => 'Request stock';
+
+  @override
+  String get requestStockFromTitle => 'Request stock from';
+
+  @override
+  String requestStockStep(int step) {
+    return 'Step $step of 3';
+  }
+
+  @override
+  String get requestStockNoneInStock => 'None in stock';
+
+  @override
+  String get requestStockAdd => 'Add';
+
+  @override
+  String get requestStockReview => 'Review request';
+
+  @override
+  String requestStockNoteHint(String branch) {
+    return 'Note for $branch (optional)';
+  }
+
+  @override
+  String get requestStockSend => 'Send request';
+
+  @override
+  String requestStockSent(String branch) {
+    return 'Request sent to $branch';
+  }
+
+  @override
+  String requestStockSentHint(String branch) {
+    return 'It waits under Waiting until $branch approves it.';
+  }
+
+  @override
+  String get requestStockNoProducts => 'No products found';
+
+  @override
+  String get requestStockFailed => 'Could not send the request. Try again.';
+
+  @override
+  String get requestStockDiscard => 'Discard this request?';
+
+  @override
+  String get requestStockDiscardYes => 'Discard';
+
+  @override
+  String get requestStockKeep => 'Keep editing';
+
+  @override
   String get incomingOrdersOutgoing => 'Outgoing';
 
   @override
