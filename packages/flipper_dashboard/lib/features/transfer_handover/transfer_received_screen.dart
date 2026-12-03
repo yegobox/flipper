@@ -86,6 +86,9 @@ class _TransferReceivedScreenState extends ConsumerState<TransferReceivedScreen>
     } else {
       deliveredBy = driver ?? '';
     }
+    // Some lines' stock is not in yet: their claims are saved and the receipt
+    // sweep adds them. Not "done" until then, so no green check.
+    final pending = widget.result.failedLines > 0;
 
     return Scaffold(
       backgroundColor: MposTokens.bg,
@@ -98,10 +101,25 @@ class _TransferReceivedScreenState extends ConsumerState<TransferReceivedScreen>
                 child: Column(
                   children: [
                     const SizedBox(height: 56),
-                    const HandoverCheckBadge(),
+                    if (pending)
+                      Container(
+                        width: 84,
+                        height: 84,
+                        decoration: const BoxDecoration(
+                          color: MposTokens.warnTint,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.schedule_rounded,
+                          size: 44,
+                          color: MposTokens.warnAmber,
+                        ),
+                      )
+                    else
+                      const HandoverCheckBadge(),
                     const SizedBox(height: 20),
                     Text(
-                      l10n.receivedTitle,
+                      pending ? l10n.receivedPendingTitle : l10n.receivedTitle,
                       style: const TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w800,
@@ -118,6 +136,17 @@ class _TransferReceivedScreenState extends ConsumerState<TransferReceivedScreen>
                         color: PosTokens.ink3,
                       ),
                     ),
+                    if (pending) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        l10n.receivedPendingHint,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          color: MposTokens.warnAmber,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 24),
                     FadeTransition(
                       opacity: _fade,

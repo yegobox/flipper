@@ -237,19 +237,24 @@ class _CodeEntryState extends State<_CodeEntry>
                   child: child,
                 );
               },
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var i = 0; i < 6; i++) ...[
-                    if (i == 3) const SizedBox(width: 14),
-                    if (i > 0 && i != 3) const SizedBox(width: 8),
-                    _CodeBox(
-                      digit: i < digits.length ? digits[i] : '',
-                      active: i == digits.length,
-                      error: _error != null,
-                    ),
+              // 310 px of boxes and gaps: shrink to fit a narrow phone
+              // (320 px less the sheet's padding) rather than overflow.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < 6; i++) ...[
+                      if (i == 3) const SizedBox(width: 14),
+                      if (i > 0 && i != 3) const SizedBox(width: 8),
+                      _CodeBox(
+                        digit: i < digits.length ? digits[i] : '',
+                        active: i == digits.length,
+                        error: _error != null,
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

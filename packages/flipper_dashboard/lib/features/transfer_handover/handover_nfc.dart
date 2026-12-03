@@ -84,8 +84,8 @@ abstract class HandoverNfcCard {
 
   /// The payload to answer with until [validUntil]; the service answers
   /// nothing after that, so a backgrounded screen never hands out a stale
-  /// code.
-  Future<void> show(String payload, DateTime validUntil);
+  /// code. False when the card did not take it (the caller tries again).
+  Future<bool> show(String payload, DateTime validUntil);
 
   /// Stop answering.
   Future<void> clear();
@@ -113,17 +113,19 @@ class MethodChannelHandoverNfcCard implements HandoverNfcCard {
   }
 
   @override
-  Future<void> show(String payload, DateTime validUntil) async {
-    if (!_android) return;
+  Future<bool> show(String payload, DateTime validUntil) async {
+    if (!_android) return false;
     try {
       await _channel.invokeMethod<void>('show', {
         'payload': payload,
         'validUntil': validUntil.millisecondsSinceEpoch,
       });
+      return true;
     } on PlatformException {
       // Tap is a convenience; the QR still works.
+      return false;
     } on MissingPluginException {
-      // Same.
+      return false;
     }
   }
 
@@ -160,9 +162,44 @@ class HandoverNfcRead extends HandoverNfcEvent {
   final String payload;
 }
 
-/// The phones parted too soon, or the other phone is not handing over.
+/// The phones parted mid-read: holding them together longer fixes it.
 class HandoverNfcFailed extends HandoverNfcEvent {
   const HandoverNfcFailed();
+}
+
+/// The driver's phone answered but has no current code (`69 85`): its Hand
+/// over screen is closed or was in the background too long. Holding on
+/// longer will not help; reopening Hand over will.
+class HandoverNfcNotReady extends HandoverNfcEvent {
+  const HandoverNfcNotReady();
+}
+
+/// Not a handover phone (a bank or transit card, another app's card, a tag
+/// that is not ISO-DEP). Nothing to tell the receiver.
+class HandoverNfcIgnored extends HandoverNfcEvent {
+  const HandoverNfcIgnored();
+}
+
+/// What one answer from the other phone means: a payload, a driver phone
+/// with no current code, or not ours. Null when our AID was selected but
+/// came back empty, so the reader asks again with GET DATA.
+HandoverNfcEvent? handoverNfcAnswer(Uint8List data, int sw1, int sw2) {
+  if (sw1 == 0x90 && sw2 == 0x00) {
+    final payload = handoverPayloadFromData(data, sw1, sw2);
+    return payload == null ? null : HandoverNfcRead(payload);
+  }
+  if (sw1 == 0x69 && sw2 == 0x85) return const HandoverNfcNotReady();
+  return const HandoverNfcIgnored();
+}
+
+/// [handoverNfcAnswer] for a whole response (status words at the end).
+HandoverNfcEvent? handoverNfcAnswerFromResponse(Uint8List response) {
+  if (response.length < 2) return const HandoverNfcIgnored();
+  return handoverNfcAnswer(
+    Uint8List.sublistView(response, 0, response.length - 2),
+    response[response.length - 2],
+    response[response.length - 1],
+  );
 }
 
 /// How the receiver starts a read.
@@ -226,16 +263,11 @@ class PluginHandoverNfcReader implements HandoverNfcReader {
         onSessionErrorIos: (_) => _running = false,
         onDiscovered: (tag) async {
           onEvent(const HandoverNfcTouched());
-          final payload = await _read(tag);
-          onEvent(
-            payload == null
-                ? const HandoverNfcFailed()
-                : HandoverNfcRead(payload),
-          );
-          if (defaultTargetPlatform == TargetPlatform.iOS) {
-            if (payload == null) {
-              await NfcManagerIos.instance.tagSessionRestartPolling();
-            }
+          final outcome = await _read(tag);
+          onEvent(outcome);
+          if (defaultTargetPlatform == TargetPlatform.iOS &&
+              outcome is! HandoverNfcRead) {
+            await NfcManagerIos.instance.tagSessionRestartPolling();
           }
         },
       );
@@ -244,18 +276,21 @@ class PluginHandoverNfcReader implements HandoverNfcReader {
     }
   }
 
-  Future<String?> _read(NfcTag tag) async {
+  /// SELECT, then GET DATA only if our AID was selected without data. A
+  /// read that throws means the phones parted; anything that is not our
+  /// card is ignored.
+  Future<HandoverNfcEvent> _read(NfcTag tag) async {
     try {
       final android = IsoDepAndroid.from(tag);
       if (android != null) {
         await android.setTimeout(2000);
-        final selected = handoverPayloadFromResponse(
-          await android.transceive(handoverSelectApdu()),
-        );
-        return selected ??
-            handoverPayloadFromResponse(
+        return handoverNfcAnswerFromResponse(
+              await android.transceive(handoverSelectApdu()),
+            ) ??
+            handoverNfcAnswerFromResponse(
               await android.transceive(handoverGetDataApdu),
-            );
+            ) ??
+            const HandoverNfcIgnored();
       }
       final ios = Iso7816Ios.from(tag);
       if (ios != null) {
@@ -263,18 +298,20 @@ class PluginHandoverNfcReader implements HandoverNfcReader {
         // to get its answer, then fall back to GET DATA.
         for (final apdu in [handoverSelectApdu(), handoverGetDataApdu]) {
           final r = await ios.sendCommandRaw(data: apdu);
-          final payload = handoverPayloadFromData(
+          final outcome = handoverNfcAnswer(
             r.payload,
             r.statusWord1,
             r.statusWord2,
           );
-          if (payload != null) return payload;
+          if (outcome != null) return outcome;
         }
+        return const HandoverNfcIgnored();
       }
     } catch (_) {
-      // Moved apart mid-read, or not our card.
+      // Moved apart mid-read.
+      return const HandoverNfcFailed();
     }
-    return null;
+    return const HandoverNfcIgnored();
   }
 
   @override

@@ -6169,7 +6169,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get handoverErrorWrongDriver => 'Ce code vient d\'un autre chauffeur.';
 
   @override
-  String get handoverErrorExpired => 'Ce code a changé. Scannez le nouveau.';
+  String get handoverErrorExpired =>
+      'Code refusé. Scannez ou saisissez le code actuel du téléphone du livreur.';
 
   @override
   String get handoverErrorInvalid => 'Ce n\'est pas un code de remise.';
@@ -6187,11 +6188,30 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       'Lecture impossible. Gardez les téléphones l\'un contre l\'autre un peu plus longtemps.';
 
   @override
+  String get handoverNfcDriverNotReady =>
+      'Le téléphone du chauffeur ne remet rien. Demandez-lui de rouvrir « Remettre ».';
+
+  @override
   String get handoverNfcTapPhones => 'Toucher les téléphones';
 
   @override
   String get handoverNfcIosAlert =>
       'Placez le haut de cet iPhone contre le dos du téléphone du chauffeur.';
+  String get handoverAckFailed => 'Pas encore enregistré sur votre téléphone.';
+
+  @override
+  String get dispatchDriversFailed => 'Impossible de charger le personnel.';
+
+  @override
+  String get transferCartChanged =>
+      'Le panier a changé pendant votre choix. Vérifiez-le et renvoyez.';
+
+  @override
+  String get receivedPendingTitle => 'Réceptionné, stock en attente';
+
+  @override
+  String get receivedPendingHint =>
+      'Certaines lignes sont enregistrées mais pas encore en stock. Elles seront ajoutées à la prochaine ouverture des Commandes.';
 
   @override
   String handoverErrorTooMany(int seconds) {
@@ -6312,7 +6332,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get dispatchNoDriversYet =>
-      'Donnez la permission Chauffeur dans Gestion des utilisateurs pour les voir ici.';
+      'Donnez la permission Livreur dans Gestion des utilisateurs pour les voir ici.';
 
   @override
   String get dispatchSend => 'Envoyer';
@@ -18564,6 +18584,10 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   @override
   String get orderingCartEmptyAddProduct =>
       'Le panier est vide — ajoutez un produit avant de commander.';
+
+  @override
+  String get orderingCartStillSaving =>
+      'Le panier est encore en cours d\'enregistrement. Réessayez dans un instant.';
 
   @override
   String get createCategoryTitle => 'Créer une catégorie';

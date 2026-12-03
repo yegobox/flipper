@@ -37,6 +37,38 @@ void main() {
       );
     });
 
+    test('an answer says what the tap was', () {
+      final payload = _bytes([...'flipper-handover:v1:x'.codeUnits]);
+      expect(
+        handoverNfcAnswer(payload, 0x90, 0x00),
+        isA<HandoverNfcRead>().having(
+          (e) => e.payload,
+          'payload',
+          'flipper-handover:v1:x',
+        ),
+      );
+      // Selected, but empty: ask again with GET DATA.
+      expect(handoverNfcAnswer(_bytes([]), 0x90, 0x00), isNull);
+      // The driver's Hand over is closed or its code ran out.
+      expect(
+        handoverNfcAnswerFromResponse(_bytes([0x69, 0x85])),
+        isA<HandoverNfcNotReady>(),
+      );
+      // Another card's AID, an odd status, a short answer: not ours.
+      expect(
+        handoverNfcAnswerFromResponse(_bytes([0x6A, 0x82])),
+        isA<HandoverNfcIgnored>(),
+      );
+      expect(
+        handoverNfcAnswerFromResponse(_bytes([0x6D, 0x00])),
+        isA<HandoverNfcIgnored>(),
+      );
+      expect(
+        handoverNfcAnswerFromResponse(_bytes([0x90])),
+        isA<HandoverNfcIgnored>(),
+      );
+    });
+
     test('anything else reads as nothing', () {
       // Not ready (the driver's screen is closed or the code ran out).
       expect(handoverPayloadFromResponse(_bytes([0x69, 0x85])), isNull);
@@ -78,7 +110,7 @@ void main() {
 
       expect(await card.ready(), isTrue);
       final until = DateTime.utc(2026, 12, 3, 10, 0, 30);
-      await card.show('payload', until);
+      expect(await card.show('payload', until), isTrue);
       await card.clear();
 
       expect(calls.map((c) => c.method), ['ready', 'show', 'clear']);
@@ -94,7 +126,8 @@ void main() {
       answer = (_) => throw PlatformException(code: 'nfc');
 
       expect(await card.ready(), isFalse);
-      await card.show('payload', DateTime.now());
+      // Not taken, so the screen hands it over again.
+      expect(await card.show('payload', DateTime.now()), isFalse);
       await card.clear();
       expect(calls, hasLength(3));
     });

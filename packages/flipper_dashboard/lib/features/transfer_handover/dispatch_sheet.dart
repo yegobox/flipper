@@ -143,7 +143,31 @@ class _DispatchBodyState extends ConsumerState<_DispatchBody> {
                           selected: _driver?.userId == d.userId,
                           onTap: () => setState(() => _driver = d),
                         ),
-                      if (all.isEmpty && !drivers.isLoading)
+                      // A failed lookup is not an empty roster: say so and
+                      // offer it again. Sending without a driver still works.
+                      if (drivers.hasError && drivers.value == null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 4, 4, 8),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  l10n.dispatchDriversFailed,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: PosTokens.ink3,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    ref.invalidate(transferDriversProvider),
+                                child: Text(l10n.retry),
+                              ),
+                            ],
+                          ),
+                        )
+                      else if (all.isEmpty && !drivers.isLoading)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
                           child: Text(
