@@ -6546,6 +6546,7 @@
   "orderingPlacedDescription": "Oda yako imeshughulikiwa na kuthibitishwa.",
   "orderingPlacedSnack": "Oda imewekwa",
   "orderingCartEmptyAddProduct": "Kikapu ni tupu — ongeza bidhaa kabla ya kuagiza.",
+  "orderingCartStillSaving": "Kikapu bado kinahifadhiwa. Jaribu tena baada ya muda mfupi.",
   "createCategoryTitle": "Unda Kategoria",
   "createCategoryEnterName": "Weka Jina la Kategoria",
   "createCategoryNameHint": "Jina la Kategoria",

@@ -17944,6 +17944,10 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       'The cart is empty — add a product before ordering.';
 
   @override
+  String get orderingCartStillSaving =>
+      'The cart is still saving. Try again in a moment.';
+
+  @override
   String get createCategoryTitle => 'Create Category';
 
   @override

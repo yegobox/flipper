@@ -4953,6 +4953,7 @@
     "orderingPlacedDescription": "Votre commande a été traitée et confirmée.",
     "orderingPlacedSnack": "Commande passée avec succès",
     "orderingCartEmptyAddProduct": "Le panier est vide — ajoutez un produit avant de commander.",
+    "orderingCartStillSaving": "Le panier est encore en cours d'enregistrement. Réessayez dans un instant.",
     "createCategoryTitle": "Créer une catégorie",
     "createCategoryEnterName": "Saisissez le nom de la catégorie",
     "createCategoryNameHint": "Nom de la catégorie",
