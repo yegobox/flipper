@@ -40,11 +40,11 @@ Future<void> enterOrderingMode(
   ProviderContainer container,
   FutureOr<void> Function() open,
 ) async {
-  ProxyService.box.writeBool(key: 'isOrdering', value: true);
-  // Rebind the keepAlive cart providers to the purchase cart before the
-  // ordering screen builds (see [posCartIsExpenseProvider]).
-  syncPosCartIsExpenseContainer(container);
   try {
+    ProxyService.box.writeBool(key: 'isOrdering', value: true);
+    // Rebind the keepAlive cart providers to the purchase cart before the
+    // ordering screen builds (see [posCartIsExpenseProvider]).
+    syncPosCartIsExpenseContainer(container);
     await open();
   } catch (e) {
     debugPrint('Opening ordering failed: $e');
@@ -62,10 +62,12 @@ void leaveOrderingMode(ProviderContainer container) {
   syncPosCartIsExpenseContainer(container);
   if (container.read(previewingCart)) {
     // Deferred like the cart sync: this runs while the ordering screen
-    // unmounts, when providers must not change.
-    Future.microtask(
-      () => container.read(previewingCart.notifier).state = false,
-    );
+    // unmounts, when providers must not change. Ordering may have been
+    // entered again by then; its preview is left alone.
+    Future.microtask(() {
+      if (ProxyService.box.isOrdering() == true) return;
+      container.read(previewingCart.notifier).state = false;
+    });
   }
 }
 

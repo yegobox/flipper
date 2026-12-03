@@ -200,18 +200,32 @@ Future<Stock> applyDestinationStockDelta({
     Stock? after;
     late double newQty;
     late double newValue;
+    Object? appliedError;
+    StackTrace? appliedStack;
     try {
       await onApplied?.call(resolved.id);
-    } finally {
-      // The units are in either way: refresh `value` even when [onApplied]
-      // throws. Re-read so `value` and the returned Stock carry the merged
-      // counter rather than this device's estimate of it.
+    } catch (e, s) {
+      appliedError = e;
+      appliedStack = s;
+    }
+    // The units are in either way: refresh `value` even when [onApplied]
+    // threw. Re-read so `value` and the returned Stock carry the merged
+    // counter rather than this device's estimate of it.
+    try {
       after = await capella.getStockById(id: resolved.id);
       newQty = after?.currentStock ?? (base + approvedQuantity);
       newValue = newQty * unitPrice;
       // Metadata-only update: leaves currentStock / rsdQty (and the COUNTER)
       // alone.
       await capella.updateStock(stockId: resolved.id, value: newValue);
+    } catch (e, s) {
+      if (appliedError == null) rethrow;
+      // [onApplied]'s failure is the one the caller acts on (the credit is
+      // unrecorded); this one is only logged.
+      talker.error('Stock value refresh failed after onApplied failed', e, s);
+    }
+    if (appliedError != null) {
+      Error.throwWithStackTrace(appliedError, appliedStack!);
     }
     final out = after ?? resolved;
     out
