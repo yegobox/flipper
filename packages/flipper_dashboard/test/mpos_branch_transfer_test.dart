@@ -1,3 +1,4 @@
+import 'package:flipper_dashboard/features/transfer_handover/handover_providers.dart';
 import 'package:flipper_dashboard/widgets/mpos/mpos_branch_transfer.dart';
 import 'package:flipper_dashboard/providers/checkout_cart_mode_provider.dart';
 import 'package:flipper_localize/flipper_localize.dart';
@@ -145,5 +146,67 @@ void main() {
     await tester.pump();
     expect(transferButton().onPressed, isNotNull);
     expect(find.text('Transfer to Branch b2'), findsOneWidget);
+  });
+
+  testWidgets('Transfer stops before any write when the cart changed while '
+      'the driver sheet was open', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final l10n = FlipperL10n.current;
+    TransactionItem line(num qty) => TransactionItem(
+      id: 'line-1',
+      name: 'Tea',
+      qty: qty,
+      price: 60,
+      discount: 0,
+      prc: 60,
+      ttCatCd: 'B',
+    );
+    var cart = [line(2)];
+    late WidgetRef capturedRef;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          canSellProvider.overrideWithValue(true),
+          transferDriversProvider.overrideWith((ref) async => const []),
+          pinnedCartTakenOverIdProvider.overrideWithValue(null),
+          posCartPendingTransactionIdProvider(false).overrideWithValue('txn-1'),
+          posCartDisplayItemsProvider.overrideWith((ref) => cart),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates:
+              FlipperAppLocalizations.localizationsDelegates,
+          supportedLocales: FlipperAppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Consumer(
+              builder: (context, ref, _) {
+                capturedRef = ref;
+                return MposBranchTransferFooter(_sale(), 'b1', 1);
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    capturedRef.read(transferDestinationBranchProvider.notifier).state =
+        _branch('b2');
+    await tester.pump();
+
+    await tester.tap(find.text('Transfer to Branch b2'));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.dispatchTitle('Branch b2')), findsOneWidget);
+
+    // While the sheet waits, the line's quantity changes.
+    cart = [line(3)];
+    capturedRef.invalidate(posCartDisplayItemsProvider);
+    await tester.tap(find.byKey(const ValueKey('dispatch-send')));
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.transferCartChanged), findsOneWidget);
+    // Nothing was sent: the footer is not busy and offers Transfer again.
+    expect(find.text('Transfer to Branch b2'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
   });
 }

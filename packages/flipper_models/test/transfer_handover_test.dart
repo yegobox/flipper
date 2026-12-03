@@ -261,5 +261,35 @@ void main() {
       );
       expect(deliveryStage(_request(receivedAt: t0)), DeliveryStage.delivered);
     });
+
+    test('a reassigned transfer starts over for its new driver', () {
+      // Driver A picked up, handed over and it was received; then the rest
+      // was dispatched with driver B an hour later.
+      final reassigned = t0.add(const Duration(hours: 1));
+      final r = _request(pickedUpAt: t0, handoverAt: t0, receivedAt: t0)
+        ..driverAssignedAt = reassigned;
+      expect(transferHandedOver(r), isFalse);
+      expect(transferNeedsHandover(r), isTrue);
+      expect(deliveryStage(r), DeliveryStage.readyToPickUp);
+      expect(currentPickupAt(r), isNull, reason: "A's pickup, not B's");
+
+      // B picks up, then hands over.
+      r.pickedUpAt = reassigned.add(const Duration(minutes: 5));
+      expect(currentPickupAt(r), r.pickedUpAt);
+      expect(deliveryStage(r), DeliveryStage.onTheWay);
+      r.handoverAt = reassigned.add(const Duration(minutes: 30));
+      expect(transferHandedOver(r), isTrue);
+      expect(deliveryStage(r), DeliveryStage.delivered);
+
+      // A receipt under B's assignment is delivered too, handover or not.
+      final received = _request(receivedAt: reassigned)
+        ..driverAssignedAt = reassigned;
+      expect(deliveryStage(received), DeliveryStage.delivered);
+    });
+
+    test('no assignment time: any handover counts', () {
+      expect(transferHandedOver(_request()), isFalse);
+      expect(transferHandedOver(_request(handoverAt: t0)), isTrue);
+    });
   });
 }

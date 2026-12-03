@@ -155,7 +155,16 @@ Code: `flipper_models/lib/sync/utils/transfer_handover.dart`, screens in
   depends on the server's permission rules (not in this repo); check that on a
   real device first.
 - What it proves: the driver's phone was at the handover, or its code was
-  relayed within 30 seconds. It is a delivery record, not a fraud control.
+  relayed to the receiver soon after. The receiver accepts the current code and
+  the two before it (clock skew), so a relayed code passes for up to about 90
+  seconds after it first showed; a 30-second rotation is not a 30-second relay
+  limit. It is a delivery record, not a fraud control.
+- Reassigning: each dispatch with a driver stamps `driverAssignedAt` (in the
+  same write as `receiptRequired`, before any line's `quantityApproved`, so no
+  unit is receivable without that driver's handover). A handover, receipt or
+  pickup from before it belongs to the earlier dispatch: the new driver needs
+  their own handover and sees the delivery as not yet picked up
+  (`transferHandedOver`, `currentPickupAt`).
 - Desktop: the receiver types the 6 digits before the existing dialog; the
   manager skip is on phones.
 

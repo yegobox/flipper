@@ -65,6 +65,7 @@ import 'package:flipper_models/helperModels/talker.dart' as tv_talk;
 import 'package:flipper_services/customer_display/customer_display_service.dart';
 import 'package:flipper_services/digital_receipt_service.dart';
 import 'package:flipper_dashboard/features/transfer_handover/dispatch_sheet.dart';
+import 'package:flipper_dashboard/services/transfer_cart_guard.dart';
 
 /// Compact label for correlating QuickSellingView with [pendingTransactionStream] logs.
 String _qsvPendingLabel(AsyncValue<ITransaction> v) {
@@ -1408,6 +1409,12 @@ class _QuickSellingViewState extends ConsumerState<QuickSellingView>
       ),
     );
     if (choice == null || !mounted) return;
+    // The sheet waited on a person: stop before any write (stock request,
+    // stock, RRA) unless this till still holds the same cart.
+    if (!transferCartStillOurs(ref.read, transactionId: txn.id, items: items)) {
+      showErrorNotification(context, context.flipperL10n.transferCartChanged);
+      return;
+    }
 
     setState(() => _transferBusy = true);
     try {

@@ -6082,10 +6082,28 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       'This code is from a different driver.';
 
   @override
-  String get handoverErrorExpired => 'That code has changed. Scan the new one.';
+  String get handoverErrorExpired =>
+      'Code not accepted. Scan or type the current code on the driver\'s phone.';
 
   @override
   String get handoverErrorInvalid => 'That isn\'t a handover code.';
+
+  @override
+  String get handoverAckFailed => 'Not saved on your phone yet.';
+
+  @override
+  String get dispatchDriversFailed => 'Couldn\'t load staff.';
+
+  @override
+  String get transferCartChanged =>
+      'The cart changed while you were choosing. Check it and send again.';
+
+  @override
+  String get receivedPendingTitle => 'Received, stock pending';
+
+  @override
+  String get receivedPendingHint =>
+      'Some lines are saved but not in stock yet. They are added the next time Orders opens.';
 
   @override
   String handoverErrorTooMany(int seconds) {

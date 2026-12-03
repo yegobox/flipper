@@ -2,6 +2,7 @@ import 'package:flipper_dashboard/features/service_mode_access_gate.dart';
 import 'package:flipper_dashboard/hr_module_entry.dart';
 import 'package:flipper_dashboard/providers/agent_commission_access_provider.dart';
 import 'package:flipper_dashboard/providers/navigation_providers.dart';
+import 'package:flipper_dashboard/transfer_driver_logic.dart';
 import 'package:flipper_dashboard/widgets/dashboard_all_apps_catalog.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/providers/access_provider.dart';
@@ -114,6 +115,19 @@ const posViewFeatures = [
   AppFeature.Inventory,
 ];
 
+/// Whether the signed-in user gets the Deliveries tile: exactly the staff a
+/// sender can pick as driver ([isTransferDriver]), so nobody is handed a
+/// delivery they cannot open.
+bool dashboardCanOpenDeliveries(WidgetRef ref) {
+  final uid = currentDashboardUserId();
+  if (uid.isEmpty) return false;
+  return isTransferDriver(
+    ref.watch(tenantProvider(uid)).value,
+    ref.watch(allAccessesProvider(uid)).value ?? const <Access>[],
+    DateTime.now(),
+  );
+}
+
 /// Whether a dashboard app tile should be visible for the signed-in user.
 bool dashboardAppTileVisible(WidgetRef ref, DashboardAllAppTile tile) {
   if (hiddenInLocalMode(ref, tile.page)) return false;
@@ -142,6 +156,7 @@ bool dashboardAppTileVisible(WidgetRef ref, DashboardAllAppTile tile) {
     return signedInUserMayOpen(ref, AppFeature.Books);
   }
   if (tile.page == 'Chat') return signedInUserMayOpen(ref, AppFeature.Flo);
+  if (tile.page == 'Deliveries') return dashboardCanOpenDeliveries(ref);
 
   final uid = currentDashboardUserId();
   final feature = tile.feature;

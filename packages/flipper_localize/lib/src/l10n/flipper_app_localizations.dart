@@ -10502,7 +10502,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @handoverErrorExpired.
   ///
   /// In en, this message translates to:
-  /// **'That code has changed. Scan the new one.'**
+  /// **'Code not accepted. Scan or type the current code on the driver\'s phone.'**
   String get handoverErrorExpired;
 
   /// No description provided for @handoverErrorInvalid.
@@ -10510,6 +10510,36 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'That isn\'t a handover code.'**
   String get handoverErrorInvalid;
+
+  /// No description provided for @handoverAckFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not saved on your phone yet.'**
+  String get handoverAckFailed;
+
+  /// No description provided for @dispatchDriversFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load staff.'**
+  String get dispatchDriversFailed;
+
+  /// No description provided for @transferCartChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The cart changed while you were choosing. Check it and send again.'**
+  String get transferCartChanged;
+
+  /// No description provided for @receivedPendingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Received, stock pending'**
+  String get receivedPendingTitle;
+
+  /// No description provided for @receivedPendingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Some lines are saved but not in stock yet. They are added the next time Orders opens.'**
+  String get receivedPendingHint;
 
   /// No description provided for @handoverErrorTooMany.
   ///

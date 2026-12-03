@@ -6169,10 +6169,28 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get handoverErrorWrongDriver => 'Ce code vient d\'un autre chauffeur.';
 
   @override
-  String get handoverErrorExpired => 'Ce code a changé. Scannez le nouveau.';
+  String get handoverErrorExpired =>
+      'Code refusé. Scannez ou saisissez le code actuel du téléphone du livreur.';
 
   @override
   String get handoverErrorInvalid => 'Ce n\'est pas un code de remise.';
+
+  @override
+  String get handoverAckFailed => 'Pas encore enregistré sur votre téléphone.';
+
+  @override
+  String get dispatchDriversFailed => 'Impossible de charger le personnel.';
+
+  @override
+  String get transferCartChanged =>
+      'Le panier a changé pendant votre choix. Vérifiez-le et renvoyez.';
+
+  @override
+  String get receivedPendingTitle => 'Réceptionné, stock en attente';
+
+  @override
+  String get receivedPendingHint =>
+      'Certaines lignes sont enregistrées mais pas encore en stock. Elles seront ajoutées à la prochaine ouverture des Commandes.';
 
   @override
   String handoverErrorTooMany(int seconds) {
@@ -6293,7 +6311,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get dispatchNoDriversYet =>
-      'Donnez la permission Chauffeur dans Gestion des utilisateurs pour les voir ici.';
+      'Donnez la permission Livreur dans Gestion des utilisateurs pour les voir ici.';
 
   @override
   String get dispatchSend => 'Envoyer';
