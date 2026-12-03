@@ -138,6 +138,36 @@ void main() {
     expect(container.read(previewingCart), isFalse);
   });
 
+  test('re-entering ordering before the deferred reset keeps its preview', () async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    container.read(previewingCart.notifier).state = true;
+
+    leaveOrderingMode(container);
+    // Back into ordering before the microtask runs (a quick re-open).
+    await enterOrderingMode(container, () {});
+    await Future<void>.delayed(Duration.zero);
+
+    expect(ordering, isTrue);
+    expect(container.read(previewingCart), isTrue);
+  });
+
+  test('a failed switch into ordering never escapes or opens', () async {
+    ordering = false;
+    when(
+      () => env.mockBox.writeBool(key: 'isOrdering', value: true),
+    ).thenThrow(StateError('box closed'));
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    var opened = false;
+    await enterOrderingMode(container, () => opened = true);
+
+    expect(opened, isFalse);
+    expect(ordering, isFalse);
+    expect(container.read(posCartIsExpenseProvider), isFalse);
+  });
+
   test('a failed open turns ordering off again', () async {
     ordering = false;
     final container = ProviderContainer();
