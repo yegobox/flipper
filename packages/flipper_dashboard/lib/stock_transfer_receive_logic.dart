@@ -64,10 +64,27 @@ mixin StockTransferReceiveLogic {
   /// rather than this mixin reaching for the service locator.
   DatabaseSyncInterface get transferStore;
 
+  DatabaseSyncInterface? _pinnedStore;
+
+  /// [transferStore], read once and kept. A widget host reads it through
+  /// `ref`, which throws once the widget is unmounted, and a Receive keeps
+  /// writing after its row leaves the Orders list (the status changes under
+  /// it). Read lazily, that failed the stock credit half way.
+  DatabaseSyncInterface get _db => _pinnedStore ??= transferStore;
+
+  /// Reads [transferStore] now, before the first await, while the host is
+  /// still mounted.
+  void _pinStore() => _pinnedStore ??= transferStore;
+
   /// This device's stable id; only the device that wrote a claim changes it.
   Future<String> transferDeviceId() => resolveSaleDeviceId();
 
   static final Map<String, Future<void>> _running = {};
+
+  /// Claims whose units reached stock but whose credited save failed, by
+  /// claim id. Only the save is left: [_credit] saves them again and never
+  /// adds their units a second time.
+  static final Map<String, TransferReceiptClaim> _landed = {};
 
   /// Runs [body] after any Receive or sweep of [requestId] already running on
   /// this device.
@@ -100,10 +117,13 @@ mixin StockTransferReceiveLogic {
     /// Required when a driver carried it: the driver's code (checked again
     /// here, not only on screen) or a manager's recorded skip.
     TransferHandoverProof? handover,
-  }) => _oneAtATime(
-    requestId,
-    () => _receive(requestId, receivedByItemId, userId, handover),
-  );
+  }) {
+    _pinStore();
+    return _oneAtATime(
+      requestId,
+      () => _receive(requestId, receivedByItemId, userId, handover),
+    );
+  }
 
   Future<TransferReceiveResult> _receive(
     String requestId,
@@ -151,7 +171,7 @@ mixin StockTransferReceiveLogic {
 
     // Claim first: one field per claim, so this never overwrites another
     // device's receive.
-    await transferStore.updateStockRequestFields(
+    await _db.updateStockRequestFields(
       requestId: requestId,
       fields: {
         for (final c in claims) c.field: c.toMap(),
@@ -171,7 +191,7 @@ mixin StockTransferReceiveLogic {
 
     final after = await _read(requestId) ?? request;
     final fulfilled = isTransferFullyReceived(after);
-    await transferStore.updateStockRequestFields(
+    await _db.updateStockRequestFields(
       requestId: requestId,
       fields: {
         'receivedAt': now.toIso8601String(),
@@ -217,13 +237,19 @@ mixin StockTransferReceiveLogic {
     final out = <TransferReceiptClaim>[];
     for (final claim in claims) {
       if (claim.credited || claim.voided || claim.received == 0) {
+        _landed.remove(claim.id);
         out.add(claim);
+        continue;
+      }
+      final landed = _landed[claim.id];
+      if (landed != null) {
+        out.add(await _saveLanded(request.id, landed));
         continue;
       }
       final destVariantId = request.destVariants[claim.lineId];
       final dest = destVariantId == null
           ? null
-          : await transferStore.getVariant(id: destVariantId);
+          : await _db.getVariant(id: destVariantId);
       if (dest == null) {
         talker.error(
           'Transfer ${request.id}: no receiving item for line '
@@ -246,7 +272,11 @@ mixin StockTransferReceiveLogic {
               stockId: stockId,
               destVariantId: dest.id,
             );
+            // Noted before the save: if the save fails, the units are in
+            // and a retry must only save, never add them again.
+            _landed[claim.id] = current;
             await _save(request.id, current);
+            _landed.remove(claim.id);
           },
         );
         current = await _link(request.id, current, dest, stock: stock);
@@ -258,6 +288,22 @@ mixin StockTransferReceiveLogic {
       out.add(current);
     }
     return out;
+  }
+
+  /// Saves a [landed] claim as credited. Its units are already in stock, so
+  /// it counts as credited even when the save fails again (kept for the next
+  /// try).
+  Future<TransferReceiptClaim> _saveLanded(
+    String requestId,
+    TransferReceiptClaim landed,
+  ) async {
+    try {
+      await _save(requestId, landed);
+      _landed.remove(landed.id);
+    } catch (e, s) {
+      talker.error('Transfer credit save failed for ${landed.lineId}', e, s);
+    }
+    return landed;
   }
 
   /// Points the receiving variant at [claim]'s stock and marks it linked.
@@ -273,9 +319,7 @@ mixin StockTransferReceiveLogic {
       final variantId = claim.destVariantId;
       final variant =
           dest ??
-          (variantId == null
-              ? null
-              : await transferStore.getVariant(id: variantId));
+          (variantId == null ? null : await _db.getVariant(id: variantId));
       if (variant == null) return claim;
       await linkTransferDestination(
         destVariant: variant,
@@ -322,11 +366,10 @@ mixin StockTransferReceiveLogic {
   /// out of RRA and posts any `04` not yet opened. Only this device's own
   /// claims are touched. Never throws.
   Future<void> finishTransferReceipts({required String branchId}) async {
+    _pinStore();
     try {
       final device = await transferDeviceId();
-      final requests = await transferStore.stockRequestsForBranch(
-        branchId: branchId,
-      );
+      final requests = await _db.stockRequestsForBranch(branchId: branchId);
       for (final listed in requests) {
         if (listed.subBranchId != branchId) continue;
         if (!listed.receiptClaims.any((c) => c.device == device)) continue;
@@ -380,14 +423,17 @@ mixin StockTransferReceiveLogic {
   /// RRA is settled as its own step ([_settleRra]), retried by the sweep.
   Future<void> _takeBack(
     InventoryRequest request,
-    TransferReceiptClaim claim,
+    TransferReceiptClaim stored,
   ) async {
+    // Landed but its credited save failed: the units are in stock all the
+    // same, so they come out like any credited claim's.
+    final claim = _landed[stored.id] ?? stored;
     final counted = claim.credited && claim.received > 0;
     if (counted) {
       final destId = claim.destVariantId ?? request.destVariants[claim.lineId];
       final dest = claim.stockId != null || destId == null
           ? null
-          : await transferStore.getVariant(id: destId);
+          : await _db.getVariant(id: destId);
       if (claim.stockId == null && dest == null) return; // next sweep
       await debitTransferDestination(
         qty: claim.received,
@@ -397,6 +443,7 @@ mixin StockTransferReceiveLogic {
     }
     final voided = claim.copyWith(voided: true, rraSettled: !counted);
     await _save(request.id, voided);
+    _landed.remove(claim.id);
     talker.warning(
       'Transfer ${request.id}: duplicate receive of line ${claim.lineId} '
       '(${claim.received}) taken back on this device',
@@ -415,7 +462,12 @@ mixin StockTransferReceiveLogic {
     final legId = 'in_${claim.batch}';
     final inLeg = request.rraInLegs.where((l) => l.id == legId).firstOrNull;
     var settled = true;
-    if (inLeg != null && inLeg.isSynced) {
+    // A claim whose credited save failed is left out of its batch's 04: there
+    // is nothing at RRA to take back.
+    final reported = inLeg?.lines.any((l) => l.itemId == claim.lineId) ?? false;
+    if (inLeg != null && !reported) {
+      settled = true;
+    } else if (inLeg != null && inLeg.isSynced) {
       final reverseId = 'rev_${claim.id}';
       final result = await reportTransferLeg(
         request: request,
@@ -449,10 +501,10 @@ mixin StockTransferReceiveLogic {
   }
 
   Future<InventoryRequest?> _read(String requestId) async =>
-      (await transferStore.requests(requestId: requestId)).firstOrNull;
+      (await _db.requests(requestId: requestId)).firstOrNull;
 
   Future<void> _save(String requestId, TransferReceiptClaim claim) =>
-      transferStore.updateStockRequestFields(
+      _db.updateStockRequestFields(
         requestId: requestId,
         fields: {claim.field: claim.toMap()},
       );

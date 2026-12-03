@@ -197,14 +197,22 @@ Future<Stock> applyDestinationStockDelta({
       lastTouched: now,
       ebmSynced: false,
     );
-    await onApplied?.call(resolved.id);
-    // Re-read so `value` and the returned Stock carry the merged counter rather
-    // than this device's estimate of it.
-    final after = await capella.getStockById(id: resolved.id);
-    final newQty = after?.currentStock ?? (base + approvedQuantity);
-    final newValue = newQty * unitPrice;
-    // Metadata-only update: leaves currentStock / rsdQty (and the COUNTER) alone.
-    await capella.updateStock(stockId: resolved.id, value: newValue);
+    Stock? after;
+    late double newQty;
+    late double newValue;
+    try {
+      await onApplied?.call(resolved.id);
+    } finally {
+      // The units are in either way: refresh `value` even when [onApplied]
+      // throws. Re-read so `value` and the returned Stock carry the merged
+      // counter rather than this device's estimate of it.
+      after = await capella.getStockById(id: resolved.id);
+      newQty = after?.currentStock ?? (base + approvedQuantity);
+      newValue = newQty * unitPrice;
+      // Metadata-only update: leaves currentStock / rsdQty (and the COUNTER)
+      // alone.
+      await capella.updateStock(stockId: resolved.id, value: newValue);
+    }
     final out = after ?? resolved;
     out
       ..currentStock = newQty

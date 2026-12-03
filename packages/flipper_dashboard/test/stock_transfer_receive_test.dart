@@ -28,6 +28,28 @@ class _Receiver with StockTransferReceiveLogic {
   Future<String> transferDeviceId() async => device;
 }
 
+/// A widget host: its store is read through `ref`, which throws once the
+/// widget is unmounted.
+class _WidgetHost with StockTransferReceiveLogic {
+  _WidgetHost(this._store);
+
+  final DatabaseSyncInterface _store;
+  bool unmounted = false;
+
+  @override
+  DatabaseSyncInterface get transferStore {
+    if (unmounted) {
+      throw StateError(
+        'Using "ref" when a widget is about to or has been unmounted is unsafe.',
+      );
+    }
+    return _store;
+  }
+
+  @override
+  Future<String> transferDeviceId() async => 'me';
+}
+
 const _dstStockId = 'sDst';
 
 TransactionItem _line({
@@ -344,6 +366,72 @@ void main() {
       expect(claims().single.linked, isTrue);
     });
 
+    test('the row leaving the list mid-receive still credits once', () async {
+      final host = _WidgetHost(capella);
+      // The claim write moves the transfer out of the list: its row unmounts.
+      when(
+        () => capella.updateStockRequestFields(
+          requestId: any(named: 'requestId'),
+          fields: any(named: 'fields'),
+        ),
+      ).thenAnswer((inv) async {
+        final fields = Map<String, dynamic>.from(
+          inv.namedArguments[#fields] as Map,
+        );
+        writes.add(fields);
+        doc.addAll(fields);
+        host.unmounted = true;
+      });
+
+      final result = await host.receiveTransfer(requestId: 'req-1');
+
+      expect(host.unmounted, isTrue);
+      expect(result.receivedUnits, 5);
+      expect(result.failedLines, 0);
+      expect(stockMoves, [5]);
+      expect(claims().single.credited, isTrue);
+      expect(doc['status'], RequestStatus.fulfilled);
+    });
+
+    test(
+      'units in but the credited save failed: the sweep only saves it',
+      () async {
+        var failCreditedSave = true;
+        when(
+          () => capella.updateStockRequestFields(
+            requestId: any(named: 'requestId'),
+            fields: any(named: 'fields'),
+          ),
+        ).thenAnswer((inv) async {
+          final fields = Map<String, dynamic>.from(
+            inv.namedArguments[#fields] as Map,
+          );
+          final credits = fields.values.any(
+            (v) => v is Map && v['credited'] == true,
+          );
+          if (credits && failCreditedSave) {
+            failCreditedSave = false;
+            throw StateError('save failed after the units landed');
+          }
+          writes.add(fields);
+          doc.addAll(fields);
+        });
+
+        final result = await _Receiver(
+          capella,
+        ).receiveTransfer(requestId: 'req-1');
+        expect(stockMoves, [5]);
+        expect(result.receivedUnits, 5, reason: 'the units did land');
+        expect(claims().single.credited, isFalse, reason: 'the save failed');
+
+        await _Receiver(capella).finishTransferReceipts(branchId: 'B');
+
+        expect(stockMoves, [5], reason: 'never added a second time');
+        expect(claims().single.credited, isTrue);
+        expect(claims().single.stockId, _dstStockId);
+      },
+    );
+
     test('an unknown request is an error', () {
       when(
         () => capella.requests(requestId: any(named: 'requestId')),
@@ -417,6 +505,53 @@ void main() {
           device: 'other',
         ).finishTransferReceipts(branchId: 'B');
         expect(stockMoves, isEmpty);
+      },
+    );
+
+    test(
+      'a landed claim whose save failed is taken back with its units',
+      () async {
+        // This phone's credited save fails after the units went in.
+        var failCreditedSave = true;
+        when(
+          () => capella.updateStockRequestFields(
+            requestId: any(named: 'requestId'),
+            fields: any(named: 'fields'),
+          ),
+        ).thenAnswer((inv) async {
+          final fields = Map<String, dynamic>.from(
+            inv.namedArguments[#fields] as Map,
+          );
+          final credits = fields.values.any(
+            (v) => v is Map && v['credited'] == true,
+          );
+          if (credits && failCreditedSave) {
+            failCreditedSave = false;
+            throw StateError('save failed after the units landed');
+          }
+          writes.add(fields);
+          doc.addAll(fields);
+        });
+        await _Receiver(capella).receiveTransfer(requestId: 'req-1');
+        expect(stockMoves, [5]);
+        expect(claims().single.credited, isFalse);
+
+        // Then another phone's earlier receive of the same units syncs in.
+        doc['rc_a'] = _claim(
+          device: 'other',
+          received: 5,
+          at: DateTime.utc(2020, 1, 1),
+        );
+
+        await _Receiver(capella).finishTransferReceipts(branchId: 'B');
+
+        expect(stockMoves, [5, -5], reason: 'its units come out again');
+        final mine = claims().firstWhere((c) => c.device == 'me');
+        expect(mine.voided, isTrue);
+        expect(current().receipts['line-1']!.received, 5);
+
+        await _Receiver(capella).finishTransferReceipts(branchId: 'B');
+        expect(stockMoves, [5, -5], reason: 'never taken back twice');
       },
     );
 
