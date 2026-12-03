@@ -508,6 +508,53 @@ void main() {
       },
     );
 
+    test(
+      'a landed claim whose save failed is taken back with its units',
+      () async {
+        // This phone's credited save fails after the units went in.
+        var failCreditedSave = true;
+        when(
+          () => capella.updateStockRequestFields(
+            requestId: any(named: 'requestId'),
+            fields: any(named: 'fields'),
+          ),
+        ).thenAnswer((inv) async {
+          final fields = Map<String, dynamic>.from(
+            inv.namedArguments[#fields] as Map,
+          );
+          final credits = fields.values.any(
+            (v) => v is Map && v['credited'] == true,
+          );
+          if (credits && failCreditedSave) {
+            failCreditedSave = false;
+            throw StateError('save failed after the units landed');
+          }
+          writes.add(fields);
+          doc.addAll(fields);
+        });
+        await _Receiver(capella).receiveTransfer(requestId: 'req-1');
+        expect(stockMoves, [5]);
+        expect(claims().single.credited, isFalse);
+
+        // Then another phone's earlier receive of the same units syncs in.
+        doc['rc_a'] = _claim(
+          device: 'other',
+          received: 5,
+          at: DateTime.utc(2020, 1, 1),
+        );
+
+        await _Receiver(capella).finishTransferReceipts(branchId: 'B');
+
+        expect(stockMoves, [5, -5], reason: 'its units come out again');
+        final mine = claims().firstWhere((c) => c.device == 'me');
+        expect(mine.voided, isTrue);
+        expect(current().receipts['line-1']!.received, 5);
+
+        await _Receiver(capella).finishTransferReceipts(branchId: 'B');
+        expect(stockMoves, [5, -5], reason: 'never taken back twice');
+      },
+    );
+
     test('a take-back is saved with its debit, so it never runs twice; '
         'its unposted 04 is trimmed once nobody is posting it', () async {
       doc['rc_a'] = _claim(

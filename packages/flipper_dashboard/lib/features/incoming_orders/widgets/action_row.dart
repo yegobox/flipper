@@ -531,6 +531,15 @@ class _TransferFollowUpRowState extends ConsumerState<TransferFollowUpRow>
     if (!mounted) return;
     final arrived = await ReceiveTransferDialog.show(context, widget.request);
     if (arrived == null || !mounted) return;
+    // The claim write moves this transfer out of the list, so this row is
+    // usually gone when the result comes back: tell the operator through the
+    // app's root navigator, which outlives it.
+    final rootContext = Navigator.of(context, rootNavigator: true).context;
+    BuildContext? toastContext() => mounted
+        ? context
+        : rootContext.mounted
+        ? rootContext
+        : null;
     setState(() => _busy = true);
     try {
       final result = await receiveTransfer(
@@ -539,19 +548,27 @@ class _TransferFollowUpRowState extends ConsumerState<TransferFollowUpRow>
         userId: ref.read(branchServicesProvider).box.getUserId(),
         handover: proof,
       );
-      if (!mounted) return;
+      final toast = toastContext();
+      if (toast == null) {
+        talker.info(
+          'Transfer ${widget.request.id} received '
+          '(${result.receivedUnits} in, ${result.lostUnits} lost, '
+          'rra ${result.rra.succeeded}); nowhere left to show it',
+        );
+        return;
+      }
       if (!result.didAnything && result.failedLines == 0) {
-        showWarningNotification(context, l10n.transferNothingToReceive);
+        showWarningNotification(toast, l10n.transferNothingToReceive);
       } else if (result.failedLines > 0) {
-        showErrorNotification(context, l10n.transferReceivePartialFailure);
+        showErrorNotification(toast, l10n.transferReceivePartialFailure);
       } else if (!result.rra.succeeded) {
         showWarningNotification(
-          context,
+          toast,
           result.rra.message ?? userFacingBranchTransferRraFailure(),
         );
       } else {
         showSuccessNotification(
-          context,
+          toast,
           result.lostUnits > 0
               ? l10n.transferReceivedWithLoss(
                   result.receivedUnits,
@@ -562,8 +579,9 @@ class _TransferFollowUpRowState extends ConsumerState<TransferFollowUpRow>
       }
     } catch (e, s) {
       talker.error('Transfer receive failed', e, s);
-      if (mounted) {
-        showErrorNotification(context, l10n.transferReceivePartialFailure);
+      final toast = toastContext();
+      if (toast != null) {
+        showErrorNotification(toast, l10n.transferReceivePartialFailure);
       }
     } finally {
       if (mounted) setState(() => _busy = false);

@@ -423,8 +423,11 @@ mixin StockTransferReceiveLogic {
   /// RRA is settled as its own step ([_settleRra]), retried by the sweep.
   Future<void> _takeBack(
     InventoryRequest request,
-    TransferReceiptClaim claim,
+    TransferReceiptClaim stored,
   ) async {
+    // Landed but its credited save failed: the units are in stock all the
+    // same, so they come out like any credited claim's.
+    final claim = _landed[stored.id] ?? stored;
     final counted = claim.credited && claim.received > 0;
     if (counted) {
       final destId = claim.destVariantId ?? request.destVariants[claim.lineId];
@@ -440,6 +443,7 @@ mixin StockTransferReceiveLogic {
     }
     final voided = claim.copyWith(voided: true, rraSettled: !counted);
     await _save(request.id, voided);
+    _landed.remove(claim.id);
     talker.warning(
       'Transfer ${request.id}: duplicate receive of line ${claim.lineId} '
       '(${claim.received}) taken back on this device',
@@ -458,7 +462,12 @@ mixin StockTransferReceiveLogic {
     final legId = 'in_${claim.batch}';
     final inLeg = request.rraInLegs.where((l) => l.id == legId).firstOrNull;
     var settled = true;
-    if (inLeg != null && inLeg.isSynced) {
+    // A claim whose credited save failed is left out of its batch's 04: there
+    // is nothing at RRA to take back.
+    final reported = inLeg?.lines.any((l) => l.itemId == claim.lineId) ?? false;
+    if (inLeg != null && !reported) {
+      settled = true;
+    } else if (inLeg != null && inLeg.isSynced) {
       final reverseId = 'rev_${claim.id}';
       final result = await reportTransferLeg(
         request: request,
