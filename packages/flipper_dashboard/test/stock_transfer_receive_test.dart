@@ -1,5 +1,6 @@
 import 'package:flipper_dashboard/features/incoming_orders/widgets/receive_transfer_dialog.dart';
 import 'package:flipper_dashboard/stock_transfer_receive_logic.dart';
+import 'package:flipper_dashboard/utils/branch_transfer_stock.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
@@ -232,6 +233,79 @@ void main() {
   List<TransferReceiptClaim> claims() =>
       TransferReceiptClaim.parseDocument(doc);
 
+  group('applyDestinationStockDelta', () {
+    void failValueRefresh() {
+      when(
+        () => capella.updateStock(
+          stockId: any(named: 'stockId'),
+          currentStock: any(named: 'currentStock'),
+          appending: any(named: 'appending'),
+          lastTouched: any(named: 'lastTouched'),
+          ebmSynced: any(named: 'ebmSynced'),
+          value: any(named: 'value'),
+        ),
+      ).thenAnswer((inv) async {
+        final qty = inv.namedArguments[#currentStock] as double?;
+        if (inv.namedArguments[#appending] == true && qty != null) {
+          stockMoves.add(qty);
+          return;
+        }
+        throw StateError('value refresh failed');
+      });
+    }
+
+    Matcher failedWith(String message) =>
+        throwsA(isA<StateError>().having((e) => e.message, 'message', message));
+
+    test(
+      'a failed onApplied stays the error when the refresh fails too',
+      () async {
+        failValueRefresh();
+        await expectLater(
+          applyDestinationStockDelta(
+            destVariant: _dst(),
+            destinationBranchId: 'B',
+            approvedQuantity: 2,
+            onApplied: (_) async => throw StateError('credit save failed'),
+          ),
+          failedWith('credit save failed'),
+        );
+      },
+    );
+
+    test('with onApplied fine, a failed refresh is the error', () async {
+      failValueRefresh();
+      await expectLater(
+        applyDestinationStockDelta(
+          destVariant: _dst(),
+          destinationBranchId: 'B',
+          approvedQuantity: 2,
+          onApplied: (_) async {},
+        ),
+        failedWith('value refresh failed'),
+      );
+      expect(stockMoves, [2], reason: 'the units still went in');
+    });
+
+    test('a failed onApplied still refreshes the value', () async {
+      await expectLater(
+        applyDestinationStockDelta(
+          destVariant: _dst(),
+          destinationBranchId: 'B',
+          approvedQuantity: 2,
+          onApplied: (_) async => throw StateError('credit save failed'),
+        ),
+        failedWith('credit save failed'),
+      );
+      verify(
+        () => capella.updateStock(
+          stockId: _dstStockId,
+          value: any(named: 'value'),
+        ),
+      ).called(1);
+    });
+  });
+
   group('receiveTransfer', () {
     test('adds only what arrived; the rest is lost in transit', () async {
       final result = await _Receiver(capella).receiveTransfer(
@@ -422,6 +496,11 @@ void main() {
         ).receiveTransfer(requestId: 'req-1');
         expect(stockMoves, [5]);
         expect(result.receivedUnits, 5, reason: 'the units did land');
+        expect(
+          result.failedLines,
+          1,
+          reason: 'not done until the credited record is saved',
+        );
         expect(claims().single.credited, isFalse, reason: 'the save failed');
 
         await _Receiver(capella).finishTransferReceipts(branchId: 'B');

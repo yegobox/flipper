@@ -3349,7 +3349,7 @@
   "dispatchDriversFailed": "Ntibyakunze kuzana abakozi.",
   "transferCartChanged": "Igitebo cyahindutse mu gihe wahitagamo. Gisuzume wongere wohereze.",
   "receivedPendingTitle": "Byakiriwe, ububiko butegereje",
-  "receivedPendingHint": "Imirongo imwe yabitswe ariko ntiragera mu bubiko. Izongerwamo ubutaha Orders ifunguwe.",
+  "receivedPendingHint": "Imirongo imwe yabitswe ariko ntirarangira. Orders izayirangiza nifungurwa, bishobora gusaba kuyifungura inshuro imwe cyangwa ebyiri.",
   "handoverErrorTooMany": "Kode nyinshi zitari zo. Ongera ugerageze mu masegonda {seconds}.",
   "handoverTypeCodeTitle": "Andika kode",
   "handoverTypeCodeHint": "Imibare 6 iri kuri telefone ya {name}",
