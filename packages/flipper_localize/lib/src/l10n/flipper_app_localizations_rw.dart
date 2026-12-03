@@ -16480,6 +16480,35 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get ordersInboxNeedsYou => 'Bigutegereje';
 
   @override
+  String get ordersTabWaiting => 'Birategereje';
+
+  @override
+  String get ordersTabDone => 'Byarangiye';
+
+  @override
+  String get ordersToApprove => 'Ibyo kwemeza';
+
+  @override
+  String get ordersToReceive => 'Ibyo kwakira';
+
+  @override
+  String ordersToBranch(String branch) {
+    return 'Kuri $branch';
+  }
+
+  @override
+  String get ordersAllCaughtUp => 'Nta kigutegereje';
+
+  @override
+  String get ordersAllCaughtUpHint => 'Ibyo usabwa kwemeza n\'ibicuruzwa byo kwakira bigaragara hano.';
+
+  @override
+  String get ordersNothingWaiting => 'Nta gitegereje andi mashami';
+
+  @override
+  String get ordersNothingDone => 'Nta byarangiye biraboneka';
+
+  @override
   String get incomingOrdersOutgoing => 'Bisohoka';
 
   @override

@@ -1,13 +1,12 @@
-import 'package:flipper_dashboard/checkout.dart' show OrderStatus;
 import 'package:flipper_dashboard/features/incoming_orders/desktop/orders_request_table.dart'
     show requestReference;
 import 'package:flipper_dashboard/features/incoming_orders/desktop/orders_status_chip.dart';
 import 'package:flipper_dashboard/features/incoming_orders/mobile/orders_inbox_detail.dart';
-import 'package:flipper_dashboard/features/incoming_orders/screens/incoming_orders_screen.dart'
-    show OmDirection;
+import 'package:flipper_dashboard/features/incoming_orders/om_tokens.dart';
 import 'package:flipper_dashboard/features/incoming_orders/widgets/bulk_action_bar.dart';
 import 'package:flipper_dashboard/features/incoming_orders/widgets/online_orders_view.dart';
-import 'package:flipper_dashboard/features/transfer_handover/handover_kit.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_kit.dart'
+    show kTabular;
 import 'package:flipper_dashboard/theme/mpos_tokens.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_dashboard/widgets/mpos/mpos_card.dart';
@@ -58,237 +57,348 @@ String? ordersNextStep(
   return (items.length, requested);
 }
 
-/// The Orders page on a phone: a task inbox. What needs this branch comes
-/// first; everything else follows by day. A row opens the request on its own
-/// page, with its actions pinned to the bottom.
-class OrdersInboxView extends ConsumerWidget {
+/// The phone inbox's tabs: by what happens next, not by direction.
+enum OrdersInboxTab { needsYou, waiting, done, online }
+
+/// A stock request and which side of it this branch is on. [isIncoming]: the
+/// other branch asked this one for stock (it leaves here).
+class OrdersInboxEntry {
+  const OrdersInboxEntry(this.request, {required this.isIncoming});
+
+  final InventoryRequest request;
+  final bool isIncoming;
+}
+
+/// Every request this branch is part of, sorted by who acts next.
+class OrdersInboxBuckets {
+  const OrdersInboxBuckets({
+    this.toApprove = const [],
+    this.toReceive = const [],
+    this.waiting = const [],
+    this.done = const [],
+  });
+
+  /// Asked of this branch, not (fully) sent yet.
+  final List<OrdersInboxEntry> toApprove;
+
+  /// On its way here.
+  final List<OrdersInboxEntry> toReceive;
+
+  /// The other branch is next: to approve what this one asked for, or to
+  /// receive what this one sent.
+  final List<OrdersInboxEntry> waiting;
+
+  /// Nothing left to do: received, rejected or voided.
+  final List<OrdersInboxEntry> done;
+
+  int get needsYouCount => toApprove.length + toReceive.length;
+}
+
+/// Sorts this branch's requests into [OrdersInboxBuckets].
+///
+/// - [incomingOpen]: asked of this branch and still open (pending,
+///   processing, partly sent).
+/// - [incomingInTransit]: sent by this branch, not yet received.
+/// - [outgoingOpen]: asked by this branch and still open, including what is
+///   on its way here.
+/// - [incomingAll] / [outgoingAll]: everything, for Done. Rows already in an
+///   open bucket are left out.
+OrdersInboxBuckets sortOrdersInbox({
+  required List<InventoryRequest> incomingOpen,
+  required List<InventoryRequest> incomingInTransit,
+  required List<InventoryRequest> outgoingOpen,
+  List<InventoryRequest> incomingAll = const [],
+  List<InventoryRequest> outgoingAll = const [],
+}) {
+  final toApprove = <OrdersInboxEntry>[];
+  final toReceive = <OrdersInboxEntry>[];
+  final waiting = <OrdersInboxEntry>[];
+  final open = <String>{};
+
+  for (final r in incomingOpen) {
+    if (!open.add(r.id)) continue;
+    final status = r.status ?? RequestStatus.pending;
+    final approvable =
+        status == RequestStatus.pending ||
+        status == RequestStatus.partiallyApproved;
+    (approvable ? toApprove : waiting).add(
+      OrdersInboxEntry(r, isIncoming: true),
+    );
+  }
+  for (final r in incomingInTransit) {
+    if (!open.add(r.id)) continue;
+    waiting.add(OrdersInboxEntry(r, isIncoming: true));
+  }
+  for (final r in outgoingOpen) {
+    if (!open.add(r.id)) continue;
+    (isTransferInTransit(r) ? toReceive : waiting).add(
+      OrdersInboxEntry(r, isIncoming: false),
+    );
+  }
+
+  final done = <OrdersInboxEntry>[];
+  final seen = <String>{...open};
+  void addDone(InventoryRequest r, {required bool isIncoming}) {
+    if (!seen.add(r.id)) return;
+    final status = r.status ?? RequestStatus.pending;
+    final stillOpen =
+        status == RequestStatus.pending ||
+        status == RequestStatus.processing ||
+        status == RequestStatus.partiallyApproved ||
+        isTransferInTransit(r);
+    if (!stillOpen) done.add(OrdersInboxEntry(r, isIncoming: isIncoming));
+  }
+
+  for (final r in incomingAll) {
+    addDone(r, isIncoming: true);
+  }
+  for (final r in outgoingAll) {
+    addDone(r, isIncoming: false);
+  }
+
+  int newestFirst(OrdersInboxEntry a, OrdersInboxEntry b) {
+    final at = a.request.createdAt;
+    final bt = b.request.createdAt;
+    if (at == null || bt == null) return at == null ? 1 : -1;
+    return bt.compareTo(at);
+  }
+
+  return OrdersInboxBuckets(
+    toApprove: toApprove..sort(newestFirst),
+    toReceive: toReceive..sort(newestFirst),
+    waiting: waiting..sort(newestFirst),
+    done: done..sort(newestFirst),
+  );
+}
+
+/// The Orders page on a phone. Tabs follow what happens next (Needs you,
+/// Waiting, Done) rather than which way the stock goes; each row says that
+/// instead ("To Kimironko", "From Remera"). A row opens the request on its
+/// own page, with its actions pinned to the bottom.
+class OrdersInboxView extends StatelessWidget {
   const OrdersInboxView({
     super.key,
-    required this.direction,
-    required this.onDirection,
+    required this.tab,
+    required this.onTab,
     required this.shopAvailable,
     required this.newOnline,
-    required this.incomingCount,
-    required this.outgoingCount,
-    required this.orderStatus,
-    required this.onStatusChanged,
-    required this.requestsAsync,
+    required this.buckets,
     required this.branchAsync,
-    required this.status,
     required this.onLoadMore,
     required this.onRefresh,
     required this.onRetryBranch,
   });
 
-  final OmDirection direction;
-  final ValueChanged<OmDirection> onDirection;
+  final OrdersInboxTab tab;
+  final ValueChanged<OrdersInboxTab> onTab;
   final bool shopAvailable;
   final int newOnline;
-  final int? incomingCount;
-  final int? outgoingCount;
-  final OrderStatus orderStatus;
-  final ValueChanged<OrderStatus> onStatusChanged;
-  final AsyncValue<List<InventoryRequest>> requestsAsync;
+
+  /// Done is empty until its tab is opened.
+  final AsyncValue<OrdersInboxBuckets> buckets;
   final AsyncValue<Branch?> branchAsync;
-  final String status;
   final VoidCallback onLoadMore;
   final VoidCallback onRefresh;
   final VoidCallback onRetryBranch;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isOnline = direction == OmDirection.online;
+  Widget build(BuildContext context) {
     final l10n = context.flipperL10n;
+    final counts = buckets.value;
 
     return ColoredBox(
       color: MposTokens.bg,
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Stack(
+      child: Stack(
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: _DirectionTabs(
-                      value: direction,
-                      onChanged: onDirection,
-                      tabs: [
-                        (
-                          OmDirection.incoming,
-                          l10n.incomingOrdersIncoming,
-                          null,
-                        ),
-                        (
-                          OmDirection.outgoing,
-                          l10n.incomingOrdersOutgoing,
-                          null,
-                        ),
-                        if (shopAvailable)
-                          (
-                            OmDirection.online,
-                            l10n.onlineOrdersTab,
-                            newOnline > 0 ? newOnline : null,
-                          ),
-                      ],
-                    ),
+              _InboxTabs(
+                value: tab,
+                onChanged: onTab,
+                tabs: [
+                  _TabSpec(
+                    OrdersInboxTab.needsYou,
+                    l10n.ordersInboxNeedsYou,
+                    count: counts?.needsYouCount,
+                    loud: true,
                   ),
-                  if (!isOnline)
-                    _StatusFilter(
-                      value: orderStatus,
-                      onChanged: onStatusChanged,
+                  _TabSpec(
+                    OrdersInboxTab.waiting,
+                    l10n.ordersTabWaiting,
+                    count: counts?.waiting.length,
+                  ),
+                  _TabSpec(OrdersInboxTab.done, l10n.ordersTabDone),
+                  if (shopAvailable)
+                    _TabSpec(
+                      OrdersInboxTab.online,
+                      l10n.onlineOrdersTab,
+                      count: newOnline,
+                      loud: true,
                     ),
-                  Expanded(
-                    child: isOnline
+                ],
+              ),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 640),
+                    child: tab == OrdersInboxTab.online
                         ? const OnlineOrdersView(
                             padding: EdgeInsets.fromLTRB(16, 16, 16, 32),
                           )
                         : _InboxList(
-                            requestsAsync: requestsAsync,
+                            key: ValueKey(tab),
+                            tab: tab,
+                            buckets: buckets,
                             branchAsync: branchAsync,
-                            isIncoming: direction == OmDirection.incoming,
-                            status: status,
                             onLoadMore: onLoadMore,
                             onRefresh: onRefresh,
                             onRetryBranch: onRetryBranch,
                           ),
                   ),
-                ],
-              ),
-              const Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: BulkActionBar(),
+                ),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Incoming / Outgoing / Online as one segmented control.
-class _DirectionTabs extends StatelessWidget {
-  const _DirectionTabs({
-    required this.value,
-    required this.onChanged,
-    required this.tabs,
-  });
-
-  final OmDirection value;
-  final ValueChanged<OmDirection> onChanged;
-  final List<(OmDirection, String, int?)> tabs;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 44,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: PosTokens.surface2,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          for (final (tab, label, badge) in tabs)
-            Expanded(
-              child: _Segment(
-                label: label,
-                badge: badge,
-                selected: tab == value,
-                onTap: () {
-                  if (tab == value) return;
-                  HapticFeedback.selectionClick();
-                  onChanged(tab);
-                },
-              ),
-            ),
+          const Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: BulkActionBar(),
+          ),
         ],
       ),
     );
   }
 }
 
-class _Segment extends StatelessWidget {
-  const _Segment({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.badge,
+class _TabSpec {
+  const _TabSpec(this.tab, this.label, {this.count, this.loud = false});
+
+  final OrdersInboxTab tab;
+  final String label;
+  final int? count;
+
+  /// Blue badge (something to do) rather than a quiet grey one.
+  final bool loud;
+}
+
+/// The tab strip under the app bar: each tab as wide as its label, spread
+/// across the width (scrolling sideways on a very narrow phone), with a blue
+/// underline on the open one.
+class _InboxTabs extends StatelessWidget {
+  const _InboxTabs({
+    required this.value,
+    required this.onChanged,
+    required this.tabs,
   });
 
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final int? badge;
+  final OrdersInboxTab value;
+  final ValueChanged<OrdersInboxTab> onChanged;
+  final List<_TabSpec> tabs;
 
   @override
   Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: PosTokens.surface,
+        border: Border(bottom: BorderSide(color: PosTokens.line)),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: (constraints.maxWidth - 12).clamp(0, double.infinity),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                for (final spec in tabs)
+                  _Tab(
+                    spec: spec,
+                    selected: spec.tab == value,
+                    onTap: () {
+                      if (spec.tab == value) return;
+                      HapticFeedback.selectionClick();
+                      onChanged(spec.tab);
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Tab extends StatelessWidget {
+  const _Tab({required this.spec, required this.selected, required this.onTap});
+
+  final _TabSpec spec;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = spec.count ?? 0;
     return Semantics(
       selected: selected,
       button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: InkWell(
         onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          decoration: BoxDecoration(
-            color: selected ? PosTokens.surface : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
-            boxShadow: selected
-                ? const [
-                    BoxShadow(
-                      color: Color(0x140F172A),
-                      blurRadius: 6,
-                      offset: Offset(0, 1),
-                    ),
-                  ]
-                : const [],
-          ),
-          alignment: Alignment.center,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+        child: SizedBox(
+          height: 50,
+          child: Stack(
             children: [
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                    color: selected ? PosTokens.ink1 : PosTokens.ink3,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Center(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AnimatedDefaultTextStyle(
+                        duration: const Duration(milliseconds: 160),
+                        // Merged, so the tab keeps the app's font family.
+                        style: DefaultTextStyle.of(context).style.merge(
+                          TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w600,
+                            color: selected ? PosTokens.blue : PosTokens.ink3,
+                            letterSpacing: -0.1,
+                          ),
+                        ),
+                        child: Text(spec.label, maxLines: 1),
+                      ),
+                      if (count > 0) ...[
+                        const SizedBox(width: 6),
+                        _CountBadge(count: count, loud: spec.loud),
+                      ],
+                    ],
                   ),
                 ),
               ),
-              if (badge != null) ...[
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 1,
-                  ),
+              Positioned(
+                left: 6,
+                right: 6,
+                bottom: 0,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  height: 3,
                   decoration: BoxDecoration(
-                    color: PosTokens.blue,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    '$badge',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                      fontFeatures: kTabular,
+                    color: selected ? PosTokens.blue : Colors.transparent,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(3),
                     ),
                   ),
                 ),
-              ],
+              ),
             ],
           ),
         ),
@@ -297,94 +407,59 @@ class _Segment extends StatelessWidget {
   }
 }
 
-/// Pending · Approved · In transit · Fulfilled, as chips that scroll
-/// sideways on a narrow phone.
-class _StatusFilter extends StatelessWidget {
-  const _StatusFilter({required this.value, required this.onChanged});
+class _CountBadge extends StatelessWidget {
+  const _CountBadge({required this.count, required this.loud});
 
-  final OrderStatus value;
-  final ValueChanged<OrderStatus> onChanged;
+  final int count;
+  final bool loud;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.flipperL10n;
-    final options = [
-      (OrderStatus.pending, l10n.incomingOrdersStatusPending),
-      (OrderStatus.approved, l10n.approved),
-      (OrderStatus.inTransit, l10n.incomingOrdersStatusInTransit),
-      (OrderStatus.fulfilled, l10n.incomingOrdersStatusFulfilled),
-    ];
-    return SizedBox(
-      height: 56,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-        itemCount: options.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (context, i) {
-          final (option, label) = options[i];
-          final selected = option == value;
-          return Semantics(
-            selected: selected,
-            button: true,
-            child: GestureDetector(
-              onTap: () {
-                if (selected) return;
-                HapticFeedback.selectionClick();
-                onChanged(option);
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: selected ? PosTokens.ink1 : PosTokens.surface,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: selected ? PosTokens.ink1 : PosTokens.line,
-                  ),
-                ),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: selected ? Colors.white : PosTokens.ink2,
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
+    return Container(
+      constraints: const BoxConstraints(minWidth: 20),
+      height: 20,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: loud ? PosTokens.blue : PosTokens.blueTint,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        count > 99 ? '99+' : '$count',
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          color: loud ? Colors.white : PosTokens.blue,
+          fontFeatures: kTabular,
+        ),
       ),
     );
   }
 }
 
-class _InboxList extends ConsumerStatefulWidget {
+class _InboxList extends StatefulWidget {
   const _InboxList({
-    required this.requestsAsync,
+    super.key,
+    required this.tab,
+    required this.buckets,
     required this.branchAsync,
-    required this.isIncoming,
-    required this.status,
     required this.onLoadMore,
     required this.onRefresh,
     required this.onRetryBranch,
   });
 
-  final AsyncValue<List<InventoryRequest>> requestsAsync;
+  final OrdersInboxTab tab;
+  final AsyncValue<OrdersInboxBuckets> buckets;
   final AsyncValue<Branch?> branchAsync;
-  final bool isIncoming;
-  final String status;
   final VoidCallback onLoadMore;
   final VoidCallback onRefresh;
   final VoidCallback onRetryBranch;
 
   @override
-  ConsumerState<_InboxList> createState() => _InboxListState();
+  State<_InboxList> createState() => _InboxListState();
 }
 
-class _InboxListState extends ConsumerState<_InboxList> {
+class _InboxListState extends State<_InboxList> {
   // Once per reach of the bottom, not on every settling notification.
   bool _loadMoreArmed = true;
 
@@ -402,11 +477,11 @@ class _InboxListState extends ConsumerState<_InboxList> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.flipperL10n;
-    // Keep showing the last list while a filter change reloads.
-    final requests = widget.requestsAsync.value;
+    // Keep showing the last list while a reload runs.
+    final buckets = widget.buckets.value;
     final branch = widget.branchAsync.value;
 
-    if (widget.requestsAsync.hasError && requests == null) {
+    if (widget.buckets.hasError && buckets == null) {
       return MposErrorState(
         title: l10n.incomingOrdersErrorLoadingRequests,
         onRetry: widget.onRefresh,
@@ -418,33 +493,23 @@ class _InboxListState extends ConsumerState<_InboxList> {
         onRetry: widget.onRetryBranch,
       );
     }
-    if (requests == null || branch == null) {
+    if (buckets == null || branch == null) {
       return const Padding(
-        padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
         child: MposSkeletonList(rows: 5, rowHeight: 92),
       );
     }
 
     final now = DateTime.now();
-    final needsYou = <InventoryRequest>[];
-    final rest = <InventoryRequest>[];
-    for (final r in requests) {
-      (ordersNextStep(l10n, r, isIncoming: widget.isIncoming) != null
-              ? needsYou
-              : rest)
-          .add(r);
-    }
-
     final children = <Widget>[];
-    void addRows(List<InventoryRequest> list) {
-      for (final r in list) {
+    void addRows(List<OrdersInboxEntry> list) {
+      for (final e in list) {
         children
           ..add(
             _InboxRow(
-              key: ValueKey(r.id),
-              request: r,
+              key: ValueKey('${e.isIncoming}-${e.request.id}'),
+              entry: e,
               activeBranch: branch,
-              isIncoming: widget.isIncoming,
               now: now,
             ),
           )
@@ -452,21 +517,37 @@ class _InboxListState extends ConsumerState<_InboxList> {
       }
     }
 
-    if (needsYou.isNotEmpty) {
-      children.add(
-        _GroupLabel(l10n.ordersInboxNeedsYou, count: needsYou.length),
-      );
-      addRows(needsYou);
-    }
-    String? lastDay;
-    for (final r in rest) {
-      final day = _dayLabel(l10n, r.createdAt, now);
-      if (day != lastDay) {
-        if (children.isNotEmpty) children.add(const SizedBox(height: 6));
-        children.add(_GroupLabel(day));
-        lastDay = day;
+    void addByDay(List<OrdersInboxEntry> list) {
+      String? lastDay;
+      for (final e in list) {
+        final day = _dayLabel(l10n, e.request.createdAt, now);
+        if (day != lastDay) {
+          children.add(_GroupLabel(day));
+          lastDay = day;
+        }
+        addRows([e]);
       }
-      addRows([r]);
+    }
+
+    switch (widget.tab) {
+      case OrdersInboxTab.needsYou:
+        if (buckets.toApprove.isNotEmpty) {
+          children.add(
+            _GroupLabel(l10n.ordersToApprove, count: buckets.toApprove.length),
+          );
+          addRows(buckets.toApprove);
+        }
+        if (buckets.toReceive.isNotEmpty) {
+          children.add(
+            _GroupLabel(l10n.ordersToReceive, count: buckets.toReceive.length),
+          );
+          addRows(buckets.toReceive);
+        }
+      case OrdersInboxTab.waiting:
+        addByDay(buckets.waiting);
+      case OrdersInboxTab.done:
+      case OrdersInboxTab.online:
+        addByDay(buckets.done);
     }
 
     return RefreshIndicator(
@@ -474,18 +555,14 @@ class _InboxListState extends ConsumerState<_InboxList> {
       onRefresh: () async => widget.onRefresh(),
       child: NotificationListener<ScrollNotification>(
         onNotification: _onScroll,
-        child: requests.isEmpty
-            ? ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                children: [_InboxEmpty(status: widget.status)],
-              )
-            : ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                // Room for the bulk-approve bar when rows are selected.
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                children: children,
-              ),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          // Room for the bulk-approve bar when rows are selected.
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+          children: children.isEmpty
+              ? [_InboxEmpty(tab: widget.tab)]
+              : children,
+        ),
       ),
     );
   }
@@ -513,7 +590,7 @@ class _GroupLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+      padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
       child: Row(
         children: [
           MposSectionLabel(text),
@@ -535,20 +612,18 @@ class _GroupLabel extends StatelessWidget {
   }
 }
 
-/// One request: the other branch, what is in it, its state and, when this
-/// branch is the next to act, what to do.
+/// One request: which way the stock goes and to or from whom, what is in
+/// it, and either the step this branch takes next or where it stands.
 class _InboxRow extends ConsumerWidget {
   const _InboxRow({
     super.key,
-    required this.request,
+    required this.entry,
     required this.activeBranch,
-    required this.isIncoming,
     required this.now,
   });
 
-  final InventoryRequest request;
+  final OrdersInboxEntry entry;
   final Branch activeBranch;
-  final bool isIncoming;
   final DateTime now;
 
   void _open(BuildContext context) {
@@ -556,9 +631,9 @@ class _InboxRow extends ConsumerWidget {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => OrdersInboxDetailScreen(
-          initial: request,
+          initial: entry.request,
           activeBranch: activeBranch,
-          isIncoming: isIncoming,
+          isIncoming: entry.isIncoming,
         ),
       ),
     );
@@ -567,6 +642,8 @@ class _InboxRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.flipperL10n;
+    final request = entry.request;
+    final isIncoming = entry.isIncoming;
     final selected = ref.watch(
       selectionProvider.select((ids) => ids.contains(request.id)),
     );
@@ -610,23 +687,25 @@ class _InboxRow extends ConsumerWidget {
             ),
           ),
           child: MposCard(
-            padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 if (selecting && selectable)
                   Padding(
-                    padding: const EdgeInsets.only(right: 10),
+                    padding: const EdgeInsets.only(right: 12),
                     child: Icon(
                       selected
                           ? Icons.check_circle_rounded
                           : Icons.radio_button_unchecked_rounded,
+                      size: 26,
                       color: selected ? PosTokens.blue : PosTokens.ink4,
                     ),
                   )
                 else
                   Padding(
                     padding: const EdgeInsets.only(right: 12),
-                    child: PersonAvatar(initials: _initials(other), size: 42),
+                    child: _DirectionDisc(outbound: isIncoming),
                   ),
                 Expanded(
                   child: Column(
@@ -636,7 +715,9 @@ class _InboxRow extends ConsumerWidget {
                         children: [
                           Expanded(
                             child: Text(
-                              other,
+                              isIncoming
+                                  ? l10n.ordersToBranch(other)
+                                  : l10n.receiveFrom(other),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -660,8 +741,8 @@ class _InboxRow extends ConsumerWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${requestReference(request)} · '
-                        '${l10n.deliveryItemsSummary(lines, units)}',
+                        '${l10n.deliveryItemsSummary(lines, units)} · '
+                        '${requestReference(request)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -678,35 +759,19 @@ class _InboxRow extends ConsumerWidget {
                               status: transferDisplayStatus(request),
                             ),
                           ),
-                          if (next != null) ...[
-                            const Spacer(),
-                            Text(
-                              next,
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: PosTokens.blue,
-                              ),
-                            ),
+                          const Spacer(),
+                          if (next != null && !selecting)
+                            _NextStepPill(label: next)
+                          else if (next == null)
                             const Icon(
                               Icons.chevron_right_rounded,
-                              size: 18,
-                              color: PosTokens.blue,
+                              color: PosTokens.ink4,
                             ),
-                          ],
                         ],
                       ),
                     ],
                   ),
                 ),
-                if (next == null)
-                  const Padding(
-                    padding: EdgeInsets.only(left: 4),
-                    child: Icon(
-                      Icons.chevron_right_rounded,
-                      color: PosTokens.ink4,
-                    ),
-                  ),
               ],
             ),
           ),
@@ -716,46 +781,116 @@ class _InboxRow extends ConsumerWidget {
   }
 }
 
-String _initials(String name) {
-  final words = name
-      .trim()
-      .split(RegExp(r'\s+'))
-      .where((w) => w.isNotEmpty && w != '—')
-      .toList();
-  if (words.isEmpty) return '·';
-  final first = words.first.characters.first;
-  final second = words.length > 1 ? words[1].characters.first : '';
-  return (first + second).toUpperCase();
+/// Which way the stock goes: out to another branch (blue, up-right) or in to
+/// this one (green, down-left).
+class _DirectionDisc extends StatelessWidget {
+  const _DirectionDisc({required this.outbound});
+
+  final bool outbound;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: outbound ? PosTokens.blueTint : OmTokens.greenWash,
+        shape: BoxShape.circle,
+      ),
+      child: Icon(
+        outbound ? Icons.north_east_rounded : Icons.south_west_rounded,
+        size: 22,
+        color: outbound ? PosTokens.blue : PosTokens.gainInk,
+      ),
+    );
+  }
+}
+
+/// The step this branch takes next, in brand blue. The whole row opens the
+/// request; this says what waits there.
+class _NextStepPill extends StatelessWidget {
+  const _NextStepPill({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 34,
+      padding: const EdgeInsets.only(left: 14, right: 8),
+      decoration: BoxDecoration(
+        color: PosTokens.blue,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(width: 2),
+          const Icon(
+            Icons.chevron_right_rounded,
+            size: 18,
+            color: Colors.white,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _InboxEmpty extends StatelessWidget {
-  const _InboxEmpty({required this.status});
+  const _InboxEmpty({required this.tab});
 
-  final String status;
+  final OrdersInboxTab tab;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.flipperL10n;
+    final caughtUp = tab == OrdersInboxTab.needsYou;
+    final (icon, title, hint) = switch (tab) {
+      OrdersInboxTab.needsYou => (
+        Icons.check_rounded,
+        l10n.ordersAllCaughtUp,
+        l10n.ordersAllCaughtUpHint,
+      ),
+      OrdersInboxTab.waiting => (
+        Icons.hourglass_empty_rounded,
+        l10n.ordersNothingWaiting,
+        l10n.incomingOrdersNothingToShow,
+      ),
+      OrdersInboxTab.done || OrdersInboxTab.online => (
+        Icons.inventory_2_outlined,
+        l10n.ordersNothingDone,
+        l10n.incomingOrdersNothingToShow,
+      ),
+    };
     return Padding(
-      padding: const EdgeInsets.only(top: 56),
+      padding: const EdgeInsets.fromLTRB(24, 72, 24, 0),
       child: Column(
         children: [
           Container(
-            width: 72,
-            height: 72,
-            decoration: const BoxDecoration(
-              color: PosTokens.blueTint,
+            width: 76,
+            height: 76,
+            decoration: BoxDecoration(
+              color: caughtUp ? OmTokens.greenWash : PosTokens.blueTint,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
-              Icons.inbox_outlined,
-              size: 34,
-              color: PosTokens.blue,
+            child: Icon(
+              icon,
+              size: 36,
+              color: caughtUp ? PosTokens.gainInk : PosTokens.blue,
             ),
           ),
           const SizedBox(height: 18),
           Text(
-            l10n.incomingOrdersNoRequests(status),
+            title,
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 18,
@@ -766,9 +901,13 @@ class _InboxEmpty extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            l10n.incomingOrdersNothingToShow,
+            hint,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 14, color: PosTokens.ink3),
+            style: const TextStyle(
+              fontSize: 14,
+              height: 1.4,
+              color: PosTokens.ink3,
+            ),
           ),
         ],
       ),

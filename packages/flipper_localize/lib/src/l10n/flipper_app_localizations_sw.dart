@@ -16426,6 +16426,35 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get ordersInboxNeedsYou => 'Zinakusubiri';
 
   @override
+  String get ordersTabWaiting => 'Zinasubiri';
+
+  @override
+  String get ordersTabDone => 'Zimekamilika';
+
+  @override
+  String get ordersToApprove => 'Za kuidhinisha';
+
+  @override
+  String get ordersToReceive => 'Za kupokea';
+
+  @override
+  String ordersToBranch(String branch) {
+    return 'Kwenda $branch';
+  }
+
+  @override
+  String get ordersAllCaughtUp => 'Hakuna kinachokusubiri';
+
+  @override
+  String get ordersAllCaughtUpHint => 'Maombi ya kuidhinisha na bidhaa za kupokea huonekana hapa.';
+
+  @override
+  String get ordersNothingWaiting => 'Hakuna kinachosubiri matawi mengine';
+
+  @override
+  String get ordersNothingDone => 'Bado hakuna oda zilizokamilika';
+
+  @override
   String get incomingOrdersOutgoing => 'Zinazotoka';
 
   @override

@@ -16348,6 +16348,35 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get ordersInboxNeedsYou => 'Needs you';
 
   @override
+  String get ordersTabWaiting => 'Waiting';
+
+  @override
+  String get ordersTabDone => 'Done';
+
+  @override
+  String get ordersToApprove => 'To approve';
+
+  @override
+  String get ordersToReceive => 'To receive';
+
+  @override
+  String ordersToBranch(String branch) {
+    return 'To $branch';
+  }
+
+  @override
+  String get ordersAllCaughtUp => 'You\'re all caught up';
+
+  @override
+  String get ordersAllCaughtUpHint => 'Requests to approve and stock to receive show up here.';
+
+  @override
+  String get ordersNothingWaiting => 'Nothing waiting on other branches';
+
+  @override
+  String get ordersNothingDone => 'No finished orders yet';
+
+  @override
   String get incomingOrdersOutgoing => 'Outgoing';
 
   @override

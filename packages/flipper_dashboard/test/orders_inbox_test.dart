@@ -1,12 +1,10 @@
 import 'dart:async';
 
-import 'package:flipper_dashboard/checkout.dart' show OrderStatus;
 import 'package:flipper_dashboard/features/incoming_orders/desktop/orders_request_table.dart'
     show requestReference;
 import 'package:flipper_dashboard/features/incoming_orders/mobile/orders_inbox_detail.dart';
+import 'package:flipper_dashboard/features/incoming_orders/mobile/orders_inbox_host.dart';
 import 'package:flipper_dashboard/features/incoming_orders/mobile/orders_inbox_view.dart';
-import 'package:flipper_dashboard/features/incoming_orders/screens/incoming_orders_screen.dart'
-    show OmDirection;
 import 'package:flipper_dashboard/features/incoming_orders/widgets/action_row.dart'
     show voidSmsRequesterBranchId;
 import 'package:flipper_dashboard/features/transfer_handover/handover_providers.dart';
@@ -110,11 +108,12 @@ void main() {
   }
 
   Widget app({
-    required OmDirection direction,
+    required OrdersInboxBuckets buckets,
     required List<InventoryRequest> requests,
     required Branch active,
+    OrdersInboxTab tab = OrdersInboxTab.needsYou,
     Stream<InventoryRequest?>? live,
-    ValueChanged<OmDirection>? onDirection,
+    ValueChanged<OrdersInboxTab>? onTab,
   }) {
     return ProviderScope(
       overrides: [
@@ -132,17 +131,12 @@ void main() {
         supportedLocales: FlipperLocalizationDelegates.supportedLocales,
         home: Scaffold(
           body: OrdersInboxView(
-            direction: direction,
-            onDirection: onDirection ?? (_) {},
+            tab: tab,
+            onTab: onTab ?? (_) {},
             shopAvailable: false,
             newOnline: 0,
-            incomingCount: null,
-            outgoingCount: null,
-            orderStatus: OrderStatus.pending,
-            onStatusChanged: (_) {},
-            requestsAsync: AsyncValue.data(requests),
+            buckets: AsyncValue.data(buckets),
             branchAsync: AsyncValue.data(active),
-            status: RequestStatus.pending,
             onLoadMore: () {},
             onRefresh: () {},
             onRetryBranch: () {},
@@ -206,51 +200,192 @@ void main() {
     });
   });
 
-  testWidgets('incoming: what needs this branch first, then the rest by day', (
+  /// Remera (B) asked Nyamata (C) for stock; Nyamata sent it.
+  InventoryRequest arriving({DateTime? createdAt}) => InventoryRequest(
+    id: 'req-arriving-0003',
+    mainBranchId: 'C',
+    subBranchId: 'A',
+    branchId: 'A',
+    status: RequestStatus.approved,
+    receiptRequired: true,
+    createdAt: createdAt ?? _now,
+    transactionItems: [_line(approved: 5)],
+    destVariants: const {'line-1': 'vDst'},
+  );
+
+  group('sortOrdersInbox', () {
+    test('the sender approves; the requester receives; the rest waits', () {
+      // Kimironko: asked by Remera, and sent something still on the road.
+      final sender = sortOrdersInbox(
+        incomingOpen: [_pending()],
+        incomingInTransit: [_inTransit()],
+        outgoingOpen: const [],
+      );
+      expect(sender.toApprove.map((e) => e.request.id), ['req-pending-0001']);
+      expect(sender.toApprove.single.isIncoming, isTrue);
+      expect(sender.waiting.map((e) => e.request.id), ['req-transit-0002']);
+      expect(sender.toReceive, isEmpty);
+      expect(sender.needsYouCount, 1);
+
+      // Remera: its own two requests, one on the way.
+      final requester = sortOrdersInbox(
+        incomingOpen: const [],
+        incomingInTransit: const [],
+        outgoingOpen: [_pending(), _inTransit()],
+      );
+      expect(requester.toReceive.map((e) => e.request.id), [
+        'req-transit-0002',
+      ]);
+      expect(requester.toReceive.single.isIncoming, isFalse);
+      expect(requester.waiting.map((e) => e.request.id), ['req-pending-0001']);
+    });
+
+    test('partly sent and on the road is listed once, to approve', () {
+      final partial = InventoryRequest(
+        id: 'req-partial',
+        mainBranchId: 'A',
+        subBranchId: 'B',
+        branchId: 'B',
+        status: RequestStatus.partiallyApproved,
+        receiptRequired: true,
+        transactionItems: [_line(requested: 5, approved: 3)],
+      );
+      final b = sortOrdersInbox(
+        incomingOpen: [partial],
+        incomingInTransit: [partial],
+        outgoingOpen: const [],
+      );
+      expect(b.toApprove, hasLength(1));
+      expect(b.waiting, isEmpty);
+    });
+
+    test('done is what is closed, newest first, never an open request', () {
+      InventoryRequest closed(String id, String status, int daysAgo) =>
+          InventoryRequest(
+            id: id,
+            mainBranchId: 'A',
+            subBranchId: 'B',
+            branchId: 'B',
+            status: status,
+            createdAt: _now.subtract(Duration(days: daysAgo)),
+            transactionItems: [_line(approved: 5)],
+          );
+      final b = sortOrdersInbox(
+        incomingOpen: [_pending()],
+        incomingInTransit: const [],
+        outgoingOpen: const [],
+        incomingAll: [
+          _pending(),
+          closed('old', RequestStatus.fulfilled, 3),
+          _inTransit(),
+        ],
+        outgoingAll: [closed('new', RequestStatus.rejected, 1)],
+      );
+      expect(b.done.map((e) => e.request.id), ['new', 'old']);
+      expect(b.done.first.isIncoming, isFalse);
+    });
+
+    test('combine: loading until every list is in, then the buckets', () {
+      expect(
+        combineOrdersInbox([
+          AsyncValue.data([_pending()]),
+          const AsyncValue.loading(),
+          const AsyncValue.data([]),
+        ]).isLoading,
+        isTrue,
+      );
+      expect(
+        combineOrdersInbox([
+          AsyncValue.data([_pending()]),
+          AsyncValue.error(StateError('x'), StackTrace.empty),
+          const AsyncValue.data([]),
+        ]).hasError,
+        isTrue,
+      );
+      final data = combineOrdersInbox([
+        AsyncValue.data([_pending()]),
+        const AsyncValue.data([]),
+        const AsyncValue.data([]),
+      ]);
+      expect(data.value!.toApprove, hasLength(1));
+    });
+  });
+
+  testWidgets('Needs you: approve and receive, each with its next step', (
     tester,
   ) async {
     phone(tester);
+    final buckets = sortOrdersInbox(
+      incomingOpen: [_pending()],
+      incomingInTransit: const [],
+      outgoingOpen: [arriving()],
+    );
     await tester.pumpWidget(
       app(
-        direction: OmDirection.incoming,
-        requests: [_inTransit(), _pending()],
+        buckets: buckets,
+        requests: [_pending(), arriving()],
         active: kimironko,
       ),
     );
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text(l10n.ordersInboxNeedsYou.toUpperCase()), findsOneWidget);
-    expect(find.text(l10n.smsReviewYesterday.toUpperCase()), findsOneWidget);
-    // Both rows name the branch that asked.
-    expect(find.text('Remera'), findsNWidgets(2));
-    // Only the pending one has a next step here.
+    expect(find.text(l10n.ordersToApprove.toUpperCase()), findsOneWidget);
+    expect(find.text(l10n.ordersToReceive.toUpperCase()), findsOneWidget);
+    // Each row says which way the stock goes.
+    expect(find.text(l10n.ordersToBranch('Remera')), findsOneWidget);
+    expect(find.text(l10n.receiveFrom('Remera')), findsOneWidget);
     expect(find.text(l10n.incomingOrdersApprove), findsOneWidget);
-    // "Needs you" sits above the day group.
+    expect(find.text(l10n.transferReceive), findsOneWidget);
+    // To approve sits above To receive.
     expect(
-      tester.getTopLeft(find.text(l10n.ordersInboxNeedsYou.toUpperCase())).dy,
+      tester.getTopLeft(find.text(l10n.ordersToApprove.toUpperCase())).dy,
       lessThan(
-        tester.getTopLeft(find.text(l10n.smsReviewYesterday.toUpperCase())).dy,
+        tester.getTopLeft(find.text(l10n.ordersToReceive.toUpperCase())).dy,
       ),
     );
   });
 
-  testWidgets('outgoing: an arriving transfer asks to be received', (
-    tester,
-  ) async {
+  testWidgets('nothing to do says so; the tabs switch', (tester) async {
+    phone(tester);
+    OrdersInboxTab? picked;
+    await tester.pumpWidget(
+      app(
+        buckets: const OrdersInboxBuckets(),
+        requests: const [],
+        active: kimironko,
+        onTab: (t) => picked = t,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.ordersAllCaughtUp), findsOneWidget);
+    await tester.tap(find.text(l10n.ordersTabWaiting));
+    expect(picked, OrdersInboxTab.waiting);
+    await tester.tap(find.text(l10n.ordersTabDone));
+    expect(picked, OrdersInboxTab.done);
+  });
+
+  testWidgets('Waiting lists by day, with no next step', (tester) async {
     phone(tester);
     await tester.pumpWidget(
       app(
-        direction: OmDirection.outgoing,
-        requests: [_inTransit(createdAt: _now)],
-        active: remera,
+        tab: OrdersInboxTab.waiting,
+        buckets: sortOrdersInbox(
+          incomingOpen: const [],
+          incomingInTransit: [_inTransit()],
+          outgoingOpen: const [],
+        ),
+        requests: [_inTransit()],
+        active: kimironko,
       ),
     );
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Kimironko'), findsOneWidget);
-    expect(find.text(l10n.transferReceive), findsOneWidget);
+    expect(find.text(l10n.smsReviewYesterday.toUpperCase()), findsOneWidget);
+    expect(find.text(l10n.ordersToBranch('Remera')), findsOneWidget);
+    expect(find.text(l10n.incomingOrdersApprove), findsNothing);
   });
 
   testWidgets('a row opens the request with Receive pinned to the bottom', (
@@ -262,7 +397,11 @@ void main() {
     addTearDown(live.close);
     await tester.pumpWidget(
       app(
-        direction: OmDirection.outgoing,
+        buckets: sortOrdersInbox(
+          incomingOpen: const [],
+          incomingInTransit: const [],
+          outgoingOpen: [request],
+        ),
         requests: [request],
         active: remera,
         live: live.stream,
@@ -270,7 +409,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Kimironko'));
+    await tester.tap(find.text(l10n.receiveFrom('Kimironko')));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
@@ -300,8 +439,12 @@ void main() {
     phone(tester);
     await tester.pumpWidget(
       app(
-        direction: OmDirection.incoming,
-        requests: [_pending(), _inTransit()],
+        buckets: sortOrdersInbox(
+          incomingOpen: [_pending()],
+          incomingInTransit: const [],
+          outgoingOpen: [arriving()],
+        ),
+        requests: [_pending(), arriving()],
         active: kimironko,
       ),
     );
@@ -310,19 +453,21 @@ void main() {
     final container = ProviderScope.containerOf(
       tester.element(find.byType(OrdersInboxView)),
     );
-    await tester.longPress(find.text('Remera').first);
+    final approveRow = find.text(l10n.ordersToBranch('Remera'));
+    final receiveRow = find.text(l10n.receiveFrom('Remera'));
+    await tester.longPress(approveRow);
     await tester.pump();
     expect(container.read(selectionProvider), {'req-pending-0001'});
 
     // While selecting, a row this branch cannot approve neither joins the
     // selection nor opens.
-    await tester.tap(find.text('Remera').last);
+    await tester.tap(receiveRow);
     await tester.pumpAndSettle();
     expect(container.read(selectionProvider), {'req-pending-0001'});
     expect(find.byType(OrdersInboxDetailScreen), findsNothing);
 
     // A tap on a selected row lets it go.
-    await tester.tap(find.text('Remera').first);
+    await tester.tap(approveRow);
     await tester.pump();
     expect(container.read(selectionProvider), isEmpty);
     container.read(selectionProvider.notifier).deselectAll();

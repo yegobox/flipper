@@ -16591,6 +16591,35 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get ordersInboxNeedsYou => 'À traiter';
 
   @override
+  String get ordersTabWaiting => 'En attente';
+
+  @override
+  String get ordersTabDone => 'Terminées';
+
+  @override
+  String get ordersToApprove => 'À approuver';
+
+  @override
+  String get ordersToReceive => 'À réceptionner';
+
+  @override
+  String ordersToBranch(String branch) {
+    return 'Vers $branch';
+  }
+
+  @override
+  String get ordersAllCaughtUp => 'Tout est à jour';
+
+  @override
+  String get ordersAllCaughtUpHint => 'Les demandes à approuver et le stock à réceptionner apparaissent ici.';
+
+  @override
+  String get ordersNothingWaiting => 'Rien en attente d\'une autre succursale';
+
+  @override
+  String get ordersNothingDone => 'Aucune commande terminée pour l\'instant';
+
+  @override
   String get incomingOrdersOutgoing => 'Sortantes';
 
   @override
