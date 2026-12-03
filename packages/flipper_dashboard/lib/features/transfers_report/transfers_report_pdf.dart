@@ -12,6 +12,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:universal_platform/universal_platform.dart';
+import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
 
 /// PDF export for transfers-to-branch reports (Stock Recount pattern).
 class TransfersReportPdfExport {
@@ -183,9 +184,7 @@ class TransfersReportPdfExport {
                   fromName,
                   short.toUpperCase(),
                   '$count',
-                  t.status != null
-                      ? transfersReportStatusLabel(l10n, t.status!)
-                      : '—',
+                  transfersReportStatusLabel(l10n, transferDisplayStatus(t)),
                 ];
               }).toList(),
               headerStyle: pw.TextStyle(
@@ -272,6 +271,7 @@ class TransfersReportPdfExport {
     final dateFmt = DateFormat('dd MMM yyyy HH:mm');
     final stamp = transfer.approvedAt ?? transfer.createdAt;
     final lines = transfer.transactionItems ?? const <TransactionItem>[];
+    final twoStep = transfer.receiptRequired == true;
     final short = transfer.id.length > 8
         ? transfer.id.substring(0, 8)
         : transfer.id;
@@ -292,7 +292,7 @@ class TransfersReportPdfExport {
           logoSvg: logoSvg,
           title: l10n.transfersReportPdfSingleTitle(short.toUpperCase()),
           subtitle:
-              '$fromBranchName → $destinationBranchName · ${stamp != null ? dateFmt.format(stamp.toLocal()) : '—'} · ${transfer.status != null ? transfersReportStatusLabel(l10n, transfer.status!) : ''}',
+              '$fromBranchName → $destinationBranchName · ${stamp != null ? dateFmt.format(stamp.toLocal()) : '—'} · ${transfersReportStatusLabel(l10n, transferDisplayStatus(transfer))}',
         ),
         build: (ctx) => [
           pw.TableHelper.fromTextArray(
@@ -300,6 +300,11 @@ class TransfersReportPdfExport {
               l10n.transfersReportColProduct,
               l10n.transfersReportColRequested,
               l10n.approved,
+              // Two-step transfers: what the receiver confirmed.
+              if (twoStep) ...[
+                l10n.transferReceiveArrived,
+                l10n.transfersReportLostInTransit,
+              ],
             ],
             data: lines
                 .map(
@@ -307,6 +312,10 @@ class TransfersReportPdfExport {
                     l.name,
                     '${l.quantityRequested ?? l.qty.round()}',
                     '${l.quantityApproved ?? 0}',
+                    if (twoStep) ...[
+                      '${transfer.receipts[l.id]?.received ?? 0}',
+                      '${transfer.receipts[l.id]?.lost ?? 0}',
+                    ],
                   ],
                 )
                 .toList(),
@@ -319,6 +328,8 @@ class TransfersReportPdfExport {
             cellAlignments: {
               1: pw.Alignment.centerRight,
               2: pw.Alignment.centerRight,
+              3: pw.Alignment.centerRight,
+              4: pw.Alignment.centerRight,
             },
           ),
           if (transfer.approvedBy != null) ...[

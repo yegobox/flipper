@@ -4,6 +4,7 @@ import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
 
 class StatusDeliveryInfo extends StatelessWidget {
   final InventoryRequest request;
@@ -12,7 +13,8 @@ class StatusDeliveryInfo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final status = request.status ?? RequestStatus.pending;
+    final status = transferDisplayStatus(request);
+    final lost = transferLostUnits(request);
     final isApproved =
         status == RequestStatus.approved ||
         status == RequestStatus.partiallyApproved ||
@@ -70,6 +72,17 @@ class StatusDeliveryInfo extends StatelessWidget {
             );
           },
         ),
+        if (lost > 0) ...[
+          const SizedBox(height: 10),
+          Text(
+            l10n.transferReceiveLost(lost),
+            style: OmTokens.text(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: OmTokens.amber,
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -93,6 +106,8 @@ String requestStatusLabel(FlipperAppLocalizations l10n, String status) {
       return l10n.incomingOrdersStatusFulfilled;
     case RequestStatus.voided:
       return l10n.incomingOrdersStatusVoided;
+    case RequestStatus.inTransit:
+      return l10n.incomingOrdersStatusInTransit;
     default:
       return status;
   }

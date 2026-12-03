@@ -14248,6 +14248,17 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get transfersReportStatusVoided => 'Annulé';
 
   @override
+  String get transfersReportStatusInTransit => 'En transit';
+
+  @override
+  String transfersReportLineReceipt(int received, int lost) {
+    return 'Reçu $received · Perdu $lost';
+  }
+
+  @override
+  String get transfersReportLostInTransit => 'Perdu en transit';
+
+  @override
   String transfersReportItemCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -16402,6 +16413,9 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get incomingOrdersStatusVoided => 'Annulé';
+
+  @override
+  String get incomingOrdersStatusInTransit => 'En transit';
 
   @override
   String get incomingOrdersOrderNoteHeading => 'NOTE DE COMMANDE';

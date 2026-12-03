@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
 
 const double _rowHeight = 52;
 const double _checkboxWidth = 40;
@@ -419,7 +420,7 @@ class _RequestRowState extends ConsumerState<_RequestRow> {
       ),
       OrdersColumn.status => Align(
         alignment: Alignment.centerLeft,
-        child: OrdersStatusChip(status: request.status),
+        child: OrdersStatusChip(status: transferDisplayStatus(request)),
       ),
     };
 

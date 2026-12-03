@@ -98,11 +98,12 @@ class IncomingOrdersScreen extends HookConsumerWidget {
 
         void onStatusChanged(OrderStatus newStatus) {
           ref.read(orderStatusProvider.notifier).state = newStatus;
-          ref
-              .read(requestStatusProvider.notifier)
-              .state = newStatus == OrderStatus.approved
-              ? RequestStatus.approved
-              : RequestStatus.pending;
+          ref.read(requestStatusProvider.notifier).state = switch (newStatus) {
+            OrderStatus.pending => RequestStatus.pending,
+            OrderStatus.approved => RequestStatus.approved,
+            OrderStatus.inTransit => RequestStatus.inTransit,
+            OrderStatus.fulfilled => RequestStatus.fulfilled,
+          };
         }
 
         // Desktop: toolbar + request table + detail pane. Phones (and the
@@ -426,21 +427,35 @@ class _OmHeader extends StatelessWidget {
         color: OmTokens.muted,
       ),
     );
-    final statusSeg = OmSegmented<OrderStatus>(
-      value: orderStatus,
-      onChanged: onStatusChanged,
-      options: [
-        OmSegOption(
-          value: OrderStatus.pending,
-          label: l10n.incomingOrdersStatusPending,
-          icon: Icons.check_circle_outline,
-        ),
-        OmSegOption(
-          value: OrderStatus.approved,
-          label: l10n.approved,
-          icon: Icons.check_circle_outline,
-        ),
-      ],
+    // Four options: scroll sideways rather than overflow a narrow phone.
+    final statusSeg = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: OmSegmented<OrderStatus>(
+        value: orderStatus,
+        onChanged: onStatusChanged,
+        options: [
+          OmSegOption(
+            value: OrderStatus.pending,
+            label: l10n.incomingOrdersStatusPending,
+            icon: Icons.check_circle_outline,
+          ),
+          OmSegOption(
+            value: OrderStatus.approved,
+            label: l10n.approved,
+            icon: Icons.check_circle_outline,
+          ),
+          OmSegOption(
+            value: OrderStatus.inTransit,
+            label: l10n.incomingOrdersStatusInTransit,
+            icon: Icons.local_shipping_outlined,
+          ),
+          OmSegOption(
+            value: OrderStatus.fulfilled,
+            label: l10n.incomingOrdersStatusFulfilled,
+            icon: Icons.inventory_2_outlined,
+          ),
+        ],
+      ),
     );
 
     if (!showTitle) return showStatus ? statusSeg : const SizedBox.shrink();

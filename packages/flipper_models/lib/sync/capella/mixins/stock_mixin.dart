@@ -836,17 +836,16 @@ mixin CapellaStockMixin implements StockInterface {
     // Use a basic query for stock requests where we are the main branch (supplier)
     String query =
         'SELECT * FROM stock_requests WHERE mainBranchId = :branchId';
-    final arguments = {'branchId': branchId, 'status': filter, 'limit': limit};
+    final arguments = {
+      'branchId': branchId,
+      'status': filter,
+      'limit': transferTabFetchLimit(filter, limit),
+    };
 
     // Add status filter if provided
     // When 'pending' is selected, include 'pending', 'processing' (in
     // production, modified UI) and 'partiallyApproved' (lines still to send).
-    if (filter == RequestStatus.pending) {
-      query +=
-          " AND (status = '${RequestStatus.pending}' OR status = '${RequestStatus.processing}' OR status = '${RequestStatus.partiallyApproved}')";
-    } else if (filter != 'all') {
-      query += ' AND status = :status';
-    }
+    query += stockRequestStatusClause(filter, openIncludesPartial: true);
 
     // Add ordering and limit
     query += ' ORDER BY createdAt DESC LIMIT :limit';
@@ -903,7 +902,7 @@ mixin CapellaStockMixin implements StockInterface {
             _convertInventoryRequestFromDitto(
               Map<String, dynamic>.from(item.value),
             ),
-        ],
+        ].where((r) => matchesTransferTab(r, filter)).take(limit).toList(),
       ),
     );
     feed.cancelObserver = observer.cancel;
@@ -927,19 +926,20 @@ mixin CapellaStockMixin implements StockInterface {
     // Query for requests where we are the subBranch (requester)
     String query = 'SELECT * FROM stock_requests WHERE subBranchId = :branchId';
     // Note: 'status' isn't in arguments yet, need to add it conditionally or always
-    final arguments = {'branchId': branchId, 'status': filter, 'limit': limit};
+    final arguments = {
+      'branchId': branchId,
+      'status': filter,
+      'limit': transferTabFetchLimit(filter, limit),
+    };
 
     // Add status filter if provided
     // 'pending' is everything still open for the requester: pending,
     // processing, partly sent, and sent but not yet received (in transit).
-    if (filter == RequestStatus.pending) {
-      query +=
-          " AND (status = '${RequestStatus.pending}' OR status = '${RequestStatus.processing}'"
-          " OR status = '${RequestStatus.partiallyApproved}'"
-          " OR (status = '${RequestStatus.approved}' AND receiptRequired = true))";
-    } else if (filter != 'all') {
-      query += ' AND status = :status';
-    }
+    query += stockRequestStatusClause(
+      filter,
+      openIncludesPartial: true,
+      openIncludesInTransit: true,
+    );
 
     // Add ordering and limit
     query += ' ORDER BY createdAt DESC LIMIT :limit';
@@ -995,7 +995,7 @@ mixin CapellaStockMixin implements StockInterface {
             _convertInventoryRequestFromDitto(
               Map<String, dynamic>.from(item.value),
             ),
-        ],
+        ].where((r) => matchesTransferTab(r, filter)).take(limit).toList(),
       ),
     );
     feed.cancelObserver = observer.cancel;
@@ -1022,15 +1022,10 @@ mixin CapellaStockMixin implements StockInterface {
     final arguments = <String, dynamic>{
       'destinationBranchId': destinationBranchId,
       'status': status,
-      'limit': limit,
+      'limit': transferTabFetchLimit(status, limit),
     };
 
-    if (status == RequestStatus.pending) {
-      query +=
-          " AND (status = '${RequestStatus.pending}' OR status = '${RequestStatus.processing}')";
-    } else if (status != 'all') {
-      query += ' AND status = :status';
-    }
+    query += stockRequestStatusClause(status);
 
     // For bounded (date-window) reports, apply the window to ALL candidates
     // before limiting, otherwise LIMIT would drop older in-window transfers.
@@ -1047,7 +1042,9 @@ mixin CapellaStockMixin implements StockInterface {
             Map<String, dynamic>.from(item.value),
           ),
         )
+        .where((r) => matchesTransferTab(r, status))
         .toList();
+    if (!bounded) converted = converted.take(limit).toList();
 
     if (bounded) {
       final startUtc = start?.toUtc();
