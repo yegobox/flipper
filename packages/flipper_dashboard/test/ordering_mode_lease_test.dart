@@ -8,6 +8,8 @@
 
 import 'package:flipper_dashboard/ordering/ordering_mode_lease.dart';
 import 'package:flipper_models/providers/pos_cart_display_provider.dart';
+import 'package:flipper_models/view_models/mixins/riverpod_states.dart'
+    show previewingCart;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -122,6 +124,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(ordering, isFalse);
     expect(liveOrderingScreensForTest, 0);
+  });
+
+  test('leaving ordering closes the cart preview', () async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    container.read(previewingCart.notifier).state = true;
+
+    leaveOrderingMode(container);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(ordering, isFalse);
+    expect(container.read(previewingCart), isFalse);
+  });
+
+  test('a failed open turns ordering off again', () async {
+    ordering = false;
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    var opened = false;
+    await enterOrderingMode(container, () {
+      opened = true;
+      expect(ordering, isTrue, reason: 'on before the screen opens');
+      throw StateError('navigation failed');
+    });
+    await Future<void>.delayed(Duration.zero);
+
+    expect(opened, isTrue);
+    expect(ordering, isFalse, reason: 'no screen holds it');
+    expect(container.read(posCartIsExpenseProvider), isFalse);
+  });
+
+  test('an open that works leaves ordering on for the screen', () async {
+    ordering = false;
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await enterOrderingMode(container, () async {});
+    await Future<void>.delayed(Duration.zero);
+
+    expect(ordering, isTrue);
+    expect(container.read(posCartIsExpenseProvider), isTrue);
   });
 
   test('leaveOrderingMode is a no-op when ordering is already off', () {

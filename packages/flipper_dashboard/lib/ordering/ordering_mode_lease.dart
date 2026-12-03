@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flipper_models/providers/pos_cart_display_provider.dart';
+import 'package:flipper_models/view_models/mixins/riverpod_states.dart'
+    show previewingCart;
 import 'package:flutter/foundation.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -29,13 +33,40 @@ void useOrderingModeLease(WidgetRef ref) {
   }, const []);
 }
 
-/// Turns ordering mode off and hands the cart providers back to the sale
-/// cart. A no-op when it is already off.
+/// Turns ordering mode on, then opens the ordering screen with [open]. If
+/// opening fails, ordering mode goes off again: no screen would ever hold
+/// (and so clear) it.
+Future<void> enterOrderingMode(
+  ProviderContainer container,
+  FutureOr<void> Function() open,
+) async {
+  ProxyService.box.writeBool(key: 'isOrdering', value: true);
+  // Rebind the keepAlive cart providers to the purchase cart before the
+  // ordering screen builds (see [posCartIsExpenseProvider]).
+  syncPosCartIsExpenseContainer(container);
+  try {
+    await open();
+  } catch (e) {
+    debugPrint('Opening ordering failed: $e');
+    leaveOrderingMode(container);
+  }
+}
+
+/// Turns ordering mode off, hands the cart providers back to the sale cart
+/// and closes the cart preview, so the POS never opens on it. A no-op for
+/// what is already off.
 void leaveOrderingMode(ProviderContainer container) {
   if (ProxyService.box.isOrdering() == true) {
     ProxyService.box.writeBool(key: 'isOrdering', value: false);
   }
   syncPosCartIsExpenseContainer(container);
+  if (container.read(previewingCart)) {
+    // Deferred like the cart sync: this runs while the ordering screen
+    // unmounts, when providers must not change.
+    Future.microtask(
+      () => container.read(previewingCart.notifier).state = false,
+    );
+  }
 }
 
 @visibleForTesting
