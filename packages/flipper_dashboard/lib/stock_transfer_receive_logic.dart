@@ -366,8 +366,11 @@ mixin StockTransferReceiveLogic {
   /// out of RRA and posts any `04` not yet opened. Only this device's own
   /// claims are touched. Never throws.
   Future<void> finishTransferReceipts({required String branchId}) async {
-    _pinStore();
     try {
+      // Still before the first await; inside the try because the lookup
+      // itself can fail (no store registered yet), and Orders starts this
+      // sweep unawaited from a build effect.
+      _pinStore();
       final device = await transferDeviceId();
       final requests = await _db.stockRequestsForBranch(branchId: branchId);
       for (final listed in requests) {

@@ -444,6 +444,19 @@ void main() {
   });
 
   group('finishTransferReceipts', () {
+    test('a store that cannot be found never escapes the sweep', () async {
+      // Orders starts the sweep unawaited from a build effect: a failed
+      // lookup (no strategy registered yet) must be logged, not thrown.
+      final sweeper = TransferReceiptSweeper(
+        () => throw StateError('strategy not registered'),
+      );
+      await expectLater(
+        sweeper.finishTransferReceipts(branchId: 'B'),
+        completes,
+      );
+      expect(stockMoves, isEmpty);
+    });
+
     test('a credit cut short is finished by the sweep, once', () async {
       // The app died after claiming: the claim is there, uncredited.
       doc['rc_c1'] = _claim(
