@@ -1,3 +1,4 @@
+import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/sync/utils/local_store_indexes.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -75,75 +76,309 @@ void main() {
     }
   });
 
-  test('expected ids line up one-to-one with the statements', () {
-    final statements = localStoreIndexStatements();
-    final ids = expectedLocalStoreIndexIds().toList();
+  test('the index records cover every field once, with no duplicates', () {
+    final indexes = localStoreIndexes();
+    final expected = [
+      for (final entry in kLocalStoreIndexedFields.entries)
+        for (final field in entry.value) (entry.key, field),
+    ];
 
-    expect(ids.length, statements.length);
-    for (var i = 0; i < ids.length; i++) {
-      final name = ids[i].split('.').last;
-      expect(statements[i], contains('IF NOT EXISTS $name ON '));
+    expect([for (final i in indexes) (i.collection, i.field)], expected);
+    expect({for (final i in indexes) i.name}.length, indexes.length);
+    expect({for (final i in indexes) i.statement}.length, indexes.length);
+  });
+
+  test('each record\'s statement creates that record\'s index', () {
+    for (final index in localStoreIndexes()) {
+      expect(
+        index.statement,
+        'CREATE INDEX IF NOT EXISTS ${index.name} '
+        'ON ${index.collection} (${index.field})',
+      );
     }
+    expect(localStoreIndexStatements(), [
+      for (final index in localStoreIndexes()) index.statement,
+    ]);
   });
 
   group('ensureLocalStoreIndexes', () {
     setUp(resetLocalStoreIndexesForTest);
 
-    test('creates nothing when every index already exists', () async {
-      final ditto = _FakeDitto(existing: expectedLocalStoreIndexIds());
+    final all = localStoreIndexes();
+    final total = all.length;
+    List<Map<String, dynamic>> rowsFor(
+      Iterable<LocalStoreIndex> indexes,
+      Map<String, dynamic> Function(LocalStoreIndex) row,
+    ) => [for (final i in indexes) row(i)];
+
+    test('ignores a null store', () async {
+      await ensureLocalStoreIndexes(ditto: null);
+    });
+
+    test('creates nothing when every `_id` is collection.name', () async {
+      final ditto = _FakeDitto(
+        rows: rowsFor(all, (i) => {'_id': '${i.collection}.${i.name}'}),
+      );
 
       await ensureLocalStoreIndexes(ditto: ditto);
 
       expect(ditto.store.creates, isEmpty);
     });
 
-    test('creates only the missing indexes', () async {
-      final all = expectedLocalStoreIndexIds();
-      final missing = all.first;
-      final ditto = _FakeDitto(existing: all.difference({missing}));
+    test('creates nothing when every `_id` is the bare name', () async {
+      final ditto = _FakeDitto(rows: rowsFor(all, (i) => {'_id': i.name}));
 
       await ensureLocalStoreIndexes(ditto: ditto);
 
-      expect(ditto.store.creates.length, 1);
-      expect(ditto.store.creates.single, contains(missing.split('.').last));
+      expect(ditto.store.creates, isEmpty);
     });
 
-    test('creates all of them when the store cannot be listed', () async {
-      final ditto = _FakeDitto(existing: null);
+    test('matches on name and collection fields', () async {
+      final ditto = _FakeDitto(
+        rows: rowsFor(
+          all,
+          (i) => {
+            '_id': 'opaque-${i.name}',
+            'name': i.name,
+            'collection': i.collection,
+          },
+        ),
+      );
 
       await ensureLocalStoreIndexes(ditto: ditto);
 
-      expect(ditto.store.creates.length, localStoreIndexStatements().length);
+      expect(ditto.store.creates, isEmpty);
     });
 
-    test('runs once per store', () async {
-      final ditto = _FakeDitto(existing: <String>{});
+    test('matches a name field with no collection', () async {
+      final ditto = _FakeDitto(rows: rowsFor(all, (i) => {'name': i.name}));
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+
+      expect(ditto.store.creates, isEmpty);
+    });
+
+    test('matches a bare `_id` beside a collection field', () async {
+      final ditto = _FakeDitto(
+        rows: rowsFor(all, (i) => {'_id': i.name, 'collection': i.collection}),
+      );
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+
+      expect(ditto.store.creates, isEmpty);
+    });
+
+    test('matches an `_id` that is a map of name and collection', () async {
+      final ditto = _FakeDitto(
+        rows: rowsFor(
+          all,
+          (i) => {
+            '_id': {'index_name': i.name, 'collection_name': i.collection},
+          },
+        ),
+      );
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+
+      expect(ditto.store.creates, isEmpty);
+    });
+
+    test('a name held on another collection does not count', () async {
+      final ditto = _FakeDitto(
+        rows: [
+          ...rowsFor(all.skip(1), (i) => {'_id': '${i.collection}.${i.name}'}),
+          {'name': all.first.name, 'collection': 'somewhere_else'},
+        ],
+      );
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+
+      expect(ditto.store.creates, [all.first.statement]);
+    });
+
+    test('a partial match creates only the missing indexes', () async {
+      final missing = {all.first, all[5], all.last};
+      final ditto = _FakeDitto(
+        rows: rowsFor(
+          all.where((i) => !missing.contains(i)),
+          (i) => {'_id': '${i.collection}.${i.name}'},
+        ),
+      );
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+
+      expect(ditto.store.creates, [for (final i in missing) i.statement]);
+    });
+
+    test('an unknown id format creates all and logs the rows once', () async {
+      final rows = [
+        for (var n = 0; n < 35; n++)
+          {
+            '_id': 'mystery:$n',
+            'fields': ['x'],
+          },
+      ];
+      final logged = talker.history.length;
+
+      await ensureLocalStoreIndexes(ditto: _FakeDitto(rows: rows));
+      resetLocalStoreIndexesForTest();
+      final ditto = _FakeDitto(rows: rows);
+      await ensureLocalStoreIndexes(ditto: ditto);
+
+      expect(ditto.store.creates.length, total);
+      final unknown = talker.history
+          .skip(logged)
+          .map((e) => e.message ?? '')
+          .where((m) => m.contains('none match an expected index'))
+          .toList();
+      // Reset clears the once-only flag, so each pass logged it once.
+      expect(unknown.length, 2);
+      expect(unknown.first, contains('mystery:0'));
+      expect(unknown.first, contains('mystery:29'));
+      expect(unknown.first, isNot(contains('mystery:30')));
+      expect(unknown.first, contains('(+5 more)'));
+    });
+
+    test('logs the unknown format only once per process', () async {
+      final ditto = _FakeDitto(
+        rows: [
+          {'_id': 'mystery'},
+        ],
+        failCreates: true,
+      );
+      final logged = talker.history.length;
 
       await ensureLocalStoreIndexes(ditto: ditto);
       await ensureLocalStoreIndexes(ditto: ditto);
 
-      expect(ditto.store.creates.length, localStoreIndexStatements().length);
+      final unknown = talker.history
+          .skip(logged)
+          .where((e) => (e.message ?? '').contains('none match'));
+      expect(unknown.length, 1);
+    });
+
+    test('an empty store creates all of them', () async {
+      final ditto = _FakeDitto(rows: const []);
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+
+      expect(ditto.store.creates.length, total);
+    });
+
+    test('a throwing system:indexes read falls back to creating all', () async {
+      final ditto = _FakeDitto(rows: null);
+      final logged = talker.history.length;
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+
+      expect(ditto.store.creates.length, total);
+      expect(
+        talker.history.skip(logged).map((e) => e.message ?? ''),
+        contains(contains('cannot read system:indexes')),
+      );
+    });
+
+    test(
+      'falls back to plain CREATE INDEX when IF NOT EXISTS is rejected',
+      () async {
+        final ditto = _FakeDitto(rows: const [], rejectIfNotExists: true);
+
+        await ensureLocalStoreIndexes(ditto: ditto);
+
+        expect(ditto.store.creates.length, total);
+        expect(
+          ditto.store.creates,
+          everyElement(startsWith('CREATE INDEX idx_')),
+        );
+      },
+    );
+
+    test('runs once per process after a clean pass', () async {
+      final ditto = _FakeDitto(rows: const []);
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+      await ensureLocalStoreIndexes(ditto: _FakeDitto(rows: const []));
+      await ensureLocalStoreIndexes(ditto: ditto);
+
+      expect(ditto.store.creates.length, total);
+      // One pass: the existence check, then the log of what it built.
+      expect(ditto.store.listings, 2);
+    });
+
+    test('concurrent callers share one pass', () async {
+      final ditto = _FakeDitto(rows: const []);
+
+      await Future.wait([
+        ensureLocalStoreIndexes(ditto: ditto),
+        ensureLocalStoreIndexes(ditto: ditto),
+      ]);
+
+      expect(ditto.store.creates.length, total);
+      // One pass: the existence check, then the log of what it built.
+      expect(ditto.store.listings, 2);
+    });
+
+    test('a pass with a failed index is retried by the next caller', () async {
+      final ditto = _FakeDitto(rows: const [], failCreates: true);
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+      await ensureLocalStoreIndexes(ditto: ditto);
+
+      // Two passes, each a check plus a log of the failures.
+      expect(ditto.store.listings, 4);
+    });
+
+    test('a pass that throws never escapes and is retried', () async {
+      // Logging this row throws, after the once-only flag is set.
+      final ditto = _FakeDitto(
+        rows: [
+          {'_id': _ThrowingToString()},
+        ],
+      );
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+      expect(ditto.store.creates, isEmpty);
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+      expect(ditto.store.creates.length, total);
     });
   });
 }
 
 class _FakeDitto {
-  _FakeDitto({required Set<String>? existing}) : store = _FakeStore(existing);
+  _FakeDitto({
+    required List<Map<String, dynamic>>? rows,
+    bool rejectIfNotExists = false,
+    bool failCreates = false,
+  }) : store = _FakeStore(rows, rejectIfNotExists, failCreates);
   final _FakeStore store;
 }
 
+class _ThrowingToString {
+  @override
+  String toString() => throw StateError('unprintable');
+}
+
 class _FakeStore {
-  _FakeStore(this.existing);
-  final Set<String>? existing;
+  _FakeStore(this.rows, this.rejectIfNotExists, this.failCreates);
+
+  /// What `system:indexes` returns; null makes the read throw.
+  final List<Map<String, dynamic>>? rows;
+  final bool rejectIfNotExists;
+  final bool failCreates;
   final List<String> creates = [];
+  var listings = 0;
 
   Future<_Result> execute(String query) async {
     if (query.startsWith('SELECT * FROM system:indexes')) {
-      final ids = existing;
-      if (ids == null) throw StateError('system:indexes unavailable');
-      return _Result([
-        for (final id in ids) _Doc({'_id': id}),
-      ]);
+      listings++;
+      final listed = rows;
+      if (listed == null) throw StateError('system:indexes unavailable');
+      return _Result([for (final row in listed) _Doc(row)]);
+    }
+    if (failCreates) throw StateError('cannot create');
+    if (rejectIfNotExists && query.contains('IF NOT EXISTS')) {
+      throw StateError('syntax error');
     }
     creates.add(query);
     return _Result(const []);
