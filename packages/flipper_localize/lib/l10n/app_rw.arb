@@ -8917,6 +8917,8 @@
   "webPaySearchHint": "Shakisha ukoresheje izina, telefoni, imeyili cyangwa nimero",
   "webPayAgreedAmount": "Amafaranga mwumvikanyeho",
   "webPayAmountHint": "Amafaranga muri RWF kuri buri gihe",
+  "webPayPricePerMonthLabel": "Igiciro mwumvikanyeho ku kwezi (RWF)",
+  "webPayPricePerMonthHint": "Si ngombwa, ni icyo kwandikwa gusa. Kwishyuza ntibikoresha.",
   "webPayCustomerPaysWith": "Umukiriya yishyura akoresheje",
   "webPayLinkCopied": "Umurongo wakoporowe",
   "webPayNoteHint": "Icyitonderwa (si ngombwa)",
