@@ -72,6 +72,9 @@ class CustomPaymentClient {
   /// [CustomPaymentRail.momo] a [phoneNumber] is required; for
   /// [CustomPaymentRail.card] the connector needs an [email] (or one on the
   /// business row) and transacts in this build's [dodoBuildMode].
+  ///
+  /// [pricePerMonth] is the agreed monthly price in RWF, kept on the plan for
+  /// the record only (billing ignores it). It is sent only when positive.
   Future<CustomPaymentView> create({
     required String businessId,
     required int amount,
@@ -83,6 +86,7 @@ class CustomPaymentClient {
     String? branchId,
     String? note,
     String? returnUrl,
+    int? pricePerMonth,
   }) async {
     if (businessId.trim().isEmpty) {
       throw CustomPaymentException(
@@ -112,6 +116,8 @@ class CustomPaymentClient {
       if (_present(branchId)) 'branch_id': branchId!.trim(),
       if (_present(note)) 'note': note!.trim(),
       if (_present(returnUrl)) 'return_url': returnUrl!.trim(),
+      if (pricePerMonth != null && pricePerMonth > 0)
+        'price_per_month': pricePerMonth,
       if (rail.isCard) 'mode': dodoBuildMode,
     };
     payLogInfo(

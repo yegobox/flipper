@@ -1,6 +1,7 @@
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_payments/flipper_payments.dart';
 import 'package:flipper_web/features/custom_payment/application/custom_payment_providers.dart';
+import 'package:flipper_web/features/custom_payment/data/custom_payment_api.dart';
 import 'package:flipper_web/features/custom_payment/presentation/custom_payment_page.dart';
 import 'package:flipper_web/features/login/auth_providers.dart';
 import 'package:flutter/material.dart';
@@ -129,6 +130,65 @@ void main() {
         find.byKey(const Key('custom-payment-copy-receipt')),
         findsOneWidget,
       );
+    });
+
+    Future<CustomPaymentDraft> chargeWithPricePerMonth(
+      WidgetTester tester,
+      String? pricePerMonth,
+    ) async {
+      final api = FakeCustomPaymentApi(
+        statuses: const [CustomPaymentStatus.settled],
+      );
+      await _pump(tester, api: api);
+      await _pickBusinessAndAmount(tester);
+      if (pricePerMonth != null) {
+        await tester.enterText(
+          find.byKey(const Key('custom-payment-price-per-month')),
+          pricePerMonth,
+        );
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byKey(const Key('custom-payment-submit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('custom-payment-confirm')));
+      await tester.pumpAndSettle();
+      return api.created.single;
+    }
+
+    testWidgets('a typed price per month is sent with the payment', (
+      tester,
+    ) async {
+      final draft = await chargeWithPricePerMonth(tester, '20000');
+      expect(draft.pricePerMonth, 20000);
+      expect(draft.amountRwf, 25000, reason: 'the charge itself is unchanged');
+    });
+
+    testWidgets('an empty price per month is not sent', (tester) async {
+      final draft = await chargeWithPricePerMonth(tester, null);
+      expect(draft.pricePerMonth, isNull);
+      expect(draft.amountRwf, 25000);
+    });
+
+    testWidgets('a zero price per month is flagged and blocks Charge', (
+      tester,
+    ) async {
+      final api = FakeCustomPaymentApi();
+      await _pump(tester, api: api);
+      await _pickBusinessAndAmount(tester);
+      await tester.enterText(
+        find.byKey(const Key('custom-payment-price-per-month')),
+        '0',
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('custom-payment-price-per-month-error')),
+        findsOneWidget,
+      );
+      final button = tester.widget<PaymentPrimaryButton>(
+        find.byKey(const Key('custom-payment-submit')),
+      );
+      expect(button.onPressed, isNull);
     });
 
     testWidgets('the card rail is hidden when the connector cannot sell it', (
