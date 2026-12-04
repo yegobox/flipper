@@ -163,6 +163,23 @@ void main() {
       expect(draft.amountRwf, 25000, reason: 'the charge itself is unchanged');
     });
 
+    testWidgets('New payment clears the price per month', (tester) async {
+      final draft = await chargeWithPricePerMonth(tester, '20000');
+      expect(draft.pricePerMonth, 20000);
+      expect(find.byKey(const Key('custom-payment-settled')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('custom-payment-new')));
+      await tester.pumpAndSettle();
+
+      final field = tester.widget<TextField>(
+        find.descendant(
+          of: find.byKey(const Key('custom-payment-price-per-month')),
+          matching: find.byType(TextField),
+        ),
+      );
+      expect(field.controller?.text, isEmpty);
+    });
+
     testWidgets('an empty price per month is not sent', (tester) async {
       final draft = await chargeWithPricePerMonth(tester, null);
       expect(draft.pricePerMonth, isNull);
