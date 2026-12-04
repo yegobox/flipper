@@ -197,8 +197,9 @@ void main() {
     });
 
     test('branch collections are added only with a branch', () {
-      final keys = accountingCloudSubscriptionSpecs(businessId: _biz)
-          .map((s) => s.key);
+      final keys = accountingCloudSubscriptionSpecs(
+        businessId: _biz,
+      ).map((s) => s.key);
       expect(keys.where((k) => k.startsWith('transactions|')), isEmpty);
     });
   });

@@ -486,74 +486,73 @@ Future<void> runAccountingPostSyncBootstrap(Ref ref) async {
 Duration accountingFirstFrameYield = const Duration(milliseconds: 250);
 
 /// Fast gate: subscriptions, server bootstrap, COA replication (not journals).
-final accountingCoaBootstrapProvider = FutureProvider<void>(
-  retry: (_, _) => null,
-  (ref) async {
-    await ref.read(selectedBusinessRestoreProvider.future);
+final accountingCoaBootstrapProvider = FutureProvider<void>(retry: (_, _) => null, (
+  ref,
+) async {
+  await ref.read(selectedBusinessRestoreProvider.future);
 
-    ref.watch(dittoReadyProvider);
-    final businessId = ref.watch(accountingBusinessIdProvider);
-    final branchId = ref.watch(accountingBranchIdProvider);
-    if (businessId.isEmpty) return;
+  ref.watch(dittoReadyProvider);
+  final businessId = ref.watch(accountingBusinessIdProvider);
+  final branchId = ref.watch(accountingBranchIdProvider);
+  if (businessId.isEmpty) return;
 
-    debugPrint(
-      '[Accounting] COA bootstrap scheduled '
-      'businessId=$businessId branchId=${branchId.isEmpty ? "(none)" : branchId} '
-      'branch=${ref.read(selectedBranchProvider)?.name ?? "(none)"}',
-    );
+  debugPrint(
+    '[Accounting] COA bootstrap scheduled '
+    'businessId=$businessId branchId=${branchId.isEmpty ? "(none)" : branchId} '
+    'branch=${ref.read(selectedBranchProvider)?.name ?? "(none)"}',
+  );
 
-    final strategy = ref.read(accountingBackendStrategyProvider);
-    if (strategy == AccountingBackendStrategy.ditto) {
-      if (!ref.read(dittoReadyProvider)) {
-        if (!await waitForAccountingDittoReady(
-          ref,
-          timeout: const Duration(seconds: 30),
-        )) {
-          debugPrint('[Accounting] COA bootstrap aborted — Ditto not ready');
-          return;
-        }
+  final strategy = ref.read(accountingBackendStrategyProvider);
+  if (strategy == AccountingBackendStrategy.ditto) {
+    if (!ref.read(dittoReadyProvider)) {
+      if (!await waitForAccountingDittoReady(
+        ref,
+        timeout: const Duration(seconds: 30),
+      )) {
+        debugPrint('[Accounting] COA bootstrap aborted — Ditto not ready');
+        return;
       }
-      try {
-        await runAccountingPostSyncBootstrap(ref);
-        final coaCount = ref.read(accountingCoaProvider).length;
-        if (coaCount == 0) {
-          debugPrint(
-            '[Accounting] COA stream still empty after bootstrap — retrying fallback',
-          );
-          await ensureCoaFallbackSeed(ref, businessId);
-        }
+    }
+    try {
+      await runAccountingPostSyncBootstrap(ref);
+      final coaCount = ref.read(accountingCoaProvider).length;
+      if (coaCount == 0) {
         debugPrint(
-          '[Accounting] COA bootstrap OK (businessId=$businessId coa=$coaCount)',
+          '[Accounting] COA stream still empty after bootstrap — retrying fallback',
         );
-      } catch (e, st) {
-        debugPrint('[Accounting] COA bootstrap FAILED: $e\n$st');
-        rethrow;
+        await ensureCoaFallbackSeed(ref, businessId);
       }
-    } else {
-      try {
-        // dart format off
+      debugPrint(
+        '[Accounting] COA bootstrap OK (businessId=$businessId coa=$coaCount)',
+      );
+    } catch (e, st) {
+      debugPrint('[Accounting] COA bootstrap FAILED: $e\n$st');
+      rethrow;
+    }
+  } else {
+    try {
+      // dart format off
       await ref.read(accountingLedgerRepositoryProvider).ensureSeeded(
             businessId: businessId,
           );
       // dart format on
-        debugPrint(
-          '[Accounting] ensureSeeded OK (businessId=$businessId via supabase)',
-        );
-      } catch (e, st) {
-        debugPrint('[Accounting] ensureSeeded FAILED: $e\n$st');
-        rethrow;
-      }
+      debugPrint(
+        '[Accounting] ensureSeeded OK (businessId=$businessId via supabase)',
+      );
+    } catch (e, st) {
+      debugPrint('[Accounting] ensureSeeded FAILED: $e\n$st');
+      rethrow;
     }
+  }
 
-    await Future<void>.delayed(Duration.zero);
-    if (!ref.mounted) return;
+  await Future<void>.delayed(Duration.zero);
+  if (!ref.mounted) return;
 
-    // Debug only: it reads every journal status and every transaction id in the
-    // branch just to log counts, which on a busy till is seconds of Ditto work
-    // each time Books opens.
-    if (kDebugMode) await logAccountingStartupDiagnostics(ref);
-  },
-);
+  // Debug only: it reads every journal status and every transaction id in the
+  // branch just to log counts, which on a busy till is seconds of Ditto work
+  // each time Books opens.
+  if (kDebugMode) await logAccountingStartupDiagnostics(ref);
+});
 
 /// Background journal replication after the shell is visible.
 final accountingJournalReplicationProvider = FutureProvider<void>((ref) async {
