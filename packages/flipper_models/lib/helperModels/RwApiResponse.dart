@@ -27,25 +27,35 @@ class RwApiResponse {
     this.usedInvcNo,
   });
 
+  /// Code given to a reply that carries none (see [fromJson]).
+  static const noReplyCode = '999';
+
+  /// True for a reply that had no `resultCd`: RRA never answered, so callers
+  /// that ignore the result must still treat it as a failure.
+  bool get isNoReply => resultCd == noReplyCode;
+
   /// Tolerant of a reply with no `resultCd` / `resultMsg`: a gateway error, a
   /// proxy timeout or an RRA fault can send `{}` or `{"message": ...}`, and the
   /// generated cast then threw `type 'Null' is not a subtype of type 'String'
   /// in type cast`, which a shop saw as "Could not save product" with no hint
-  /// of the cause. A missing code is a failure ('999'), never a success.
+  /// of the cause. A missing code is a failure ([noReplyCode]), never a success.
   factory RwApiResponse.fromJson(Map<String, dynamic> json) {
-    final code = json['resultCd']?.toString().trim() ?? '';
-    final msg = json['resultMsg']?.toString().trim() ?? '';
-    final fallback = (json['message'] ?? json['error'] ?? json['detail'])
-        ?.toString()
-        .trim();
+    String clean(Object? v) => v?.toString().trim() ?? '';
+    final code = clean(json['resultCd']);
+    // First non-empty candidate after trimming, so a blank `message` does not
+    // hide a real `error`.
+    final msg = [
+      json['resultMsg'],
+      json['message'],
+      json['error'],
+      json['detail'],
+    ].map(clean).firstWhere((m) => m.isNotEmpty, orElse: () => '');
     return _$RwApiResponseFromJson({
       ...json,
-      'resultCd': code.isEmpty ? '999' : code,
-      'resultMsg': msg.isNotEmpty
-          ? msg
-          : (fallback != null && fallback.isNotEmpty
-                ? fallback
-                : 'No answer from the tax server (empty reply)'),
+      'resultCd': code.isEmpty ? noReplyCode : code,
+      'resultMsg': msg.isEmpty
+          ? 'No answer from the tax server (empty reply)'
+          : msg,
     });
   }
 

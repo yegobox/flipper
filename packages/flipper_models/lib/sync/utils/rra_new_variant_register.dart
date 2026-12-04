@@ -91,6 +91,7 @@ Future<void> registerVariantWithRraForAdd({
       stage: stage,
       error: e,
       variantId: variantToSave.id,
+      itemName: variantToSave.name,
       itemCd: variantToSave.itemCd,
       itemTyCd: variantToSave.itemTyCd,
       taxTyCd: variantToSave.taxTyCd,

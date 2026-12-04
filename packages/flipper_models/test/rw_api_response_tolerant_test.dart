@@ -30,4 +30,21 @@ void main() {
       ('001', 'Invalid', '20260101'),
     );
   });
+
+  test('a blank message does not hide a real error', () {
+    final r = RwApiResponse.fromJson({
+      'message': '  ',
+      'error': '',
+      'detail': ' Bad gateway ',
+    });
+    expect(r.resultMsg, 'Bad gateway');
+  });
+
+  test('isNoReply is true only for a reply without a code', () {
+    expect(RwApiResponse.fromJson(<String, dynamic>{}).isNoReply, isTrue);
+    expect(
+      RwApiResponse.fromJson({'resultCd': '000', 'resultMsg': 'ok'}).isNoReply,
+      isFalse,
+    );
+  });
 }

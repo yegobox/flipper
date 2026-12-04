@@ -205,6 +205,33 @@ void main() {
       expect(props['operation'], 'create');
     });
 
+    test('never sends the product name to PostHog', () async {
+      // RRA can echo our own text back, and Variant.name is "Haircut".
+      tax.itemResponse = RwApiResponse(
+        resultCd: '001',
+        resultMsg: 'Invalid Tin Number haircut',
+      );
+      await expectLater(register('create'), throwsException);
+      final props = analytics.events.single.$2;
+      expect(props['result_msg'], 'Invalid Tin Number <item>');
+      expect(
+        props.values.whereType<String>().join(' '),
+        isNot(contains('Haircut')),
+      );
+    });
+
+    test('an error that is not an RRA answer sends no message text', () {
+      RraItemTelemetry.failed(
+        operation: 'create',
+        stage: RraItemStage.saveItems,
+        error: StateError('could not save Haircut'),
+        itemName: 'Haircut',
+      );
+      final props = analytics.events.single.$2;
+      expect(props.containsKey('result_msg'), isFalse);
+      expect(props['error_type'], 'StateError');
+    });
+
     test('a reply with no code is reported as 999, not a cast error', () async {
       tax.itemResponse = RwApiResponse.fromJson(<String, dynamic>{});
       await expectLater(register('create'), throwsException);

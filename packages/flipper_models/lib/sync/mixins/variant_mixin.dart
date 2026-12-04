@@ -429,9 +429,13 @@ mixin VariantMixin implements VariantInterface {
           }
           await repository.upsert<Variant>(variantToSave);
           if (skipRRaCall || variant.ebmSynced == true) {
+            // A caller that bypasses RRA (a personal-local product) is not an
+            // item RRA already has.
             RraItemTelemetry.skipped(
               operation: operation,
-              reason: 'already_registered',
+              reason: variant.ebmSynced == true
+                  ? 'already_registered'
+                  : 'caller_skipped',
               variantId: variantToSave.id,
             );
             return;

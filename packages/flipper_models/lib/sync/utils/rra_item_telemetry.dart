@@ -41,27 +41,39 @@ abstract final class RraItemTelemetry {
     required RraItemStage stage,
     required Object error,
     String? variantId,
+    String? itemName,
     String? itemCd,
     String? itemTyCd,
     String? taxTyCd,
   }) {
-    final text = error.toString();
-    // "... failed for <name>: <msg> (<cd>)": keep the code and message only.
+    // Only RRA's own answer is sent, never the exception text, which can carry
+    // a product name ("... failed for <name>: <msg> (<cd>)"). Anything that is
+    // not an RRA answer is reported by class only.
     final m = RegExp(
-      r'^Exception: RRA \w+ failed for .*?: (.*) \((\w+)\)$',
+      r'^Exception: RRA \w+ failed for (.*?): (.*) \((\w+)\)$',
       dotAll: true,
-    ).firstMatch(text);
+    ).firstMatch(error.toString());
+    final name = (itemName ?? m?.group(1) ?? '').trim();
     _send(AnalyticsEvents.rraItemFailed, {
       'operation': operation,
       'stage': stage.name,
-      'result_cd': m?.group(2),
-      'result_msg': _cap(m?.group(1) ?? text),
+      'result_cd': m?.group(3),
+      'result_msg': m == null ? null : _cap(_redact(m.group(2)!, name)),
       'error_type': error.runtimeType.toString(),
       'variant_id': variantId,
       'item_cd': itemCd,
       'item_ty_cd': itemTyCd,
       'tax_ty_cd': taxTyCd,
     });
+  }
+
+  /// RRA can echo our own text back (`Invalid Tin Number <item name>`).
+  static String _redact(String msg, String name) {
+    if (name.isEmpty) return msg;
+    return msg.replaceAll(
+      RegExp(RegExp.escape(name), caseSensitive: false),
+      '<item>',
+    );
   }
 
   static String _cap(String s) => s.length <= 300 ? s : s.substring(0, 300);
