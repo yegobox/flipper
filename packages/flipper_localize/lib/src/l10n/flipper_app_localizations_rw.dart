@@ -26576,6 +26576,13 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get webPayAmountHint => 'Amafaranga muri RWF kuri buri gihe';
 
   @override
+  String get webPayPricePerMonthLabel => 'Igiciro mwumvikanyeho ku kwezi (RWF)';
+
+  @override
+  String get webPayPricePerMonthHint =>
+      'Si ngombwa, ni icyo kwandikwa gusa. Kwishyuza ntibikoresha.';
+
+  @override
   String get webPayCustomerPaysWith => 'Umukiriya yishyura akoresheje';
 
   @override

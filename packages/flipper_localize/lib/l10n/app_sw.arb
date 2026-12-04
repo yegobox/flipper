@@ -8925,6 +8925,8 @@
   "webPaySearchHint": "Tafuta kwa jina, simu, barua pepe au kitambulisho",
   "webPayAgreedAmount": "Kiasi kilichokubaliwa",
   "webPayAmountHint": "Kiasi kwa RWF kwa kila kipindi",
+  "webPayPricePerMonthLabel": "Bei iliyokubaliwa kwa mwezi (RWF)",
+  "webPayPricePerMonthHint": "Si lazima, kwa kumbukumbu tu. Malipo hayaitumii.",
   "webPayCustomerPaysWith": "Mteja analipa kwa",
   "webPayLinkCopied": "Kiungo kimenakiliwa",
   "webPayNoteHint": "Dokezo la kumbukumbu (si lazima)",

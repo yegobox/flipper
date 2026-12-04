@@ -244,6 +244,30 @@ void main() {
       expect(ditto.store.observers.every((o) => o.cancelled), isTrue);
     });
 
+    test('maps the informational monthsCovered / pricePerMonth', () async {
+      final ditto = _Ditto();
+      ditto.store.docs['plans'] = [
+        {
+          '_id': 'plan-m',
+          'businessId': 'biz-plan-m',
+          'totalPrice': 60000,
+          'monthsCovered': 3,
+          'pricePerMonth': 20000,
+        },
+        {'_id': 'plan-n', 'businessId': 'biz-plan-n', 'totalPrice': 5000},
+      ];
+      final probe = _Probe(ditto);
+
+      final withFields = await probe.getPaymentPlanFromDitto('biz-plan-m');
+      expect(withFields?.monthsCovered, 3);
+      expect(withFields?.pricePerMonth, 20000);
+      expect(withFields?.totalPrice, 60000);
+
+      final without = await probe.getPaymentPlanFromDitto('biz-plan-n');
+      expect(without?.monthsCovered, isNull);
+      expect(without?.pricePerMonth, isNull);
+    });
+
     test('no plan for the business: null', () async {
       final ditto = _Ditto();
 

@@ -118,6 +118,26 @@ void main() {
       },
     );
 
+    test('sends price_per_month only when a positive one is given', () async {
+      Future<Map<String, dynamic>> bodyFor(int? pricePerMonth) async {
+        final http = _ScriptedHttp([_json(_view())]);
+        await CustomPaymentClient(http, staffToken: 't').create(
+          businessId: 'biz-1',
+          amount: 25000,
+          cadence: CustomPaymentCadence.monthly,
+          rail: CustomPaymentRail.momo,
+          phoneNumber: '0788123456',
+          pricePerMonth: pricePerMonth,
+        );
+        return jsonDecode(http.calls.single.body as String)
+            as Map<String, dynamic>;
+      }
+
+      expect((await bodyFor(20000))['price_per_month'], 20000);
+      expect((await bodyFor(null)).containsKey('price_per_month'), isFalse);
+      expect((await bodyFor(0)).containsKey('price_per_month'), isFalse);
+    });
+
     test('a card request names this build\'s Dodo mode', () async {
       final http = _ScriptedHttp([
         _json(
