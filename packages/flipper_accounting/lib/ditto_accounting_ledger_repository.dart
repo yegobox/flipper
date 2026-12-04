@@ -681,7 +681,7 @@ class _JournalLedgerSource {
 
   /// How long changes are gathered before one refresh reads them all.
   static const coalesce = Duration(milliseconds: 250);
-  static const _maxCoalesce = Duration(seconds: 3);
+  static const _maxCoalesce = Duration(seconds: 2);
   Duration _lastLoad = Duration.zero;
 
   /// Ids per `IN :ids` query.
@@ -803,7 +803,7 @@ class _JournalLedgerSource {
 
   /// Gathers changes for [coalesce], then refreshes once. Never pushed back
   /// by later changes, so a steady stream of them cannot starve the ledger.
-  void _schedule() {
+  void _schedule({bool afterBusyRead = false}) {
     if (_disposed) return;
     if (active == 0) {
       _markStale();
@@ -818,12 +818,16 @@ class _JournalLedgerSource {
       _dirty = true;
       return;
     }
-    // Back off in proportion to how long the last read took, so a ledger
-    // that is syncing in cannot be reloaded and mapped back to back on the UI
-    // isolate (the first-open Books freeze). Capped, so edits still show.
-    final window = _lastLoad * 3 > coalesce
-        ? (_lastLoad * 3 > _maxCoalesce ? _maxCoalesce : _lastLoad * 3)
-        : coalesce;
+    // Changes that landed during a read (a ledger syncing in) wait in
+    // proportion to how long that read took, so it is not reloaded and mapped
+    // back to back on the UI isolate (the first-open Books freeze). Only
+    // that case: a lone change still refreshes after [coalesce]. Capped.
+    var window = coalesce;
+    if (afterBusyRead) {
+      final scaled = _lastLoad * 2;
+      if (scaled > window)
+        window = scaled > _maxCoalesce ? _maxCoalesce : scaled;
+    }
     _timer ??= Timer(window, () {
       _timer = null;
       unawaited(_refresh());
@@ -874,7 +878,7 @@ class _JournalLedgerSource {
       }
     } finally {
       _loading = false;
-      if (_dirty) _schedule();
+      if (_dirty) _schedule(afterBusyRead: true);
     }
   }
 
@@ -993,14 +997,11 @@ class _JournalLedgerSource {
       size += lines.length;
     }
     final List<_LedgerRow> rows;
-    if (kIsWeb || size < kOffUiMapMinRows) {
+    if (kIsWeb || size < ledgerOffUiMapMinRows) {
       rows = _mapLedgerRows(headerById, linesByEntry);
     } else {
       try {
-        rows = await Isolate.run(
-          () => _mapLedgerRows(headerById, linesByEntry),
-          debugName: 'ledger-map',
-        );
+        rows = await _mapLedgerRowsElsewhere(headerById, linesByEntry);
       } catch (e) {
         debugPrint('[Ledger] map isolate failed, mapping here: $e');
         return _JournalLedgerSnapshot(_mapLedgerRows(headerById, linesByEntry));
@@ -1079,7 +1080,18 @@ class _LedgerWriteHolds {
 /// From this many header + line rows up, [DittoAccountingLedgerRepository]
 /// maps the journal on another isolate.
 @visibleForTesting
-const int kOffUiMapMinRows = 400;
+int ledgerOffUiMapMinRows = 400;
+
+/// [_mapLedgerRows] on a short-lived isolate. A function of its own, so the
+/// closure that crosses isolates captures only the two maps and never the
+/// Ditto store (or anything else) of the caller's scope.
+Future<List<_LedgerRow>> _mapLedgerRowsElsewhere(
+  Map<String, Map<String, dynamic>> headerById,
+  Map<String, List<Map<String, dynamic>>> linesByEntry,
+) => Isolate.run(
+  () => _mapLedgerRows(headerById, linesByEntry),
+  debugName: 'ledger-map',
+);
 
 /// Joins lines to their headers and maps them. Pure and top-level, so it can
 /// run on a short-lived isolate: only plain rows go in and plain models come

@@ -145,9 +145,30 @@ final _ranges = <String, (DateTime?, DateTime?)>{
 };
 
 void main() {
-  tearDown(() => PerfTrack.track = PerfTrack.untracked);
+  // Mapping on another isolate is timing-dependent; the tests below assert
+  // read counts and event order, so they map in place. One test covers the
+  // isolate path.
+  setUp(() => ledgerOffUiMapMinRows = 1 << 30);
+  tearDown(() {
+    ledgerOffUiMapMinRows = 400;
+    PerfTrack.track = PerfTrack.untracked;
+  });
 
   group('watchJournalEntries', () {
+    test('mapping on another isolate gives the same entries', () async {
+      final store = _seed();
+      final repo = DittoAccountingLedgerRepository(store);
+      final expected = await legacyJournalEntries(
+        store,
+        businessId: _biz,
+        startDate: null,
+        endDate: null,
+      );
+      ledgerOffUiMapMinRows = 0;
+      final actual = await repo.watchJournalEntries(businessId: _biz).first;
+      expect(_shape(actual), _shape(expected));
+    });
+
     test('returns exactly what the old implementation returned', () async {
       final store = _seed();
       final repo = DittoAccountingLedgerRepository(store);
