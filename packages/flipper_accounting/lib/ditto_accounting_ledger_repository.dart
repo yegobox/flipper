@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:flipper_accounting/accounting_models.dart';
@@ -680,6 +681,8 @@ class _JournalLedgerSource {
 
   /// How long changes are gathered before one refresh reads them all.
   static const coalesce = Duration(milliseconds: 250);
+  static const _maxCoalesce = Duration(seconds: 3);
+  Duration _lastLoad = Duration.zero;
 
   /// Ids per `IN :ids` query.
   static const idsPerQuery = 1000;
@@ -815,7 +818,13 @@ class _JournalLedgerSource {
       _dirty = true;
       return;
     }
-    _timer ??= Timer(coalesce, () {
+    // Back off in proportion to how long the last read took, so a ledger
+    // that is syncing in cannot be reloaded and mapped back to back on the UI
+    // isolate (the first-open Books freeze). Capped, so edits still show.
+    final window = _lastLoad * 3 > coalesce
+        ? (_lastLoad * 3 > _maxCoalesce ? _maxCoalesce : _lastLoad * 3)
+        : coalesce;
+    _timer ??= Timer(window, () {
       _timer = null;
       unawaited(_refresh());
     });
@@ -838,11 +847,13 @@ class _JournalLedgerSource {
     _loading = true;
     _dirty = false;
     _readMark = _staleMark;
+    final watch = Stopwatch()..start();
     try {
       final snap = await PerfTrack.track(
         'books.ledger_refresh',
         () => _load(_ditto, businessId),
       );
+      _lastLoad = watch.elapsed;
       if (_disposed) return;
       latest = snap;
       _failed = false;
@@ -974,23 +985,26 @@ class _JournalLedgerSource {
       }
     }
 
-    final rows = <_LedgerRow>[];
-    for (final entry in headerById.entries) {
-      final row = entry.value;
-      rows.add(
-        _LedgerRow(
-          sortId: (row['id'] ?? row['_id'] ?? '').toString(),
-          date: DittoAccountingLedgerRepository._parseEntryRowDate(
-            row['entry_date'] ?? row['entryDate'],
-          ),
-          entry: LedgerRowMapper.entryFromRow(
-            row,
-            (linesByEntry[entry.key] ?? const [])
-                .map(LedgerRowMapper.lineFromRow)
-                .toList(),
-          ),
-        ),
-      );
+    // Joining and mapping a long journal is real work: on another isolate
+    // once it is big enough to be felt (a first Books open on a till with
+    // years of history froze the window mapping it here).
+    var size = headerById.length;
+    for (final lines in linesByEntry.values) {
+      size += lines.length;
+    }
+    final List<_LedgerRow> rows;
+    if (kIsWeb || size < kOffUiMapMinRows) {
+      rows = _mapLedgerRows(headerById, linesByEntry);
+    } else {
+      try {
+        rows = await Isolate.run(
+          () => _mapLedgerRows(headerById, linesByEntry),
+          debugName: 'ledger-map',
+        );
+      } catch (e) {
+        debugPrint('[Ledger] map isolate failed, mapping here: $e');
+        return _JournalLedgerSnapshot(_mapLedgerRows(headerById, linesByEntry));
+      }
     }
     return _JournalLedgerSnapshot(rows);
   }
@@ -1060,6 +1074,39 @@ class _LedgerWriteHolds {
     _generation[businessId] = (_generation[businessId] ?? 0) + 1;
     _released.add(businessId);
   }
+}
+
+/// From this many header + line rows up, [DittoAccountingLedgerRepository]
+/// maps the journal on another isolate.
+@visibleForTesting
+const int kOffUiMapMinRows = 400;
+
+/// Joins lines to their headers and maps them. Pure and top-level, so it can
+/// run on a short-lived isolate: only plain rows go in and plain models come
+/// back.
+List<_LedgerRow> _mapLedgerRows(
+  Map<String, Map<String, dynamic>> headerById,
+  Map<String, List<Map<String, dynamic>>> linesByEntry,
+) {
+  final rows = <_LedgerRow>[];
+  for (final entry in headerById.entries) {
+    final row = entry.value;
+    rows.add(
+      _LedgerRow(
+        sortId: (row['id'] ?? row['_id'] ?? '').toString(),
+        date: DittoAccountingLedgerRepository._parseEntryRowDate(
+          row['entry_date'] ?? row['entryDate'],
+        ),
+        entry: LedgerRowMapper.entryFromRow(
+          row,
+          (linesByEntry[entry.key] ?? const [])
+              .map(LedgerRowMapper.lineFromRow)
+              .toList(),
+        ),
+      ),
+    );
+  }
+  return rows;
 }
 
 class _LedgerRow {

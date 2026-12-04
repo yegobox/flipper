@@ -174,6 +174,32 @@ void main() {
     expect(rows.last['_id'], 't${kOffUiDecodeMinRows - 1}');
   });
 
+  test(
+    'open-balance watch keeps only what is still owed, big or small',
+    () async {
+      Map<String, dynamic> row(int i, {required int owed}) => {
+        '_id': 't$i',
+        'status': 'completed',
+        'subTotal': 100,
+        'isLoan': true,
+        'remainingBalance': owed,
+      };
+      for (final n in [3, kOffUiDecodeMinRows + 5]) {
+        store.rows = [
+          for (var i = 0; i < n; i++) row(i, owed: i == 1 ? 40 : 0),
+        ];
+        final emitted = <List<Map<String, dynamic>>>[];
+        final sub = repo
+            .watchTransactions(branchId: 'b', openBalancesOnly: true)
+            .listen(emitted.add);
+        await pumpEventQueue();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(emitted.first.map((r) => r['_id']), ['t1'], reason: 'n=$n');
+        await sub.cancel();
+      }
+    },
+  );
+
   test('watching every transaction reads with no date filter', () async {
     final sub = repo.watchTransactions(branchId: 'b').listen((_) {});
     await pumpEventQueue();
@@ -183,7 +209,7 @@ void main() {
   });
 
   group('watchCollection', () {
-    test('reads once, then emits the rows on every change', () async {
+    test('reads once, then re-reads (coalesced) after a change', () async {
       final service = _Service(store);
       final emitted = <List<Map<String, dynamic>>>[];
       final sub = service
@@ -192,36 +218,36 @@ void main() {
           })
           .listen(emitted.add);
       await pumpEventQueue();
-      expect(emitted.single.single['_id'], 't1');
-      expect(store.executed.single.$2, {'branchId': 'b'});
+      expect(emitted.first.single['_id'], 't1');
+      expect(store.executed.first.$2, {'branchId': 'b'});
 
-      store.onChange!(
-        _Result([
-          _Item({'_id': 't2'}),
-        ]),
-      );
-      await pumpEventQueue();
+      // The observer's items are never decoded: a change only wakes a read.
+      store.rows = [
+        {'_id': 't2'},
+      ];
+      store.onChange!(_Result(const []));
+      await Future<void>.delayed(const Duration(milliseconds: 400));
       expect(emitted.last.single['_id'], 't2');
 
       await sub.cancel();
+      await pumpEventQueue(); // the shared feed lets go on a zero timer
       expect(store.observer!.cancelled, isTrue);
       // A late change after cancel is dropped.
-      store.onChange!(
-        _Result([
-          _Item({'_id': 't3'}),
-        ]),
-      );
-      await pumpEventQueue();
-      expect(emitted, hasLength(2));
+      final count = emitted.length;
+      store.onChange?.call(_Result(const []));
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(emitted, hasLength(count));
     });
 
-    test('cancelled before the first read: no observer', () async {
-      final sub = _Service(store)
-          .watchCollection('transactions', 'SELECT * FROM transactions', {})
-          .listen((_) {});
-      await sub.cancel();
+    test('two streams over one query share one observer', () async {
+      final service = _Service(store);
+      const q = 'SELECT * FROM transactions';
+      final a = service.watchCollection('transactions', q, {}).listen((_) {});
+      final b = service.watchCollection('transactions', q, {}).listen((_) {});
       await pumpEventQueue();
-      expect(store.observer, isNull);
+      expect(store.observed, hasLength(1));
+      await a.cancel();
+      await b.cancel();
     });
 
     test('no Ditto: one empty list', () async {

@@ -111,6 +111,7 @@ class DittoAccountingRepository implements AccountingRepository {
     required String branchId,
     DateTime? startDate,
     DateTime? endDate,
+    bool openBalancesOnly = false,
   }) {
     final store = _store;
     if (store == null) return const Stream.empty();
@@ -144,11 +145,17 @@ class DittoAccountingRepository implements AccountingRepository {
     query += ' ORDER BY createdAt DESC';
 
     return coalescedRows(
-      perfLabel: startDate == null && endDate == null
+      perfLabel: openBalancesOnly
+          ? 'books.transactions_open_refresh'
+          : startDate == null && endDate == null
           ? 'books.transactions_all_refresh'
           : 'books.transactions_refresh',
-      read: () async =>
-          dittoRowsOffUi(await store.execute(query, arguments: args)),
+      read: () async => dittoRowsOffUi(
+        await store.execute(query, arguments: args),
+        // Dropped where the rows are parsed, so a long history of settled
+        // sales is never copied back to the UI isolate.
+        keep: openBalancesOnly ? isOpenAccountingBalance : null,
+      ),
       // One feed for the branch, whatever the period: the period stream,
       // the all-history stream and every period picked later share a single
       // observer instead of registering their own on the UI thread.

@@ -197,9 +197,8 @@ void main() {
     });
 
     test('branch collections are added only with a branch', () {
-      final keys = accountingCloudSubscriptionSpecs(
-        businessId: _biz,
-      ).map((s) => s.key);
+      final keys = accountingCloudSubscriptionSpecs(businessId: _biz)
+          .map((s) => s.key);
       expect(keys.where((k) => k.startsWith('transactions|')), isEmpty);
     });
   });
@@ -214,6 +213,8 @@ void main() {
       biz = 'fake-biz-${n++}';
       ditto = _FakeDitto(userBusinesses: [biz]);
       resetAccountingCloudSubscriptionKeys();
+      accountingSubscriptionPace = Duration.zero;
+      accountingEvictionDelay = Duration.zero;
     });
 
     /// The businesses each eviction kept, in order.

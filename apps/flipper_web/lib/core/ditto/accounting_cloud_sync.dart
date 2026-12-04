@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ditto_live/ditto_live.dart';
+import 'package:flipper_models/perf/perf_track.dart';
 import 'package:flipper_models/sync/ditto_observer_utils.dart';
 import 'package:flipper_models/sync/dql_for_sync_subscription.dart';
 import 'package:flipper_web/core/utils/ditto_singleton.dart';
@@ -18,6 +19,19 @@ void resetAccountingCloudSubscriptionKeys() {
 /// refresh registers the same query again). A business switch cancels them,
 /// so the previous business's lines stop syncing.
 ({String key, List<dynamic> subscriptions})? _journalLinesSubscription;
+
+/// Pause after each registration. `registerSubscription` is a synchronous
+/// UI-thread call that can block while Ditto ingests, so thirteen of them
+/// back to back froze Windows on a first Books visit; yielding between them
+/// lets frames and input through.
+@visibleForTesting
+Duration accountingSubscriptionPace = const Duration(milliseconds: 40);
+
+/// How long to wait before the journal-line eviction scan. It is a full scan
+/// of `journal_lines` that competes with the first sync for Ditto, so it must
+/// not run while Books is opening. Zero runs it inline (tests).
+@visibleForTesting
+Duration accountingEvictionDelay = const Duration(seconds: 45);
 
 /// Cloud pull subscriptions for GL + POS collections (mirrors
 /// [ensureBranchCatalogCloudSubscriptions] for catalog data).
@@ -41,14 +55,21 @@ Future<void> ensureAccountingCloudSubscriptions({
     if (!_accountingSubscriptionKeys.add(entry.key)) continue;
     try {
       final prepared = prepareDqlSyncSubscription(entry.sql, entry.args);
-      final subscription = ditto.sync.registerSubscription(
-        prepared.dql,
-        arguments: prepared.arguments,
+      // Timed, so a registration that blocks the UI thread is named in the
+      // stall trail (`ui_stall` telemetry, perf.log) instead of just freezing.
+      final subscription = await PerfTrack.track(
+        'books.subscribe:${entry.key.split('|').first}',
+        () async => ditto.sync.registerSubscription(
+          prepared.dql,
+          arguments: prepared.arguments,
+        ),
       );
       debugPrint('[Accounting] cloud subscription registered ${entry.key}');
       if (entry.key.startsWith('journal_lines|')) {
         _replaceJournalLinesSubscription(entry.key, subscription);
       }
+      // Let the UI isolate draw and take input before the next one.
+      await Future<void>.delayed(accountingSubscriptionPace);
     } catch (e, st) {
       _accountingSubscriptionKeys.remove(entry.key);
       debugPrint(
@@ -59,10 +80,28 @@ Future<void> ensureAccountingCloudSubscriptions({
     }
   }
 
-  await evictOtherBusinessesJournalLines(
-    ditto: ditto,
-    businessId: businessId,
-    userId: userId ?? DittoSingleton.persistenceUserId,
+  final evictUser = userId ?? DittoSingleton.persistenceUserId;
+  if (accountingEvictionDelay == Duration.zero) {
+    await evictOtherBusinessesJournalLines(
+      ditto: ditto,
+      businessId: businessId,
+      userId: evictUser,
+    );
+    return;
+  }
+  // Off the open path: bootstrap must not wait for, or compete with, a scan.
+  unawaited(
+    Future<void>.delayed(accountingEvictionDelay, () async {
+      try {
+        await evictOtherBusinessesJournalLines(
+          ditto: ditto,
+          businessId: businessId,
+          userId: evictUser,
+        );
+      } catch (e) {
+        debugPrint('[Accounting] deferred journal line eviction failed: $e');
+      }
+    }),
   );
 }
 

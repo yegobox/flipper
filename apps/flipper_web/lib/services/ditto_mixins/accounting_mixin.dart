@@ -4,10 +4,15 @@ import 'package:flipper_models/sync/ditto_observer_utils.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/mapper/ledger_row_mapper.dart';
 import 'package:flutter/foundation.dart' hide Category;
+
 import 'ditto_core_mixin.dart';
+
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
+
 import 'ditto_rows_off_ui.dart';
 import 'shared_change_feeds.dart';
+
+import 'package:flipper_web/modules/accounting/data/repository/coalesced_rows.dart';
 
 mixin AccountingMixin on DittoCore {
   Future<void> upsertChartOfAccount(
@@ -218,6 +223,18 @@ mixin AccountingMixin on DittoCore {
     return dittoRowsOffUi(result);
   }
 
+  /// The rows of [query], re-read after changes.
+  ///
+  /// A change only wakes a coalesced read (see [coalescedRows]); this never
+  /// decodes rows inside an observer callback. Registering an observer, and
+  /// decoding in its callback, are UI-thread work that froze Windows on a
+  /// first Books visit. Every stream over the same query shares one observer
+  /// ([changeFeeds]), and the rows of a big result are parsed on another
+  /// isolate ([dittoRowsOffUi]).
+  ///
+  /// The stream is single-subscription and pausable: a paused listener
+  /// (Books left for the POS) stops the reads and resumes with one if
+  /// anything changed.
   Stream<List<Map<String, dynamic>>> watchCollection(
     String collection,
     String query,
@@ -225,44 +242,12 @@ mixin AccountingMixin on DittoCore {
   ) {
     final store = changeFeedStore;
     if (store == null) return Stream.value(const <Map<String, dynamic>>[]);
-
-    final controller = StreamController<List<Map<String, dynamic>>>.broadcast();
-    dynamic observer;
-    var observerCancelled = false;
-
-    void emitRows(dynamic queryResult) {
-      if (observerCancelled || controller.isClosed) return;
-      controller.add(dittoQueryRows(queryResult));
-    }
-
-    Future<void> start() async {
-      try {
-        final initial = await store.execute(query, arguments: args);
-        emitRows(initial);
-      } catch (e) {
-        debugPrint('watchCollection($collection) initial execute: $e');
-      }
-
-      if (observerCancelled) return;
-      observer = registerTrackedObserver(
-        store: store,
-        name: 'watchCollection',
-        collection: collection,
-        query: query,
-        arguments: args,
-        onChange: emitRows,
-      );
-    }
-
-    unawaited(start());
-
-    controller.onCancel = () async {
-      observerCancelled = true;
-      await cancelDittoStoreObserver(observer);
-      if (!controller.isClosed) await controller.close();
-    };
-
-    return controller.stream;
+    return coalescedRows(
+      perfLabel: 'books.watch_$collection',
+      read: () async =>
+          dittoRowsOffUi(await store.execute(query, arguments: args)),
+      changes: () => watchChanges(collection, query, args),
+    );
   }
 
   /// The store [watchCollection] and [watchChanges] observe. `dynamic` so

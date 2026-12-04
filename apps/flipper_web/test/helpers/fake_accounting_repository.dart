@@ -6,8 +6,8 @@ class FakeAccountingRepository implements AccountingRepository {
   FakeAccountingRepository({
     List<Map<String, dynamic>> transactions = const [],
     List<Map<String, dynamic>> items = const [],
-  })  : _transactions = transactions,
-        _items = items;
+  }) : _transactions = transactions,
+       _items = items;
 
   final List<Map<String, dynamic>> _transactions;
   final List<Map<String, dynamic>> _items;
@@ -29,6 +29,6 @@ class FakeAccountingRepository implements AccountingRepository {
     required String branchId,
     DateTime? startDate,
     DateTime? endDate,
-  }) =>
-      Stream.value(_transactions).asBroadcastStream();
+    bool openBalancesOnly = false,
+  }) => Stream.value(_transactions).asBroadcastStream();
 }
