@@ -2079,7 +2079,8 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
       if (response.statusCode == 200) {
         final jsonResponse = response.data;
         final respond = RwApiResponse.fromJson(jsonResponse);
-        if (respond.resultCd == "894") {
+        // An empty reply (999) used to throw from parsing; keep failing the sync.
+        if (respond.resultCd == "894" || respond.isNoReply) {
           throw Exception(respond.resultMsg);
         }
         return respond;
@@ -2122,7 +2123,8 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
       if (response.statusCode == 200) {
         final jsonResponse = response.data;
         final respond = RwApiResponse.fromJson(jsonResponse);
-        if (respond.resultCd == "894") {
+        // An empty reply (999) used to throw from parsing; keep failing the sync.
+        if (respond.resultCd == "894" || respond.isNoReply) {
           throw Exception(respond.resultMsg);
         }
         return respond;
