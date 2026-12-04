@@ -12,6 +12,8 @@ import 'package:flipper_models/sync/utils/local_store_indexes.dart';
 import 'package:flipper_web/core/ditto/accounting_cloud_sync.dart';
 import 'package:flipper_web/services/ditto_mixins/accounting_mixin.dart';
 import 'package:flipper_web/services/ditto_mixins/ditto_core_mixin.dart';
+import 'package:flipper_web/services/ditto_mixins/ditto_rows_off_ui.dart';
+import 'package:flipper_web/services/ditto_mixins/shared_change_feeds.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
@@ -147,6 +149,10 @@ class _FakeFeedStore extends DittoCore with AccountingMixin {
   final _FakeStore fake;
   @override
   dynamic get changeFeedStore => fake;
+  // Feeds let go at once, so a cancel can be checked straight after.
+  final _feeds = SharedChangeFeeds(linger: Duration.zero);
+  @override
+  SharedChangeFeeds get changeFeeds => _feeds;
 }
 
 const _biz = '89ed8709-172d-4524-bab8-5f9d31f98657';
@@ -449,6 +455,7 @@ void main() {
       expect(fired, 2);
 
       await sub.cancel();
+      await pumpEventQueue();
       expect(fake.observer!.cancelled, isTrue);
       onChange(null);
       await pumpEventQueue();
@@ -634,6 +641,32 @@ void main() {
         expect(names, contains(name));
       }
     }, skip: skip);
+
+    test(
+      'a whole journal is parsed off the UI isolate from real items',
+      () async {
+        final store = _AccountingStore()..setDitto(ditto);
+        const n = kOffUiDecodeMinRows + 50;
+        for (var i = 0; i < n; i++) {
+          await insert('journal_lines', {
+            '_id': 'l$i',
+            'businessId': _biz,
+            'debit': i,
+            'meta': {'k': 'v$i'},
+          });
+        }
+        final rows = await store.queryCollection(
+          'journal_lines',
+          'SELECT * FROM journal_lines WHERE businessId = :businessId',
+          {'businessId': _biz},
+        );
+        expect(rows, hasLength(n));
+        final byId = {for (final r in rows) r['_id']: r};
+        expect(byId['l7']!['debit'], 7);
+        expect(byId['l7']!['meta'], {'k': 'v7'});
+      },
+      skip: skip,
+    );
 
     test('watchChanges fires on change and stops when cancelled', () async {
       final store = _AccountingStore()..setDitto(ditto);

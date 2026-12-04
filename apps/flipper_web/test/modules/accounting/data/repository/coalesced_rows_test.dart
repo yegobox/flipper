@@ -128,10 +128,13 @@ void main() {
 
   // Books' stream providers are not auto-dispose: leaving Books pauses them
   // (Riverpod 3) rather than cancelling. A paused listener must stop the
-  // observer and the reads, or every sale re-reads the branch's sales on the
-  // UI isolate off-screen and the paused stream buffers each result.
+  // reads, or every sale re-reads the branch's sales on the UI isolate
+  // off-screen and the paused stream buffers each result. It keeps the
+  // change feed: registering it again is a synchronous Ditto call on the UI
+  // thread, which blocked a busy till for a minute or more on every return.
   group('a paused listener', () {
-    test('stops watching and reading until it resumes', () async {
+    test('stops reading but keeps watching, then reads once on resume if '
+        'anything changed', () async {
       final emitted = <List<Map<String, dynamic>>>[];
       final sub = rows().listen(emitted.add);
       await pumpEventQueue();
@@ -140,7 +143,7 @@ void main() {
 
       sub.pause();
       await pumpEventQueue();
-      expect(feed.hasListener, isFalse);
+      expect(feed.hasListener, isTrue);
       for (var i = 0; i < 20; i++) {
         feed.add(null);
       }
@@ -149,15 +152,42 @@ void main() {
 
       sub.resume();
       await pumpEventQueue();
-      // Watching again, with one read for what it did not watch.
-      expect(feedListens, 2);
-      expect(feed.hasListener, isTrue);
+      // The same feed, with one read for what changed meanwhile.
+      expect(feedListens, 1);
       expect(reads, 2);
       expect(emitted.map((r) => r.single['id']), ['r1', 'r2']);
 
       feed.add(null);
       await Future<void>.delayed(const Duration(milliseconds: 400));
       expect(reads, 3);
+      await sub.cancel();
+      expect(feed.hasListener, isFalse);
+    });
+
+    test('resumes without a read when nothing changed', () async {
+      final sub = rows().listen((_) {});
+      await pumpEventQueue();
+      sub.pause();
+      await pumpEventQueue();
+      sub.resume();
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+
+      expect(reads, 1);
+      expect(feedListens, 1);
+      await sub.cancel();
+    });
+
+    test('a read that was due when it paused runs on resume', () async {
+      final sub = rows().listen((_) {});
+      await pumpEventQueue();
+      feed.add(null);
+      sub.pause();
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(reads, 1);
+
+      sub.resume();
+      await pumpEventQueue();
+      expect(reads, 2);
       await sub.cancel();
     });
 
@@ -179,12 +209,65 @@ void main() {
       await sub.cancel();
     });
 
-    test('resumed during a read gets that read and one more', () async {
+    test(
+      'drops a failed read that ends while paused, and reads on resume',
+      () async {
+        final fail = Completer<void>();
+        final errors = <Object>[];
+        final emitted = <List<Map<String, dynamic>>>[];
+        final sub = coalescedRows(
+          perfLabel: 'books.transactions_refresh',
+          read: () async {
+            reads++;
+            if (reads == 1) {
+              await fail.future;
+              throw StateError('ditto busy');
+            }
+            return const [];
+          },
+          changes: () => feed.stream,
+        ).listen(emitted.add, onError: errors.add);
+        await pumpEventQueue();
+        sub.pause();
+        fail.complete();
+        await pumpEventQueue();
+
+        sub.resume();
+        await pumpEventQueue();
+        expect(errors, isEmpty);
+        expect(reads, 2);
+        expect(emitted, hasLength(1));
+        await sub.cancel();
+      },
+    );
+
+    test(
+      'resumed during a read keeps that read and reads nothing more',
+      () async {
+        gate = Completer<void>();
+        final emitted = <List<Map<String, dynamic>>>[];
+        final sub = rows().listen(emitted.add);
+        await pumpEventQueue();
+        sub.pause();
+        sub.resume();
+        gate!.complete();
+        gate = null;
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+
+        expect(reads, 1);
+        expect(emitted, hasLength(1));
+        await sub.cancel();
+      },
+    );
+
+    test('a change while paused during a read is read after it', () async {
       gate = Completer<void>();
       final emitted = <List<Map<String, dynamic>>>[];
       final sub = rows().listen(emitted.add);
       await pumpEventQueue();
       sub.pause();
+      feed.add(null);
+      await pumpEventQueue();
       sub.resume();
       gate!.complete();
       gate = null;
@@ -194,6 +277,81 @@ void main() {
       expect(emitted, hasLength(2));
       await sub.cancel();
     });
+
+    // The change came before the pause, while the read was in flight: that
+    // read may predate it, so the pause must not forget it.
+    test('a change during a read, then a pause and resume before it ends, '
+        'is read after it', () async {
+      gate = Completer<void>();
+      final emitted = <List<Map<String, dynamic>>>[];
+      final sub = rows().listen(emitted.add);
+      await pumpEventQueue();
+      feed.add(null);
+      await pumpEventQueue();
+      sub.pause();
+      sub.resume();
+      gate!.complete();
+      gate = null;
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+
+      expect(reads, 2);
+      expect(emitted.map((r) => r.single['id']), ['r1', 'r2']);
+      await sub.cancel();
+    });
+
+    test('a read that failed while it listened is read again on resume, '
+        'with nothing changed', () async {
+      final errors = <Object>[];
+      final emitted = <List<Map<String, dynamic>>>[];
+      final sub = coalescedRows(
+        perfLabel: 'books.transactions_refresh',
+        read: () async {
+          reads++;
+          if (reads == 1) throw StateError('ditto busy');
+          return const [];
+        },
+        changes: () => feed.stream,
+      ).listen(emitted.add, onError: errors.add);
+      await pumpEventQueue();
+      expect(errors, hasLength(1));
+
+      sub.pause();
+      await pumpEventQueue();
+      sub.resume();
+      await pumpEventQueue();
+      expect(reads, 2);
+      expect(emitted, hasLength(1));
+      expect(errors, hasLength(1));
+      await sub.cancel();
+    });
+
+    test(
+      'a failed read superseded by a good one reads nothing on resume',
+      () async {
+        final errors = <Object>[];
+        final sub = coalescedRows(
+          perfLabel: 'books.transactions_refresh',
+          read: () async {
+            reads++;
+            if (reads == 1) throw StateError('ditto busy');
+            return const [];
+          },
+          changes: () => feed.stream,
+        ).listen((_) {}, onError: errors.add);
+        await pumpEventQueue();
+        feed.add(null);
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        expect(reads, 2);
+
+        sub.pause();
+        await pumpEventQueue();
+        sub.resume();
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        expect(reads, 2);
+        expect(errors, hasLength(1));
+        await sub.cancel();
+      },
+    );
 
     test('does not retry a failed feed until it resumes', () async {
       final feeds = <StreamController<void>>[];
@@ -225,6 +383,36 @@ void main() {
       await sub.cancel();
     });
 
+    test('a feed that fails while paused is subscribed again on resume, '
+        'with a read for what it hid', () async {
+      final feeds = <StreamController<void>>[];
+      final sub = coalescedRows(
+        perfLabel: 'books.transactions_refresh',
+        read: () async {
+          reads++;
+          return const [];
+        },
+        changes: () {
+          final c = StreamController<void>();
+          feeds.add(c);
+          return c.stream;
+        },
+        retryBase: const Duration(milliseconds: 20),
+      ).listen((_) {});
+      await pumpEventQueue();
+      sub.pause();
+      feeds.single.addError(StateError('observer gone'));
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(feeds, hasLength(1));
+      expect(feeds.single.hasListener, isFalse);
+
+      sub.resume();
+      await pumpEventQueue();
+      expect(feeds, hasLength(2));
+      expect(reads, 2);
+      await sub.cancel();
+    });
+
     test(
       'is what Riverpod makes of a kept-alive provider nobody watches',
       () async {
@@ -247,12 +435,13 @@ void main() {
         }
         await Future<void>.delayed(const Duration(milliseconds: 400));
         expect(reads, 1);
-        expect(feed.hasListener, isFalse);
+        expect(feedListens, 1);
 
-        // Back in Books: fresh rows.
+        // Back in Books: fresh rows, from the same feed.
         final again = container.listen(provider, (_, _) {});
         await pumpEventQueue();
         expect(reads, 2);
+        expect(feedListens, 1);
         expect(container.read(provider).value?.single['id'], 'r2');
         again.close();
       },
