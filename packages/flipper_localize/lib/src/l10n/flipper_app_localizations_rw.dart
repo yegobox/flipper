@@ -10323,6 +10323,11 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get hotelCheckIn => 'Akira';
 
   @override
+  String hotelRoomSavedNotUpdatedAtRra(String room) {
+    return 'Icyumba $room cyabitswe hano, ariko impinduka ntizigeze zigera muri RRA. Ongera ugerageze kukibika.';
+  }
+
+  @override
   String hotelRoomSavedNotRegistered(String room, String error) {
     return 'Icyumba $room cyabitswe, ariko ntikanditswe muri RRA: $error';
   }

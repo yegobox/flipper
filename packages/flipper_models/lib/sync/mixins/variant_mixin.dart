@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/sync/interfaces/variant_interface.dart';
+import 'package:flipper_models/sync/utils/rra_item_telemetry.dart';
 import 'package:flipper_models/sync/utils/rra_new_variant_register.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_web/services/ditto_service.dart';
@@ -385,6 +386,7 @@ mixin VariantMixin implements VariantInterface {
     required List<Variant> variations,
     required String branchId,
     required bool skipRRaCall,
+    String operation = 'create',
   }) async {
     final results = await Future.wait(
       variations.map((variant) async {
@@ -426,11 +428,16 @@ mixin VariantMixin implements VariantInterface {
             variantToSave.splyAmt = variantToSave.splyAmt!.toPrecision(0);
           }
           await repository.upsert<Variant>(variantToSave);
-          if (skipRRaCall) {
-            return;
-          }
-
-          if (variant.ebmSynced == true) {
+          if (skipRRaCall || variant.ebmSynced == true) {
+            // A caller that bypasses RRA (a personal-local product) is not an
+            // item RRA already has.
+            RraItemTelemetry.skipped(
+              operation: operation,
+              reason: variant.ebmSynced == true
+                  ? 'already_registered'
+                  : 'caller_skipped',
+              variantId: variantToSave.id,
+            );
             return;
           }
           final persisted = (await repository.get<Variant>(
@@ -438,6 +445,11 @@ mixin VariantMixin implements VariantInterface {
           )).firstOrNull;
           if (persisted?.ebmSynced == true) {
             variant.ebmSynced = true;
+            RraItemTelemetry.skipped(
+              operation: operation,
+              reason: 'already_registered',
+              variantId: variantToSave.id,
+            );
             return;
           }
 
@@ -447,6 +459,8 @@ mixin VariantMixin implements VariantInterface {
           );
 
           if (!isTaxEnabled) {
+            // Not reported: at a shop without EBM this fires for every variant
+            // of every save, thousands of events for a bulk import.
             return;
           }
 
@@ -454,8 +468,16 @@ mixin VariantMixin implements VariantInterface {
           final ebm = await ProxyService.legacyStrategy.ebm(
             branchId: ProxyService.box.getBranchId()!,
           );
-          final taxUrl = ebm!.taxServerUrl;
-          if (taxUrl == null || taxUrl.isEmpty) {
+          final taxUrl = ebm?.taxServerUrl;
+          if (ebm == null || taxUrl == null || taxUrl.isEmpty) {
+            // Offline with no cached EBM row, or EBM not configured: the item
+            // saves locally and is not registered. Say so instead of crashing
+            // on a null check.
+            RraItemTelemetry.skipped(
+              operation: operation,
+              reason: ebm == null ? 'no_ebm_row' : 'no_tax_server_url',
+              variantId: variantToSave.id,
+            );
             return;
           }
 
@@ -473,6 +495,7 @@ mixin VariantMixin implements VariantInterface {
             variantInput: variant,
             serverUrl: serverUrl,
             ebm: ebm,
+            operation: operation,
             ditto: DittoService.instance.dittoInstance,
           );
         } catch (e, stackTrace) {

@@ -4,6 +4,7 @@ import 'package:flipper_models/sync/utils/branch_ebm_identity.dart';
 
 export 'package:flipper_models/sync/utils/branch_ebm_identity.dart'
     show applyBranchEbmIdentity;
+import 'package:flipper_models/sync/utils/rra_item_telemetry.dart';
 import 'package:flipper_models/sync/utils/rra_sar_sequence.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:supabase_models/brick/models/transactionItemUtil.dart';
@@ -68,6 +69,52 @@ Future<void> registerVariantWithRraForAdd({
   required String serverUrl,
   required Ebm ebm,
   Ditto? ditto,
+  String operation = 'create',
+}) async {
+  // A variant whose saveItems passed but stock steps did not is a resume.
+  final op = rraItemsRegisteredLocally(variantToSave) ? 'resume' : operation;
+  var stage = RraItemStage.saveItems;
+  try {
+    await _registerVariantWithRra(
+      repository: repository,
+      branchId: branchId,
+      variantToSave: variantToSave,
+      variantInput: variantInput,
+      serverUrl: serverUrl,
+      ebm: ebm,
+      ditto: ditto,
+      onStage: (s) => stage = s,
+    );
+  } catch (e) {
+    RraItemTelemetry.failed(
+      operation: op,
+      stage: stage,
+      error: e,
+      variantId: variantToSave.id,
+      itemCd: variantToSave.itemCd,
+      itemTyCd: variantToSave.itemTyCd,
+      taxTyCd: variantToSave.taxTyCd,
+    );
+    rethrow;
+  }
+  RraItemTelemetry.registered(
+    operation: op,
+    variantId: variantToSave.id,
+    itemCd: variantToSave.itemCd,
+    itemTyCd: variantToSave.itemTyCd,
+    taxTyCd: variantToSave.taxTyCd,
+  );
+}
+
+Future<void> _registerVariantWithRra({
+  required Repository repository,
+  required String branchId,
+  required Variant variantToSave,
+  required Variant variantInput,
+  required String serverUrl,
+  required Ebm ebm,
+  Ditto? ditto,
+  required void Function(RraItemStage) onStage,
 }) async {
   final stockQty = variantToSave.stock?.currentStock ?? 0;
   if (stockQty > 0) {
@@ -82,9 +129,11 @@ Future<void> registerVariantWithRraForAdd({
       () => ProxyService.tax.saveItem(variation: variantToSave, URI: serverUrl),
     );
     if (saveResp.resultCd != '000') {
-      throw Exception(
-        'RRA saveItems failed for ${variantToSave.name}: '
-        '${saveResp.resultMsg} (${saveResp.resultCd})',
+      throw RraRegistrationException(
+        step: 'saveItems',
+        itemName: variantToSave.name,
+        resultCd: saveResp.resultCd,
+        resultMsg: saveResp.resultMsg,
       );
     }
     variantToSave.stockSynchronized = false;
@@ -100,6 +149,7 @@ Future<void> registerVariantWithRraForAdd({
     return;
   }
 
+  onStage(RraItemStage.sarNumber);
   final sar = await incrementAndPersistBranchSar(
     repository: repository,
     branchId: branchId,
@@ -109,6 +159,7 @@ Future<void> registerVariantWithRraForAdd({
   final supplyUnit = variantToSave.supplyPrice ?? 0;
   final retailUnit = variantToSave.retailPrice ?? 0;
 
+  onStage(RraItemStage.saveStockItems);
   final stockIoResp = await retryTransientRraCall(
     () => ProxyService.tax.saveStockItems(
       updateMaster: false,
@@ -127,12 +178,15 @@ Future<void> registerVariantWithRraForAdd({
     ),
   );
   if (stockIoResp.resultCd != '000') {
-    throw Exception(
-      'RRA saveStockItems failed for ${variantToSave.name}: '
-      '${stockIoResp.resultMsg} (${stockIoResp.resultCd})',
+    throw RraRegistrationException(
+      step: 'saveStockItems',
+      itemName: variantToSave.name,
+      resultCd: stockIoResp.resultCd,
+      resultMsg: stockIoResp.resultMsg,
     );
   }
 
+  onStage(RraItemStage.saveStockMaster);
   final masterResp = await retryTransientRraCall(
     () => ProxyService.tax.saveStockMaster(
       variant: variantToSave,
@@ -141,9 +195,11 @@ Future<void> registerVariantWithRraForAdd({
     ),
   );
   if (masterResp.resultCd != '000') {
-    throw Exception(
-      'RRA saveStockMaster failed for ${variantToSave.name}: '
-      '${masterResp.resultMsg} (${masterResp.resultCd})',
+    throw RraRegistrationException(
+      step: 'saveStockMaster',
+      itemName: variantToSave.name,
+      resultCd: masterResp.resultCd,
+      resultMsg: masterResp.resultMsg,
     );
   }
 

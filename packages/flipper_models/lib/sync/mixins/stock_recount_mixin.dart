@@ -5,6 +5,7 @@ import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/sync/stock_recount_rra_validation.dart';
 import 'package:flipper_models/sync/interfaces/stock_recount_interface.dart';
 import 'package:flipper_models/sync/interfaces/variant_interface.dart';
+import 'package:flipper_models/sync/utils/recount_master_step.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:supabase_models/brick/models/sars.model.dart';
 import 'package:supabase_models/brick/models/stock_recount.model.dart';
@@ -328,11 +329,15 @@ mixin StockRecountMixin implements StockRecountInterface, VariantInterface {
           );
         }
         // save master stock
-        await ProxyService.tax.saveStockMaster(
-          variant: variant,
-          URI: taxUrl,
-          // approvedQty: approvedQty,
-          stockMasterQty: item.countedQuantity,
+        // RRA has accepted the stock I/O above: do not throw from here (a
+        // retry would post the adjustment twice). See [recountMasterStep].
+        await recountMasterStep(
+          () => ProxyService.tax.saveStockMaster(
+            variant: variant,
+            URI: taxUrl,
+            stockMasterQty: item.countedQuantity,
+          ),
+          variantName: variant.name,
         );
       }
     }

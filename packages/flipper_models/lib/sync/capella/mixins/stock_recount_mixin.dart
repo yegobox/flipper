@@ -6,6 +6,7 @@ import 'package:flipper_models/sync/dql_for_sync_subscription.dart';
 import 'package:flipper_models/sync/interfaces/stock_recount_interface.dart';
 import 'package:flipper_models/sync/stock_recount_rra_validation.dart';
 import 'package:flipper_models/sync/utils/stock_qty_milli.dart';
+import 'package:flipper_models/sync/utils/recount_master_step.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_web/services/ditto_service.dart';
 import 'package:supabase_models/brick/models/sars.model.dart';
@@ -515,10 +516,15 @@ LIMIT 1
                 : rwSave.resultMsg,
           );
         }
-        await ProxyService.tax.saveStockMaster(
-          variant: variant,
-          URI: taxUrl,
-          stockMasterQty: item.countedQuantity,
+        // RRA has accepted the stock I/O above: do not throw from here (a
+        // retry would post the adjustment twice). See [recountMasterStep].
+        await recountMasterStep(
+          () => ProxyService.tax.saveStockMaster(
+            variant: variant,
+            URI: taxUrl,
+            stockMasterQty: item.countedQuantity,
+          ),
+          variantName: variant.name,
         );
       }
     }

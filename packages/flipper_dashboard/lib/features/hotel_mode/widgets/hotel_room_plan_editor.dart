@@ -107,7 +107,19 @@ class _HotelRoomPlanEditorState extends ConsumerState<HotelRoomPlanEditor> {
     // RRA holds the room's name and price, so an edit that stops there would
     // keep invoicing the old ones.
     if (room.isRegisteredWithRra) {
-      await HotelRoomRraService.syncRoomToRra(room);
+      // The room is already saved here, so a refusal is a warning, not a
+      // failed save, and says so in the user's language (as [_register]).
+      try {
+        await HotelRoomRraService.syncRoomToRra(room);
+      } catch (_) {
+        if (mounted) {
+          showCustomSnackBarUtil(
+            context,
+            context.flipperL10n.hotelRoomSavedNotUpdatedAtRra(room.name),
+            backgroundColor: Colors.orange.shade800,
+          );
+        }
+      }
     }
   }
 

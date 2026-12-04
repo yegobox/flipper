@@ -744,8 +744,10 @@ abstract final class HotelRoomRraService {
       );
       return;
     }
-    await retryTransientRraCall(
+    final resp = await retryTransientRraCall(
       () => ProxyService.tax.saveItem(variation: variant, URI: serverUrl),
     );
+    // A refused rename or rate change must not look saved.
+    resp.throwIfNotOk('saveItems');
   }
 }

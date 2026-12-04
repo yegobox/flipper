@@ -10398,6 +10398,11 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get hotelCheckIn => 'Enregistrer l\'arrivée';
 
   @override
+  String hotelRoomSavedNotUpdatedAtRra(String room) {
+    return 'Chambre $room enregistrée ici, mais la RRA n\'a pas été mise à jour. Enregistrez-la à nouveau.';
+  }
+
+  @override
   String hotelRoomSavedNotRegistered(String room, String error) {
     return 'Chambre $room enregistrée, mais non déclarée à la RRA : $error';
   }

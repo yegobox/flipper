@@ -934,6 +934,7 @@ class ScannViewModel extends ProductViewModel with RRADEFAULTS {
             variations: [variant],
             branchId: branchId,
             skipRRaCall: variant.ebmSynced == true,
+            operation: 'edit',
           );
         }
 
