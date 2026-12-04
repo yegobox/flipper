@@ -644,7 +644,9 @@ final chartOfAccountsStreamProvider = StreamProvider<List<Account>>((ref) {
   if (businessId.isEmpty) return _accountingEmptyStream<Account>();
   return ref
       .watch(accountingLedgerRepositoryProvider)
-      .watchChartOfAccounts(businessId: businessId);
+      .watchChartOfAccounts(businessId: businessId)
+      // An unchanged chart must not recompute every balance built on it.
+      .distinct(accountsEqual);
 });
 
 final journalEntriesStreamProvider = StreamProvider<List<JournalEntry>>((ref) {
@@ -662,7 +664,10 @@ final journalEntriesStreamProvider = StreamProvider<List<JournalEntry>>((ref) {
         businessId: businessId,
         startDate: start,
         endDate: end,
-      );
+      )
+      // A re-emitted journal with the same content must not recompute the
+      // opening balances, account balances and reports built on it.
+      .distinct(journalEntriesEqual);
 });
 
 /// Every journal entry dated up to the end of the selected period: the period
@@ -681,7 +686,8 @@ final journalEntriesThroughPeriodEndProvider =
       final (_, end) = ref.watch(accountingDateRangeProvider);
       return ref
           .watch(accountingLedgerRepositoryProvider)
-          .watchJournalEntries(businessId: businessId, endDate: end);
+          .watchJournalEntries(businessId: businessId, endDate: end)
+          .distinct(journalEntriesEqual);
     });
 
 /// The business's journal entries dated up to [endDate] (every one when it is
@@ -699,7 +705,8 @@ Stream<List<JournalEntry>> _unscopedJournalEntries(
   if (businessId.isEmpty) return _accountingEmptyStream<JournalEntry>();
   return ref
       .watch(accountingLedgerRepositoryProvider)
-      .watchJournalEntries(businessId: businessId, endDate: endDate);
+      .watchJournalEntries(businessId: businessId, endDate: endDate)
+      .distinct(journalEntriesEqual);
 }
 
 /// Every journal entry dated up to today, whatever period is selected: the
