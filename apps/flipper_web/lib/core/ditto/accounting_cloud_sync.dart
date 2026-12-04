@@ -317,8 +317,11 @@ Future<void> evictOtherBusinessesJournalLines({
 ///
 /// Books gates the shell on COA presence — journals and transactions can stream
 /// in after the shell is visible.
+///
+/// [ditto] is a [Ditto], `dynamic` for tests (see
+/// [ensureAccountingCloudSubscriptions]).
 Future<bool> waitForChartOfAccountsReplication({
-  required Ditto ditto,
+  required dynamic ditto,
   required String businessId,
   Duration? timeout,
 }) async {
