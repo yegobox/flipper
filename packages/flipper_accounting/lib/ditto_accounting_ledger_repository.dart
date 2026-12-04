@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:flipper_accounting/accounting_models.dart';
@@ -367,45 +368,6 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
     return null;
   }
 
-  /// Whether an entry dated [parsed] falls in the range. Undated entries
-  /// always do.
-  static bool _dateInRange(
-    DateTime? parsed, {
-    DateTime? startDate,
-    DateTime? endDate,
-  }) {
-    if (startDate == null && endDate == null) return true;
-    if (parsed == null) return true;
-    final day = _entryCalendarDay(
-      parsed,
-      startDate: startDate,
-      endDate: endDate,
-    );
-    if (startDate != null) {
-      final start = DateTime(startDate.year, startDate.month, startDate.day);
-      if (day.isBefore(start)) return false;
-    }
-    if (endDate != null) {
-      final end = DateTime(endDate.year, endDate.month, endDate.day);
-      if (day.isAfter(end)) return false;
-    }
-    return true;
-  }
-
-  /// Ditto mis-stores data-connector `YYYY-MM-DDT00:00:00Z` as year 1970; remap
-  /// month/day into the active accounting period so POS sales aren't filtered out.
-  static DateTime _entryCalendarDay(
-    DateTime parsed, {
-    DateTime? startDate,
-    DateTime? endDate,
-  }) {
-    if (parsed.year >= 2000) {
-      return DateTime(parsed.year, parsed.month, parsed.day);
-    }
-    final anchorYear = endDate?.year ?? startDate?.year ?? DateTime.now().year;
-    return DateTime(anchorYear, parsed.month, parsed.day);
-  }
-
   static DateTime? _parseEntryRowDate(dynamic raw) {
     if (raw == null) return null;
     if (raw is DateTime) return raw;
@@ -680,6 +642,8 @@ class _JournalLedgerSource {
 
   /// How long changes are gathered before one refresh reads them all.
   static const coalesce = Duration(milliseconds: 250);
+  static const _maxCoalesce = Duration(seconds: 2);
+  Duration _lastLoad = Duration.zero;
 
   /// Ids per `IN :ids` query.
   static const idsPerQuery = 1000;
@@ -800,7 +764,7 @@ class _JournalLedgerSource {
 
   /// Gathers changes for [coalesce], then refreshes once. Never pushed back
   /// by later changes, so a steady stream of them cannot starve the ledger.
-  void _schedule() {
+  void _schedule({bool afterBusyRead = false}) {
     if (_disposed) return;
     if (active == 0) {
       _markStale();
@@ -815,7 +779,17 @@ class _JournalLedgerSource {
       _dirty = true;
       return;
     }
-    _timer ??= Timer(coalesce, () {
+    // Changes that landed during a read (a ledger syncing in) wait in
+    // proportion to how long that read took, so it is not reloaded and mapped
+    // back to back on the UI isolate (the first-open Books freeze). Only
+    // that case: a lone change still refreshes after [coalesce]. Capped.
+    var window = coalesce;
+    if (afterBusyRead) {
+      final scaled = _lastLoad * 2;
+      if (scaled > window)
+        window = scaled > _maxCoalesce ? _maxCoalesce : scaled;
+    }
+    _timer ??= Timer(window, () {
       _timer = null;
       unawaited(_refresh());
     });
@@ -838,11 +812,13 @@ class _JournalLedgerSource {
     _loading = true;
     _dirty = false;
     _readMark = _staleMark;
+    final watch = Stopwatch()..start();
     try {
       final snap = await PerfTrack.track(
         'books.ledger_refresh',
         () => _load(_ditto, businessId),
       );
+      _lastLoad = watch.elapsed;
       if (_disposed) return;
       latest = snap;
       _failed = false;
@@ -863,7 +839,7 @@ class _JournalLedgerSource {
       }
     } finally {
       _loading = false;
-      if (_dirty) _schedule();
+      if (_dirty) _schedule(afterBusyRead: true);
     }
   }
 
@@ -974,23 +950,23 @@ class _JournalLedgerSource {
       }
     }
 
-    final rows = <_LedgerRow>[];
-    for (final entry in headerById.entries) {
-      final row = entry.value;
-      rows.add(
-        _LedgerRow(
-          sortId: (row['id'] ?? row['_id'] ?? '').toString(),
-          date: DittoAccountingLedgerRepository._parseEntryRowDate(
-            row['entry_date'] ?? row['entryDate'],
-          ),
-          entry: LedgerRowMapper.entryFromRow(
-            row,
-            (linesByEntry[entry.key] ?? const [])
-                .map(LedgerRowMapper.lineFromRow)
-                .toList(),
-          ),
-        ),
-      );
+    // Joining and mapping a long journal is real work: on another isolate
+    // once it is big enough to be felt (a first Books open on a till with
+    // years of history froze the window mapping it here).
+    var size = headerById.length;
+    for (final lines in linesByEntry.values) {
+      size += lines.length;
+    }
+    final List<_LedgerRow> rows;
+    if (kIsWeb || size < ledgerOffUiMapMinRows) {
+      rows = _mapLedgerRows(headerById, linesByEntry);
+    } else {
+      try {
+        rows = await _mapLedgerRowsElsewhere(headerById, linesByEntry);
+      } catch (e) {
+        debugPrint('[Ledger] map isolate failed, mapping here: $e');
+        return _JournalLedgerSnapshot(_mapLedgerRows(headerById, linesByEntry));
+      }
     }
     return _JournalLedgerSnapshot(rows);
   }
@@ -1062,12 +1038,55 @@ class _LedgerWriteHolds {
   }
 }
 
+/// From this many header + line rows up, [DittoAccountingLedgerRepository]
+/// maps the journal on another isolate.
+@visibleForTesting
+int ledgerOffUiMapMinRows = 400;
+
+/// [_mapLedgerRows] on a short-lived isolate. A function of its own, so the
+/// closure that crosses isolates captures only the two maps and never the
+/// Ditto store (or anything else) of the caller's scope.
+Future<List<_LedgerRow>> _mapLedgerRowsElsewhere(
+  Map<String, Map<String, dynamic>> headerById,
+  Map<String, List<Map<String, dynamic>>> linesByEntry,
+) => Isolate.run(
+  () => _mapLedgerRows(headerById, linesByEntry),
+  debugName: 'ledger-map',
+);
+
+/// Joins lines to their headers and maps them. Pure and top-level, so it can
+/// run on a short-lived isolate: only plain rows go in and plain models come
+/// back.
+List<_LedgerRow> _mapLedgerRows(
+  Map<String, Map<String, dynamic>> headerById,
+  Map<String, List<Map<String, dynamic>>> linesByEntry,
+) {
+  final rows = <_LedgerRow>[];
+  for (final entry in headerById.entries) {
+    final row = entry.value;
+    rows.add(
+      _LedgerRow(
+        sortId: (row['id'] ?? row['_id'] ?? '').toString(),
+        date: DittoAccountingLedgerRepository._parseEntryRowDate(
+          row['entry_date'] ?? row['entryDate'],
+        ),
+        entry: LedgerRowMapper.entryFromRow(
+          row,
+          (linesByEntry[entry.key] ?? const [])
+              .map(LedgerRowMapper.lineFromRow)
+              .toList(),
+        ),
+      ),
+    );
+  }
+  return rows;
+}
+
 class _LedgerRow {
-  const _LedgerRow({
-    required this.sortId,
-    required this.date,
-    required this.entry,
-  });
+  _LedgerRow({required this.sortId, required this.date, required this.entry})
+    : _year = date?.year,
+      _month = date?.month,
+      _day = date?.day;
 
   /// Tie-break for entries on the same day.
   final String sortId;
@@ -1075,7 +1094,25 @@ class _LedgerRow {
   /// Parsed once per refresh; `null` when the row has no usable date.
   final DateTime? date;
   final JournalEntry entry;
+
+  // The calendar day, read once. A local `DateTime(...)` asks the OS for the
+  // time-zone offset, and on Windows that is a system call
+  // (NtQuerySystemInformation): building four of them per row on every ledger
+  // rebuild held the UI isolate for seconds on a real journal.
+  final int? _year;
+  final int? _month;
+  final int? _day;
+
+  /// `yyyymmdd` for ordering and range checks, with a year the data-connector
+  /// mis-stored as 1970 remapped onto [anchorYear]; null when undated.
+  int? dayKey(int anchorYear) {
+    final y = _year;
+    if (y == null) return null;
+    return _ymd(y >= 2000 ? y : anchorYear, _month!, _day!);
+  }
 }
+
+int _ymd(int year, int month, int day) => year * 10000 + month * 100 + day;
 
 class _JournalLedgerSnapshot {
   _JournalLedgerSnapshot(this.rows);
@@ -1084,22 +1121,29 @@ class _JournalLedgerSnapshot {
 
   /// Entries in the range, newest first; same-day entries by id.
   List<JournalEntry> entriesIn({DateTime? startDate, DateTime? endDate}) {
-    final picked = <(DateTime, _LedgerRow)>[];
+    // Same calendar-day rules as before (undated always in range, 1970 mis-stores remapped
+    // onto the period's year), on integers so no row builds a DateTime.
+    final startKey = startDate == null
+        ? null
+        : _ymd(startDate.year, startDate.month, startDate.day);
+    final endKey = endDate == null
+        ? null
+        : _ymd(endDate.year, endDate.month, endDate.day);
+    final anchorYear = endDate?.year ?? startDate?.year ?? DateTime.now().year;
+    final ranged = startKey != null || endKey != null;
+    const undatedKey = 19000101;
+    final picked = <(int, _LedgerRow)>[];
     for (final r in rows) {
-      if (!DittoAccountingLedgerRepository._dateInRange(
-        r.date,
-        startDate: startDate,
-        endDate: endDate,
-      )) {
+      final day = r.dayKey(anchorYear);
+      if (day == null) {
+        // Undated entries always fall in range.
+        picked.add((undatedKey, r));
         continue;
       }
-      final day = r.date == null
-          ? DateTime(1900)
-          : DittoAccountingLedgerRepository._entryCalendarDay(
-              r.date!,
-              startDate: startDate,
-              endDate: endDate,
-            );
+      if (ranged) {
+        if (startKey != null && day < startKey) continue;
+        if (endKey != null && day > endKey) continue;
+      }
       picked.add((day, r));
     }
     // Sort on the raw entry date, newest first. Sorting the display string
