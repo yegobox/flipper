@@ -1,4 +1,5 @@
 import 'package:flipper_dashboard/features/incoming_orders/desktop/orders_status_chip.dart';
+import 'package:flipper_dashboard/features/incoming_orders/widgets/request_branch_names.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/db_model_export.dart';
@@ -479,18 +480,17 @@ class _BranchCell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unknown = context.flipperL10n.incomingOrdersUnknown;
-    String name;
+    final String name;
     if (isIncoming) {
-      name = request.branch?.name ?? unknown;
+      name = requesterBranchName(request) ?? unknown;
     } else {
       // One stream per distinct branch, shared by every row that names it.
-      name = request.mainBranchId == null
-          ? unknown
-          : ref
-                    .watch(branchByIdProvider(branchId: request.mainBranchId))
-                    .value
-                    ?.name ??
-                '…';
+      final lookup = request.mainBranchId == null
+          ? null
+          : ref.watch(branchByIdProvider(branchId: request.mainBranchId));
+      name =
+          supplierBranchName(request, lookedUp: lookup?.value?.name) ??
+          (lookup == null || !lookup.isLoading ? unknown : '…');
     }
     final initial = name.trim().isEmpty || name == '…'
         ? '?'
