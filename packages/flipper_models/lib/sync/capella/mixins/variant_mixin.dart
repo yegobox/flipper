@@ -17,6 +17,7 @@ import 'package:flipper_models/sync/utils/catalog_delete.dart';
 import 'package:flipper_models/sync/utils/pos_catalog_search.dart';
 import 'package:flipper_models/sync/utils/pos_catalog_stock_filter.dart';
 import 'package:flipper_models/sync/utils/pos_stock_filter_walker.dart';
+import 'package:flipper_models/sync/utils/rra_item_telemetry.dart';
 import 'package:flipper_models/sync/utils/rra_new_variant_register.dart';
 import 'package:flipper_models/sync/utils/stock_qty_milli.dart';
 import 'package:flipper_models/sync/utils/stock_threshold.dart';
@@ -1204,6 +1205,7 @@ mixin CapellaVariantMixin implements VariantInterface {
     required List<Variant> variations,
     required String branchId,
     required bool skipRRaCall,
+    String operation = 'create',
   }) async {
     final results = await Future.wait(
       variations.map((variant) async {
@@ -1247,16 +1249,22 @@ mixin CapellaVariantMixin implements VariantInterface {
             variantToSave.splyAmt = variantToSave.splyAmt!.toPrecision(0);
           }
           await _syncVariantToDitto(variantToSave);
-          if (skipRRaCall) {
-            return;
-          }
-
-          if (variant.ebmSynced == true) {
+          if (skipRRaCall || variant.ebmSynced == true) {
+            RraItemTelemetry.skipped(
+              operation: operation,
+              reason: 'already_registered',
+              variantId: variantToSave.id,
+            );
             return;
           }
           final persisted = await getVariant(id: variantToSave.id);
           if (persisted?.ebmSynced == true) {
             variant.ebmSynced = true;
+            RraItemTelemetry.skipped(
+              operation: operation,
+              reason: 'already_registered',
+              variantId: variantToSave.id,
+            );
             return;
           }
 
@@ -1266,11 +1274,24 @@ mixin CapellaVariantMixin implements VariantInterface {
           );
 
           if (!isTaxEnabled) {
+            RraItemTelemetry.skipped(
+              operation: operation,
+              reason: 'ebm_off',
+              variantId: variantToSave.id,
+            );
             return;
           }
 
-          final taxUrl = ebm!.taxServerUrl;
-          if (taxUrl == null || taxUrl.isEmpty) {
+          final taxUrl = ebm?.taxServerUrl;
+          if (ebm == null || taxUrl == null || taxUrl.isEmpty) {
+            // Offline with no cached EBM row, or EBM not configured: the item
+            // saves locally and is not registered. Say so instead of crashing
+            // on a null check.
+            RraItemTelemetry.skipped(
+              operation: operation,
+              reason: ebm == null ? 'no_ebm_row' : 'no_tax_server_url',
+              variantId: variantToSave.id,
+            );
             return;
           }
 
@@ -1288,6 +1309,7 @@ mixin CapellaVariantMixin implements VariantInterface {
             variantInput: variant,
             serverUrl: serverUrl,
             ebm: ebm,
+            operation: operation,
             ditto: dittoService.dittoInstance,
           );
           await _syncVariantToDitto(variantToSave);

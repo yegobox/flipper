@@ -15,6 +15,14 @@ abstract final class AnalyticsEvents {
   static const quickSellCompleted = 'quick_sell_completed';
   static const productCreated = 'product_created';
   static const productUpdated = 'product_updated';
+
+  /// Whether a product/variant reached RRA (EBM), for a new product and for an
+  /// edit. `rra_item_registered`: RRA accepted it. `rra_item_failed`: it did not
+  /// (`stage`, `result_cd`, `result_msg`, `error_type`). `rra_item_skipped`: no
+  /// RRA call was made (`reason`). All carry `operation` create|edit|resume.
+  static const rraItemRegistered = 'rra_item_registered';
+  static const rraItemFailed = 'rra_item_failed';
+  static const rraItemSkipped = 'rra_item_skipped';
   static const businessSelected = 'business_selected';
   static const branchSelected = 'branch_selected';
   static const booksSessionStarted = 'books_session_started';

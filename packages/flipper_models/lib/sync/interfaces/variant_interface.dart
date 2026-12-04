@@ -48,6 +48,7 @@ abstract class VariantInterface {
     required List<Variant> variations,
     required String branchId,
     required bool skipRRaCall,
+    String operation = 'create',
   });
 
   Future<List<IUnit>> units({required String branchId});
