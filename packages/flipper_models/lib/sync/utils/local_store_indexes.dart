@@ -181,8 +181,11 @@ Future<_HeldIndexes?> _readHeldIndexes(dynamic ditto) async {
 /// The guard is per process, not per store. It is set only after a pass in
 /// which every missing index was created; a pass with a failure, or one that
 /// threw, leaves it unset so the next caller (the next store open, or the
-/// first cart write's scan probe) tries again. Concurrent callers share the
-/// pass in flight. Never throws.
+/// first cart write's scan probe) tries again. A retry runs only the
+/// statements that failed: every index created or confirmed present is
+/// remembered for the process, so the first sale never waits behind a full
+/// pass of creates again. Concurrent callers share the pass in flight. Never
+/// throws.
 Future<void> ensureLocalStoreIndexes({required dynamic ditto}) {
   if (ditto == null || _ensured) return Future<void>.value();
   return _inFlight ??= _ensureOnce(ditto)
@@ -213,13 +216,16 @@ Future<bool> _ensureOnce(dynamic ditto) async {
     var skipped = 0;
     var failed = 0;
     for (final index in indexes) {
-      if (held != null && held.holds(index)) {
+      if (_present.contains(index.name) ||
+          (held != null && held.holds(index))) {
+        _present.add(index.name);
         skipped++;
         continue;
       }
       // Let frames and observers run between two index builds.
       await Future<void>.delayed(Duration.zero);
       if (await _create(ditto, index.statement)) {
+        _present.add(index.name);
         created++;
       } else {
         failed++;
@@ -237,12 +243,21 @@ Future<bool> _ensureOnce(dynamic ditto) async {
   }
 }
 
-/// Runs one create statement; false when it could not be created.
+/// Whether [error] says the index is already there, which is what was wanted.
+bool _alreadyExists(Object error) =>
+    '$error'.toLowerCase().contains('already exists');
+
+/// Runs one create statement; false when the index is still missing after it.
+///
+/// An "already exists" error counts as success: on an SDK without
+/// `IF NOT EXISTS`, the plain form fails that way for every index already
+/// built, and counting it as a failure would retry all of them.
 Future<bool> _create(dynamic ditto, String statement) async {
   try {
     await ditto.store.execute(statement);
     return true;
-  } catch (_) {
+  } catch (e) {
+    if (_alreadyExists(e)) return true;
     // `IF NOT EXISTS` may not be accepted by every SDK version; a rejected
     // statement leaves the field unindexed and the failure silent, so try
     // the plain form before giving up on it.
@@ -254,6 +269,7 @@ Future<bool> _create(dynamic ditto, String statement) async {
       await ditto.store.execute(plain);
       return true;
     } catch (e2) {
+      if (_alreadyExists(e2)) return true;
       talker.warning('[local_store_index] failed: $plain — $e2');
       return false;
     }
@@ -282,9 +298,14 @@ bool _ensured = false;
 Future<void>? _inFlight;
 bool _loggedUnknownFormat = false;
 
-/// Clears the per-process guard and the once-only log flag, for tests.
+/// Names of the indexes this process created or saw in `system:indexes`.
+final Set<String> _present = {};
+
+/// Clears the per-process guard, the once-only log flag and the set of
+/// indexes known to exist, for tests.
 void resetLocalStoreIndexesForTest() {
   _ensured = false;
   _inFlight = null;
   _loggedUnknownFormat = false;
+  _present.clear();
 }

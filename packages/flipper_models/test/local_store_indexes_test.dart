@@ -328,6 +328,63 @@ void main() {
       expect(ditto.store.listings, 4);
     });
 
+    test('a retry after one failed index runs only that statement', () async {
+      final ditto = _FakeDitto(rows: const [], failNames: {all[3].name});
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+      expect(ditto.store.creates.length, total - 1);
+
+      ditto.store.attempts.clear();
+      await ensureLocalStoreIndexes(ditto: ditto);
+
+      // Both forms of the one failed statement, nothing else.
+      expect(ditto.store.attempts, [
+        all[3].statement,
+        all[3].statement.replaceFirst('IF NOT EXISTS ', ''),
+      ]);
+    });
+
+    test('a retry skips indexes system:indexes confirmed earlier', () async {
+      final ditto = _FakeDitto(
+        rows: rowsFor(all.skip(1), (i) => {'_id': i.name}),
+        failNames: {all.first.name},
+      );
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+      ditto.store.attempts.clear();
+      ditto.store.rows = const [];
+      await ensureLocalStoreIndexes(ditto: ditto);
+
+      expect(ditto.store.attempts.length, 2);
+      expect(ditto.store.attempts.first, all.first.statement);
+    });
+
+    test('"already exists" counts as created', () async {
+      final ditto = _FakeDitto(
+        rows: const [],
+        rejectIfNotExists: true,
+        alreadyExists: {all.first.name, all.last.name},
+      );
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+      await ensureLocalStoreIndexes(ditto: ditto);
+
+      expect(ditto.store.creates.length, total - 2);
+      // A clean pass: the second call found the guard set.
+      expect(ditto.store.listings, 2);
+    });
+
+    test('"already exists" on IF NOT EXISTS counts as created', () async {
+      final ditto = _FakeDitto(rows: const [], alreadyExists: {all.first.name});
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+      await ensureLocalStoreIndexes(ditto: ditto);
+
+      expect(ditto.store.attempts.first, all.first.statement);
+      expect(ditto.store.attempts.length, total);
+      expect(ditto.store.listings, 2);
+    });
+
     test('a pass that throws never escapes and is retried', () async {
       // Logging this row throws, after the once-only flag is set.
       final ditto = _FakeDitto(
@@ -350,7 +407,15 @@ class _FakeDitto {
     required List<Map<String, dynamic>>? rows,
     bool rejectIfNotExists = false,
     bool failCreates = false,
-  }) : store = _FakeStore(rows, rejectIfNotExists, failCreates);
+    Set<String> failNames = const {},
+    Set<String> alreadyExists = const {},
+  }) : store = _FakeStore(
+         rows,
+         rejectIfNotExists,
+         failCreates,
+         failNames,
+         alreadyExists,
+       );
   final _FakeStore store;
 }
 
@@ -360,12 +425,27 @@ class _ThrowingToString {
 }
 
 class _FakeStore {
-  _FakeStore(this.rows, this.rejectIfNotExists, this.failCreates);
+  _FakeStore(
+    this.rows,
+    this.rejectIfNotExists,
+    this.failCreates,
+    this.failNames,
+    this.alreadyExists,
+  );
 
   /// What `system:indexes` returns; null makes the read throw.
-  final List<Map<String, dynamic>>? rows;
+  List<Map<String, dynamic>>? rows;
   final bool rejectIfNotExists;
   final bool failCreates;
+
+  /// Index names whose statements always fail.
+  final Set<String> failNames;
+
+  /// Index names whose statements fail with "already exists".
+  final Set<String> alreadyExists;
+
+  /// Every create statement run, including ones that threw.
+  final List<String> attempts = [];
   final List<String> creates = [];
   var listings = 0;
 
@@ -376,9 +456,16 @@ class _FakeStore {
       if (listed == null) throw StateError('system:indexes unavailable');
       return _Result([for (final row in listed) _Doc(row)]);
     }
-    if (failCreates) throw StateError('cannot create');
+    attempts.add(query);
+    final name = RegExp(r'(idx_\w+) ON').firstMatch(query)!.group(1)!;
+    if (failCreates || failNames.contains(name)) {
+      throw StateError('cannot create');
+    }
     if (rejectIfNotExists && query.contains('IF NOT EXISTS')) {
       throw StateError('syntax error');
+    }
+    if (alreadyExists.contains(name)) {
+      throw StateError('index $name already exists');
     }
     creates.add(query);
     return _Result(const []);
