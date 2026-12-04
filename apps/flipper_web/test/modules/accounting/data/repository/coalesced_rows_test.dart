@@ -278,6 +278,81 @@ void main() {
       await sub.cancel();
     });
 
+    // The change came before the pause, while the read was in flight: that
+    // read may predate it, so the pause must not forget it.
+    test('a change during a read, then a pause and resume before it ends, '
+        'is read after it', () async {
+      gate = Completer<void>();
+      final emitted = <List<Map<String, dynamic>>>[];
+      final sub = rows().listen(emitted.add);
+      await pumpEventQueue();
+      feed.add(null);
+      await pumpEventQueue();
+      sub.pause();
+      sub.resume();
+      gate!.complete();
+      gate = null;
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+
+      expect(reads, 2);
+      expect(emitted.map((r) => r.single['id']), ['r1', 'r2']);
+      await sub.cancel();
+    });
+
+    test('a read that failed while it listened is read again on resume, '
+        'with nothing changed', () async {
+      final errors = <Object>[];
+      final emitted = <List<Map<String, dynamic>>>[];
+      final sub = coalescedRows(
+        perfLabel: 'books.transactions_refresh',
+        read: () async {
+          reads++;
+          if (reads == 1) throw StateError('ditto busy');
+          return const [];
+        },
+        changes: () => feed.stream,
+      ).listen(emitted.add, onError: errors.add);
+      await pumpEventQueue();
+      expect(errors, hasLength(1));
+
+      sub.pause();
+      await pumpEventQueue();
+      sub.resume();
+      await pumpEventQueue();
+      expect(reads, 2);
+      expect(emitted, hasLength(1));
+      expect(errors, hasLength(1));
+      await sub.cancel();
+    });
+
+    test(
+      'a failed read superseded by a good one reads nothing on resume',
+      () async {
+        final errors = <Object>[];
+        final sub = coalescedRows(
+          perfLabel: 'books.transactions_refresh',
+          read: () async {
+            reads++;
+            if (reads == 1) throw StateError('ditto busy');
+            return const [];
+          },
+          changes: () => feed.stream,
+        ).listen((_) {}, onError: errors.add);
+        await pumpEventQueue();
+        feed.add(null);
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        expect(reads, 2);
+
+        sub.pause();
+        await pumpEventQueue();
+        sub.resume();
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        expect(reads, 2);
+        expect(errors, hasLength(1));
+        await sub.cancel();
+      },
+    );
+
     test('does not retry a failed feed until it resumes', () async {
       final feeds = <StreamController<void>>[];
       final sub = coalescedRows(

@@ -249,12 +249,15 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
       s.listeners++;
       s.active++;
       follow(s);
+      // A shared source may have gone stale while every caller was paused:
+      // the catch-up read sends that one.
       final latest = s.latest;
-      if (latest != null) out.add(pick(latest));
+      if (latest != null && !s.stale) out.add(pick(latest));
       s.start();
-      // A listener that attaches after a failed read would otherwise wait
-      // for the next change with neither data nor an error.
-      s.retryIfFailed();
+      // Like a resume: catch up on a stale journal, and retry a failed read
+      // (a listener would otherwise wait for the next change with neither
+      // data nor an error).
+      s.resumed();
     }
 
     // The bookkeeping is synchronous, so a listen right after a cancel
@@ -699,9 +702,17 @@ class _JournalLedgerSource {
   int active = 0;
 
   /// The journal changed (or a refresh was put off) while every caller was
-  /// paused: [latest] is out of date.
+  /// paused: [latest] is out of date until a read that began after that
+  /// succeeds.
   bool get stale => _stale;
   var _stale = false;
+
+  /// Counts the times [latest] went stale, so a read knows whether it began
+  /// after the last of them.
+  var _staleMark = 0;
+
+  /// [_staleMark] when the read in flight began.
+  var _readMark = 0;
 
   /// A change arrived while a write held the refresh back.
   var _changedWhileHeld = false;
@@ -742,14 +753,21 @@ class _JournalLedgerSource {
     if (_failed) _schedule();
   }
 
-  /// A paused caller is back: catch up on what changed meanwhile.
+  /// A caller attached or is back from a pause: catch up on what changed
+  /// while nobody followed the journal.
   void resumed() {
-    if (_stale) {
-      _stale = false;
-      _schedule();
-    } else {
+    if (!_stale) {
       retryIfFailed();
+      return;
     }
+    // The read in flight began after the journal went stale: it catches up.
+    if (_loading && _readMark == _staleMark) return;
+    _schedule();
+  }
+
+  void _markStale() {
+    _stale = true;
+    _staleMark++;
   }
 
   void _watch(String collection, String query) {
@@ -785,7 +803,7 @@ class _JournalLedgerSource {
   void _schedule() {
     if (_disposed) return;
     if (active == 0) {
-      _stale = true;
+      _markStale();
       return;
     }
     // A save is mid-write: read once when it is done, not after every line.
@@ -807,7 +825,7 @@ class _JournalLedgerSource {
     if (_disposed || _loading) return;
     // Everyone paused since this was scheduled: read when one is back.
     if (active == 0 && latest != null) {
-      _stale = true;
+      _markStale();
       return;
     }
     // A timer armed before a save began fires mid-save: read once the save
@@ -819,6 +837,7 @@ class _JournalLedgerSource {
     }
     _loading = true;
     _dirty = false;
+    _readMark = _staleMark;
     try {
       final snap = await PerfTrack.track(
         'books.ledger_refresh',
@@ -827,6 +846,8 @@ class _JournalLedgerSource {
       if (_disposed) return;
       latest = snap;
       _failed = false;
+      // Current, unless the journal went stale again during the read.
+      if (_readMark == _staleMark) _stale = false;
       _out.add(snap);
     } catch (e, st) {
       _failed = true;

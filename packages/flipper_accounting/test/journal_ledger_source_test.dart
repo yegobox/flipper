@@ -598,6 +598,7 @@ void main() {
 
       // The change arms the coalesce timer; the pause comes before it fires.
       store.notifyChange('journal_entries');
+      await pumpEventQueue();
       sub.pause();
       await Future<void>.delayed(const Duration(milliseconds: 400));
       expect(store.queriesOf('journal_entries', 'businessId'), 1);
@@ -688,5 +689,179 @@ void main() {
       expect(repo.ledgerSourceCount, 0);
       expect(store.activeChangeFeeds, 0);
     });
+
+    test('a caller attaching to a current source gets its journal at once '
+        'without a read', () async {
+      final store = _seed(entries: 20, orphans: 0);
+      final repo = DittoAccountingLedgerRepository(store);
+      final hidden = repo.watchJournalEntries(businessId: _biz).listen((_) {});
+      await pumpEventQueue();
+      hidden.pause();
+      await pumpEventQueue();
+
+      final joinedRows = <List<JournalEntry>>[];
+      final joined = repo
+          .watchJournalEntries(businessId: _biz)
+          .listen(joinedRows.add);
+      await pumpEventQueue();
+      expect(joinedRows.single, hasLength(20));
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(store.queriesOf('journal_entries', 'businessId'), 1);
+
+      await hidden.cancel();
+      await joined.cancel();
+    });
+
+    test('a caller attaching to a source that went stale while every caller '
+        'was paused gets the caught-up journal, not the stale one', () async {
+      final store = _seed(entries: 20, orphans: 0);
+      final repo = DittoAccountingLedgerRepository(store);
+      final hidden = repo.watchJournalEntries(businessId: _biz).listen((_) {});
+      await pumpEventQueue();
+      hidden.pause();
+      await pumpEventQueue();
+
+      _addSale(store, 'late');
+      store.notifyChange('journal_entries');
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(store.queriesOf('journal_entries', 'businessId'), 1);
+
+      final joinedRows = <List<JournalEntry>>[];
+      final joined = repo
+          .watchJournalEntries(businessId: _biz)
+          .listen(joinedRows.add);
+      await pumpEventQueue();
+      // The stale journal is withheld ...
+      expect(joinedRows, isEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      // ... and one catch-up read sends the current one.
+      expect(store.queriesOf('journal_entries', 'businessId'), 2);
+      expect(joinedRows.single, hasLength(21));
+
+      await hidden.cancel();
+      await joined.cancel();
+    });
+
+    test(
+      'a second caller resuming before the catch-up read is done gets '
+      'the caught-up journal, not the stale one, from that one read',
+      () async {
+        final store = _seed(entries: 20, orphans: 0);
+        final repo = DittoAccountingLedgerRepository(store);
+        final aRows = <List<JournalEntry>>[];
+        final bRows = <List<JournalEntry>>[];
+        final cRows = <List<JournalEntry>>[];
+        final a = repo.watchJournalEntries(businessId: _biz).listen(aRows.add);
+        final b = repo.watchJournalEntries(businessId: _biz).listen(bRows.add);
+        final c = repo.watchJournalEntries(businessId: _biz).listen(cRows.add);
+        await pumpEventQueue();
+        a.pause();
+        b.pause();
+        c.pause();
+        await pumpEventQueue();
+
+        _addSale(store, 'late');
+        store.notifyChange('journal_entries');
+        await pumpEventQueue();
+
+        final gate = Completer<void>();
+        store.beforeQuery = (q) async {
+          if (q.contains('FROM journal_lines WHERE businessId')) {
+            await gate.future;
+          }
+        };
+        a.resume();
+        await pumpEventQueue();
+        // Before the catch-up timer fires.
+        b.resume();
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        // While the catch-up read is in flight.
+        c.resume();
+        await pumpEventQueue();
+        expect(aRows, hasLength(1));
+        expect(bRows, hasLength(1));
+        expect(cRows, hasLength(1));
+
+        store.beforeQuery = null;
+        gate.complete();
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        expect(store.queriesOf('journal_entries', 'businessId'), 2);
+        for (final rows in [aRows, bRows, cRows]) {
+          expect(rows, hasLength(2));
+          expect(rows.last, hasLength(21));
+        }
+
+        await a.cancel();
+        await b.cancel();
+        await c.cancel();
+      },
+    );
+
+    test('a read that began before the journal went stale does not clear it: '
+        'one more read follows on resume', () async {
+      final store = _seed(entries: 20, orphans: 0);
+      final repo = DittoAccountingLedgerRepository(store);
+      final emitted = <List<JournalEntry>>[];
+      final sub = repo
+          .watchJournalEntries(businessId: _biz)
+          .listen(emitted.add);
+      await pumpEventQueue();
+
+      final gate = Completer<void>();
+      store.beforeQuery = (q) async {
+        if (q.contains('FROM journal_lines WHERE businessId')) {
+          await gate.future;
+        }
+      };
+      store.notifyChange('journal_entries');
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(store.queriesOf('journal_entries', 'businessId'), 2);
+
+      // Paused mid-read, a sale lands after the read took its entries.
+      sub.pause();
+      _addSale(store, 'late');
+      store.notifyChange('journal_entries');
+      await pumpEventQueue();
+      sub.resume();
+      store.beforeQuery = null;
+      gate.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+
+      expect(store.queriesOf('journal_entries', 'businessId'), 3);
+      expect(emitted.last, hasLength(21));
+
+      // That read left the journal current: nothing more on the next return.
+      sub.pause();
+      await pumpEventQueue();
+      sub.resume();
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(store.queriesOf('journal_entries', 'businessId'), 3);
+      await sub.cancel();
+    });
   });
+}
+
+/// A posted sale with two balanced lines.
+void _addSale(DqlAccountingStore store, String tag) {
+  final id = 'je_${_biz}_$tag';
+  store.put('journal_entries', {
+    '_id': id,
+    'id': id,
+    'businessId': _biz,
+    'business_id': _biz,
+    'entryNumber': 'JE-$tag',
+    'status': 'posted',
+    'source': 'POS',
+    'entryDate': '2026-11-03T00:00:00.000',
+  });
+  for (final (ac, dr, cr) in [('1010', 100, 0), ('4010', 0, 100)]) {
+    store.put('journal_lines', {
+      '_id': '${id}_$ac',
+      'journalEntryId': id,
+      'accountCode': ac,
+      'debit': dr,
+      'credit': cr,
+      'businessId': _biz,
+    });
+  }
 }

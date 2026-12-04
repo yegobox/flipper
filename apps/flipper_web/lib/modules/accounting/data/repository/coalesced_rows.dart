@@ -42,7 +42,8 @@ Stream<List<Map<String, dynamic>>> coalescedRows({
   var dirty = false;
   var closed = false;
   var paused = false;
-  // Something changed, or a read was dropped, while paused.
+  // The rows last sent are out of date: something changed, or a read was
+  // dropped, while paused, or the last read failed.
   var stale = false;
   late final StreamController<List<Map<String, dynamic>>> out;
 
@@ -58,16 +59,16 @@ Stream<List<Map<String, dynamic>>> coalescedRows({
       // buffered: resuming reads again.
       if (!idle()) {
         out.add(rows);
+        stale = false;
       } else {
         stale = true;
       }
     } catch (e, st) {
       debugPrint('[$perfLabel] read failed: $e');
-      if (!idle()) {
-        out.addError(e, st);
-      } else {
-        stale = true;
-      }
+      // Failed until a read succeeds: resuming tries again even if nothing
+      // changes meanwhile.
+      stale = true;
+      if (!idle()) out.addError(e, st);
     } finally {
       loading = false;
       if (dirty && !idle()) {
@@ -129,12 +130,11 @@ Stream<List<Map<String, dynamic>>> coalescedRows({
   void cancelTimers() {
     feedRetry?.cancel();
     feedRetry = null;
-    if (timer != null) {
-      // A read was due: it runs on resume instead.
-      stale = true;
-      timer!.cancel();
-      timer = null;
-    }
+    // A read was due, or a change came during the read in flight (which
+    // may predate it): it runs on resume instead.
+    if (timer != null || dirty) stale = true;
+    timer?.cancel();
+    timer = null;
     dirty = false;
   }
 
