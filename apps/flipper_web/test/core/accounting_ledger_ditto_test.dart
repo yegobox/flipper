@@ -14,6 +14,7 @@ import 'package:flipper_web/services/ditto_mixins/accounting_mixin.dart';
 import 'package:flipper_web/services/ditto_mixins/ditto_core_mixin.dart';
 import 'package:flipper_web/services/ditto_mixins/ditto_rows_off_ui.dart';
 import 'package:flipper_web/services/ditto_mixins/shared_change_feeds.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
@@ -430,6 +431,50 @@ void main() {
         ]);
       },
     );
+
+    test(
+      'outside tests the eviction runs after the delay, not inline',
+      () async {
+        accountingEvictionDelay = const Duration(milliseconds: 20);
+        await ensureAccountingCloudSubscriptions(
+          ditto: ditto,
+          businessId: biz,
+          userId: _user,
+        );
+        // Subscribed, and returned without waiting for the scan.
+        expect(ditto.sync.registered, isNotEmpty);
+        expect(evictedFor(ditto), isEmpty);
+
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        expect(evictedFor(ditto), [
+          {biz},
+        ]);
+      },
+    );
+
+    test('a deferred eviction that throws is logged, not raised', () async {
+      accountingEvictionDelay = const Duration(milliseconds: 1);
+      final logs = <String>[];
+      final print = debugPrint;
+      addTearDown(() => debugPrint = print);
+      // The only thing in the eviction that can throw is its own logging.
+      debugPrint = (String? m, {int? wrapWidth}) {
+        if ((m ?? '').contains('eviction skipped')) throw StateError('log');
+        logs.add(m ?? '');
+      };
+
+      // No user_access doc: the eviction logs that it skipped, and throws.
+      final unknown = _FakeDitto();
+      await ensureAccountingCloudSubscriptions(
+        ditto: unknown,
+        businessId: biz,
+        userId: _user,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+
+      expect(logs, contains(contains('deferred journal line eviction failed')));
+      expect(evictedFor(unknown), isEmpty);
+    });
 
     test('the eviction keeps the businesses it is given', () {
       expect(

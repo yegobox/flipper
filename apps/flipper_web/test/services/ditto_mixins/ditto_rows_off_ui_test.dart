@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:flipper_web/services/ditto_mixins/ditto_rows_off_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,6 +38,11 @@ List<Map<String, dynamic>> _rows(int n) => [
       },
     },
 ];
+
+/// Keeps rows with an even `subTotal`. Top-level, so it can cross isolates.
+bool _even(Map<String, dynamic> row) => (row['subTotal'] as int).isEven;
+
+List<Map<String, dynamic>> _evenRows(int n) => _rows(n).where(_even).toList();
 
 void main() {
   test('a large result is parsed from JSON, never through `value`', () async {
@@ -82,5 +88,63 @@ void main() {
       {'_id': 'a'},
       {'_id': 'b', 'n': 1},
     ]);
+  });
+
+  group('keep', () {
+    test('drops rows from a small result read here', () async {
+      final rows = await dittoRowsOffUi(
+        _Result([for (final r in _rows(5)) _Item(r)]),
+        keep: _even,
+      );
+      expect(rows, _evenRows(5));
+    });
+
+    test('drops rows on the other isolate for a large result', () async {
+      final items = [for (final r in _rows(kOffUiDecodeMinRows)) _Item(r)];
+      final rows = await dittoRowsOffUi(_Result(items), keep: _even);
+
+      expect(rows, _evenRows(kOffUiDecodeMinRows));
+      expect(items.every((i) => i.valueReads == 0), isTrue);
+    });
+
+    test('drops rows from items without JSON', () async {
+      final rows = await dittoRowsOffUi(
+        _Result([for (final r in _rows(4)) _BareItem(r)]),
+        minRows: 1,
+        keep: _even,
+      );
+      expect(rows, _evenRows(4));
+    });
+
+    test('parses here when the other isolate cannot be used', () async {
+      // A port cannot be sent to another isolate, so a filter holding one
+      // makes Isolate.run fail; the rows must still come back.
+      final port = ReceivePort();
+      addTearDown(port.close);
+      bool holdsPort(Map<String, dynamic> row) =>
+          port.hashCode != 0 && _even(row);
+
+      final items = [for (final r in _rows(4)) _Item(r)];
+      final rows = await dittoRowsOffUi(
+        _Result(items),
+        minRows: 1,
+        keep: holdsPort,
+      );
+
+      expect(rows, _evenRows(4));
+      expect(items.every((i) => i.valueReads == 0), isTrue);
+    });
+
+    test('parseDittoJsonRows keeps only accepted rows', () {
+      expect(
+        parseDittoJsonRows([
+          '{"_id":"a","subTotal":1}',
+          '{"_id":"b","subTotal":2}',
+        ], keep: _even),
+        [
+          {'_id': 'b', 'subTotal': 2},
+        ],
+      );
+    });
   });
 }
