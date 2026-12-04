@@ -48,7 +48,7 @@ abstract final class RraItemTelemetry {
     final text = error.toString();
     // "... failed for <name>: <msg> (<cd>)": keep the code and message only.
     final m = RegExp(
-      r'^Exception: RRA \w+ failed for .*?: (.*) \((\w+)\)\$',
+      r'^Exception: RRA \w+ failed for .*?: (.*) \((\w+)\)$',
       dotAll: true,
     ).firstMatch(text);
     _send(AnalyticsEvents.rraItemFailed, {

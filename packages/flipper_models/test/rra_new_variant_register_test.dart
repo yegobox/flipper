@@ -1,6 +1,33 @@
+import 'package:flipper_analytics/flipper_analytics.dart';
+import 'package:flipper_models/helperModels/RwApiResponse.dart';
+import 'package:flipper_models/sync/utils/rra_item_telemetry.dart';
 import 'package:flipper_models/sync/utils/rra_new_variant_register.dart';
+import 'package:flipper_models/tax_api.dart';
+import 'package:flipper_services/locator.dart' as services_locator;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:supabase_models/brick/models/all_models.dart';
+import 'package:supabase_models/brick/repository.dart';
+
+class _FakeTax extends Mock implements TaxApi {
+  RwApiResponse itemResponse = RwApiResponse(resultCd: '000', resultMsg: 'ok');
+  @override
+  Future<RwApiResponse> saveItem({
+    required Variant variation,
+    required String URI,
+  }) async => itemResponse;
+}
+
+class _FakeAnalytics extends Mock implements ProductAnalytics {
+  final events = <(String, Map<String, Object?>)>[];
+  @override
+  Future<void> track(
+    String eventName, {
+    Map<String, Object?> properties = const {},
+  }) async => events.add((eventName, properties));
+}
+
+class _FakeRepo extends Mock implements Repository {}
 
 void main() {
   group('rraItemsRegisteredLocally', () {
@@ -103,6 +130,91 @@ void main() {
         isTransientRraNetworkError(Exception('Connection timeout occurred.')),
         isTrue,
       );
+    });
+  });
+
+  group('registerVariantWithRraForAdd reports to PostHog', () {
+    late _FakeTax tax;
+    late _FakeAnalytics analytics;
+    late _FakeRepo repo;
+    final ebm = Ebm(
+      bhfId: '04',
+      tinNumber: 122010961,
+      dvcSrlNo: '1',
+      businessId: 'biz',
+      branchId: 'b1',
+      mrc: '',
+    );
+    // A service (itemTyCd 3) stops after saveItems, so no stock calls.
+    Variant service() => Variant(
+      id: 'v1',
+      name: 'Haircut',
+      branchId: 'b1',
+      itemTyCd: '3',
+      taxTyCd: 'D',
+      itemCd: 'RW2NTBJ0000001',
+    );
+
+    setUpAll(() {
+      registerFallbackValue(Variant(id: 'fb', name: 'fb', branchId: 'b1'));
+    });
+
+    setUp(() async {
+      await services_locator.getIt.reset();
+      tax = _FakeTax();
+      analytics = _FakeAnalytics();
+      repo = _FakeRepo();
+      services_locator.getIt.registerSingleton<TaxApi>(tax);
+      services_locator.getIt.registerSingleton<ProductAnalytics>(analytics);
+      when(
+        () => repo.upsert<Variant>(any()),
+      ).thenAnswer((i) async => i.positionalArguments.first as Variant);
+    });
+    tearDown(() async => services_locator.getIt.reset());
+
+    Future<void> register(String operation) => registerVariantWithRraForAdd(
+      repository: repo,
+      branchId: 'b1',
+      variantToSave: service(),
+      variantInput: service(),
+      serverUrl: 'http://x/',
+      ebm: ebm,
+      operation: operation,
+    );
+
+    test(
+      'accepted item reports rra_item_registered with the operation',
+      () async {
+        await register('edit');
+        expect(analytics.events.single.$1, AnalyticsEvents.rraItemRegistered);
+        expect(analytics.events.single.$2['operation'], 'edit');
+      },
+    );
+
+    test('rejected item reports rra_item_failed with stage and code', () async {
+      tax.itemResponse = RwApiResponse(
+        resultCd: '901',
+        resultMsg: 'Invalid item',
+      );
+      await expectLater(register('create'), throwsException);
+      final (name, props) = analytics.events.single;
+      expect(name, AnalyticsEvents.rraItemFailed);
+      expect(props['stage'], 'saveItems');
+      expect(props['result_cd'], '901');
+      expect(props['result_msg'], 'Invalid item');
+      expect(props['operation'], 'create');
+    });
+
+    test('a reply with no code is reported as 999, not a cast error', () async {
+      tax.itemResponse = RwApiResponse.fromJson(<String, dynamic>{});
+      await expectLater(register('create'), throwsException);
+      expect(analytics.events.single.$2['result_cd'], '999');
+    });
+
+    test('skipped reports carry the reason', () {
+      RraItemTelemetry.skipped(operation: 'edit', reason: 'ebm_off');
+      expect(analytics.events.single.$1, AnalyticsEvents.rraItemSkipped);
+      expect(analytics.events.single.$2['reason'], 'ebm_off');
     });
   });
 }
