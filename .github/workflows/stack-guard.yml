@@ -24,13 +24,17 @@
 # branch can share a name with one of ours, so every lookup drops
 # cross-repository PRs, and a closed fork PR never retargets anything.
 #
-# pull_request_target runs this file from the base branch with a write token.
-# It never checks out or runs PR code: the only checkout is the default branch,
-# and the PR's diff is only ever passed to `git apply --check`.
+# Trigger: `pull_request` (closed), not `pull_request_target`. Since
+# 2026-12-02 GitHub blocks pull_request_target by default, and every run of
+# this file ended in startup_failure. A same-repo PR gets the write token
+# asked for below. A fork PR gets a read-only one, so both jobs skip forks:
+# their branch names are not ours anyway. Neither job runs PR code: the only
+# checkout is the default branch, and the PR's diff is only ever passed to
+# `git apply --check`.
 name: Stack guard
 
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
 
 permissions:
@@ -127,6 +131,7 @@ jobs:
     name: Check the merge reached main
     if: >-
       github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.base.ref != github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 10
