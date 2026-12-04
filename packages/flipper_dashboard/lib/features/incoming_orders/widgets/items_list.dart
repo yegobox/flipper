@@ -227,7 +227,7 @@ class _ItemRow extends HookConsumerWidget {
                                 style: OmTokens.text(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w800,
-                                  color: OmTokens.redStrong,
+                                  color: OmTokens.ink,
                                 ),
                               ),
                             ]

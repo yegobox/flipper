@@ -45,6 +45,8 @@ mixin CapellaStockMixin implements StockInterface {
     String? orderNote,
     String? financingId,
     String? requestId,
+    String? mainBranchName,
+    String? subBranchName,
   }) async {
     try {
       final String id = stockRequestId(requestId);
@@ -84,6 +86,14 @@ mixin CapellaStockMixin implements StockInterface {
         return id;
       }
       final String? bhfId = await ProxyService.box.bhfId();
+      // The other side cannot look these up: a supplier in another business
+      // is never synced to the requester's device and the reverse. They ride
+      // on the request so both screens can name the branches. Best effort:
+      // a missing name is left out and readers fall back to a lookup.
+      final String? mainName =
+          mainBranchName ?? await _branchNameOrNull(mainBranchId);
+      final String? subName =
+          subBranchName ?? await _branchNameOrNull(subBranchId);
       int? tin = await effectiveTin(branchId: ProxyService.box.getBranchId()!);
 
       FinanceProvider? provider;
@@ -134,6 +144,8 @@ mixin CapellaStockMixin implements StockInterface {
         '_id': request.id,
         'mainBranchId': request.mainBranchId,
         'subBranchId': request.subBranchId,
+        if (mainName != null && mainName.isNotEmpty) 'mainBranchName': mainName,
+        if (subName != null && subName.isNotEmpty) 'subBranchName': subName,
         'branchId': request.branchId,
         'createdAt': request.createdAt?.toIso8601String(),
         'status': request.status,
@@ -167,6 +179,16 @@ mixin CapellaStockMixin implements StockInterface {
     } catch (e) {
       talker.error('Error in createStockRequest: $e');
       rethrow;
+    }
+  }
+
+  Future<String?> _branchNameOrNull(String branchId) async {
+    try {
+      return (await ProxyService.strategy.activeBranch(
+        branchId: branchId,
+      )).name;
+    } catch (_) {
+      return null;
     }
   }
 

@@ -44,35 +44,23 @@ class OrdersRequestDetail extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Header: reference + status, then the from → to flow.
+        // Header: reference + status.
         Container(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
           decoration: const BoxDecoration(
             border: Border(bottom: BorderSide(color: PosTokens.line)),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      requestReference(request),
-                      style: PosTokens.sectionTitle.copyWith(
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
+              Expanded(
+                child: Text(
+                  requestReference(request),
+                  style: PosTokens.sectionTitle.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                  OrdersStatusChip(status: transferDisplayStatus(request)),
-                ],
+                ),
               ),
-              const SizedBox(height: 12),
-              BranchInfo(
-                request: request,
-                activeBranch: activeBranch,
-                isIncoming: isIncoming,
-                embedded: true,
-              ),
+              OrdersStatusChip(status: transferDisplayStatus(request)),
             ],
           ),
         ),
@@ -80,6 +68,12 @@ class OrdersRequestDetail extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
             children: [
+              BranchInfo(
+                request: request,
+                activeBranch: activeBranch,
+                isIncoming: isIncoming,
+              ),
+              const SizedBox(height: 16),
               _FactGrid(
                 facts: [
                   (
@@ -153,7 +147,15 @@ class _FactGrid extends StatelessWidget {
         ),
       );
     }
-    return Column(children: rows);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: PosTokens.surface,
+        borderRadius: BorderRadius.circular(PosTokens.radiusSm),
+        border: Border.all(color: PosTokens.line),
+      ),
+      child: Column(children: rows),
+    );
   }
 }
 

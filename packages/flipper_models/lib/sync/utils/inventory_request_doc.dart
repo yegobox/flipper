@@ -48,6 +48,8 @@ InventoryRequest inventoryRequestFromDitto(Map<String, dynamic> data) {
     id: data['_id'] ?? data['id'],
     mainBranchId: data['mainBranchId'],
     subBranchId: data['subBranchId'],
+    mainBranchName: data['mainBranchName'],
+    subBranchName: data['subBranchName'],
     branchId: data['branchId'],
     createdAt: data['createdAt'] != null
         ? DateTime.tryParse(data['createdAt'])

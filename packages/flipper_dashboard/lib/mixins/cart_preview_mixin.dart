@@ -69,6 +69,7 @@ mixin CartPreviewMixin<T extends ConsumerStatefulWidget>
     await ProxyService.getStrategy(Strategy.capella).createStockRequest(
       items,
       mainBranchId: supplier.id,
+      mainBranchName: supplier.name,
       subBranchId: ProxyService.box.getBranchId()!,
       deliveryNote: deliveryNote,
       financingId: financeOption.id,
