@@ -130,9 +130,11 @@ Future<void> _registerVariantWithRra({
       () => ProxyService.tax.saveItem(variation: variantToSave, URI: serverUrl),
     );
     if (saveResp.resultCd != '000') {
-      throw Exception(
-        'RRA saveItems failed for ${variantToSave.name}: '
-        '${saveResp.resultMsg} (${saveResp.resultCd})',
+      throw RraRegistrationException(
+        step: 'saveItems',
+        itemName: variantToSave.name,
+        resultCd: saveResp.resultCd,
+        resultMsg: saveResp.resultMsg,
       );
     }
     variantToSave.stockSynchronized = false;
@@ -177,9 +179,11 @@ Future<void> _registerVariantWithRra({
     ),
   );
   if (stockIoResp.resultCd != '000') {
-    throw Exception(
-      'RRA saveStockItems failed for ${variantToSave.name}: '
-      '${stockIoResp.resultMsg} (${stockIoResp.resultCd})',
+    throw RraRegistrationException(
+      step: 'saveStockItems',
+      itemName: variantToSave.name,
+      resultCd: stockIoResp.resultCd,
+      resultMsg: stockIoResp.resultMsg,
     );
   }
 
@@ -192,9 +196,11 @@ Future<void> _registerVariantWithRra({
     ),
   );
   if (masterResp.resultCd != '000') {
-    throw Exception(
-      'RRA saveStockMaster failed for ${variantToSave.name}: '
-      '${masterResp.resultMsg} (${masterResp.resultCd})',
+    throw RraRegistrationException(
+      step: 'saveStockMaster',
+      itemName: variantToSave.name,
+      resultCd: masterResp.resultCd,
+      resultMsg: masterResp.resultMsg,
     );
   }
 

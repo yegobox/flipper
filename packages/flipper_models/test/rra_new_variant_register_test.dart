@@ -220,6 +220,33 @@ void main() {
       );
     });
 
+    test('a product name containing ": " is never sent', () async {
+      // Splitting the exception text at ": " used to expose "Secret".
+      final v = service()..name = 'Acme: Secret Sauce';
+      tax.itemResponse = RwApiResponse(resultCd: '901', resultMsg: 'Invalid');
+      await expectLater(
+        registerVariantWithRraForAdd(
+          repository: repo,
+          branchId: 'b1',
+          variantToSave: v,
+          variantInput: service(),
+          serverUrl: 'http://x/',
+          ebm: ebm,
+        ),
+        throwsA(isA<RraRegistrationException>()),
+      );
+      final props = analytics.events.single.$2;
+      expect(props['result_msg'], 'Invalid');
+      expect(
+        props.values.whereType<String>().join('|'),
+        isNot(contains('Secret')),
+      );
+      expect(
+        props.values.whereType<String>().join('|'),
+        isNot(contains('Acme')),
+      );
+    });
+
     test('an error that is not an RRA answer sends no message text', () {
       RraItemTelemetry.failed(
         operation: 'create',

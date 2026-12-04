@@ -6,6 +6,28 @@ import 'package:flipper_services/proxy.dart';
 /// Steps of the RRA item registration, reported as `stage` on a failure.
 enum RraItemStage { saveItems, sarNumber, saveStockItems, saveStockMaster }
 
+/// RRA refused an item registration step. Carries RRA's answer as values so
+/// telemetry never has to read it back out of the message text.
+class RraRegistrationException implements Exception {
+  RraRegistrationException({
+    required this.step,
+    required this.itemName,
+    required this.resultCd,
+    required this.resultMsg,
+  });
+
+  /// RRA call, e.g. `saveItems`.
+  final String step;
+  final String itemName;
+  final String resultCd;
+  final String resultMsg;
+
+  // Same text as before, so the save error message logic is unchanged.
+  @override
+  String toString() =>
+      'Exception: RRA $step failed for $itemName: $resultMsg ($resultCd)';
+}
+
 /// PostHog reports of whether a product reached RRA.
 ///
 /// Fire-and-forget and never throws: nothing here waits on the network, so
@@ -46,19 +68,18 @@ abstract final class RraItemTelemetry {
     String? itemTyCd,
     String? taxTyCd,
   }) {
-    // Only RRA's own answer is sent, never the exception text, which can carry
-    // a product name ("... failed for <name>: <msg> (<cd>)"). Anything that is
-    // not an RRA answer is reported by class only.
-    final m = RegExp(
-      r'^Exception: RRA \w+ failed for (.*?): (.*) \((\w+)\)$',
-      dotAll: true,
-    ).firstMatch(error.toString());
-    final name = (itemName ?? m?.group(1) ?? '').trim();
+    // Only RRA's own code and message are sent, and only when RRA answered
+    // (an [RraRegistrationException] carries them as values). The exception
+    // text is never parsed or sent: it holds the product name. Any other
+    // error is reported by class only.
+    final rra = error is RraRegistrationException ? error : null;
     _send(AnalyticsEvents.rraItemFailed, {
       'operation': operation,
       'stage': stage.name,
-      'result_cd': m?.group(3),
-      'result_msg': m == null ? null : _cap(_redact(m.group(2)!, name)),
+      'result_cd': rra?.resultCd,
+      'result_msg': rra == null
+          ? null
+          : _cap(_redact(rra.resultMsg, (itemName ?? rra.itemName).trim())),
       'error_type': error.runtimeType.toString(),
       'variant_id': variantId,
       'item_cd': itemCd,
