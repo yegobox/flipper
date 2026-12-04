@@ -7,6 +7,7 @@ import 'package:flipper_models/sync/interfaces/stock_interface.dart';
 import 'package:flipper_models/sync/dql_for_sync_subscription.dart';
 import 'package:flipper_models/sync/keyed_sync_subscriptions.dart';
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
+import 'package:flipper_models/sync/utils/stock_ditto_doc.dart';
 import 'package:flipper_models/sync/utils/stock_qty_milli.dart';
 import 'package:flipper_models/sync/utils/inventory_request_doc.dart';
 import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
@@ -184,9 +185,8 @@ mixin CapellaStockMixin implements StockInterface {
 
   Future<String?> _branchNameOrNull(String branchId) async {
     try {
-      return (await ProxyService.strategy.activeBranch(
-        branchId: branchId,
-      )).name;
+      return (await ProxyService.strategy.activeBranch(branchId: branchId))
+          .name;
     } catch (_) {
       return null;
     }
@@ -234,7 +234,7 @@ mixin CapellaStockMixin implements StockInterface {
       if (result.items.isEmpty) return null;
 
       final stockData = Map<String, dynamic>.from(result.items.first.value);
-      return _convertFromDittoDocument(stockData);
+      return stockFromDittoDocument(stockData);
     } catch (e) {
       talker.error('Error getting stock by ID: $e');
       return null;
@@ -273,7 +273,7 @@ mixin CapellaStockMixin implements StockInterface {
       final out = <String, Stock>{};
       for (final doc in result.items) {
         final data = Map<String, dynamic>.from(doc.value);
-        final stock = _convertFromDittoDocument(data);
+        final stock = stockFromDittoDocument(data);
         _indexStockByIdKeys(out, stock, data);
       }
       return out;
@@ -333,7 +333,7 @@ mixin CapellaStockMixin implements StockInterface {
                 final stockData = Map<String, dynamic>.from(
                   queryResult.items.first.value,
                 );
-                final stock = _convertFromDittoDocument(stockData);
+                final stock = stockFromDittoDocument(stockData);
 
                 // Complete on first data if not yet completed
                 if (!completer.isCompleted) {
@@ -396,51 +396,6 @@ mixin CapellaStockMixin implements StockInterface {
     }
   }
 
-  Stock _convertFromDittoDocument(Map<String, dynamic> data) {
-    DateTime? lastTouched;
-    if (data['lastTouched'] != null) {
-      if (data['lastTouched'] is String) {
-        lastTouched = DateTime.parse(data['lastTouched']);
-      } else {
-        lastTouched = data['lastTouched'];
-      }
-    }
-
-    final registerQty = _parseDouble(data['currentStock']);
-    final milli = parseStockMilli(data[stockCurrentStockMilliField]);
-    // New clients: prefer CRDT milli when present so UI matches concurrent deducts.
-    final qtyFromMilli = milli != null ? fromMilli(milli) : null;
-    final currentStock = qtyFromMilli ?? registerQty;
-    final rsdRegister = _parseDouble(data['rsdQty']);
-    final rsdQty = qtyFromMilli ?? rsdRegister;
-
-    return Stock(
-      id: data['_id'] ?? data['id'],
-      tin: data['tin'],
-      bhfId: data['bhfId'],
-      branchId: data['branchId'],
-      currentStock: currentStock,
-      lowStock: _parseDouble(data['lowStock']),
-      canTrackingStock: data['canTrackingStock'],
-      showLowStockAlert: data['showLowStockAlert'],
-      active: data['active'],
-      value: _parseDouble(data['value']),
-      rsdQty: rsdQty,
-      lastTouched: lastTouched,
-      ebmSynced: data['ebmSynced'],
-      initialStock: _parseDouble(data['initialStock']),
-    );
-  }
-
-  double? _parseDouble(dynamic value) {
-    if (value == null) return null;
-    if (value is num) return value.toDouble();
-    if (value is String) {
-      return double.tryParse(value);
-    }
-    return null;
-  }
-
   Future<Map<String, dynamic>?> _selectStockRaw(String stockId) async {
     final ditto = dittoService.dittoInstance;
     if (ditto == null) return null;
@@ -464,7 +419,7 @@ mixin CapellaStockMixin implements StockInterface {
     if (ditto == null) {
       throw StateError('Ditto not initialized: stock milli');
     }
-    final registerQty = _parseDouble(data['currentStock']) ?? 0.0;
+    final registerQty = parseLooseDouble(data['currentStock']) ?? 0.0;
     final milli = parseStockMilli(data[stockCurrentStockMilliField]);
     final action = stockMilliPrepAction(milli: milli, registerQty: registerQty);
     final targetMilli = stockMilliAfterPrep(
@@ -568,9 +523,8 @@ mixin CapellaStockMixin implements StockInterface {
   ) async {
     Variant? variant;
     try {
-      variant = await ProxyService.getStrategy(
-        Strategy.capella,
-      ).getVariant(stockId: stockId);
+      variant = await ProxyService.getStrategy(Strategy.capella)
+          .getVariant(stockId: stockId);
     } catch (e, st) {
       talker.warning(
         'updateStock heal: variant lookup failed for $stockId: $e\n$st',
@@ -691,8 +645,9 @@ mixin CapellaStockMixin implements StockInterface {
       }
 
       // Absolute SET (default): RESTART milli + dual-write registers.
-      final registerQty = _parseDouble(existingData['currentStock']) ?? 0.0;
-      final registerRsd = _parseDouble(existingData['rsdQty']) ?? registerQty;
+      final registerQty = parseLooseDouble(existingData['currentStock']) ?? 0.0;
+      final registerRsd =
+          parseLooseDouble(existingData['rsdQty']) ?? registerQty;
       final nextCurrent = currentStock ?? registerQty;
       final nextRsd = rsdQty ?? (currentStock ?? registerRsd);
       await _ensureAndReconcileStockMilli(stockId: stockId, data: existingData);
@@ -1256,7 +1211,7 @@ mixin CapellaStockMixin implements StockInterface {
           final out = <String, Stock?>{for (final id in unique) id: null};
           for (final doc in queryResult.items) {
             final data = Map<String, dynamic>.from(doc.value);
-            final stock = _convertFromDittoDocument(data);
+            final stock = stockFromDittoDocument(data);
             for (final key in <String>{
               stock.id,
               data['id']?.toString() ?? '',
@@ -1316,7 +1271,7 @@ mixin CapellaStockMixin implements StockInterface {
             final stockData = Map<String, dynamic>.from(
               queryResult.items.first.value,
             );
-            final stock = _convertFromDittoDocument(stockData);
+            final stock = stockFromDittoDocument(stockData);
             controller.add(stock);
           } else {
             controller.add(null);
