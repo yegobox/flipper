@@ -2,7 +2,9 @@ import 'package:ditto_live/ditto_live.dart';
 import 'package:flutter/foundation.dart' hide Category;
 import 'package:flipper_models/models/subscription_plan.dart';
 import 'package:flipper_models/sync/dql_for_sync_subscription.dart';
+
 import 'ditto_core_mixin.dart';
+
 import 'package:supabase_models/sync/shared_sync_subscriptions.dart';
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
 
@@ -316,6 +318,8 @@ mixin PlanMixin on DittoCore {
       lastUpdated: _parseDateTime(document['lastUpdated']),
       processingStatus: document['processingStatus']?.toString(),
       lastPaymentDate: _parseDateTime(document['lastPaymentDate']),
+      monthsCovered: (document['monthsCovered'] as num?)?.toInt(),
+      pricePerMonth: (document['pricePerMonth'] as num?)?.toInt(),
     );
   }
 

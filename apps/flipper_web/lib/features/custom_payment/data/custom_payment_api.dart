@@ -12,6 +12,7 @@ class CustomPaymentDraft {
     this.customerName,
     this.note,
     this.returnUrl,
+    this.pricePerMonth,
   });
 
   final String businessId;
@@ -23,6 +24,9 @@ class CustomPaymentDraft {
   final String? customerName;
   final String? note;
   final String? returnUrl;
+
+  /// Agreed monthly price in RWF, for the record only. Null = not set.
+  final int? pricePerMonth;
 }
 
 /// The connector's staff endpoints, behind one seam so tests never reach a
@@ -67,6 +71,7 @@ class FlipperPaymentsCustomPaymentApi implements CustomPaymentApi {
     customerName: draft.customerName,
     note: draft.note,
     returnUrl: draft.returnUrl,
+    pricePerMonth: draft.pricePerMonth,
   );
 
   @override
