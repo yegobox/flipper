@@ -26475,6 +26475,13 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get webPayAmountHint => 'Kiasi kwa RWF kwa kila kipindi';
 
   @override
+  String get webPayPricePerMonthLabel => 'Bei iliyokubaliwa kwa mwezi (RWF)';
+
+  @override
+  String get webPayPricePerMonthHint =>
+      'Si lazima, kwa kumbukumbu tu. Malipo hayaitumii.';
+
+  @override
   String get webPayCustomerPaysWith => 'Mteja analipa kwa';
 
   @override

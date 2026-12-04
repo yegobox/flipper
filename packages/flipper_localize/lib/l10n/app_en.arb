@@ -20127,6 +20127,8 @@
     "webPaySearchHint": "Search by name, phone, email or id",
     "webPayAgreedAmount": "Agreed amount",
     "webPayAmountHint": "Amount in RWF per period",
+    "webPayPricePerMonthLabel": "Agreed price per month (RWF)",
+    "webPayPricePerMonthHint": "Optional, for the record only. Billing does not use it.",
     "webPayCustomerPaysWith": "Customer pays with",
     "webPayLinkCopied": "Link copied",
     "webPayNoteHint": "Note for the record (optional)",

@@ -7332,6 +7332,8 @@
     "webPaySearchHint": "Rechercher par nom, téléphone, e-mail ou identifiant",
     "webPayAgreedAmount": "Montant convenu",
     "webPayAmountHint": "Montant en RWF par période",
+    "webPayPricePerMonthLabel": "Prix mensuel convenu (RWF)",
+    "webPayPricePerMonthHint": "Facultatif, pour le dossier uniquement. La facturation ne l'utilise pas.",
     "webPayCustomerPaysWith": "Le client paie avec",
     "webPayLinkCopied": "Lien copié",
     "webPayNoteHint": "Note pour le dossier (facultatif)",
