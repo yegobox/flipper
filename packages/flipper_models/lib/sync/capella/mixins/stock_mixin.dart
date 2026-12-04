@@ -515,8 +515,9 @@ mixin CapellaStockMixin implements StockInterface {
   ) async {
     Variant? variant;
     try {
-      variant = await ProxyService.getStrategy(Strategy.capella)
-          .getVariant(stockId: stockId);
+      variant = await ProxyService.getStrategy(
+        Strategy.capella,
+      ).getVariant(stockId: stockId);
     } catch (e, st) {
       talker.warning(
         'updateStock heal: variant lookup failed for $stockId: $e\n$st',
