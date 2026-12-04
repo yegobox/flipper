@@ -25,6 +25,9 @@ class DqlAccountingStore implements AccountingDittoStore {
 
   int get activeChangeFeeds => _feeds.length;
 
+  /// Change feeds ever opened: each is an observer registration on a till.
+  int changeFeedsOpened = 0;
+
   /// Queries against [collection] whose WHERE starts with [field].
   int queriesOf(String collection, String field) =>
       queries.where((q) => q.contains('FROM $collection WHERE $field ')).length;
@@ -106,6 +109,7 @@ class DqlAccountingStore implements AccountingDittoStore {
     );
     feed = (collection: collection, controller: controller);
     _feeds.add(feed);
+    changeFeedsOpened++;
     return controller.stream;
   }
 

@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:flipper_web/modules/accounting/data/repository/ditto_accounting_repository.dart';
 import 'package:flipper_web/services/ditto_mixins/accounting_mixin.dart';
 import 'package:flipper_web/services/ditto_mixins/ditto_core_mixin.dart';
+import 'package:flipper_web/services/ditto_mixins/ditto_rows_off_ui.dart';
+import 'package:flipper_web/services/ditto_mixins/shared_change_feeds.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // Ditto's Store is a final class; the repository takes it as `dynamic`.
@@ -8,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 class _Item {
   _Item(this.value);
   final Map<String, dynamic> value;
+  String get jsonString => jsonEncode(value);
 }
 
 class _Result {
@@ -22,6 +27,7 @@ class _Observer {
 
 class _Store {
   final executed = <(String, Map<String, dynamic>)>[];
+  final observed = <(String, Map<String, dynamic>)>[];
   var rows = <Map<String, dynamic>>[];
   void Function(dynamic)? onChange;
   _Observer? observer;
@@ -39,6 +45,7 @@ class _Store {
     Map<String, dynamic> arguments = const {},
     void Function(dynamic)? onChange,
   }) {
+    observed.add((query, arguments));
     this.onChange = onChange;
     return observer = _Observer();
   }
@@ -50,6 +57,10 @@ class _Service extends DittoCore with AccountingMixin {
   final _Store? fake;
   @override
   dynamic get changeFeedStore => fake;
+  // Feeds let go at once, so a cancel can be checked straight after.
+  final _feeds = SharedChangeFeeds(linger: Duration.zero);
+  @override
+  SharedChangeFeeds get changeFeeds => _feeds;
 }
 
 void main() {
@@ -120,7 +131,47 @@ void main() {
     expect(store.executed, hasLength(2));
 
     await sub.cancel();
+    await pumpEventQueue();
     expect(store.observer!.cancelled, isTrue);
+  });
+
+  test('the period and every-transaction streams share one change feed, '
+      'which watches the whole branch unsorted', () async {
+    final period = repo
+        .watchTransactions(
+          branchId: 'b',
+          startDate: DateTime(2026, 11, 1),
+          endDate: DateTime(2026, 11, 30),
+        )
+        .listen((_) {});
+    final all = repo.watchTransactions(branchId: 'b').listen((_) {});
+    // The cashier picks another period: still the same feed.
+    final october = repo
+        .watchTransactions(
+          branchId: 'b',
+          startDate: DateTime(2026, 10, 1),
+          endDate: DateTime(2026, 10, 31),
+        )
+        .listen((_) {});
+    await pumpEventQueue();
+
+    final (query, args) = store.observed.single;
+    expect(query, DittoAccountingRepository.branchSalesChangeQuery);
+    expect(query, isNot(contains('ORDER BY')));
+    expect(query, isNot(contains(':start')));
+    expect(args['branchId'], 'b');
+    await period.cancel();
+    await all.cancel();
+    await october.cancel();
+  });
+
+  test('a large read is parsed off the UI isolate', () async {
+    store.rows = [
+      for (var i = 0; i < kOffUiDecodeMinRows; i++) {'_id': 't$i'},
+    ];
+    final rows = await repo.fetchTransactions(branchId: 'b');
+    expect(rows, hasLength(kOffUiDecodeMinRows));
+    expect(rows.last['_id'], 't${kOffUiDecodeMinRows - 1}');
   });
 
   test('watching every transaction reads with no date filter', () async {
