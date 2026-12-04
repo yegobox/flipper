@@ -30,7 +30,9 @@
 # asked for below. A fork PR gets a read-only one, so both jobs skip forks:
 # their branch names are not ours anyway. Neither job runs PR code: the only
 # checkout is the default branch, and the PR's diff is only ever passed to
-# `git apply --check`.
+# `git apply --check`. Limit: GitHub runs no pull_request workflow for a PR
+# with merge conflicts, so a conflicting parent closed WITHOUT merging may not
+# warn its children. Merged parents are unaffected (a merge has no conflicts).
 name: Stack guard
 
 on:
