@@ -5,6 +5,7 @@ import 'package:flipper_dashboard/features/incoming_orders/desktop/orders_status
 import 'package:flipper_dashboard/features/incoming_orders/widgets/action_row.dart';
 import 'package:flipper_dashboard/features/incoming_orders/widgets/branch_info.dart';
 import 'package:flipper_dashboard/features/incoming_orders/widgets/items_list.dart';
+import 'package:flipper_dashboard/features/incoming_orders/widgets/request_branch_names.dart';
 import 'package:flipper_dashboard/features/incoming_orders/widgets/status_delivery_info.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_kit.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_providers.dart';
@@ -34,10 +35,15 @@ String? ordersCounterpartName(
   required bool isIncoming,
 }) {
   if (isIncoming) {
-    return request.branch?.name ??
-        ref.watch(transferBranchNameProvider(request.subBranchId));
+    return requesterBranchName(
+      request,
+      lookedUp: ref.watch(transferBranchNameProvider(request.subBranchId)),
+    );
   }
-  return ref.watch(transferBranchNameProvider(request.mainBranchId));
+  return supplierBranchName(
+    request,
+    lookedUp: ref.watch(transferBranchNameProvider(request.mainBranchId)),
+  );
 }
 
 /// The phone page for one request: who and what at the top, the items, and

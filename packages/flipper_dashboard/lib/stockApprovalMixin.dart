@@ -1,3 +1,7 @@
+import 'package:flipper_analytics/flipper_analytics.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_kit.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_sheets.dart';
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_dashboard/transfer_driver_logic.dart';
 import 'package:flipper_dashboard/utils/transfer_destination_variant.dart';
 import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
@@ -251,6 +255,12 @@ mixin StockRequestApprovalLogic {
       return true;
     } catch (e, s) {
       talker.error('Error in approveRequest', e, s);
+      reportException(
+        e,
+        s,
+        type: 'stock_approval',
+        properties: {'step': 'approve', 'request_id': request.id},
+      );
       _dismissLoadingIfShown(context, loadingVisible);
       if (context.mounted) {
         _showSnackBar(
@@ -753,6 +763,13 @@ mixin StockRequestApprovalLogic {
       }
     } catch (e, s) {
       talker.error('Error in finalizeApproval', e, s);
+      // Stock has already moved when this fails: worth seeing in PostHog.
+      reportException(
+        e,
+        s,
+        type: 'stock_approval',
+        properties: {'step': 'finalize', 'request_id': request.id},
+      );
       if (context.mounted) {
         _showSnackBar(
           message: context.flipperL10n.stockApprovalFinalizeFailed,
@@ -780,8 +797,10 @@ mixin StockRequestApprovalLogic {
       context: context,
       useRootNavigator: true,
       builder: (context) => Dialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        backgroundColor: PosTokens.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(PosTokens.radiusSm + 4),
+        ),
         child: Container(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -808,49 +827,45 @@ mixin StockRequestApprovalLogic {
   }) async {
     final List<int?> approvedQuantities = List.filled(items.length, null);
 
-    final result = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext context) => AlertDialog(
-        title: Row(
-          children: [
-            Icon(Icons.warning_amber_rounded, color: Colors.amber),
-            SizedBox(width: 8),
-            Text(
-              context.flipperL10n.stockApprovalPartialTitle,
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-        content: _buildDialogContent(
-          items: items,
-          approvedQuantities: approvedQuantities,
-        ),
-        actions: [
-          TextButton(
-            child: Text(context.flipperL10n.cancel),
-            onPressed: () => Navigator.of(context).pop(false),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+    final result = await showHandoverPanel<bool>(
+      context,
+      builder: (dialog) => HandoverSheetFrame(
+        dialog: dialog,
+        title: context.flipperL10n.stockApprovalPartialTitle,
+        subtitle: context.flipperL10n.stockApprovalInsufficientHint,
+        child: Builder(
+          builder: (panel) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Flexible(
+                child: _buildDialogContent(
+                  items: items,
+                  approvedQuantities: approvedQuantities,
+                ),
               ),
-              padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            ),
-            onPressed: () => _handleApproveButtonPress(
-              items: items,
-              approvedQuantities: approvedQuantities,
-              request: request,
-              context: context,
-              outLines: outLines,
-            ),
-            child: Text(
-              context.flipperL10n.stockApprovalApprove,
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
+              HandoverFooter(
+                children: [
+                  HandoverPrimaryButton(
+                    label: panel.flipperL10n.stockApprovalApprove,
+                    icon: Icons.check_rounded,
+                    onPressed: () => _handleApproveButtonPress(
+                      items: items,
+                      approvedQuantities: approvedQuantities,
+                      request: request,
+                      context: panel,
+                      outLines: outLines,
+                    ),
+                  ),
+                  HandoverSecondaryButton(
+                    label: panel.flipperL10n.cancel,
+                    onPressed: () => Navigator.of(panel).pop(false),
+                  ),
+                ],
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
 
@@ -862,52 +877,39 @@ mixin StockRequestApprovalLogic {
     required List<TransactionItem> items,
     required List<int?> approvedQuantities,
   }) {
-    return Container(
-      width: double.maxFinite,
-      constraints: BoxConstraints(maxHeight: 400),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            FlipperL10n.current.stockApprovalInsufficientHint,
-            style: TextStyle(fontSize: 16),
-          ),
-          SizedBox(height: 20),
-          Flexible(
-            child: ListView.builder(
-              shrinkWrap: true,
-              itemCount: items.length,
-              itemBuilder: (context, index) {
-                final TransactionItem item = items[index];
-                return FutureBuilder<Variant?>(
-                  future: _capella.getVariant(id: item.variantId!),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return CircularProgressIndicator(); // Or some loading indicator
-                    } else if (snapshot.hasError) {
-                      return Text(
-                        FlipperL10n.current.errorMessage('${snapshot.error}'),
-                      ); // Handle error
-                    } else if (!snapshot.hasData || snapshot.data == null) {
-                      return Text(
-                        FlipperL10n.current.stockApprovalVariantNotFound,
-                      ); // Handle variant not found
-                    } else {
-                      final Variant variant = snapshot.data!;
-                      return _buildItemCard(
-                        variant: variant,
-                        item: item,
-                        approvedQuantities: approvedQuantities,
-                        index: index,
-                      );
-                    }
-                  },
-                );
-              },
-            ),
-          ),
-        ],
-      ),
+    return ListView.separated(
+      shrinkWrap: true,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      itemCount: items.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (context, index) {
+        final TransactionItem item = items[index];
+        return FutureBuilder<Variant?>(
+          future: _capella.getVariant(id: item.variantId!),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Padding(
+                padding: EdgeInsets.all(16),
+                child: Center(
+                  child: CircularProgressIndicator(strokeWidth: 2.4),
+                ),
+              );
+            } else if (snapshot.hasError) {
+              return Text(
+                FlipperL10n.current.errorMessage('${snapshot.error}'),
+              );
+            } else if (!snapshot.hasData || snapshot.data == null) {
+              return Text(FlipperL10n.current.stockApprovalVariantNotFound);
+            }
+            return _buildItemCard(
+              variant: snapshot.data!,
+              item: item,
+              approvedQuantities: approvedQuantities,
+              index: index,
+            );
+          },
+        );
+      },
     );
   }
 
@@ -925,55 +927,62 @@ mixin StockRequestApprovalLogic {
       );
     }
 
-    return Card(
-      elevation: 2,
-      margin: EdgeInsets.symmetric(vertical: 8),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.grey.shade200),
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: PosTokens.surface2,
+        borderRadius: BorderRadius.circular(PosTokens.radiusSm),
+        border: Border.all(color: PosTokens.line),
       ),
-      child: Padding(
-        padding: EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              item.name,
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            item.name,
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
+              color: PosTokens.ink1,
             ),
-            SizedBox(height: 12),
-            _buildInfoRow(
-              requested: item.quantityRequested ?? 0,
-              approved: item.quantityApproved ?? 0,
-              available: variant.stock!.currentStock!,
-            ),
-            SizedBox(height: 16),
-            TextFormField(
-              initialValue: approvedQuantities[index].toString(),
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: InputDecoration(
-                labelText: FlipperL10n.current.stockApprovalApproveQuantity,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                filled: true,
-                fillColor: Colors.grey.shade50,
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
+          ),
+          const SizedBox(height: 10),
+          _buildInfoRow(
+            requested: item.quantityRequested ?? 0,
+            approved: item.quantityApproved ?? 0,
+            available: variant.stock!.currentStock!,
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            initialValue: approvedQuantities[index].toString(),
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(
+              labelText: FlipperL10n.current.stockApprovalApproveQuantity,
+              filled: true,
+              fillColor: PosTokens.surface,
+              isDense: true,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: PosTokens.line),
               ),
-              onChanged: (value) => _updateApprovedQuantity(
-                value: value,
-                availableStock: variant.stock!.currentStock!,
-                remaining: _remainingQty(item),
-                approvedQuantities: approvedQuantities,
-                index: index,
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: PosTokens.line),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: PosTokens.blue, width: 1.5),
               ),
             ),
-          ],
-        ),
+            onChanged: (value) => _updateApprovedQuantity(
+              value: value,
+              availableStock: variant.stock!.currentStock!,
+              remaining: _remainingQty(item),
+              approvedQuantities: approvedQuantities,
+              index: index,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -988,19 +997,19 @@ mixin StockRequestApprovalLogic {
         _buildInfoChip(
           label: FlipperL10n.current.stockApprovalRequested,
           value: requested.toString(),
-          color: Colors.blue.shade100,
+          color: PosTokens.blueTint,
         ),
         SizedBox(width: 8),
         _buildInfoChip(
           label: FlipperL10n.current.approved,
           value: approved.toString(),
-          color: Colors.green.shade100,
+          color: PosTokens.surface2,
         ),
         SizedBox(width: 8),
         _buildInfoChip(
           label: FlipperL10n.current.stockApprovalAvailable,
           value: available.toString(),
-          color: Colors.orange.shade100,
+          color: PosTokens.surface2,
         ),
       ],
     );
@@ -1015,11 +1024,15 @@ mixin StockRequestApprovalLogic {
       padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         FlipperL10n.current.stockApprovalChipValue(label, value),
-        style: TextStyle(fontSize: 12),
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: PosTokens.ink2,
+        ),
       ),
     );
   }
