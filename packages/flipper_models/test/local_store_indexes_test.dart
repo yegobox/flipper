@@ -128,8 +128,7 @@ void main() {
 }
 
 class _FakeDitto {
-  _FakeDitto({required Set<String>? existing})
-    : store = _FakeStore(existing);
+  _FakeDitto({required Set<String>? existing}) : store = _FakeStore(existing);
   final _FakeStore store;
 }
 
@@ -142,7 +141,9 @@ class _FakeStore {
     if (query.startsWith('SELECT * FROM system:indexes')) {
       final ids = existing;
       if (ids == null) throw StateError('system:indexes unavailable');
-      return _Result([for (final id in ids) _Doc({'_id': id})]);
+      return _Result([
+        for (final id in ids) _Doc({'_id': id}),
+      ]);
     }
     creates.add(query);
     return _Result(const []);
