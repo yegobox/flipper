@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flipper_models/sync/utils/stock_qty_milli.dart';
 import 'package:supabase_models/brick/models/stock.model.dart';
 
@@ -46,4 +48,29 @@ double? parseLooseDouble(dynamic value) {
     return double.tryParse(value);
   }
   return null;
+}
+
+/// A branch's name from the local Ditto store only, or null.
+///
+/// Used on the Send path of a stock request, which must never wait on the
+/// network: another business's branch is simply absent here, and a slow or
+/// failing read gives up after [limit] with null.
+Future<String?> localBranchName(
+  dynamic ditto,
+  String branchId, {
+  Duration limit = const Duration(milliseconds: 500),
+}) async {
+  try {
+    final result = await ditto.store
+        .execute(
+          'SELECT name FROM branches WHERE id = :id LIMIT 1',
+          arguments: {'id': branchId},
+        )
+        .timeout(limit);
+    if (result.items.isEmpty) return null;
+    final name = (result.items.first.value as Map)['name'];
+    return name is String && name.trim().isNotEmpty ? name : null;
+  } catch (_) {
+    return null;
+  }
 }

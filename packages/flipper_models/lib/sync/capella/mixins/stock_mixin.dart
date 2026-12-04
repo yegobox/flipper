@@ -89,12 +89,13 @@ mixin CapellaStockMixin implements StockInterface {
       final String? bhfId = await ProxyService.box.bhfId();
       // The other side cannot look these up: a supplier in another business
       // is never synced to the requester's device and the reverse. They ride
-      // on the request so both screens can name the branches. Best effort:
-      // a missing name is left out and readers fall back to a lookup.
+      // on the request so both screens can name the branches. Best effort and
+      // local only: Send never waits on the network for a name, a missing
+      // one is left out and readers fall back to a lookup.
       final String? mainName =
-          mainBranchName ?? await _branchNameOrNull(mainBranchId);
+          mainBranchName ?? await localBranchName(ditto, mainBranchId);
       final String? subName =
-          subBranchName ?? await _branchNameOrNull(subBranchId);
+          subBranchName ?? await localBranchName(ditto, subBranchId);
       int? tin = await effectiveTin(branchId: ProxyService.box.getBranchId()!);
 
       FinanceProvider? provider;
@@ -180,15 +181,6 @@ mixin CapellaStockMixin implements StockInterface {
     } catch (e) {
       talker.error('Error in createStockRequest: $e');
       rethrow;
-    }
-  }
-
-  Future<String?> _branchNameOrNull(String branchId) async {
-    try {
-      return (await ProxyService.strategy.activeBranch(branchId: branchId))
-          .name;
-    } catch (_) {
-      return null;
     }
   }
 
