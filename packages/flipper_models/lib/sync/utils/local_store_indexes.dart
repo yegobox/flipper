@@ -53,7 +53,34 @@ List<String> localStoreIndexStatements() {
   ];
 }
 
-/// Creates the local indexes, once, as early as the store is usable.
+/// Collection and name of every index [localStoreIndexStatements] creates, as
+/// the `_id` Ditto reports for it in `system:indexes` (`collection.name`).
+Set<String> expectedLocalStoreIndexIds() => {
+  for (final entry in kLocalStoreIndexedFields.entries)
+    for (final field in entry.value) '${entry.key}.idx_${entry.key}_$field',
+};
+
+/// The `_id`s of the indexes the store holds, or null when it cannot be read.
+Future<Set<String>?> _existingIndexIds(dynamic ditto) async {
+  try {
+    final result = await ditto.store.execute('SELECT * FROM system:indexes');
+    return {
+      for (final doc in result.items)
+        '${Map<String, dynamic>.from(doc.value)['_id']}',
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Creates the local indexes that are missing, once, off the hot path.
+///
+/// `CREATE INDEX IF NOT EXISTS` still takes the store's write lock, and 25 of
+/// them back to back held it for 5s on a launch where every index already
+/// existed (9s on the first), blocking observer opens by up to 3s. So the
+/// store is asked what it holds first and only the missing ones are created,
+/// yielding to the event loop between statements. A steady-state launch is one
+/// read.
 ///
 /// Best-effort per statement: an index that cannot be created is a slow query,
 /// not a broken app, so a failure is logged and the rest still run.
@@ -63,9 +90,20 @@ Future<void> ensureLocalStoreIndexes({required dynamic ditto}) async {
   _ensured = true;
 
   final sw = Stopwatch()..start();
+  final existing = await _existingIndexIds(ditto);
+  final statements = localStoreIndexStatements();
+  final expected = expectedLocalStoreIndexIds().toList();
   var created = 0;
+  var skipped = 0;
   var failed = 0;
-  for (final statement in localStoreIndexStatements()) {
+  for (var i = 0; i < statements.length; i++) {
+    if (existing != null && existing.contains(expected[i])) {
+      skipped++;
+      continue;
+    }
+    // Let frames and observers run between two index builds.
+    await Future<void>.delayed(Duration.zero);
+    final statement = statements[i];
     try {
       await ditto.store.execute(statement);
       created++;
@@ -87,10 +125,10 @@ Future<void> ensureLocalStoreIndexes({required dynamic ditto}) async {
     }
   }
   talker.warning(
-    '[local_store_index] created/ensured $created index(es), $failed failed, '
-    'in ${sw.elapsedMilliseconds}ms',
+    '[local_store_index] created $created, already present $skipped, '
+    '$failed failed, in ${sw.elapsedMilliseconds}ms',
   );
-  await logLocalStoreIndexes(ditto: ditto);
+  if (created > 0 || failed > 0) await logLocalStoreIndexes(ditto: ditto);
 }
 
 /// Logs the indexes the store actually holds.

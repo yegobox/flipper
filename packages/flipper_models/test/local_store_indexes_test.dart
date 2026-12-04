@@ -74,4 +74,87 @@ void main() {
       );
     }
   });
+
+  test('expected ids line up one-to-one with the statements', () {
+    final statements = localStoreIndexStatements();
+    final ids = expectedLocalStoreIndexIds().toList();
+
+    expect(ids.length, statements.length);
+    for (var i = 0; i < ids.length; i++) {
+      final name = ids[i].split('.').last;
+      expect(statements[i], contains('IF NOT EXISTS $name ON '));
+    }
+  });
+
+  group('ensureLocalStoreIndexes', () {
+    setUp(resetLocalStoreIndexesForTest);
+
+    test('creates nothing when every index already exists', () async {
+      final ditto = _FakeDitto(existing: expectedLocalStoreIndexIds());
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+
+      expect(ditto.store.creates, isEmpty);
+    });
+
+    test('creates only the missing indexes', () async {
+      final all = expectedLocalStoreIndexIds();
+      final missing = all.first;
+      final ditto = _FakeDitto(existing: all.difference({missing}));
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+
+      expect(ditto.store.creates.length, 1);
+      expect(ditto.store.creates.single, contains(missing.split('.').last));
+    });
+
+    test('creates all of them when the store cannot be listed', () async {
+      final ditto = _FakeDitto(existing: null);
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+
+      expect(ditto.store.creates.length, localStoreIndexStatements().length);
+    });
+
+    test('runs once per store', () async {
+      final ditto = _FakeDitto(existing: <String>{});
+
+      await ensureLocalStoreIndexes(ditto: ditto);
+      await ensureLocalStoreIndexes(ditto: ditto);
+
+      expect(ditto.store.creates.length, localStoreIndexStatements().length);
+    });
+  });
+}
+
+class _FakeDitto {
+  _FakeDitto({required Set<String>? existing})
+    : store = _FakeStore(existing);
+  final _FakeStore store;
+}
+
+class _FakeStore {
+  _FakeStore(this.existing);
+  final Set<String>? existing;
+  final List<String> creates = [];
+
+  Future<_Result> execute(String query) async {
+    if (query.startsWith('SELECT * FROM system:indexes')) {
+      final ids = existing;
+      if (ids == null) throw StateError('system:indexes unavailable');
+      return _Result([for (final id in ids) _Doc({'_id': id})]);
+    }
+    creates.add(query);
+    return _Result(const []);
+  }
+}
+
+class _Result {
+  _Result(this.items);
+  final List<_Doc> items;
+}
+
+class _Doc {
+  _Doc(this.value);
+  final Map<String, dynamic> value;
 }
