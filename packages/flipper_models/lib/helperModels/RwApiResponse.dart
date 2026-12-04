@@ -34,6 +34,15 @@ class RwApiResponse {
   /// that ignore the result must still treat it as a failure.
   bool get isNoReply => resultCd == noReplyCode;
 
+  /// Throws unless RRA accepted [step] (`resultCd` 000), for callers that would
+  /// otherwise carry on as if it had.
+  void throwIfNotOk(String step) {
+    if (resultCd == '000') return;
+    throw Exception(
+      'RRA $step failed: ${resultMsg.isEmpty ? 'no message' : resultMsg} ($resultCd)',
+    );
+  }
+
   /// Tolerant of a reply with no `resultCd` / `resultMsg`: a gateway error, a
   /// proxy timeout or an RRA fault can send `{}` or `{"message": ...}`, and the
   /// generated cast then threw `type 'Null' is not a subtype of type 'String'

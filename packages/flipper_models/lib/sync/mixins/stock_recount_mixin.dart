@@ -328,12 +328,15 @@ mixin StockRecountMixin implements StockRecountInterface, VariantInterface {
           );
         }
         // save master stock
-        await ProxyService.tax.saveStockMaster(
+        final masterResp = await ProxyService.tax.saveStockMaster(
           variant: variant,
           URI: taxUrl,
           // approvedQty: approvedQty,
           stockMasterQty: item.countedQuantity,
         );
+        // A recount must not be marked submitted while the RRA master stays
+        // unchanged.
+        masterResp.throwIfNotOk('saveStockMaster');
       }
     }
 

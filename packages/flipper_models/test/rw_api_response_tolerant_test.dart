@@ -47,4 +47,27 @@ void main() {
       isFalse,
     );
   });
+
+  test('throwIfNotOk passes 000 and throws on anything else', () {
+    RwApiResponse(resultCd: '000', resultMsg: 'ok').throwIfNotOk('saveItems');
+    expect(
+      () => RwApiResponse.fromJson(
+        <String, dynamic>{},
+      ).throwIfNotOk('saveStockMaster'),
+      throwsA(
+        predicate(
+          (e) =>
+              e.toString().contains('saveStockMaster') &&
+              e.toString().contains('999'),
+        ),
+      ),
+    );
+    expect(
+      () => RwApiResponse(
+        resultCd: '901',
+        resultMsg: 'bad',
+      ).throwIfNotOk('saveItems'),
+      throwsException,
+    );
+  });
 }

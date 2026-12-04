@@ -63,23 +63,19 @@ abstract final class RraItemTelemetry {
     required RraItemStage stage,
     required Object error,
     String? variantId,
-    String? itemName,
     String? itemCd,
     String? itemTyCd,
     String? taxTyCd,
   }) {
-    // Only RRA's own code and message are sent, and only when RRA answered
-    // (an [RraRegistrationException] carries them as values). The exception
-    // text is never parsed or sent: it holds the product name. Any other
-    // error is reported by class only.
+    // No free text of any kind is sent: RRA's message and the exception text
+    // can echo a product name or a price. Only RRA's code travels, plus a fixed
+    // label for a few known codes. Any other error is reported by class only.
     final rra = error is RraRegistrationException ? error : null;
     _send(AnalyticsEvents.rraItemFailed, {
       'operation': operation,
       'stage': stage.name,
       'result_cd': rra?.resultCd,
-      'result_msg': rra == null
-          ? null
-          : _cap(_redact(rra.resultMsg, (itemName ?? rra.itemName).trim())),
+      'result_label': rra == null ? null : _codeLabels[rra.resultCd],
       'error_type': error.runtimeType.toString(),
       'variant_id': variantId,
       'item_cd': itemCd,
@@ -88,16 +84,13 @@ abstract final class RraItemTelemetry {
     });
   }
 
-  /// RRA can echo our own text back (`Invalid Tin Number <item name>`).
-  static String _redact(String msg, String name) {
-    if (name.isEmpty) return msg;
-    return msg.replaceAll(
-      RegExp(RegExp.escape(name), caseSensitive: false),
-      '<item>',
-    );
-  }
-
-  static String _cap(String s) => s.length <= 300 ? s : s.substring(0, 300);
+  /// Fixed text for RRA codes this app already handles elsewhere.
+  static const _codeLabels = {
+    '900': 'missing_header_information',
+    '603': 'tourism_tax_not_registered',
+    '913': 'code_value_error',
+    '999': 'no_reply_from_tax_server',
+  };
 
   static void _send(String event, Map<String, Object?> props) {
     try {

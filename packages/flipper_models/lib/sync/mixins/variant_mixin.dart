@@ -459,11 +459,8 @@ mixin VariantMixin implements VariantInterface {
           );
 
           if (!isTaxEnabled) {
-            RraItemTelemetry.skipped(
-              operation: operation,
-              reason: 'ebm_off',
-              variantId: variantToSave.id,
-            );
+            // Not reported: at a shop without EBM this fires for every variant
+            // of every save, thousands of events for a bulk import.
             return;
           }
 

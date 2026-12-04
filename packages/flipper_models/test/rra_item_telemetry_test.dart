@@ -6,7 +6,7 @@ void main() {
   // product save can never fail (or wait) because of telemetry.
   test('reports never throw without analytics', () {
     RraItemTelemetry.registered(operation: 'create', variantId: 'v');
-    RraItemTelemetry.skipped(operation: 'edit', reason: 'ebm_off');
+    RraItemTelemetry.skipped(operation: 'edit', reason: 'no_ebm_row');
     RraItemTelemetry.failed(
       operation: 'create',
       stage: RraItemStage.saveItems,

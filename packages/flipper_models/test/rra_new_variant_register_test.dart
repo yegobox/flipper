@@ -201,23 +201,8 @@ void main() {
       expect(name, AnalyticsEvents.rraItemFailed);
       expect(props['stage'], 'saveItems');
       expect(props['result_cd'], '901');
-      expect(props['result_msg'], 'Invalid item');
+      expect(props.containsKey('result_msg'), isFalse);
       expect(props['operation'], 'create');
-    });
-
-    test('never sends the product name to PostHog', () async {
-      // RRA can echo our own text back, and Variant.name is "Haircut".
-      tax.itemResponse = RwApiResponse(
-        resultCd: '001',
-        resultMsg: 'Invalid Tin Number haircut',
-      );
-      await expectLater(register('create'), throwsException);
-      final props = analytics.events.single.$2;
-      expect(props['result_msg'], 'Invalid Tin Number <item>');
-      expect(
-        props.values.whereType<String>().join(' '),
-        isNot(contains('Haircut')),
-      );
     });
 
     test('a product name containing ": " is never sent', () async {
@@ -236,7 +221,7 @@ void main() {
         throwsA(isA<RraRegistrationException>()),
       );
       final props = analytics.events.single.$2;
-      expect(props['result_msg'], 'Invalid');
+      expect(props.containsKey('result_msg'), isFalse);
       expect(
         props.values.whereType<String>().join('|'),
         isNot(contains('Secret')),
@@ -247,12 +232,27 @@ void main() {
       );
     });
 
+    test('RRA text echoing a price or part of a name is never sent', () async {
+      tax.itemResponse = RwApiResponse(
+        resultCd: '913',
+        resultMsg: 'Price 500 is invalid for Secret',
+      );
+      await expectLater(register('create'), throwsException);
+      final props = analytics.events.single.$2;
+      expect(props.containsKey('result_msg'), isFalse);
+      expect(props['result_cd'], '913');
+      expect(props['result_label'], 'code_value_error');
+      final all = props.values.whereType<String>().join('|');
+      expect(all, isNot(contains('500')));
+      expect(all, isNot(contains('Secret')));
+      expect(all, isNot(contains('Haircut')));
+    });
+
     test('an error that is not an RRA answer sends no message text', () {
       RraItemTelemetry.failed(
         operation: 'create',
         stage: RraItemStage.saveItems,
         error: StateError('could not save Haircut'),
-        itemName: 'Haircut',
       );
       final props = analytics.events.single.$2;
       expect(props.containsKey('result_msg'), isFalse);
@@ -266,9 +266,9 @@ void main() {
     });
 
     test('skipped reports carry the reason', () {
-      RraItemTelemetry.skipped(operation: 'edit', reason: 'ebm_off');
+      RraItemTelemetry.skipped(operation: 'edit', reason: 'no_ebm_row');
       expect(analytics.events.single.$1, AnalyticsEvents.rraItemSkipped);
-      expect(analytics.events.single.$2['reason'], 'ebm_off');
+      expect(analytics.events.single.$2['reason'], 'no_ebm_row');
     });
   });
 }

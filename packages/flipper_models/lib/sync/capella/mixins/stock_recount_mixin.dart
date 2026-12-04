@@ -515,11 +515,14 @@ LIMIT 1
                 : rwSave.resultMsg,
           );
         }
-        await ProxyService.tax.saveStockMaster(
+        final masterResp = await ProxyService.tax.saveStockMaster(
           variant: variant,
           URI: taxUrl,
           stockMasterQty: item.countedQuantity,
         );
+        // A recount must not be marked submitted while the RRA master stays
+        // unchanged.
+        masterResp.throwIfNotOk('saveStockMaster');
       }
     }
 
