@@ -4451,6 +4451,15 @@
   "hotelReservedArrivalBody": "Chumba {room} kimehifadhiwa kwa ajili yake. Kumsajili hufungua bili na kuweka gharama ya chumba.",
   "hotelNotYet": "Bado",
   "hotelCheckIn": "Sajili",
+  "hotelRoomSavedNotUpdatedAtRra": "Chumba {room} kimehifadhiwa hapa, lakini RRA haikusasishwa. Jaribu kukihifadhi tena.",
+  "@hotelRoomSavedNotUpdatedAtRra": {
+    "description": "Hotel room editor: the room edit is saved on this device but RRA refused or did not get the update",
+    "placeholders": {
+      "room": {
+        "type": "String"
+      }
+    }
+  },
   "hotelRoomSavedNotRegistered": "Chumba {room} kimehifadhiwa, lakini hakijasajiliwa na RRA: {error}",
   "hotelNewFloorOrWing": "Ghorofa au sehemu mpya",
   "hotelRoomHasGuest": "Chumba {room} kina mgeni au kimehifadhiwa. Mtoe kwanza.",

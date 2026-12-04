@@ -4443,6 +4443,15 @@
   "hotelReservedArrivalBody": "Icyumba {room} kiramufatiwe. Kumwakira bifungura fagitire kandi bikandika igiciro cy'icyumba.",
   "hotelNotYet": "Si ubu",
   "hotelCheckIn": "Akira",
+  "hotelRoomSavedNotUpdatedAtRra": "Icyumba {room} cyabitswe hano, ariko impinduka ntizigeze zigera muri RRA. Ongera ugerageze kukibika.",
+  "@hotelRoomSavedNotUpdatedAtRra": {
+    "description": "Hotel room editor: the room edit is saved on this device but RRA refused or did not get the update",
+    "placeholders": {
+      "room": {
+        "type": "String"
+      }
+    }
+  },
   "hotelRoomSavedNotRegistered": "Icyumba {room} cyabitswe, ariko ntikanditswe muri RRA: {error}",
   "hotelNewFloorOrWing": "Igorofa cyangwa igice gishya",
   "hotelRoomHasGuest": "Icyumba {room} kirimo umushyitsi cyangwa kirafatiwe. Banza umusezerere.",

@@ -9051,6 +9051,15 @@
     "@hotelCheckIn": {
         "description": "Confirm button for arriving a reservation"
     },
+    "hotelRoomSavedNotUpdatedAtRra": "Room {room} saved here, but RRA was not updated. Try saving it again.",
+    "@hotelRoomSavedNotUpdatedAtRra": {
+      "description": "Hotel room editor: the room edit is saved on this device but RRA refused or did not get the update",
+      "placeholders": {
+        "room": {
+          "type": "String"
+        }
+      }
+    },
     "hotelRoomSavedNotRegistered": "Room {room} saved, but not registered with RRA: {error}",
     "@hotelRoomSavedNotRegistered": {
         "placeholders": {

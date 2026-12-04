@@ -10294,6 +10294,11 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get hotelCheckIn => 'Sajili';
 
   @override
+  String hotelRoomSavedNotUpdatedAtRra(String room) {
+    return 'Chumba $room kimehifadhiwa hapa, lakini RRA haikusasishwa. Jaribu kukihifadhi tena.';
+  }
+
+  @override
   String hotelRoomSavedNotRegistered(String room, String error) {
     return 'Chumba $room kimehifadhiwa, lakini hakijasajiliwa na RRA: $error';
   }

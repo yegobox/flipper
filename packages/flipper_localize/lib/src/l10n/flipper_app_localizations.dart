@@ -17148,6 +17148,12 @@ abstract class FlipperAppLocalizations {
   /// **'Check in'**
   String get hotelCheckIn;
 
+  /// Hotel room editor: the room edit is saved on this device but RRA refused or did not get the update
+  ///
+  /// In en, this message translates to:
+  /// **'Room {room} saved here, but RRA was not updated. Try saving it again.'**
+  String hotelRoomSavedNotUpdatedAtRra(String room);
+
   /// No description provided for @hotelRoomSavedNotRegistered.
   ///
   /// In en, this message translates to:

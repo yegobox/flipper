@@ -2858,6 +2858,15 @@
     "hotelReservedArrivalBody": "La chambre {room} lui est réservée. L'enregistrement ouvre le folio et facture la chambre.",
     "hotelNotYet": "Pas encore",
     "hotelCheckIn": "Enregistrer l'arrivée",
+    "hotelRoomSavedNotUpdatedAtRra": "Chambre {room} enregistrée ici, mais la RRA n'a pas été mise à jour. Enregistrez-la à nouveau.",
+    "@hotelRoomSavedNotUpdatedAtRra": {
+      "description": "Hotel room editor: the room edit is saved on this device but RRA refused or did not get the update",
+      "placeholders": {
+        "room": {
+          "type": "String"
+        }
+      }
+    },
     "hotelRoomSavedNotRegistered": "Chambre {room} enregistrée, mais non déclarée à la RRA : {error}",
     "hotelNewFloorOrWing": "Nouvel étage ou aile",
     "hotelRoomHasGuest": "La chambre {room} a un client ou une réservation. Enregistrez d'abord son départ.",
