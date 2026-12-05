@@ -66,6 +66,98 @@ String docStatusLabel(DocStatus status) => switch (status) {
   DocStatus.overdue => FlipperL10n.current.booksStatusOverdue,
 };
 
+/// Parses a document date, which is stored as `d MMM y` ("2 Dec 2026") or as
+/// ISO ("2026-12-02"). Null when it is neither.
+DateTime? parseDocDate(String raw) {
+  final s = raw.trim();
+  if (s.isEmpty) return null;
+  final iso = DateTime.tryParse(s);
+  if (iso != null) return iso;
+  // "2 Dec 2026". Parsed by hand: building a DateFormat per row made sorting
+  // thousands of documents take a second.
+  final parts = s.split(RegExp(r'\s+'));
+  if (parts.length != 3) return null;
+  final day = int.tryParse(parts[0]);
+  if (parts[1].length < 3) return null;
+  final month = _months.indexOf(parts[1].toLowerCase().substring(0, 3)) + 1;
+  final year = int.tryParse(parts[2]);
+  if (day == null || year == null || month == 0) return null;
+  return DateTime(year, month, day);
+}
+
+const _months = [
+  'jan', 'feb', 'mar', 'apr', 'may', 'jun', //
+  'jul', 'aug', 'sep', 'oct', 'nov', 'dec',
+];
+
+/// Columns of the Bills / Invoices table that can be sorted.
+enum DocSortColumn { number, party, date, due, status, amount }
+
+/// [docs] sorted by [column]. Ties (and rows without a value) keep their
+/// original order, so a sort never shuffles equal rows between rebuilds.
+/// Each row's key is computed once, not per comparison.
+List<AccountingDocument> sortDocuments(
+  List<AccountingDocument> docs,
+  DocSortColumn column, {
+  required bool ascending,
+}) {
+  final keyed = <({AccountingDocument doc, int index, Comparable<Object> key})>[
+    for (var i = 0; i < docs.length; i++)
+      (doc: docs[i], index: i, key: _sortKey(docs[i], column)),
+  ];
+  keyed.sort((a, b) {
+    final c = a.key.compareTo(b.key);
+    if (c != 0) return ascending ? c : -c;
+    return a.index.compareTo(b.index);
+  });
+  return [for (final k in keyed) k.doc];
+}
+
+Comparable<Object> _sortKey(AccountingDocument d, DocSortColumn c) =>
+    switch (c) {
+      DocSortColumn.number => _numberKey(d.id),
+      DocSortColumn.party => d.who.toLowerCase(),
+      DocSortColumn.date =>
+        parseDocDate(d.date)?.millisecondsSinceEpoch ?? -1 << 52,
+      DocSortColumn.due =>
+        parseDocDate(d.due)?.millisecondsSinceEpoch ?? -1 << 52,
+      DocSortColumn.status => d.status.index,
+      DocSortColumn.amount => docGrandTotal(d),
+    };
+
+/// "BILL-14" sorts after "BILL-2": compare the number, then the text.
+Comparable<Object> _numberKey(String id) {
+  final n = int.tryParse(id.replaceAll(RegExp(r'\D'), '')) ?? 0;
+  return '${n.toString().padLeft(12, '0')}|${id.toLowerCase()}';
+}
+
+/// Whether [d] belongs under the status [tab].
+bool docMatchesTab(AccountingDocument d, DocTabFilter tab) => switch (tab) {
+  DocTabFilter.all => true,
+  DocTabFilter.draft => d.status == DocStatus.draft,
+  DocTabFilter.sent =>
+    d.status == DocStatus.sent || d.status == DocStatus.partiallyPaid,
+  DocTabFilter.overdue => d.status == DocStatus.overdue,
+  DocTabFilter.paid => d.status == DocStatus.paid,
+};
+
+/// Whether [d] matches the typed table search (number or party name).
+bool docMatchesQuery(AccountingDocument d, String lowerQuery) =>
+    lowerQuery.isEmpty ||
+    d.id.toLowerCase().contains(lowerQuery) ||
+    d.who.toLowerCase().contains(lowerQuery);
+
+/// How many of [docs] fall under each status tab, in one pass.
+Map<DocTabFilter, int> docTabCounts(List<AccountingDocument> docs) {
+  final counts = {for (final t in DocTabFilter.values) t: 0};
+  for (final d in docs) {
+    for (final t in DocTabFilter.values) {
+      if (docMatchesTab(d, t)) counts[t] = counts[t]! + 1;
+    }
+  }
+  return counts;
+}
+
 String nextDocumentId(DocKind kind, List<AccountingDocument> docs) {
   final prefix = kind == DocKind.invoice ? 'INV-' : 'BILL-';
   var max = 0;

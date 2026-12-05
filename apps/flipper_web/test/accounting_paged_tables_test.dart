@@ -1,5 +1,7 @@
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_search.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_search_providers.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_providers.dart';
 import 'package:flipper_web/modules/accounting/views/desktop/billing_views.dart';
@@ -133,6 +135,249 @@ void main() {
       await tester.pump();
       expect(find.text('INV-0129'), findsOneWidget);
       expect(_showMore(), findsNothing);
+    });
+
+    AccountingDocument uniqueDoc(
+      int i, {
+      String? id,
+      String who = 'Customer',
+      int total = 100,
+      DocStatus status = DocStatus.sent,
+    }) => AccountingDocument(
+      id: id ?? 'INV-${i.toString().padLeft(4, '0')}',
+      who: '$who $i',
+      date: '2026-11-01',
+      due: '2026-11-30',
+      status: status,
+      lines: const [],
+      uuid: 'uuid-$i',
+      total: total,
+    );
+
+    Future<ProviderContainer> pumpList(
+      WidgetTester tester,
+      List<AccountingDocument> docs,
+    ) async {
+      await _pump(
+        tester,
+        const AccountingDocListView(kind: DocKind.invoice),
+        overrides: [
+          accountingInvoicesProvider.overrideWithValue(docs),
+          accountingCurrencyProvider.overrideWithValue('RWF'),
+        ],
+      );
+      return ProviderScope.containerOf(
+        tester.element(find.byType(AccountingDocListView)),
+      );
+    }
+
+    List<DataRow> tableRows(WidgetTester tester) =>
+        tester.widget<DataTable>(find.byType(DataTable)).rows;
+
+    testWidgets(
+      'a search result clears the tab, widens the page and opens it',
+      (tester) async {
+        final docs = [for (var i = 0; i < 160; i++) uniqueDoc(i)];
+        final container = await pumpList(tester, docs);
+        container.read(docTabFilterProvider.notifier).state =
+            DocTabFilter.draft;
+        await tester.pump();
+        expect(find.byType(DataTable), findsNothing);
+
+        container
+            .read(accountingFocusProvider.notifier)
+            .state = AccountingFocus(
+          kind: AccountingSearchKind.invoice,
+          key: 'uuid-150',
+        );
+        await tester.pump();
+        await tester.pump();
+
+        expect(container.read(docTabFilterProvider), DocTabFilter.all);
+        expect(container.read(accountingFocusProvider), isNull);
+        expect(find.text('INV-0150'), findsOneWidget);
+        expect(container.read(billingUiProvider)?.preview?.uuid, 'uuid-150');
+        expect(tableRows(tester).where((r) => r.color != null), hasLength(1));
+
+        await tester.pump(const Duration(seconds: 4));
+        expect(tableRows(tester).where((r) => r.color != null), isEmpty);
+      },
+    );
+
+    testWidgets(
+      'a far result filters the table to its number instead of building every '
+      'row up to it',
+      (tester) async {
+        final docs = [for (var i = 0; i < 1200; i++) uniqueDoc(i)];
+        final container = await pumpList(tester, docs);
+
+        container
+            .read(accountingFocusProvider.notifier)
+            .state = AccountingFocus(
+          kind: AccountingSearchKind.invoice,
+          key: 'uuid-1100',
+        );
+        await tester.pump();
+        await tester.pump();
+
+        // Only the match's number, never the 1,101 rows above it.
+        final rows = tableRows(tester);
+        expect(rows.length, lessThanOrEqualTo(kAccountingTablePageSize));
+        expect(rows, hasLength(1));
+        expect(
+          find.descendant(
+            of: find.byType(DataTable),
+            matching: find.text('INV-1100'),
+          ),
+          findsOneWidget,
+        );
+        expect(rows.single.color, isNotNull);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller?.text,
+          'INV-1100',
+        );
+        expect(container.read(billingUiProvider)?.preview?.uuid, 'uuid-1100');
+        await tester.pump(const Duration(seconds: 4));
+
+        // Typing over it searches as usual; clearing it brings the page back.
+        await tester.enterText(find.byType(TextField), 'INV-110');
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tableRows(tester), hasLength(10));
+        await tester.enterText(find.byType(TextField), '');
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tableRows(tester), hasLength(kAccountingTablePageSize));
+      },
+    );
+
+    testWidgets('a result in a sorted table is found in the sorted order', (
+      tester,
+    ) async {
+      final container = await pumpList(tester, [
+        uniqueDoc(1, total: 300),
+        uniqueDoc(2, total: 100),
+      ]);
+      await tester.tap(find.text('Amount'));
+      await tester.pump();
+
+      container.read(accountingFocusProvider.notifier).state = AccountingFocus(
+        kind: AccountingSearchKind.invoice,
+        key: 'uuid-1',
+      );
+      await tester.pump();
+      await tester.pump();
+
+      final rows = tableRows(tester);
+      expect(rows[0].color, isNull);
+      expect(rows[1].color, isNotNull);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('two documents with the same number: the right one is marked', (
+      tester,
+    ) async {
+      final docs = [
+        uniqueDoc(1, id: 'INV-2', who: 'Alpha'),
+        uniqueDoc(2, id: 'INV-2', who: 'Beta'),
+      ];
+      final container = await pumpList(tester, docs);
+      container.read(accountingFocusProvider.notifier).state = AccountingFocus(
+        kind: AccountingSearchKind.invoice,
+        key: 'uuid-2',
+      );
+      await tester.pump();
+      await tester.pump();
+
+      final rows = tableRows(tester);
+      expect(rows[0].color, isNull);
+      expect(rows[1].color, isNotNull);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('a result for the other kind is left alone', (tester) async {
+      final container = await pumpList(tester, [uniqueDoc(1)]);
+      container.read(accountingFocusProvider.notifier).state = AccountingFocus(
+        kind: AccountingSearchKind.bill,
+        key: 'uuid-1',
+      );
+      await tester.pump();
+
+      expect(container.read(accountingFocusProvider), isNotNull);
+      expect(tableRows(tester).where((r) => r.color != null), isEmpty);
+    });
+
+    testWidgets('a tab chip filters the list', (tester) async {
+      final container = await pumpList(tester, [
+        uniqueDoc(1),
+        uniqueDoc(2, status: DocStatus.draft),
+      ]);
+
+      await tester.tap(find.text('Draft (1)'));
+      await tester.pump();
+
+      expect(container.read(docTabFilterProvider), DocTabFilter.draft);
+      expect(tableRows(tester), hasLength(1));
+    });
+
+    testWidgets('a bill result lands on the bill in Bills', (tester) async {
+      final bills = [
+        uniqueDoc(1, id: 'BILL-1', who: 'Supplier'),
+        uniqueDoc(2, id: 'BILL-2', who: 'Supplier'),
+      ];
+      await _pump(
+        tester,
+        const AccountingDocListView(kind: DocKind.bill),
+        overrides: [
+          accountingBillsProvider.overrideWithValue(bills),
+          accountingCurrencyProvider.overrideWithValue('RWF'),
+        ],
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AccountingDocListView)),
+      );
+      container.read(accountingFocusProvider.notifier).state =
+          const AccountingFocus(kind: AccountingSearchKind.bill, key: 'uuid-2');
+      await tester.pump();
+      await tester.pump();
+
+      expect(container.read(accountingFocusProvider), isNull);
+      expect(container.read(billingUiProvider)?.preview?.uuid, 'uuid-2');
+      final rows = tableRows(tester);
+      expect(rows[0].color, isNull);
+      expect(rows[1].color, isNotNull);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('sorting by amount, searching and chip counts', (tester) async {
+      final docs = [
+        uniqueDoc(1, who: 'Alpha', total: 300),
+        uniqueDoc(2, who: 'Beta', total: 100, status: DocStatus.draft),
+        uniqueDoc(3, who: 'Alpha', total: 200, status: DocStatus.paid),
+      ];
+      await pumpList(tester, docs);
+      expect(find.text('All (3)'), findsOneWidget);
+      expect(find.text('Draft (1)'), findsOneWidget);
+
+      await tester.tap(find.text('Amount'));
+      await tester.pump();
+      var ids = [
+        for (final r in tableRows(tester))
+          ((r.cells.first.child as KeyedSubtree).child as Text).data,
+      ];
+      expect(ids, ['INV-0002', 'INV-0003', 'INV-0001']);
+
+      await tester.tap(find.text('Amount'));
+      await tester.pump();
+      ids = [
+        for (final r in tableRows(tester))
+          ((r.cells.first.child as KeyedSubtree).child as Text).data,
+      ];
+      expect(ids, ['INV-0001', 'INV-0003', 'INV-0002']);
+
+      await tester.enterText(find.byType(TextField), 'alpha');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tableRows(tester), hasLength(2));
+      expect(find.text('All (2)'), findsOneWidget);
+      expect(find.text('Draft (0)'), findsOneWidget);
     });
   });
 

@@ -8719,6 +8719,8 @@
   "booksAllCaughtUp": "Kila kitu kiko sawa",
   "booksNotificationsMarkedRead": "Arifa zimewekwa kama zimesomwa",
   "booksSearchPlaceholder": "Tafuta maingizo, akaunti, ankara…",
+  "booksSearchNoMatches": "Hakuna zinazolingana",
+  "booksSearchJournalEntry": "Ingizo la jarida",
   "booksFiscalPeriod": "Kipindi cha fedha",
   "booksPeriodChanged": "Kipindi kimebadilishwa",
   "booksFiscalPeriodYear": "Kipindi cha fedha {year}",

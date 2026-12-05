@@ -9,11 +9,15 @@ class AccountingInlineSearch extends StatefulWidget {
     required this.hintText,
     required this.onChanged,
     this.minWidth = 230,
+    this.controller,
   });
 
   final String hintText;
   final ValueChanged<String> onChanged;
   final double minWidth;
+
+  /// Lets the owner clear or set the text. The owner disposes it.
+  final TextEditingController? controller;
 
   @override
   State<AccountingInlineSearch> createState() => _AccountingInlineSearchState();
@@ -26,7 +30,9 @@ class _AccountingInlineSearchState extends State<AccountingInlineSearch> {
   @override
   void initState() {
     super.initState();
-    _focusNode.addListener(() => setState(() => _focused = _focusNode.hasFocus));
+    _focusNode.addListener(
+      () => setState(() => _focused = _focusNode.hasFocus),
+    );
   }
 
   @override
@@ -44,56 +50,62 @@ class _AccountingInlineSearchState extends State<AccountingInlineSearch> {
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 13),
         decoration: BoxDecoration(
-        color: AccountingTokens.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: _focused ? AccountingTokens.accent : AccountingTokens.lineStrong,
-          width: 1.5,
+          color: AccountingTokens.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: _focused
+                ? AccountingTokens.accent
+                : AccountingTokens.lineStrong,
+            width: 1.5,
+          ),
+          boxShadow: _focused
+              ? [
+                  BoxShadow(
+                    color: AccountingTokens.accentTint,
+                    blurRadius: 0,
+                    spreadRadius: 4,
+                  ),
+                ]
+              : const [
+                  BoxShadow(
+                    color: Color(0x0A0B1220),
+                    blurRadius: 4,
+                    offset: Offset(0, 1),
+                  ),
+                ],
         ),
-        boxShadow: _focused
-            ? [
-                BoxShadow(
-                  color: AccountingTokens.accentTint,
-                  blurRadius: 0,
-                  spreadRadius: 4,
-                ),
-              ]
-            : const [
-                BoxShadow(
-                  color: Color(0x0A0B1220),
-                  blurRadius: 4,
-                  offset: Offset(0, 1),
-                ),
-              ],
-      ),
-      child: Row(
-        children: [
-          const AccountingIcon(
-            icon: AccIcon.search,
-            size: 16,
-            color: AccountingTokens.ink3,
-          ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: TextField(
-              focusNode: _focusNode,
-              style: AccountingTokens.sans(fontSize: 13.5, color: AccountingTokens.ink1),
-              decoration: InputDecoration(
-                isDense: true,
-                border: InputBorder.none,
-                hintText: widget.hintText,
-                hintStyle: AccountingTokens.sans(
-                  fontSize: 13.5,
-                  color: AccountingTokens.ink3,
-                ),
-                contentPadding: EdgeInsets.zero,
-              ),
-              onChanged: widget.onChanged,
+        child: Row(
+          children: [
+            const AccountingIcon(
+              icon: AccIcon.search,
+              size: 16,
+              color: AccountingTokens.ink3,
             ),
-          ),
-        ],
+            const SizedBox(width: 9),
+            Expanded(
+              child: TextField(
+                focusNode: _focusNode,
+                controller: widget.controller,
+                style: AccountingTokens.sans(
+                  fontSize: 13.5,
+                  color: AccountingTokens.ink1,
+                ),
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  hintText: widget.hintText,
+                  hintStyle: AccountingTokens.sans(
+                    fontSize: 13.5,
+                    color: AccountingTokens.ink3,
+                  ),
+                  contentPadding: EdgeInsets.zero,
+                ),
+                onChanged: widget.onChanged,
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
     );
   }
 }

@@ -19813,6 +19813,8 @@
     "booksAllCaughtUp": "All caught up",
     "booksNotificationsMarkedRead": "Notifications marked read",
     "booksSearchPlaceholder": "Search entries, accounts, invoices…",
+    "booksSearchNoMatches": "No matches",
+    "booksSearchJournalEntry": "Journal entry",
     "booksFiscalPeriod": "Fiscal period",
     "booksPeriodChanged": "Period changed",
     "booksFiscalPeriodYear": "Fiscal period {year}",

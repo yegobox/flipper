@@ -1,15 +1,20 @@
+import 'dart:async';
+
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_derive.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_search.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_search_providers.dart';
 import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
 import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_page_header.dart';
 import 'package:flipper_web/modules/accounting/widgets/status_pill.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class AccountingJournalView extends ConsumerWidget {
+class AccountingJournalView extends ConsumerStatefulWidget {
   const AccountingJournalView({
     super.key,
     required this.onNewEntry,
@@ -20,7 +25,121 @@ class AccountingJournalView extends ConsumerWidget {
   final VoidCallback onRecordExpense;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AccountingJournalView> createState() =>
+      _AccountingJournalViewState();
+}
+
+class _AccountingJournalViewState extends ConsumerState<AccountingJournalView> {
+  /// Rows are built lazily and wrap, so their height is unknown until built.
+  /// Landing on a far entry jumps by the height of the rows built so far, one
+  /// jump a frame, until the entry is built; this caps the jumps.
+  static const _maxScrollSteps = 12;
+  static const _highlightFor = Duration(seconds: 3);
+
+  final _scroll = ScrollController();
+  final _listKey = GlobalKey();
+  final _highlightRowKey = GlobalKey();
+  String? _highlightKey;
+  bool _scrollPending = false;
+  Timer? _highlightTimer;
+
+  VoidCallback get onNewEntry => widget.onNewEntry;
+  VoidCallback get onRecordExpense => widget.onRecordExpense;
+
+  @override
+  void initState() {
+    super.initState();
+    // Search switched to this view: the request is already waiting.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _takeFocus(ref.read(accountingFocusProvider));
+    });
+  }
+
+  @override
+  void dispose() {
+    _highlightTimer?.cancel();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Clears the filters that could hide the entry, then marks it for the next
+  /// build to scroll to and tint.
+  void _takeFocus(AccountingFocus? focus) {
+    if (focus == null || focus.kind != AccountingSearchKind.journal) return;
+    ref.read(accountingFocusProvider.notifier).state = null;
+    final found = ref
+        .read(accountingJournalProvider)
+        .any((e) => (e.uuid ?? e.id) == focus.key);
+    if (!found) return;
+
+    ref.read(journalFilterProvider.notifier).state = JournalFilter.all;
+    ref.read(journalSourceFilterProvider.notifier).state = null;
+    _highlightTimer?.cancel();
+    setState(() {
+      _highlightKey = focus.key;
+      _scrollPending = true;
+    });
+    _highlightTimer = Timer(_highlightFor, () {
+      if (mounted) setState(() => _highlightKey = null);
+    });
+  }
+
+  void _scrollToHighlight(int index) {
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _scrollStep(index, _maxScrollSteps),
+    );
+  }
+
+  /// One frame of landing on row [index]: centre it if it is built, otherwise
+  /// jump toward it by the average height of the rows that are built.
+  void _scrollStep(int index, int stepsLeft) {
+    if (!mounted || !_scroll.hasClients) return;
+    final rowContext = _highlightRowKey.currentContext;
+    if (rowContext != null) {
+      Scrollable.ensureVisible(
+        rowContext,
+        alignment: 0.3,
+        duration: const Duration(milliseconds: 200),
+      );
+      return;
+    }
+    final list = _listKey.currentContext?.findRenderObject();
+    if (stepsLeft <= 0 || list is! RenderSliverMultiBoxAdaptor) return;
+    final first = list.firstChild;
+    final last = list.lastChild;
+    if (first == null || last == null) return;
+    final firstIndex = list.indexOf(first);
+    final lastIndex = list.indexOf(last);
+    final top = list.childScrollOffset(first)!;
+    final bottom = list.childScrollOffset(last)! + last.size.height;
+    final rowHeight = (bottom - top) / (lastIndex - firstIndex + 1);
+    final viewport = RenderAbstractViewport.of(first);
+    // Scroll offset that puts the target's top at the top of the screen.
+    final double target;
+    if (index > lastIndex) {
+      final lastTop = viewport.getOffsetToReveal(last, 0).offset;
+      target = lastTop + last.size.height + (index - lastIndex - 1) * rowHeight;
+    } else {
+      final firstTop = viewport.getOffsetToReveal(first, 0).offset;
+      target = firstTop - (firstIndex - index) * rowHeight;
+    }
+    final position = _scroll.position;
+    _scroll.jumpTo(
+      (target - position.viewportDimension * 0.3).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      ),
+    );
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _scrollStep(index, stepsLeft - 1),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<AccountingFocus?>(accountingFocusProvider, (_, next) {
+      _takeFocus(next);
+    });
     final l10n = context.flipperL10n;
     final filter = ref.watch(journalFilterProvider);
     final sourceFilter = ref.watch(journalSourceFilterProvider);
@@ -47,9 +166,17 @@ class AccountingJournalView extends ConsumerWidget {
       return statusOk && sourceOk;
     }).toList();
 
+    final highlightKey = _highlightKey;
+    if (_scrollPending && highlightKey != null) {
+      _scrollPending = false;
+      final at = list.indexWhere((e) => (e.uuid ?? e.id) == highlightKey);
+      if (at >= 0) _scrollToHighlight(at);
+    }
+
     // A busy business has thousands of entries a month: build only the rows
     // on screen.
     return CustomScrollView(
+      controller: _scroll,
       slivers: [
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(28, 24, 28, 40),
@@ -184,9 +311,18 @@ class AccountingJournalView extends ConsumerWidget {
               else
                 SliverAccountingCard(
                   sliver: SliverList.builder(
+                    key: _listKey,
                     itemCount: list.length,
-                    itemBuilder: (context, i) =>
-                        _JournalRow(entry: list[i], accountMap: accountMap),
+                    itemBuilder: (context, i) {
+                      final e = list[i];
+                      final isTarget = (e.uuid ?? e.id) == highlightKey;
+                      return _JournalRow(
+                        key: isTarget ? _highlightRowKey : null,
+                        entry: e,
+                        accountMap: accountMap,
+                        highlight: isTarget,
+                      );
+                    },
                   ),
                 ),
             ],
@@ -198,15 +334,24 @@ class AccountingJournalView extends ConsumerWidget {
 }
 
 class _JournalRow extends StatelessWidget {
-  const _JournalRow({required this.entry, required this.accountMap});
+  const _JournalRow({
+    super.key,
+    required this.entry,
+    required this.accountMap,
+    this.highlight = false,
+  });
 
   final JournalEntry entry;
   final Map<String, Account> accountMap;
 
+  /// Tinted while a search result is pointing at this entry.
+  final bool highlight;
+
   @override
   Widget build(BuildContext context) {
     final t = jeTotals(entry);
-    return Padding(
+    return Container(
+      color: highlight ? AccountingTokens.accentTint : null,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
