@@ -105,17 +105,23 @@ Future<void> ensureAccountingCloudSubscriptions({
       ditto: ditto,
       businessId: businessId,
       userId: evictUser,
+      isCurrent: () => !superseded(),
     );
     return;
   }
   // Off the open path: bootstrap must not wait for, or compete with, a scan.
   unawaited(
     Future<void>.delayed(accountingEvictionDelay, () async {
+      // A switch during the delay: this business's keep-set may leave out
+      // the new one (a stale user_access), and EVICT would drop its lines,
+      // unsynced ones included. The new business's own bootstrap evicts.
+      if (superseded()) return _skipSupersededEviction(businessId);
       try {
         await evictOtherBusinessesJournalLines(
           ditto: ditto,
           businessId: businessId,
           userId: evictUser,
+          isCurrent: () => !superseded(),
         );
       } catch (e) {
         debugPrint('[Accounting] deferred journal line eviction failed: $e');
@@ -126,6 +132,11 @@ Future<void> ensureAccountingCloudSubscriptions({
 
 void _stopSuperseded(String businessId) => debugPrint(
   '[Accounting] cloud subscriptions for $businessId superseded by a switch',
+);
+
+void _skipSupersededEviction(String businessId) => debugPrint(
+  '[Accounting] journal line eviction for $businessId dropped: '
+  'a business or branch switch superseded it',
 );
 
 void _cancelQuietly(dynamic subscription, String key) {
@@ -306,7 +317,9 @@ Future<Set<String>?> _userBusinessIds(dynamic ditto, String? userId) async {
 
 /// Runs once per business per process; the scoped subscription keeps the
 /// evicted lines from coming back. Evicts nothing while [userId]'s
-/// businesses are unknown.
+/// businesses are unknown, or when [isCurrent] says [businessId] is no
+/// longer the one open (checked after the `user_access` read, so a switch
+/// that lands during it also skips, and a later run can still evict).
 ///
 /// [ditto] is a [Ditto], `dynamic` for tests (see
 /// [ensureAccountingCloudSubscriptions]).
@@ -314,6 +327,7 @@ Future<void> evictOtherBusinessesJournalLines({
   required dynamic ditto,
   required String businessId,
   required String? userId,
+  bool Function()? isCurrent,
 }) async {
   if (businessId.isEmpty || _journalLinesEvictedFor.contains(businessId)) {
     return;
@@ -325,6 +339,9 @@ Future<void> evictOtherBusinessesJournalLines({
       'the user\'s businesses are unknown',
     );
     return;
+  }
+  if (isCurrent != null && !isCurrent()) {
+    return _skipSupersededEviction(businessId);
   }
   if (!_journalLinesEvictedFor.add(businessId)) return;
   keep.add(businessId);

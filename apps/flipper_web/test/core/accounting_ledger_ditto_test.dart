@@ -105,6 +105,9 @@ class _FakeStore {
   final userAccess = <String, Map<String, dynamic>>{};
   Object? executeError;
   Object? userAccessError;
+
+  /// Runs inside each `user_access` read, before it returns.
+  void Function()? onUserAccess;
   Object? observerError;
   _FakeObserver? observer;
   void Function(dynamic)? onChange;
@@ -115,6 +118,7 @@ class _FakeStore {
   }) async {
     if (dql.contains('FROM user_access')) {
       if (userAccessError != null) throw userAccessError!;
+      onUserAccess?.call();
       final doc = userAccess[arguments['id']];
       return _FakeResult([if (doc != null) _FakeItem(doc)]);
     }
@@ -524,6 +528,72 @@ void main() {
         ]);
       },
     );
+
+    group('a business switch before the deferred eviction', () {
+      late List<String> logs;
+
+      setUp(() {
+        accountingEvictionDelay = const Duration(milliseconds: 20);
+        logs = <String>[];
+        final print = debugPrint;
+        addTearDown(() => debugPrint = print);
+        debugPrint = (String? m, {int? wrapWidth}) => logs.add(m ?? '');
+      });
+
+      /// Polls until the deferred eviction for [biz] was dropped (a loaded
+      /// CI box delays timers).
+      Future<bool> dropped() async {
+        bool seen() => logs.any(
+          (m) => m.contains('journal line eviction for $biz dropped'),
+        );
+        for (var i = 0; i < 100 && !seen(); i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        return seen();
+      }
+
+      test('during the delay: the old business evicts nothing', () async {
+        await ensureAccountingCloudSubscriptions(
+          ditto: ditto,
+          businessId: biz,
+          userId: _user,
+        );
+        // The user switches business before the scan starts.
+        resetAccountingCloudSubscriptionKeys();
+
+        expect(await dropped(), isTrue);
+        expect(ditto.store.executed, isEmpty);
+      });
+
+      test('during the user_access read: it evicts nothing, and stays '
+          'free to evict later', () async {
+        ditto.store.onUserAccess = () {
+          ditto.store.onUserAccess = null;
+          resetAccountingCloudSubscriptionKeys();
+        };
+        await ensureAccountingCloudSubscriptions(
+          ditto: ditto,
+          businessId: biz,
+          userId: _user,
+        );
+
+        expect(await dropped(), isTrue);
+        expect(evictedFor(ditto), isEmpty);
+
+        // Back on this business: it was not marked evicted, so it runs.
+        await ensureAccountingCloudSubscriptions(
+          ditto: ditto,
+          businessId: biz,
+          userId: _user,
+        );
+        for (var i = 0; i < 100 && evictedFor(ditto).isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(evictedFor(ditto), [
+          {biz},
+        ]);
+      });
+    });
 
     test('a deferred eviction that throws is logged, not raised', () async {
       accountingEvictionDelay = const Duration(milliseconds: 1);
