@@ -235,8 +235,7 @@ class _TopSearchFieldState extends ConsumerState<_TopSearchField> {
             AccountingView.journal;
       case AccountingSearchKind.account:
         ref.read(ledgerAccountCodeProvider.notifier).state = r.key;
-        ref.read(accountingViewProvider.notifier).state =
-            AccountingView.ledger;
+        ref.read(accountingViewProvider.notifier).state = AccountingView.ledger;
       case AccountingSearchKind.invoice:
         ref.read(accountingViewProvider.notifier).state =
             AccountingView.invoices;

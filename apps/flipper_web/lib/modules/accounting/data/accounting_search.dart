@@ -34,7 +34,8 @@ const int accountingSearchMinChars = 2;
 /// Most rows returned per kind.
 const int accountingSearchPerKind = 6;
 
-bool _hit(String hay, String q) => hay.isNotEmpty && hay.toLowerCase().contains(q);
+bool _hit(String hay, String q) =>
+    hay.isNotEmpty && hay.toLowerCase().contains(q);
 
 /// Case-insensitive substring search over data Books already holds in memory.
 ///

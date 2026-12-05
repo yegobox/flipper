@@ -389,7 +389,8 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
     if (_scrollPending && highlightKey != null) {
       final at = list.indexWhere((d) => (d.uuid ?? d.id) == highlightKey);
       if (at >= _shown) {
-        _shown = (at ~/ kAccountingTablePageSize + 1) * kAccountingTablePageSize;
+        _shown =
+            (at ~/ kAccountingTablePageSize + 1) * kAccountingTablePageSize;
       }
       _scrollPending = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {

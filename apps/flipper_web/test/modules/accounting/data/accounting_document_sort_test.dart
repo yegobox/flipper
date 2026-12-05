@@ -19,7 +19,9 @@ AccountingDocument _doc(
   total: total,
 );
 
-List<String> _ids(List<AccountingDocument> docs) => [for (final d in docs) d.id];
+List<String> _ids(List<AccountingDocument> docs) => [
+  for (final d in docs) d.id,
+];
 
 void main() {
   group('parseDocDate', () {
@@ -34,10 +36,11 @@ void main() {
   group('sortDocuments', () {
     test('number sorts by value, so BILL-14 comes after BILL-2', () {
       final docs = [_doc('BILL-14'), _doc('BILL-2'), _doc('BILL-3')];
-      expect(
-        _ids(sortDocuments(docs, DocSortColumn.number, ascending: true)),
-        ['BILL-2', 'BILL-3', 'BILL-14'],
-      );
+      expect(_ids(sortDocuments(docs, DocSortColumn.number, ascending: true)), [
+        'BILL-2',
+        'BILL-3',
+        'BILL-14',
+      ]);
     });
 
     test('date sorts by calendar date, not text', () {
@@ -80,10 +83,10 @@ void main() {
         'B',
         'A',
       ]);
-      expect(
-        _ids(sortDocuments(docs, DocSortColumn.amount, ascending: true)),
-        ['A', 'B'],
-      );
+      expect(_ids(sortDocuments(docs, DocSortColumn.amount, ascending: true)), [
+        'A',
+        'B',
+      ]);
     });
 
     test('an unreadable date sorts first, not into a crash', () {

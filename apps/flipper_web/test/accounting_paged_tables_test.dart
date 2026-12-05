@@ -174,34 +174,35 @@ void main() {
     List<DataRow> tableRows(WidgetTester tester) =>
         tester.widget<DataTable>(find.byType(DataTable)).rows;
 
-    testWidgets('a search result clears the tab, widens the page and opens it', (
-      tester,
-    ) async {
-      final docs = [for (var i = 0; i < 160; i++) uniqueDoc(i)];
-      final container = await pumpList(tester, docs);
-      container.read(docTabFilterProvider.notifier).state = DocTabFilter.draft;
-      await tester.pump();
-      expect(find.byType(DataTable), findsNothing);
+    testWidgets(
+      'a search result clears the tab, widens the page and opens it',
+      (tester) async {
+        final docs = [for (var i = 0; i < 160; i++) uniqueDoc(i)];
+        final container = await pumpList(tester, docs);
+        container.read(docTabFilterProvider.notifier).state =
+            DocTabFilter.draft;
+        await tester.pump();
+        expect(find.byType(DataTable), findsNothing);
 
-      container.read(accountingFocusProvider.notifier).state = AccountingFocus(
-        kind: AccountingSearchKind.invoice,
-        key: 'uuid-150',
-      );
-      await tester.pump();
-      await tester.pump();
+        container
+            .read(accountingFocusProvider.notifier)
+            .state = AccountingFocus(
+          kind: AccountingSearchKind.invoice,
+          key: 'uuid-150',
+        );
+        await tester.pump();
+        await tester.pump();
 
-      expect(container.read(docTabFilterProvider), DocTabFilter.all);
-      expect(container.read(accountingFocusProvider), isNull);
-      expect(find.text('INV-0150'), findsOneWidget);
-      expect(
-        container.read(billingUiProvider)?.preview?.uuid,
-        'uuid-150',
-      );
-      expect(tableRows(tester).where((r) => r.color != null), hasLength(1));
+        expect(container.read(docTabFilterProvider), DocTabFilter.all);
+        expect(container.read(accountingFocusProvider), isNull);
+        expect(find.text('INV-0150'), findsOneWidget);
+        expect(container.read(billingUiProvider)?.preview?.uuid, 'uuid-150');
+        expect(tableRows(tester).where((r) => r.color != null), hasLength(1));
 
-      await tester.pump(const Duration(seconds: 4));
-      expect(tableRows(tester).where((r) => r.color != null), isEmpty);
-    });
+        await tester.pump(const Duration(seconds: 4));
+        expect(tableRows(tester).where((r) => r.color != null), isEmpty);
+      },
+    );
 
     testWidgets('two documents with the same number: the right one is marked', (
       tester,
