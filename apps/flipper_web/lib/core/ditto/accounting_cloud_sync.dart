@@ -9,9 +9,15 @@ import 'package:flutter/foundation.dart';
 
 final Set<String> _accountingSubscriptionKeys = {};
 
+/// Bumped by [resetAccountingCloudSubscriptionKeys]. A registration loop
+/// that started under an older generation stops: its business or branch is
+/// no longer the one open.
+var _accountingSubscriptionGeneration = 0;
+
 /// Clears dedupe cache so the next bootstrap re-registers cloud subscriptions.
 void resetAccountingCloudSubscriptionKeys() {
   _accountingSubscriptionKeys.clear();
+  _accountingSubscriptionGeneration++;
   debugPrint('[Accounting] cloud subscription keys cleared');
 }
 
@@ -48,10 +54,18 @@ Future<void> ensureAccountingCloudSubscriptions({
 }) async {
   if (businessId.isEmpty) return;
 
+  // Registrations pause between each other, so a business or branch switch
+  // can land mid-loop. Its reset bumps the generation, and this loop stops
+  // rather than subscribe the old scope's remaining collections (or let the
+  // old journal_lines replace the new one's).
+  final generation = _accountingSubscriptionGeneration;
+  bool superseded() => generation != _accountingSubscriptionGeneration;
+
   for (final entry in accountingCloudSubscriptionSpecs(
     businessId: businessId,
     branchId: branchId,
   )) {
+    if (superseded()) return _stopSuperseded(businessId);
     if (!_accountingSubscriptionKeys.add(entry.key)) continue;
     try {
       final prepared = prepareDqlSyncSubscription(entry.sql, entry.args);
@@ -64,6 +78,11 @@ Future<void> ensureAccountingCloudSubscriptions({
           arguments: prepared.arguments,
         ),
       );
+      // The switch landed while this one registered: undo it.
+      if (superseded()) {
+        _cancelQuietly(subscription, entry.key);
+        return _stopSuperseded(businessId);
+      }
       debugPrint('[Accounting] cloud subscription registered ${entry.key}');
       if (entry.key.startsWith('journal_lines|')) {
         _replaceJournalLinesSubscription(entry.key, subscription);
@@ -103,6 +122,18 @@ Future<void> ensureAccountingCloudSubscriptions({
       }
     }),
   );
+}
+
+void _stopSuperseded(String businessId) => debugPrint(
+  '[Accounting] cloud subscriptions for $businessId superseded by a switch',
+);
+
+void _cancelQuietly(dynamic subscription, String key) {
+  try {
+    subscription.cancel();
+  } catch (e) {
+    debugPrint('[Accounting] cloud subscription cancel failed $key: $e');
+  }
 }
 
 void _replaceJournalLinesSubscription(String key, dynamic subscription) {

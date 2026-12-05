@@ -5,6 +5,7 @@
 //   LIBDITTOFFI_PATH=<app>/macos/Pods/DittoFlutter/DittoCore.xcframework/\
 //     macos-arm64_x86_64/DittoCore.framework/DittoCore \
 //     flutter test test/core/accounting_ledger_ditto_test.dart
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ditto_live/ditto_live.dart';
@@ -61,6 +62,9 @@ class _FakeSync {
 
   /// Registering a query containing this throws.
   String? failOn;
+
+  /// Runs inside each registration, before it returns.
+  void Function(String dql)? onRegister;
   var failCancel = false;
 
   _FakeSubscription registerSubscription(
@@ -71,7 +75,11 @@ class _FakeSync {
     if (failOn != null && dql.contains(failOn!)) {
       throw StateError('not allowed: $dql');
     }
-    return registered[dql] = _FakeSubscription(failCancel: failCancel);
+    final subscription = registered[dql] = _FakeSubscription(
+      failCancel: failCancel,
+    );
+    onRegister?.call(dql);
+    return subscription;
   }
 }
 
@@ -342,6 +350,68 @@ void main() {
       expect(linesSub(second).cancelled, isTrue);
     });
 
+    group('a business switch mid-loop', () {
+      _FakeSubscription sub(String table) => ditto.sync.registered.entries
+          .singleWhere((e) => e.key.contains('FROM $table '))
+          .value;
+
+      test('stops before the old business\'s next registration', () async {
+        // The switch lands in the pause after journal_entries.
+        ditto.sync.onRegister = (dql) {
+          if (dql.contains('FROM journal_entries ')) {
+            Timer.run(resetAccountingCloudSubscriptionKeys);
+          }
+        };
+        await ensureAccountingCloudSubscriptions(
+          ditto: ditto,
+          businessId: biz,
+          branchId: 'br-1',
+          userId: _user,
+        );
+
+        expect(ditto.sync.registrations, 2);
+        expect(sub('journal_entries').cancelled, isFalse);
+        // No journal_lines for the old business, and no eviction for it.
+        expect(
+          ditto.sync.registered.keys.where((q) => q.contains('journal_lines')),
+          isEmpty,
+        );
+        expect(evictedFor(ditto), isEmpty);
+      });
+
+      test('cancels a registration the switch landed during', () async {
+        ditto.sync.onRegister = (dql) {
+          if (dql.contains('FROM journal_entries ')) {
+            resetAccountingCloudSubscriptionKeys();
+          }
+        };
+        await ensureAccountingCloudSubscriptions(
+          ditto: ditto,
+          businessId: biz,
+          userId: _user,
+        );
+
+        expect(ditto.sync.registrations, 2);
+        expect(sub('chart_of_accounts').cancelled, isFalse);
+        expect(sub('journal_entries').cancelled, isTrue);
+      });
+
+      test('a cancel that fails there is only logged', () async {
+        ditto.sync.failCancel = true;
+        ditto.sync.onRegister = (dql) {
+          if (dql.contains('FROM chart_of_accounts ')) {
+            resetAccountingCloudSubscriptionKeys();
+          }
+        };
+        await ensureAccountingCloudSubscriptions(
+          ditto: ditto,
+          businessId: biz,
+          userId: _user,
+        );
+        expect(ditto.sync.registrations, 1);
+      });
+    });
+
     test('a failed cancel does not stop the new subscription', () async {
       ditto.sync.failCancel = true;
       await ensureAccountingCloudSubscriptions(
@@ -445,7 +515,10 @@ void main() {
         expect(ditto.sync.registered, isNotEmpty);
         expect(evictedFor(ditto), isEmpty);
 
-        await Future<void>.delayed(const Duration(milliseconds: 60));
+        // Then it runs on its own (polled: a loaded CI box delays timers).
+        for (var i = 0; i < 100 && evictedFor(ditto).isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
         expect(evictedFor(ditto), [
           {biz},
         ]);
@@ -470,9 +543,13 @@ void main() {
         businessId: biz,
         userId: _user,
       );
-      await Future<void>.delayed(const Duration(milliseconds: 30));
+      bool failed() =>
+          logs.any((m) => m.contains('deferred journal line eviction failed'));
+      for (var i = 0; i < 100 && !failed(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
 
-      expect(logs, contains(contains('deferred journal line eviction failed')));
+      expect(failed(), isTrue);
       expect(evictedFor(unknown), isEmpty);
     });
 
