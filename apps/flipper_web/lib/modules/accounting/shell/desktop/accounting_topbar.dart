@@ -221,9 +221,16 @@ class _TopSearchFieldState extends ConsumerState<_TopSearchField> {
   }
 
   void _open(AccountingSearchResult r) {
+    // The list view that owns the row takes this, clears any filter hiding
+    // it, scrolls to it and highlights it.
+    if (r.kind != AccountingSearchKind.account) {
+      ref.read(accountingFocusProvider.notifier).state = AccountingFocus(
+        kind: r.kind,
+        key: r.rowKey,
+      );
+    }
     switch (r.kind) {
       case AccountingSearchKind.journal:
-        ref.read(journalFilterProvider.notifier).state = JournalFilter.all;
         ref.read(accountingViewProvider.notifier).state =
             AccountingView.journal;
       case AccountingSearchKind.account:

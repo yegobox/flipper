@@ -9,6 +9,7 @@ class AccountingSearchResult {
     required this.title,
     required this.subtitle,
     required this.key,
+    this.uuid,
   });
 
   final AccountingSearchKind kind;
@@ -17,6 +18,14 @@ class AccountingSearchResult {
 
   /// Journal entry id, account code or document id, depending on [kind].
   final String key;
+
+  /// Backend id when known. Document and entry numbers are not unique (two
+  /// suppliers can both have a BILL-2), so landing on a row matches on
+  /// `uuid ?? key`.
+  final String? uuid;
+
+  /// What a view matches its rows against.
+  String get rowKey => uuid ?? key;
 }
 
 /// Shortest query that is searched. One character matches almost everything.
@@ -68,6 +77,7 @@ List<AccountingSearchResult> searchAccounting(
           title: e.memo.isEmpty ? e.id : e.memo,
           subtitle: 'Journal entry · ${e.id} · ${e.date}',
           key: e.id,
+          uuid: e.uuid,
         ),
       );
       if (++n >= perKind) break;
@@ -88,6 +98,7 @@ List<AccountingSearchResult> searchAccounting(
             title: '${d.id} · ${d.who}',
             subtitle: '$label · ${d.date}',
             key: d.id,
+            uuid: d.uuid,
           ),
         );
         if (++c >= perKind) break;

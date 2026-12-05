@@ -1,5 +1,10 @@
+import 'dart:async';
+
 import 'package:flipper_localize/flipper_localize.dart';
+import 'package:flipper_web/modules/accounting/widgets/accounting_inline_search.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_show_more.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_search.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_search_providers.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_backend_config.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_derive.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_document_math.dart';
@@ -261,7 +266,27 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
   /// Rows shown; grows a page per "Show more" tap (see [AccountingShowMore]).
   int _shown = kAccountingTablePageSize;
 
+  /// Column the table is sorted by; null keeps the order the data came in.
+  DocSortColumn? _sortColumn;
+  bool _sortAscending = true;
+
+  /// Typed table search, lower-cased. Debounced; see [_onQueryChanged].
+  String _query = '';
+  final _queryController = TextEditingController();
+  Timer? _queryTimer;
+
+  /// Row a search result asked us to show (`uuid ?? id`), tinted for a moment.
+  String? _highlightKey;
+  bool _scrollPending = false;
+  Timer? _highlightTimer;
+  final _highlightRowKey = GlobalKey();
+
+  static const _highlightFor = Duration(seconds: 3);
+
   bool get _isInvoice => widget.kind == DocKind.invoice;
+
+  AccountingSearchKind get _focusKind =>
+      _isInvoice ? AccountingSearchKind.invoice : AccountingSearchKind.bill;
 
   List<AccountingDocument> get _docs => _isInvoice
       ? ref.watch(accountingInvoicesProvider)
@@ -275,7 +300,65 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    // Search switched to this view: the request is already waiting.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _takeFocus(ref.read(accountingFocusProvider));
+    });
+  }
+
+  @override
+  void dispose() {
+    _queryTimer?.cancel();
+    _highlightTimer?.cancel();
+    _queryController.dispose();
+    super.dispose();
+  }
+
+  void _onQueryChanged(String text) {
+    _queryTimer?.cancel();
+    _queryTimer = Timer(const Duration(milliseconds: 200), () {
+      if (!mounted) return;
+      setState(() {
+        _query = text.trim().toLowerCase();
+        _shown = kAccountingTablePageSize;
+      });
+    });
+  }
+
+  /// Shows the row a search result asked for: clears whatever hides it,
+  /// scrolls to it, tints it for a moment and opens its preview.
+  void _takeFocus(AccountingFocus? focus) {
+    if (focus == null || focus.kind != _focusKind) return;
+    ref.read(accountingFocusProvider.notifier).state = null;
+
+    final docs = _isInvoice
+        ? ref.read(accountingInvoicesProvider)
+        : ref.read(accountingBillsProvider);
+    final target = docs.where((d) => (d.uuid ?? d.id) == focus.key).firstOrNull;
+    if (target == null) return;
+
+    _queryTimer?.cancel();
+    _queryController.clear();
+    ref.read(docTabFilterProvider.notifier).state = DocTabFilter.all;
+    _highlightTimer?.cancel();
+    setState(() {
+      _query = '';
+      _highlightKey = focus.key;
+      _scrollPending = true;
+    });
+    _highlightTimer = Timer(_highlightFor, () {
+      if (mounted) setState(() => _highlightKey = null);
+    });
+    _openBilling(BillingUiState(kind: widget.kind, preview: target));
+  }
+
+  @override
   Widget build(BuildContext context) {
+    ref.listen<AccountingFocus?>(accountingFocusProvider, (_, next) {
+      _takeFocus(next);
+    });
     ref.listen<PendingDocEditor?>(pendingDocEditorProvider, (prev, next) {
       if (next == null || next.kind != widget.kind) return;
       _openBilling(
@@ -289,16 +372,37 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
     });
     final tab = ref.watch(docTabFilterProvider);
     final currency = ref.watch(accountingCurrencyProvider);
-    final list = _docs.where((d) {
-      return switch (tab) {
-        DocTabFilter.all => true,
-        DocTabFilter.draft => d.status == DocStatus.draft,
-        DocTabFilter.sent =>
-          d.status == DocStatus.sent || d.status == DocStatus.partiallyPaid,
-        DocTabFilter.overdue => d.status == DocStatus.overdue,
-        DocTabFilter.paid => d.status == DocStatus.paid,
-      };
-    }).toList();
+    // Typed search first, so the chip counts describe what the search found.
+    final searched = _query.isEmpty
+        ? _docs
+        : _docs.where((d) => docMatchesQuery(d, _query)).toList();
+    final counts = docTabCounts(searched);
+    var list = searched.where((d) => docMatchesTab(d, tab)).toList();
+    final sortColumn = _sortColumn;
+    if (sortColumn != null) {
+      list = sortDocuments(list, sortColumn, ascending: _sortAscending);
+    }
+
+    // A search result may sit beyond the rows shown: widen the page to it,
+    // then scroll to it once it is built.
+    final highlightKey = _highlightKey;
+    if (_scrollPending && highlightKey != null) {
+      final at = list.indexWhere((d) => (d.uuid ?? d.id) == highlightKey);
+      if (at >= _shown) {
+        _shown = (at ~/ kAccountingTablePageSize + 1) * kAccountingTablePageSize;
+      }
+      _scrollPending = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final rowContext = _highlightRowKey.currentContext;
+        if (mounted && rowContext != null) {
+          Scrollable.ensureVisible(
+            rowContext,
+            alignment: 0.3,
+            duration: const Duration(milliseconds: 250),
+          );
+        }
+      });
+    }
 
     final outstanding = _docs
         .where(docIsOpen)
@@ -387,14 +491,42 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
           const SizedBox(height: 16),
           Wrap(
             spacing: 6,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               for (final f in DocTabFilter.values)
                 ChoiceChip(
-                  label: Text(_tabLabel(f)),
+                  label: Text(
+                    '${_tabLabel(f)} (${counts[f]})',
+                    style: AccountingTokens.sans(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: tab == f
+                          ? AccountingTokens.accent
+                          : AccountingTokens.ink2,
+                    ),
+                  ),
                   selected: tab == f,
-                  onSelected: (_) =>
-                      ref.read(docTabFilterProvider.notifier).state = f,
+                  onSelected: (_) {
+                    ref.read(docTabFilterProvider.notifier).state = f;
+                    setState(() => _shown = kAccountingTablePageSize);
+                  },
+                  selectedColor: AccountingTokens.accentTint,
+                  backgroundColor: AccountingTokens.surface,
+                  side: BorderSide(
+                    color: tab == f
+                        ? AccountingTokens.accent
+                        : AccountingTokens.line,
+                  ),
                 ),
+              const SizedBox(width: 10),
+              AccountingInlineSearch(
+                controller: _queryController,
+                hintText: _isInvoice
+                    ? l10n.booksSearchCustomers
+                    : l10n.booksSearchSuppliers,
+                onChanged: _onQueryChanged,
+              ),
             ],
           ),
           const SizedBox(height: 16),
@@ -422,37 +554,59 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
                     child: DataTable(
                       headingRowHeight: 44,
                       dataRowMinHeight: 48,
+                      sortColumnIndex: sortColumn?.index,
+                      sortAscending: _sortAscending,
                       columns: [
                         DataColumn(
                           label: Text(
                             _isInvoice ? l10n.invoice : l10n.booksBill,
                           ),
+                          onSort: _onSort,
                         ),
                         DataColumn(
                           label: Text(
                             _isInvoice ? l10n.customer : l10n.booksSupplier,
                           ),
+                          onSort: _onSort,
                         ),
-                        DataColumn(label: Text(l10n.sortCompactDate)),
-                        DataColumn(label: Text(l10n.booksDue)),
-                        DataColumn(label: Text(l10n.booksStatus)),
                         DataColumn(
-                          label: Align(
-                            alignment: Alignment.centerRight,
-                            child: Text(l10n.amount),
-                          ),
+                          label: Text(l10n.sortCompactDate),
+                          onSort: _onSort,
+                        ),
+                        DataColumn(label: Text(l10n.booksDue), onSort: _onSort),
+                        DataColumn(
+                          label: Text(l10n.booksStatus),
+                          onSort: _onSort,
+                        ),
+                        DataColumn(
+                          label: Text(l10n.amount),
+                          numeric: true,
+                          onSort: _onSort,
                         ),
                         const DataColumn(label: Text('')),
                       ],
                       rows: [
                         for (final d in list.take(_shown))
                           DataRow(
+                            color: (d.uuid ?? d.id) == highlightKey
+                                ? const WidgetStatePropertyAll(
+                                    AccountingTokens.accentTint,
+                                  )
+                                : null,
                             onSelectChanged: (_) => _openBilling(
                               BillingUiState(kind: widget.kind, preview: d),
                             ),
                             cells: [
                               DataCell(
-                                Text(d.id, style: AccountingTokens.mono()),
+                                KeyedSubtree(
+                                  key: (d.uuid ?? d.id) == highlightKey
+                                      ? _highlightRowKey
+                                      : null,
+                                  child: Text(
+                                    d.id,
+                                    style: AccountingTokens.mono(),
+                                  ),
+                                ),
                               ),
                               DataCell(Text(d.who)),
                               DataCell(
@@ -473,13 +627,10 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
                               ),
                               DataCell(DocStatusPill(status: d.status)),
                               DataCell(
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: Text(
-                                    money(docGrandTotal(d)),
-                                    style: AccountingTokens.mono(
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                                Text(
+                                  money(docGrandTotal(d)),
+                                  style: AccountingTokens.mono(
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
@@ -535,6 +686,15 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
         ],
       ),
     );
+  }
+
+  /// Column headers map to [DocSortColumn] by position (the last, menu column
+  /// has no sort).
+  void _onSort(int columnIndex, bool ascending) {
+    setState(() {
+      _sortColumn = DocSortColumn.values[columnIndex];
+      _sortAscending = ascending;
+    });
   }
 
   String _tabLabel(DocTabFilter f) => switch (f) {

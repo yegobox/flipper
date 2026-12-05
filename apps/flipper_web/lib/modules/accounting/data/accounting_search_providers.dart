@@ -4,6 +4,20 @@ import 'package:flipper_web/modules/accounting/data/accounting_v3_providers.dart
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
+/// The entry a search result asked a list view to show. The view that owns
+/// the rows takes it (and sets it back to null), clears any filter hiding the
+/// row, scrolls to it and highlights it.
+class AccountingFocus {
+  const AccountingFocus({required this.kind, required this.key});
+
+  final AccountingSearchKind kind;
+
+  /// `uuid ?? id` of the row (see [AccountingSearchResult.rowKey]).
+  final String key;
+}
+
+final accountingFocusProvider = StateProvider<AccountingFocus?>((ref) => null);
+
 /// The debounced query the dropdown searches for.
 final accountingSearchQueryProvider = StateProvider.autoDispose<String>(
   (ref) => '',

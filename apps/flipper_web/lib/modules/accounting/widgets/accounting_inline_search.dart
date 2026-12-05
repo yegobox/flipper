@@ -9,11 +9,15 @@ class AccountingInlineSearch extends StatefulWidget {
     required this.hintText,
     required this.onChanged,
     this.minWidth = 230,
+    this.controller,
   });
 
   final String hintText;
   final ValueChanged<String> onChanged;
   final double minWidth;
+
+  /// Lets the owner clear or set the text. The owner disposes it.
+  final TextEditingController? controller;
 
   @override
   State<AccountingInlineSearch> createState() => _AccountingInlineSearchState();
@@ -77,6 +81,7 @@ class _AccountingInlineSearchState extends State<AccountingInlineSearch> {
           Expanded(
             child: TextField(
               focusNode: _focusNode,
+              controller: widget.controller,
               style: AccountingTokens.sans(fontSize: 13.5, color: AccountingTokens.ink1),
               decoration: InputDecoration(
                 isDense: true,
