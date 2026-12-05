@@ -423,42 +423,75 @@ mixin CapellaTransactionMixin implements TransactionInterface {
       talker.info('Capella Ditto Query: $query');
       talker.info('Capella Ditto Arguments: $arguments');
 
-      final controller = StreamController<List<ITransaction>>.broadcast();
+      // Registering a Ditto observer is a synchronous FFI call on the UI
+      // isolate that blocked tills for seconds (obs-open:transactionsStream
+      // 4.6 s on returning to POS) while Ditto synced. So it is shared per
+      // query and kept a while after the last listener leaves (a return to
+      // POS joins the registered one), registered only on the first listen,
+      // and seeded by an async `store.execute` because a joiner gets no
+      // initial result.
       dynamic observer;
+      var cancelled = false;
 
-      observer = registerTrackedObserver(
-        ditto: ditto,
-        name: 'transactionsStream',
-        collection: 'transactions',
-        query: query,
-        arguments: arguments,
-        onChange: (QueryResult queryResult) {
-          if (controller.isClosed) return;
-
-          final transactions = <ITransaction>[];
-          for (final item in queryResult.items) {
-            try {
-              final transactionData = Map<String, dynamic>.from(item.value);
-              final transaction = _convertFromDittoDocument(transactionData);
-              transactions.add(transaction);
-            } catch (e) {
-              talker.error('Error converting transaction: $e');
-            }
+      List<ITransaction> convertItems(dynamic queryResult) {
+        final transactions = <ITransaction>[];
+        for (final item in queryResult.items) {
+          try {
+            final transactionData = Map<String, dynamic>.from(item.value);
+            transactions.add(_convertFromDittoDocument(transactionData));
+          } catch (e) {
+            talker.error('Error converting transaction: $e');
           }
+        }
+        talker.info(
+          'Capella Transaction stream returned: ${transactions.length} records',
+        );
+        return transactions;
+      }
 
-          talker.info(
-            'Capella Transaction stream returned: ${transactions.length} records',
-          );
-          controller.add(transactions);
+      late final StreamController<List<ITransaction>> controller;
+      controller = StreamController<List<ITransaction>>.broadcast(
+        onListen: () {
+          unawaited(() async {
+            try {
+              if (cancelled || controller.isClosed) return;
+              observer = sharedStoreObservers.register(
+                ditto: ditto,
+                name: 'transactionsStream',
+                collection: 'transactions',
+                query: query,
+                arguments: arguments,
+                linger: _posObserverLinger,
+                onChange: (QueryResult queryResult) {
+                  if (cancelled || controller.isClosed) return;
+                  controller.add(convertItems(queryResult));
+                },
+              );
+              final snapshot = await ditto.store.execute(
+                query,
+                arguments: arguments,
+              );
+              if (cancelled || controller.isClosed) return;
+              controller.add(convertItems(snapshot));
+            } catch (e, s) {
+              talker.error('Error in transactionsStream setup: $e');
+              if (cancelled || controller.isClosed) return;
+              if (rethrowErrors) {
+                controller.addError(e, s);
+              } else {
+                controller.add(const <ITransaction>[]);
+              }
+            }
+          }());
+        },
+        onCancel: () async {
+          cancelled = true;
+          await cancelDittoStoreObserver(observer);
+          if (!controller.isClosed) {
+            await controller.close();
+          }
         },
       );
-
-      controller.onCancel = () async {
-        await cancelDittoStoreObserver(observer);
-        if (!controller.isClosed) {
-          await controller.close();
-        }
-      };
 
       return controller.stream;
     } catch (e, s) {
