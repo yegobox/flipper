@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:flipper_accounting/accounting_models.dart';
@@ -680,6 +681,8 @@ class _JournalLedgerSource {
 
   /// How long changes are gathered before one refresh reads them all.
   static const coalesce = Duration(milliseconds: 250);
+  static const _maxCoalesce = Duration(seconds: 2);
+  Duration _lastLoad = Duration.zero;
 
   /// Ids per `IN :ids` query.
   static const idsPerQuery = 1000;
@@ -800,7 +803,7 @@ class _JournalLedgerSource {
 
   /// Gathers changes for [coalesce], then refreshes once. Never pushed back
   /// by later changes, so a steady stream of them cannot starve the ledger.
-  void _schedule() {
+  void _schedule({bool afterBusyRead = false}) {
     if (_disposed) return;
     if (active == 0) {
       _markStale();
@@ -815,7 +818,17 @@ class _JournalLedgerSource {
       _dirty = true;
       return;
     }
-    _timer ??= Timer(coalesce, () {
+    // Changes that landed during a read (a ledger syncing in) wait in
+    // proportion to how long that read took, so it is not reloaded and mapped
+    // back to back on the UI isolate (the first-open Books freeze). Only
+    // that case: a lone change still refreshes after [coalesce]. Capped.
+    var window = coalesce;
+    if (afterBusyRead) {
+      final scaled = _lastLoad * 2;
+      if (scaled > window)
+        window = scaled > _maxCoalesce ? _maxCoalesce : scaled;
+    }
+    _timer ??= Timer(window, () {
       _timer = null;
       unawaited(_refresh());
     });
@@ -838,11 +851,13 @@ class _JournalLedgerSource {
     _loading = true;
     _dirty = false;
     _readMark = _staleMark;
+    final watch = Stopwatch()..start();
     try {
       final snap = await PerfTrack.track(
         'books.ledger_refresh',
         () => _load(_ditto, businessId),
       );
+      _lastLoad = watch.elapsed;
       if (_disposed) return;
       latest = snap;
       _failed = false;
@@ -863,7 +878,7 @@ class _JournalLedgerSource {
       }
     } finally {
       _loading = false;
-      if (_dirty) _schedule();
+      if (_dirty) _schedule(afterBusyRead: true);
     }
   }
 
@@ -974,23 +989,23 @@ class _JournalLedgerSource {
       }
     }
 
-    final rows = <_LedgerRow>[];
-    for (final entry in headerById.entries) {
-      final row = entry.value;
-      rows.add(
-        _LedgerRow(
-          sortId: (row['id'] ?? row['_id'] ?? '').toString(),
-          date: DittoAccountingLedgerRepository._parseEntryRowDate(
-            row['entry_date'] ?? row['entryDate'],
-          ),
-          entry: LedgerRowMapper.entryFromRow(
-            row,
-            (linesByEntry[entry.key] ?? const [])
-                .map(LedgerRowMapper.lineFromRow)
-                .toList(),
-          ),
-        ),
-      );
+    // Joining and mapping a long journal is real work: on another isolate
+    // once it is big enough to be felt (a first Books open on a till with
+    // years of history froze the window mapping it here).
+    var size = headerById.length;
+    for (final lines in linesByEntry.values) {
+      size += lines.length;
+    }
+    final List<_LedgerRow> rows;
+    if (kIsWeb || size < ledgerOffUiMapMinRows) {
+      rows = _mapLedgerRows(headerById, linesByEntry);
+    } else {
+      try {
+        rows = await _mapLedgerRowsElsewhere(headerById, linesByEntry);
+      } catch (e) {
+        debugPrint('[Ledger] map isolate failed, mapping here: $e');
+        return _JournalLedgerSnapshot(_mapLedgerRows(headerById, linesByEntry));
+      }
     }
     return _JournalLedgerSnapshot(rows);
   }
@@ -1060,6 +1075,50 @@ class _LedgerWriteHolds {
     _generation[businessId] = (_generation[businessId] ?? 0) + 1;
     _released.add(businessId);
   }
+}
+
+/// From this many header + line rows up, [DittoAccountingLedgerRepository]
+/// maps the journal on another isolate.
+@visibleForTesting
+int ledgerOffUiMapMinRows = 400;
+
+/// [_mapLedgerRows] on a short-lived isolate. A function of its own, so the
+/// closure that crosses isolates captures only the two maps and never the
+/// Ditto store (or anything else) of the caller's scope.
+Future<List<_LedgerRow>> _mapLedgerRowsElsewhere(
+  Map<String, Map<String, dynamic>> headerById,
+  Map<String, List<Map<String, dynamic>>> linesByEntry,
+) => Isolate.run(
+  () => _mapLedgerRows(headerById, linesByEntry),
+  debugName: 'ledger-map',
+);
+
+/// Joins lines to their headers and maps them. Pure and top-level, so it can
+/// run on a short-lived isolate: only plain rows go in and plain models come
+/// back.
+List<_LedgerRow> _mapLedgerRows(
+  Map<String, Map<String, dynamic>> headerById,
+  Map<String, List<Map<String, dynamic>>> linesByEntry,
+) {
+  final rows = <_LedgerRow>[];
+  for (final entry in headerById.entries) {
+    final row = entry.value;
+    rows.add(
+      _LedgerRow(
+        sortId: (row['id'] ?? row['_id'] ?? '').toString(),
+        date: DittoAccountingLedgerRepository._parseEntryRowDate(
+          row['entry_date'] ?? row['entryDate'],
+        ),
+        entry: LedgerRowMapper.entryFromRow(
+          row,
+          (linesByEntry[entry.key] ?? const [])
+              .map(LedgerRowMapper.lineFromRow)
+              .toList(),
+        ),
+      ),
+    );
+  }
+  return rows;
 }
 
 class _LedgerRow {

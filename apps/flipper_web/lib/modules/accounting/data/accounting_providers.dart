@@ -249,7 +249,11 @@ final accountingLedgerRepositoryProvider = Provider<AccountingLedgerRepository>(
   },
 );
 
-Completer<void>? _accountingBootstrapInFlight;
+Completer<bool>? _accountingBootstrapInFlight;
+
+/// The scope ([_accountingBootstrapScope]) [_accountingBootstrapInFlight]
+/// bootstraps. A run for another scope never shares its future.
+String _accountingBootstrapInFlightScope = '';
 String _accountingBootstrapScopeKey = '';
 
 String _accountingBootstrapScope(String businessId, String branchId) =>
@@ -265,9 +269,16 @@ void _ensureAccountingBootstrapScope(String businessId, String branchId) {
   );
 }
 
+/// [_scheduleAccountingReplicationRefresh], for tests: the path that calls it
+/// waits out two real-clock COA polls (35 s).
+@visibleForTesting
+void scheduleAccountingReplicationRefreshForTest(Ref ref) =>
+    _scheduleAccountingReplicationRefresh(ref);
+
 /// Re-invalidates Books streams after slow web replication (dart2wasm DQL lag).
 void _scheduleAccountingReplicationRefresh(Ref ref) {
-  for (final delay in const [15, 45, 90]) {
+  // One refresh, not three: each one re-registers every unshared observer.
+  for (final delay in const [20]) {
     unawaited(
       Future<void>.delayed(Duration(seconds: delay), () {
         if (!ref.mounted) return;
@@ -385,37 +396,64 @@ Future<void> coaFallbackSeedInContainer(
 
 /// Ditto subscriptions + COA replication wait. Uses [ref.read] only — safe to call from
 /// providers without triggering same-frame rebuild loops.
-Future<void> runAccountingPostSyncBootstrap(Ref ref) async {
+///
+/// True once the chart is settled: it replicated, or this run seeded it after
+/// the poll timed out. The caller seeds only when this is false, which is
+/// never before the poll is over.
+Future<bool> runAccountingPostSyncBootstrap(Ref ref) async {
   if (ref.read(accountingBackendStrategyProvider) !=
       AccountingBackendStrategy.ditto) {
-    return;
+    return false;
   }
 
-  if (_accountingBootstrapInFlight != null) {
-    return _accountingBootstrapInFlight!.future;
+  final businessId = ref.read(accountingBusinessIdProvider);
+  final branchId = ref.read(accountingBranchIdProvider);
+  final scope = _accountingBootstrapScope(businessId, branchId);
+
+  // A rebuild for the same scope shares the run in flight. A run for another
+  // scope (business or branch switch) is not this one's to wait for.
+  final inFlight = _accountingBootstrapInFlight;
+  if (inFlight != null && _accountingBootstrapInFlightScope == scope) {
+    return inFlight.future;
   }
 
-  final completer = Completer<void>();
+  final completer = Completer<bool>();
   _accountingBootstrapInFlight = completer;
+  _accountingBootstrapInFlightScope = scope;
 
+  var settled = false;
   try {
-    final businessId = ref.read(accountingBusinessIdProvider);
-    if (businessId.isEmpty) return;
+    if (businessId.isEmpty) return false;
 
-    final branchId = ref.read(accountingBranchIdProvider);
     _ensureAccountingBootstrapScope(businessId, branchId);
-    final instance = ref.read(dittoServiceProvider).dittoInstance;
-    if (instance == null) return;
+    final instance = accountingBootstrapDitto(ref);
+    if (instance == null) return false;
+    // Read now: a rebuild during the wait unmounts [ref], and the server
+    // call below still runs.
+    final bootstrapService = ref.read(accountingBootstrapServiceProvider);
 
+    // Paint the first Books frame before any synchronous Ditto call.
+    if (accountingFirstFrameYield > Duration.zero) {
+      await Future<void>.delayed(accountingFirstFrameYield);
+    }
+
+    // Registered whether or not [ref] survived the wait: a rebuild during it
+    // shares this run's future and registers nothing itself. The
+    // subscriptions are process-wide, deduped by key, and need no [ref].
+    // Not for a scope switched away from during the wait: that switch
+    // cleared the keys, and its own run subscribes for the new scope.
+    if (_accountingBootstrapScopeKey != scope) return false;
     await ensureAccountingCloudSubscriptions(
       ditto: instance,
       businessId: businessId,
       branchId: branchId.isEmpty ? null : branchId,
     );
 
+    // The server call and the COA poll need no [ref], so they run even if a
+    // rebuild unmounted it: the run sharing this future must not seed a
+    // chart that is still replicating.
     try {
-      await ref
-          .read(accountingBootstrapServiceProvider)
+      await bootstrapService
           .ensureBusinessReady(businessId)
           .timeout(
             const Duration(seconds: 2),
@@ -439,6 +477,11 @@ Future<void> runAccountingPostSyncBootstrap(Ref ref) async {
       ditto: instance,
       businessId: businessId,
     );
+    settled = coaReady;
+
+    // Seeding and refreshing need a live [ref]. A rebuilt provider seeds
+    // itself if the chart did not arrive (see the return value).
+    if (!ref.mounted) return coaReady;
 
     if (!coaReady) {
       debugPrint(
@@ -460,19 +503,47 @@ Future<void> runAccountingPostSyncBootstrap(Ref ref) async {
 
     invalidateAccountingDataStreams(ref);
     debugPrint('[Accounting] post-sync bootstrap complete');
+    return settled = true;
   } catch (e, st) {
     if (!completer.isCompleted) completer.completeError(e, st);
     rethrow;
   } finally {
-    if (!completer.isCompleted) completer.complete();
+    if (!completer.isCompleted) completer.complete(settled);
     if (identical(_accountingBootstrapInFlight, completer)) {
       _accountingBootstrapInFlight = null;
     }
   }
 }
 
+/// How long the first Books frame gets to paint before Ditto work starts.
+/// The shell builds this provider in its first frame, and the subscriptions
+/// below are synchronous UI-thread calls: started at once, the window opened
+/// frozen.
+@visibleForTesting
+Duration accountingFirstFrameYield = const Duration(milliseconds: 250);
+
+/// The Ditto handle Books bootstraps against, or null before Ditto opens.
+/// `dynamic`, like [ensureAccountingCloudSubscriptions]'s `ditto`, so tests
+/// can pass a fake: [Ditto] is a final class.
+@visibleForTesting
+dynamic Function(Ref ref) accountingBootstrapDitto = (ref) =>
+    ref.read(dittoServiceProvider).dittoInstance;
+
+/// Retries a failed Books bootstrap up to three times, 2 s, 4 s then 8 s
+/// apart. A transient Ditto or HTTP error must not leave Books in error until
+/// a restart, but an endless retry loop re-registered observers on the UI
+/// thread.
+@visibleForTesting
+Duration? accountingBootstrapRetry(int retryCount, Object error) =>
+    retryCount < 3 ? Duration(seconds: 2 << retryCount) : null;
+
 /// Fast gate: subscriptions, server bootstrap, COA replication (not journals).
-final accountingCoaBootstrapProvider = FutureProvider<void>((ref) async {
+final accountingCoaBootstrapProvider = FutureProvider<void>(
+  _bootstrapAccountingCoa,
+  retry: accountingBootstrapRetry,
+);
+
+Future<void> _bootstrapAccountingCoa(Ref ref) async {
   await ref.read(selectedBusinessRestoreProvider.future);
 
   ref.watch(dittoReadyProvider);
@@ -498,9 +569,11 @@ final accountingCoaBootstrapProvider = FutureProvider<void>((ref) async {
       }
     }
     try {
-      await runAccountingPostSyncBootstrap(ref);
+      final settled = await runAccountingPostSyncBootstrap(ref);
       final coaCount = ref.read(accountingCoaProvider).length;
-      if (coaCount == 0) {
+      // Not when the chart replicated but the stream has yet to emit it: a
+      // seed then writes default rows over the business's own accounts.
+      if (!settled && coaCount == 0) {
         debugPrint(
           '[Accounting] COA stream still empty after bootstrap — retrying fallback',
         );
@@ -536,7 +609,7 @@ final accountingCoaBootstrapProvider = FutureProvider<void>((ref) async {
   // branch just to log counts, which on a busy till is seconds of Ditto work
   // each time Books opens.
   if (kDebugMode) await logAccountingStartupDiagnostics(ref);
-});
+}
 
 /// Background journal replication after the shell is visible.
 final accountingJournalReplicationProvider = FutureProvider<void>((ref) async {
@@ -821,7 +894,8 @@ final rawAllTransactionsStreamProvider =
       }
       final repo = ref.watch(accountingRepositoryProvider);
       final branchId = ref.watch(accountingBranchIdProvider);
-      return repo.watchTransactions(branchId: branchId);
+      // Aging reads only what is still owed: open receivables and payables.
+      return repo.watchTransactions(branchId: branchId, openBalancesOnly: true);
     });
 
 final accountingArAgingProvider = Provider<List<AgingRow>>((ref) {
