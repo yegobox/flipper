@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
 
 /// Scrolls a lazily built list (a `SliverList.builder` of rows with no fixed
 /// height) to one row.
@@ -37,6 +39,11 @@ class LazyRowScroller {
   void scrollTo(int index) => _attempt(index, firstGuessRowHeight, 0);
 
   void _attempt(int index, double rowHeight, int tries) {
+    // A post-frame callback does not ask for a frame, and a jump to the
+    // current offset changes nothing that would: ask for one, or the try
+    // waits for unrelated input. Mid-build this is a no-op; that frame's
+    // end runs the callback.
+    WidgetsBinding.instance.ensureVisualUpdate();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!isAlive()) return;
       final rowContext = rowKey.currentContext;
@@ -54,7 +61,9 @@ class LazyRowScroller {
       if (tries > 0 && lastBuilt > 0) {
         final bottom =
             controller.offset + controller.position.viewportDimension;
-        height = ((bottom - headerHeight) / (lastBuilt + 1)).clamp(10.0, 400.0);
+        // Measured: the rows built so far filled this much, however tall
+        // a wrapped memo made them. No upper cap, or tall rows never arrive.
+        height = math.max(10.0, (bottom - headerHeight) / (lastBuilt + 1));
       }
       final target = (headerHeight + index * height - 160).clamp(
         0.0,
