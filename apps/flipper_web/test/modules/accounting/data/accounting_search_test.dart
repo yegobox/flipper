@@ -80,6 +80,18 @@ void main() {
     expect(r.length, accountingSearchPerKind);
   });
 
+  test('a zero per-kind limit returns nothing', () {
+    final r = searchAccounting(
+      'acme',
+      journal: [_entry(1, memo: 'Acme sale')],
+      accounts: [_account('1010', 'Acme Bank')],
+      invoices: [_doc('INV-1', 'Acme')],
+      bills: [_doc('BILL-1', 'Acme')],
+      perKind: 0,
+    );
+    expect(r, isEmpty);
+  });
+
   test('a miss over 5,000 rows is fast', () {
     final journal = [for (var i = 0; i < 5000; i++) _entry(i)];
     final sw = Stopwatch()..start();

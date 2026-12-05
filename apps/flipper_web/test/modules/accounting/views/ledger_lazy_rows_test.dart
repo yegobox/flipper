@@ -2,7 +2,10 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_derive.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_search.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_search_providers.dart';
 import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
+import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flipper_web/modules/accounting/views/desktop/journal_view.dart';
 import 'package:flipper_web/modules/accounting/views/desktop/other_desktop_views.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_page_header.dart';
@@ -61,6 +64,7 @@ Future<void> _pump(
   required List<JournalEntry> journal,
   String code = '1010',
   bool loading = false,
+  AccountingFocus? focus,
 }) async {
   tester.view.physicalSize = const Size(1400, 900);
   tester.view.devicePixelRatio = 1.0;
@@ -93,6 +97,7 @@ Future<void> _pump(
         accountingCurrencyProvider.overrideWithValue('RWF'),
         accountingLoadingProvider.overrideWithValue(loading),
         ledgerAccountCodeProvider.overrideWith((ref) => code),
+        if (focus != null) accountingFocusProvider.overrideWith((ref) => focus),
       ],
       child: MaterialApp(
         localizationsDelegates: FlipperLocalizationDelegates.delegates,
@@ -288,6 +293,116 @@ void main() {
       expect(container.read(journalSourceFilterProvider), isNull);
       expect(find.text('Manual · rent'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    const manual = JournalEntry(
+      id: 'JE-M',
+      date: 'Nov 2',
+      memo: 'Manual · rent',
+      ref: 'M1',
+      status: JournalStatus.posted,
+      src: 'Manual',
+      lines: [
+        JournalLine(ac: '1010', cr: 50),
+        JournalLine(ac: '4010', dr: 50),
+      ],
+      uuid: 'je-uuid-m',
+    );
+    const toManual = AccountingFocus(
+      kind: AccountingSearchKind.journal,
+      key: 'je-uuid-m',
+    );
+    Finder tinted(String memo) => find.ancestor(
+      of: find.text(memo),
+      matching: find.byWidgetPredicate(
+        (w) => w is Container && w.color == AccountingTokens.accentTint,
+      ),
+    );
+
+    testWidgets(
+      'a search result clears the filters hiding it, scrolls to it and tints it',
+      (tester) async {
+        // The match is the oldest of 3,000 rows: far below the first screen.
+        await _pump(
+          tester,
+          AccountingJournalView(onNewEntry: () {}, onRecordExpense: () {}),
+          journal: [..._journal(3000), manual],
+        );
+        final container = _container(tester, AccountingJournalView);
+        container.read(journalSourceFilterProvider.notifier).state = 'POS';
+        container.read(journalFilterProvider.notifier).state =
+            JournalFilter.pending;
+        await tester.pump();
+        expect(find.text('Manual · rent'), findsNothing);
+
+        container.read(accountingFocusProvider.notifier).state = toManual;
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(container.read(accountingFocusProvider), isNull);
+        expect(container.read(journalSourceFilterProvider), isNull);
+        expect(container.read(journalFilterProvider), JournalFilter.all);
+        expect(find.text('Manual · rent'), findsOneWidget);
+        expect(tinted('Manual · rent'), findsOneWidget);
+
+        await tester.pump(const Duration(seconds: 4));
+        expect(tinted('Manual · rent'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('a result waiting when the journal opens is taken', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        AccountingJournalView(onNewEntry: () {}, onRecordExpense: () {}),
+        journal: [..._journal(3), manual],
+        focus: toManual,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final container = _container(tester, AccountingJournalView);
+      expect(container.read(accountingFocusProvider), isNull);
+      expect(tinted('Manual · rent'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('an entry that is gone is dropped; filters stay', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        AccountingJournalView(onNewEntry: () {}, onRecordExpense: () {}),
+        journal: _journal(3),
+      );
+      final container = _container(tester, AccountingJournalView);
+      container.read(journalSourceFilterProvider.notifier).state = 'POS';
+      container.read(accountingFocusProvider.notifier).state = toManual;
+      await tester.pump();
+
+      expect(container.read(accountingFocusProvider), isNull);
+      expect(container.read(journalSourceFilterProvider), 'POS');
+    });
+
+    testWidgets('a result for another view is left alone', (tester) async {
+      await _pump(
+        tester,
+        AccountingJournalView(onNewEntry: () {}, onRecordExpense: () {}),
+        journal: [..._journal(3), manual],
+      );
+      final container = _container(tester, AccountingJournalView);
+      const toInvoice = AccountingFocus(
+        kind: AccountingSearchKind.invoice,
+        key: 'je-uuid-m',
+      );
+      container.read(accountingFocusProvider.notifier).state = toInvoice;
+      await tester.pump();
+
+      expect(container.read(accountingFocusProvider), toInvoice);
+      expect(tinted('Manual · rent'), findsNothing);
     });
 
     testWidgets('an empty journal still says nothing matches', (tester) async {

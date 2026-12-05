@@ -41,6 +41,7 @@ bool _hit(String hay, String q) =>
 ///
 /// Pure and bounded: one pass per list that stops at [perKind] matches, so a
 /// query costs at most one scan of each list and never touches a database.
+/// A [perKind] of zero (or less) returns nothing.
 List<AccountingSearchResult> searchAccounting(
   String query, {
   required List<JournalEntry> journal,
@@ -50,7 +51,7 @@ List<AccountingSearchResult> searchAccounting(
   int perKind = accountingSearchPerKind,
 }) {
   final q = query.trim().toLowerCase();
-  if (q.length < accountingSearchMinChars) return const [];
+  if (perKind <= 0 || q.length < accountingSearchMinChars) return const [];
 
   final out = <AccountingSearchResult>[];
 

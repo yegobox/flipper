@@ -144,6 +144,9 @@ class _TopSearchFieldState extends ConsumerState<_TopSearchField> {
     super.initState();
     _focusNode.addListener(_onFocus);
     HardwareKeyboard.instance.addHandler(_onKey);
+    // The query is auto-disposed and the dropdown opens a frame after the
+    // debounce publishes it: hold it for the field's life so it survives.
+    ref.listenManual(accountingSearchQueryProvider, (_, _) {});
   }
 
   @override
@@ -162,7 +165,8 @@ class _TopSearchFieldState extends ConsumerState<_TopSearchField> {
     setState(() => _focused = _focusNode.hasFocus);
   }
 
-  /// Ctrl+K / ⌘K focuses the field; Esc closes the results.
+  /// Ctrl+K / ⌘K focuses the field; Esc closes the results, or cancels a
+  /// search still waiting out its debounce in this field.
   bool _onKey(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
     final kb = HardwareKeyboard.instance;
@@ -175,7 +179,9 @@ class _TopSearchFieldState extends ConsumerState<_TopSearchField> {
       );
       return true;
     }
-    if (event.logicalKey == LogicalKeyboardKey.escape && _overlay != null) {
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      final pending = (_timer?.isActive ?? false) && _focusNode.hasFocus;
+      if (_overlay == null && !pending) return false;
       _close(clear: false);
       return true;
     }
@@ -246,7 +252,11 @@ class _TopSearchFieldState extends ConsumerState<_TopSearchField> {
     _focusNode.unfocus();
   }
 
-  void _submit(String _) {
+  void _submit(String text) {
+    // Enter can beat the debounce: search what was submitted, not the last
+    // query the timer published.
+    _timer?.cancel();
+    ref.read(accountingSearchQueryProvider.notifier).state = text;
     final results = ref.read(accountingSearchResultsProvider);
     if (results.isNotEmpty) _open(results.first);
   }

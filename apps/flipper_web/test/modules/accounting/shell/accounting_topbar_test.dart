@@ -1,8 +1,15 @@
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/features/module_launcher/app_launcher_host.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_search.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_search_providers.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_v3_providers.dart';
+import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
 import 'package:flipper_web/modules/accounting/shell/desktop/accounting_topbar.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,6 +27,51 @@ Future<void> _pump(WidgetTester tester, {VoidCallback? onOpenLauncher}) async {
       overrides: [
         accountingPeriodLabelProvider.overrideWithValue('Oct 2026'),
         pendingCountProvider.overrideWithValue(0),
+        // What the top-bar search looks through.
+        accountingCoaProvider.overrideWithValue(const [
+          Account(
+            code: '1025',
+            name: 'Acme Bank',
+            type: AccountType.asset,
+            sub: 'Bank accounts',
+            normal: AccountNormal.debit,
+            bal: 0,
+          ),
+        ]),
+        accountingJournalProvider.overrideWithValue(const [
+          JournalEntry(
+            id: 'JE-9',
+            date: '2026-10-02',
+            memo: 'Office rent',
+            ref: 'R9',
+            status: JournalStatus.posted,
+            src: 'Manual',
+            lines: [],
+            uuid: 'je-uuid-9',
+          ),
+        ]),
+        accountingInvoicesProvider.overrideWithValue(const [
+          AccountingDocument(
+            id: 'INV-7',
+            who: 'Globex',
+            date: '2026-10-03',
+            due: '2026-10-31',
+            status: DocStatus.draft,
+            lines: [],
+            uuid: 'inv-uuid-7',
+          ),
+        ]),
+        accountingBillsProvider.overrideWithValue(const [
+          AccountingDocument(
+            id: 'BILL-4',
+            who: 'Initech',
+            date: '2026-10-04',
+            due: '2026-10-31',
+            status: DocStatus.sent,
+            lines: [],
+            uuid: 'bill-uuid-4',
+          ),
+        ]),
       ],
       child: MaterialApp(
         localizationsDelegates: FlipperLocalizationDelegates.delegates,
@@ -61,5 +113,193 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('POS'), findsOneWidget);
+  });
+
+  group('top-bar search', () {
+    const debounce = Duration(milliseconds: 300);
+    final field = find.descendant(
+      of: find.byType(AccountingTopbar),
+      matching: find.byType(TextField),
+    );
+
+    ProviderContainer container(WidgetTester tester) =>
+        ProviderScope.containerOf(
+          tester.element(find.byType(AccountingTopbar)),
+        );
+
+    testWidgets('typing shows matches after the debounce; a pick opens it', (
+      tester,
+    ) async {
+      await _pump(tester);
+      final c = container(tester);
+
+      await tester.enterText(field, 'globex');
+      await tester.pump();
+      expect(find.text('INV-7 · Globex'), findsNothing);
+      await tester.pump(debounce);
+      expect(find.text('INV-7 · Globex'), findsOneWidget);
+
+      await tester.tap(find.text('INV-7 · Globex'));
+      await tester.pump();
+      expect(c.read(accountingViewProvider), AccountingView.invoices);
+      expect(c.read(accountingFocusProvider)?.key, 'inv-uuid-7');
+      expect(
+        c.read(accountingFocusProvider)?.kind,
+        AccountingSearchKind.invoice,
+      );
+      // The field clears and the dropdown closes.
+      expect(find.text('INV-7 · Globex'), findsNothing);
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    });
+
+    testWidgets('a bill opens Bills and an account opens its ledger', (
+      tester,
+    ) async {
+      await _pump(tester);
+      final c = container(tester);
+
+      await tester.enterText(field, 'initech');
+      await tester.pump(debounce);
+      await tester.tap(find.text('BILL-4 · Initech'));
+      await tester.pump();
+      expect(c.read(accountingViewProvider), AccountingView.bills);
+      expect(c.read(accountingFocusProvider)?.key, 'bill-uuid-4');
+
+      c.read(accountingFocusProvider.notifier).state = null;
+      await tester.enterText(field, 'acme');
+      await tester.pump(debounce);
+      await tester.tap(find.text('1025 · Acme Bank'));
+      await tester.pump();
+      expect(c.read(accountingViewProvider), AccountingView.ledger);
+      expect(c.read(ledgerAccountCodeProvider), '1025');
+      // An account has its own view; no list row to point at.
+      expect(c.read(accountingFocusProvider), isNull);
+    });
+
+    testWidgets('no match says so; a tap outside closes the dropdown', (
+      tester,
+    ) async {
+      await _pump(tester);
+
+      await tester.enterText(field, 'zzzz');
+      await tester.pump(debounce);
+      expect(find.text('No matches'), findsOneWidget);
+
+      await tester.tapAt(const Offset(700, 600));
+      await tester.pump();
+      expect(find.text('No matches'), findsNothing);
+      // Closing keeps what was typed.
+      expect(tester.widget<TextField>(field).controller!.text, 'zzzz');
+    });
+
+    testWidgets('clearing below two characters closes at once', (tester) async {
+      await _pump(tester);
+
+      await tester.enterText(field, 'globex');
+      await tester.pump(debounce);
+      expect(find.text('INV-7 · Globex'), findsOneWidget);
+
+      await tester.enterText(field, 'g');
+      await tester.pump();
+      expect(find.text('INV-7 · Globex'), findsNothing);
+      expect(container(tester).read(accountingSearchQueryProvider), isEmpty);
+    });
+
+    testWidgets('Escape closes the open dropdown', (tester) async {
+      await _pump(tester);
+
+      await tester.enterText(field, 'globex');
+      await tester.pump(debounce);
+      expect(find.text('INV-7 · Globex'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(find.text('INV-7 · Globex'), findsNothing);
+    });
+
+    testWidgets('Escape during the debounce cancels the pending search', (
+      tester,
+    ) async {
+      await _pump(tester);
+
+      await tester.enterText(field, 'globex');
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump(debounce);
+
+      expect(find.text('INV-7 · Globex'), findsNothing);
+      expect(find.text('No matches'), findsNothing);
+    });
+
+    testWidgets('Enter opens what was submitted, not the debounced query', (
+      tester,
+    ) async {
+      await _pump(tester);
+      final c = container(tester);
+
+      await tester.enterText(field, 'acme');
+      await tester.pump(debounce);
+      expect(find.text('1025 · Acme Bank'), findsOneWidget);
+
+      // Replace the query and press Enter before its debounce runs.
+      await tester.enterText(field, 'rent');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+
+      expect(c.read(accountingViewProvider), AccountingView.journal);
+      expect(c.read(accountingFocusProvider)?.key, 'je-uuid-9');
+      expect(c.read(ledgerAccountCodeProvider), isNot('1025'));
+      await tester.pump(debounce);
+    });
+
+    testWidgets('Enter before the first debounce still opens the match', (
+      tester,
+    ) async {
+      await _pump(tester);
+      final c = container(tester);
+
+      await tester.enterText(field, 'globex');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+
+      expect(c.read(accountingViewProvider), AccountingView.invoices);
+      expect(c.read(accountingFocusProvider)?.key, 'inv-uuid-7');
+      await tester.pump(debounce);
+      // The cancelled timer never opens the dropdown afterwards.
+      expect(find.text('INV-7 · Globex'), findsNothing);
+    });
+
+    testWidgets('Enter with no match does nothing', (tester) async {
+      await _pump(tester);
+      final c = container(tester);
+      final before = c.read(accountingViewProvider);
+
+      await tester.enterText(field, 'zzzz');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump(debounce);
+
+      expect(c.read(accountingViewProvider), before);
+      expect(c.read(accountingFocusProvider), isNull);
+    });
+
+    testWidgets('Ctrl+K focuses the field and selects its text', (
+      tester,
+    ) async {
+      await _pump(tester);
+      await tester.enterText(field, 'zz');
+      await tester.pump(debounce);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+
+      final controller = tester.widget<TextField>(field).controller!;
+      expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+      expect(controller.selection.baseOffset, 0);
+      expect(controller.selection.extentOffset, 2);
+    });
   });
 }
