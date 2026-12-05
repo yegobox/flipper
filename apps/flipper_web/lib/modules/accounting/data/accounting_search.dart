@@ -2,7 +2,7 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 
-enum AccountingSearchKind { journal, account, invoice, bill }
+enum AccountingSearchKind { journal, account, invoice, bill, customer, supplier }
 
 class AccountingSearchResult {
   const AccountingSearchResult({
@@ -49,6 +49,8 @@ List<AccountingSearchResult> searchAccounting(
   required List<Account> accounts,
   required List<AccountingDocument> invoices,
   required List<AccountingDocument> bills,
+  List<AccountingContact> customers = const [],
+  List<AccountingContact> suppliers = const [],
   int perKind = accountingSearchPerKind,
 }) {
   final q = query.trim().toLowerCase();
@@ -112,6 +114,37 @@ List<AccountingSearchResult> searchAccounting(
 
   docs(invoices, AccountingSearchKind.invoice, l10n.invoice);
   docs(bills, AccountingSearchKind.bill, l10n.booksBill);
+
+  void contacts(
+    List<AccountingContact> list,
+    AccountingSearchKind kind,
+    String label,
+  ) {
+    var c = 0;
+    for (final p in list) {
+      if (_hit(p.name, q) ||
+          _hit(p.contact, q) ||
+          _hit(p.email, q) ||
+          _hit(p.phone, q) ||
+          _hit(p.tin, q)) {
+        out.add(
+          AccountingSearchResult(
+            kind: kind,
+            title: p.name,
+            subtitle: p.phone.isNotEmpty
+                ? '$label · ${p.phone}'
+                : (p.email.isNotEmpty ? '$label · ${p.email}' : label),
+            key: p.id,
+            uuid: p.uuid,
+          ),
+        );
+        if (++c >= perKind) break;
+      }
+    }
+  }
+
+  contacts(customers, AccountingSearchKind.customer, 'Customer');
+  contacts(suppliers, AccountingSearchKind.supplier, 'Supplier');
 
   return out;
 }

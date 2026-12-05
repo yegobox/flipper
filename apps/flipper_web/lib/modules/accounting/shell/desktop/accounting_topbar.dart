@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/features/module_launcher/all_apps_sheet.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_search.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_search_providers.dart';
@@ -237,8 +238,18 @@ class _TopSearchFieldState extends ConsumerState<_TopSearchField> {
     }
     switch (r.kind) {
       case AccountingSearchKind.journal:
+        // Searching while an account's ledger is open, for an entry that
+        // posted to that account: stay in the ledger and show the posting.
+        if (!_postsToOpenLedger(r)) {
+          ref.read(accountingViewProvider.notifier).state =
+              AccountingView.journal;
+        }
+      case AccountingSearchKind.customer:
         ref.read(accountingViewProvider.notifier).state =
-            AccountingView.journal;
+            AccountingView.customers;
+      case AccountingSearchKind.supplier:
+        ref.read(accountingViewProvider.notifier).state =
+            AccountingView.suppliers;
       case AccountingSearchKind.account:
         ref.read(ledgerAccountCodeProvider.notifier).state = r.key;
         ref.read(accountingViewProvider.notifier).state = AccountingView.ledger;
@@ -250,6 +261,17 @@ class _TopSearchFieldState extends ConsumerState<_TopSearchField> {
     }
     _close(clear: true);
     _focusNode.unfocus();
+  }
+
+  bool _postsToOpenLedger(AccountingSearchResult r) {
+    if (ref.read(accountingViewProvider) != AccountingView.ledger) return false;
+    final code = ref.read(ledgerAccountCodeProvider);
+    for (final e in ref.read(accountingJournalProvider)) {
+      if ((e.uuid ?? e.id) != r.rowKey) continue;
+      return e.status == JournalStatus.posted &&
+          e.lines.any((l) => l.ac == code);
+    }
+    return false;
   }
 
   void _submit(String text) {
