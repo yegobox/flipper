@@ -482,7 +482,9 @@ mixin CapellaTransactionMixin implements TransactionInterface {
               controller.add(convertItems(snapshot));
             } catch (e, s) {
               talker.error('Error in transactionsStream setup: $e');
-              if (cancelled || controller.isClosed) return;
+              // Live rows already reached this stream: an empty list or an
+              // error would make them look gone until the next change.
+              if (cancelled || controller.isClosed || delivered) return;
               if (rethrowErrors) {
                 controller.addError(e, s);
               } else {

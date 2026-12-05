@@ -302,4 +302,50 @@ void main() {
       expect(pos.emitted, isEmpty);
     });
   });
+
+  group('a seed read that fails after the observer delivered', () {
+    test('keeps the live rows instead of an empty list', () async {
+      ditto.store.seed('transactions', _sale('t1'));
+      final seedRead = ditto.store.holdNextRead();
+
+      final pos = collect(sales());
+      await pumpEventQueue();
+      expect(pos.emitted, [
+        ['t1'],
+      ]);
+
+      seedRead.completeError(StateError('store busy'));
+      await pumpEventQueue();
+      expect(pos.emitted, [
+        ['t1'],
+      ], reason: 'an empty list would make the transaction look gone');
+
+      await pos.sub.cancel();
+    });
+
+    test('adds no error when the caller asks for errors', () async {
+      ditto.store.seed('transactions', _sale('t1'));
+      final seedRead = ditto.store.holdNextRead();
+
+      final errors = <Object>[];
+      final emitted = <List<String>>[];
+      final sub = sales(errors: true).listen(
+        (rows) => emitted.add([for (final t in rows) t.id]),
+        onError: errors.add,
+      );
+      await pumpEventQueue();
+      expect(emitted, [
+        ['t1'],
+      ]);
+
+      seedRead.completeError(StateError('store busy'));
+      await pumpEventQueue();
+      expect(errors, isEmpty, reason: 'the stream already has live rows');
+      expect(emitted, [
+        ['t1'],
+      ]);
+
+      await sub.cancel();
+    });
+  });
 }
