@@ -25761,6 +25761,12 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get booksSearchPlaceholder => 'Tafuta maingizo, akaunti, ankara…';
 
   @override
+  String get booksSearchNoMatches => 'Hakuna zinazolingana';
+
+  @override
+  String get booksSearchJournalEntry => 'Ingizo la jarida';
+
+  @override
   String get booksFiscalPeriod => 'Kipindi cha fedha';
 
   @override

@@ -1,3 +1,4 @@
+import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 
@@ -53,6 +54,7 @@ List<AccountingSearchResult> searchAccounting(
   final q = query.trim().toLowerCase();
   if (perKind <= 0 || q.length < accountingSearchMinChars) return const [];
 
+  final l10n = FlipperL10n.current;
   final out = <AccountingSearchResult>[];
 
   var n = 0;
@@ -62,7 +64,7 @@ List<AccountingSearchResult> searchAccounting(
         AccountingSearchResult(
           kind: AccountingSearchKind.account,
           title: '${a.code} · ${a.name}',
-          subtitle: 'Account · ${a.sub}',
+          subtitle: '${l10n.account} · ${a.sub}',
           key: a.code,
         ),
       );
@@ -77,7 +79,7 @@ List<AccountingSearchResult> searchAccounting(
         AccountingSearchResult(
           kind: AccountingSearchKind.journal,
           title: e.memo.isEmpty ? e.id : e.memo,
-          subtitle: 'Journal entry · ${e.id} · ${e.date}',
+          subtitle: '${l10n.booksSearchJournalEntry} · ${e.id} · ${e.date}',
           key: e.id,
           uuid: e.uuid,
         ),
@@ -108,8 +110,8 @@ List<AccountingSearchResult> searchAccounting(
     }
   }
 
-  docs(invoices, AccountingSearchKind.invoice, 'Invoice');
-  docs(bills, AccountingSearchKind.bill, 'Bill');
+  docs(invoices, AccountingSearchKind.invoice, l10n.invoice);
+  docs(bills, AccountingSearchKind.bill, l10n.booksBill);
 
   return out;
 }

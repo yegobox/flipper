@@ -8711,6 +8711,8 @@
   "booksAllCaughtUp": "Byose biri ku gihe",
   "booksNotificationsMarkedRead": "Ubutumwa bwashyizweho ko bwasomwe",
   "booksSearchPlaceholder": "Shakisha inyandiko, konti, fagitire…",
+  "booksSearchNoMatches": "Nta bihuye byabonetse",
+  "booksSearchJournalEntry": "Inyandiko y'ibaruramari",
   "booksFiscalPeriod": "Igihe cy'ibaruramari",
   "booksPeriodChanged": "Igihe cyahinduwe",
   "booksFiscalPeriodYear": "Igihe cy'ibaruramari {year}",

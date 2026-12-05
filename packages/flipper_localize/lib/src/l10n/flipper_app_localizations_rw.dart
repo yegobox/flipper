@@ -25858,6 +25858,12 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get booksSearchPlaceholder => 'Shakisha inyandiko, konti, fagitire…';
 
   @override
+  String get booksSearchNoMatches => 'Nta bihuye byabonetse';
+
+  @override
+  String get booksSearchJournalEntry => 'Inyandiko y\'ibaruramari';
+
+  @override
   String get booksFiscalPeriod => 'Igihe cy\'ibaruramari';
 
   @override

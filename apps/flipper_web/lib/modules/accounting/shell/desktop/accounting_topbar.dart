@@ -390,7 +390,7 @@ class _SearchResults extends ConsumerWidget {
             ? Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  'No matches',
+                  context.flipperL10n.booksSearchNoMatches,
                   style: AccountingTokens.sans(
                     fontSize: 13,
                     color: AccountingTokens.ink3,

@@ -26018,6 +26018,12 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       'Rechercher écritures, comptes, factures…';
 
   @override
+  String get booksSearchNoMatches => 'Aucun résultat';
+
+  @override
+  String get booksSearchJournalEntry => 'Écriture comptable';
+
+  @override
   String get booksFiscalPeriod => 'Période fiscale';
 
   @override

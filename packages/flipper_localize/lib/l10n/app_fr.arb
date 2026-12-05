@@ -7126,6 +7126,8 @@
     "booksAllCaughtUp": "Tout est à jour",
     "booksNotificationsMarkedRead": "Notifications marquées comme lues",
     "booksSearchPlaceholder": "Rechercher écritures, comptes, factures…",
+    "booksSearchNoMatches": "Aucun résultat",
+    "booksSearchJournalEntry": "Écriture comptable",
     "booksFiscalPeriod": "Période fiscale",
     "booksPeriodChanged": "Période modifiée",
     "booksFiscalPeriodYear": "Période fiscale {year}",

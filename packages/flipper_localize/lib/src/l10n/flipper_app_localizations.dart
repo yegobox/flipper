@@ -42686,6 +42686,18 @@ abstract class FlipperAppLocalizations {
   /// **'Search entries, accounts, invoices…'**
   String get booksSearchPlaceholder;
 
+  /// No description provided for @booksSearchNoMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No matches'**
+  String get booksSearchNoMatches;
+
+  /// No description provided for @booksSearchJournalEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Journal entry'**
+  String get booksSearchJournalEntry;
+
   /// No description provided for @booksFiscalPeriod.
   ///
   /// In en, this message translates to:

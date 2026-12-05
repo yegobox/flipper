@@ -25617,6 +25617,12 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get booksSearchPlaceholder => 'Search entries, accounts, invoices…';
 
   @override
+  String get booksSearchNoMatches => 'No matches';
+
+  @override
+  String get booksSearchJournalEntry => 'Journal entry';
+
+  @override
   String get booksFiscalPeriod => 'Fiscal period';
 
   @override
