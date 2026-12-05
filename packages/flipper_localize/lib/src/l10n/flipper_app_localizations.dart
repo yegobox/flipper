@@ -43922,6 +43922,18 @@ abstract class FlipperAppLocalizations {
   /// **'Amount in RWF per period'**
   String get webPayAmountHint;
 
+  /// No description provided for @webPayPricePerMonthLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Agreed price per month (RWF)'**
+  String get webPayPricePerMonthLabel;
+
+  /// No description provided for @webPayPricePerMonthHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional, for the record only. Billing does not use it.'**
+  String get webPayPricePerMonthHint;
+
   /// No description provided for @webPayCustomerPaysWith.
   ///
   /// In en, this message translates to:

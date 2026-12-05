@@ -7,12 +7,8 @@ class PlanAddon {
   final String? addonName;
   final DateTime? createdAt;
 
-  PlanAddon({
-    String? id,
-    this.planId,
-    this.addonName,
-    this.createdAt,
-  }) : id = id ?? const Uuid().v4();
+  PlanAddon({String? id, this.planId, this.addonName, this.createdAt})
+    : id = id ?? const Uuid().v4();
 
   factory PlanAddon.fromDittoDocument(Map<String, dynamic> doc) {
     DateTime? parse(dynamic v) =>
@@ -65,6 +61,18 @@ class Plan {
   /// Set when payment succeeds (mirrors `last_payment_date` in Supabase / Ditto).
   DateTime? lastPaymentDate;
 
+  /// Whole months between `last_payment_date` and `paid_through_date`.
+  ///
+  /// Informational and read-only: Supabase generates the column, so writers
+  /// must never send it (Postgres rejects writes to generated columns).
+  /// Billing ignores it.
+  final int? monthsCovered;
+
+  /// The monthly price staff agreed with the customer, in RWF (`price_per_month`).
+  ///
+  /// Informational only; billing ignores it. Null when nobody typed one.
+  final int? pricePerMonth;
+
   Plan({
     String? id,
     this.businessId,
@@ -90,6 +98,8 @@ class Plan {
     this.lastUpdated,
     this.processingStatus,
     this.lastPaymentDate,
+    this.monthsCovered,
+    this.pricePerMonth,
   }) : id = id ?? const Uuid().v4();
 
   /// Build from a Supabase PostgREST row (`snake_case` keys).
@@ -122,6 +132,8 @@ class Plan {
       lastUpdated: parse(row['last_updated']),
       processingStatus: row['processing_status']?.toString(),
       lastPaymentDate: parse(row['last_payment_date']),
+      monthsCovered: (row['months_covered'] as num?)?.toInt(),
+      pricePerMonth: (row['price_per_month'] as num?)?.toInt(),
     );
   }
 }

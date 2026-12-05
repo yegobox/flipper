@@ -1,4 +1,5 @@
 import 'package:flipper_localize/flipper_localize.dart';
+
 import 'dart:async';
 
 import 'package:flipper_payments/flipper_payments.dart';
@@ -36,6 +37,7 @@ class _CustomPaymentPageState extends ConsumerState<CustomPaymentPage> {
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   final _noteController = TextEditingController();
+  final _pricePerMonthController = TextEditingController();
 
   Timer? _debounce;
   String _query = '';
@@ -51,12 +53,29 @@ class _CustomPaymentPageState extends ConsumerState<CustomPaymentPage> {
     _phoneController.dispose();
     _emailController.dispose();
     _noteController.dispose();
+    _pricePerMonthController.dispose();
     super.dispose();
   }
 
   int get _amount =>
       int.tryParse(_amountController.text.replaceAll(RegExp(r'[^0-9]'), '')) ??
       0;
+
+  /// The agreed monthly price, for the record only: null when left empty.
+  int? get _pricePerMonth {
+    final digits = _pricePerMonthController.text.replaceAll(
+      RegExp(r'[^0-9]'),
+      '',
+    );
+    return digits.isEmpty ? null : int.tryParse(digits);
+  }
+
+  /// Typed but not a positive whole number (e.g. `0`).
+  bool get _pricePerMonthInvalid {
+    final value = _pricePerMonth;
+    return _pricePerMonthController.text.trim().isNotEmpty &&
+        (value == null || value <= 0);
+  }
 
   void _onSearchChanged(String value) {
     _debounce?.cancel();
@@ -150,6 +169,7 @@ class _CustomPaymentPageState extends ConsumerState<CustomPaymentPage> {
                             _business = null;
                             _amountController.clear();
                             _noteController.clear();
+                            _pricePerMonthController.clear();
                           });
                         },
                       ),
@@ -247,6 +267,33 @@ class _CustomPaymentPageState extends ConsumerState<CustomPaymentPage> {
               }),
             ),
           ),
+        ],
+      ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PaymentSectionLabel(l10n.webPayPricePerMonthLabel),
+          const SizedBox(height: 8),
+          PaymentInput(
+            key: const Key('custom-payment-price-per-month'),
+            controller: _pricePerMonthController,
+            hintText: l10n.webPayPricePerMonthHint,
+            leadingIcon: FluentIcons.money_20_regular,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            mono: true,
+            enabled: !locked,
+            borderColor: _pricePerMonthInvalid ? PaymentTokens.loss : null,
+            onChanged: (_) => setState(() {}),
+          ),
+          if (_pricePerMonthInvalid) ...[
+            const SizedBox(height: 6),
+            Text(
+              l10n.paywallAmountAboveZero,
+              key: const Key('custom-payment-price-per-month-error'),
+              style: PaymentTypography.body(color: PaymentTokens.loss),
+            ),
+          ],
         ],
       ),
       if (cardAvailable)
@@ -374,7 +421,11 @@ class _CustomPaymentPageState extends ConsumerState<CustomPaymentPage> {
                 : payment.stage == CustomPaymentStage.awaitingCheckout
                 ? l10n.webBillingWaitingCard
                 : l10n.webPayStartingShort,
-            onPressed: locked || _business == null || _amount <= 0
+            onPressed:
+                locked ||
+                    _business == null ||
+                    _amount <= 0 ||
+                    _pricePerMonthInvalid
                 ? null
                 : () => _confirmAndSubmit(context, rail),
           ),
@@ -451,6 +502,7 @@ class _CustomPaymentPageState extends ConsumerState<CustomPaymentPage> {
             note: _noteController.text.trim().isEmpty
                 ? null
                 : _noteController.text.trim(),
+            pricePerMonth: _pricePerMonthInvalid ? null : _pricePerMonth,
             returnUrl: rail.isCard
                 ? Uri.base
                       .replace(path: '/custom-payment', query: null)

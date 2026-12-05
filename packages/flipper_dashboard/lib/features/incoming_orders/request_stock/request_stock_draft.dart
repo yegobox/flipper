@@ -86,6 +86,7 @@ class RequestStockDraft extends ChangeNotifier {
     required DatabaseSyncInterface store,
     required String supplierBranchId,
     required String requesterBranchId,
+    String? supplierBranchName,
     String? note,
   }) {
     return _sent ??=
@@ -93,6 +94,7 @@ class RequestStockDraft extends ChangeNotifier {
           store: store,
           supplierBranchId: supplierBranchId,
           requesterBranchId: requesterBranchId,
+          supplierBranchName: supplierBranchName,
           note: note,
         ).catchError((Object e, StackTrace s) {
           _sent = null;
@@ -111,6 +113,7 @@ class RequestStockDraft extends ChangeNotifier {
     required DatabaseSyncInterface store,
     required String supplierBranchId,
     required String requesterBranchId,
+    String? supplierBranchName,
     String? note,
   }) async {
     if (_lines.isEmpty) {
@@ -123,6 +126,7 @@ class RequestStockDraft extends ChangeNotifier {
     return await store.createStockRequest(
       toTransactionItems(),
       mainBranchId: supplierBranchId,
+      mainBranchName: supplierBranchName,
       subBranchId: requesterBranchId,
       orderNote: trimmed == null || trimmed.isEmpty ? null : trimmed,
       requestId: requestId,
