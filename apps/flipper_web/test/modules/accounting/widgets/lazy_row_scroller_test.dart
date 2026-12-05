@@ -2,8 +2,9 @@ import 'package:flipper_web/modules/accounting/widgets/lazy_row_scroller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// A header of [header] px over [count] rows of [rowHeight] px, built lazily.
-/// The row at [target] carries [rowKey].
+/// A header of [header] px over [count] rows of [rowHeight] px (row 0 is
+/// [firstRowHeight] px when given), built lazily. The row at [target]
+/// carries [rowKey].
 Future<LazyRowScroller> _pumpList(
   WidgetTester tester, {
   required ScrollController controller,
@@ -13,6 +14,7 @@ Future<LazyRowScroller> _pumpList(
   int? target,
   double header = 260,
   bool Function()? isAlive,
+  double? firstRowHeight,
 }) async {
   tester.view.physicalSize = const Size(800, 900);
   tester.view.devicePixelRatio = 1.0;
@@ -37,7 +39,7 @@ Future<LazyRowScroller> _pumpList(
                 scroller.lastBuilt = i;
                 return SizedBox(
                   key: i == target ? rowKey : null,
-                  height: rowHeight,
+                  height: i == 0 ? firstRowHeight ?? rowHeight : rowHeight,
                   child: Text('Row $i'),
                 );
               },
@@ -77,6 +79,34 @@ void main() {
     final rect = tester.getRect(find.text('Row 1500'));
     expect(rect.top, greaterThanOrEqualTo(0));
     expect(rect.top, lessThanOrEqualTo(900));
+  });
+
+  testWidgets('a first row taller than the screen does not strand the scroll '
+      'inside it', (tester) async {
+    // The first jump lands inside row 0, so it is the only row built and
+    // an average over built rows has nothing to go on.
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    final rowKey = GlobalKey();
+    final scroller = await _pumpList(
+      tester,
+      controller: controller,
+      rowKey: rowKey,
+      rowHeight: 46,
+      firstRowHeight: 20000,
+      target: 200,
+    );
+
+    scroller.scrollTo(200);
+    for (var i = 0; i < 12; i++) {
+      await tester.pump();
+    }
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Row 200'), findsOneWidget);
+    final rect = tester.getRect(find.text('Row 200'));
+    expect(rect.top, greaterThanOrEqualTo(0));
+    expect(rect.bottom, lessThanOrEqualTo(900));
   });
 
   testWidgets('a retry whose jump leaves the offset unchanged still gets a '

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 /// Scrolls a lazily built list (a `SliverList.builder` of rows with no fixed
@@ -58,19 +59,54 @@ class LazyRowScroller {
       if (!controller.hasClients || tries >= _maxTries) return;
 
       var height = rowHeight;
+      // Where row [from] starts; the estimate steps on from there.
+      var start = headerHeight;
+      var from = 0;
       if (tries > 0 && lastBuilt > 0) {
         final bottom =
             controller.offset + controller.position.viewportDimension;
         // Measured: the rows built so far filled this much, however tall
         // a wrapped memo made them. No upper cap, or tall rows never arrive.
         height = math.max(10.0, (bottom - headerHeight) / (lastBuilt + 1));
+      } else if (tries > 0) {
+        // Only row 0 is built: it is taller than the screen and its cache,
+        // so an average has nothing to go on and the jump would repeat.
+        // Step on from its measured bottom instead.
+        final firstBottom = _firstRowBottom();
+        if (firstBottom != null) {
+          start = firstBottom;
+          from = 1;
+        }
       }
-      final target = (headerHeight + index * height - 160).clamp(
+      final target = (start + (index - from) * height - 160).clamp(
         0.0,
         controller.position.maxScrollExtent,
       );
       controller.jumpTo(target);
       _attempt(index, height, tries + 1);
     });
+  }
+
+  /// The bottom of row 0 as a scroll offset, when row 0 is built. Measured
+  /// through the viewport, as [Scrollable.ensureVisible] does.
+  double? _firstRowBottom() {
+    RenderSliverMultiBoxAdaptor? list;
+    void visit(RenderObject child) {
+      if (list != null) return;
+      if (child is RenderSliverMultiBoxAdaptor) {
+        list = child;
+      } else {
+        child.visitChildren(visit);
+      }
+    }
+
+    controller.position.context.storageContext
+        .findRenderObject()
+        ?.visitChildren(visit);
+    final rows = list;
+    final row = rows?.firstChild;
+    if (rows == null || row == null || rows.indexOf(row) != 0) return null;
+    final viewport = RenderAbstractViewport.of(row);
+    return viewport.getOffsetToReveal(row, 0).offset + row.size.height;
   }
 }
