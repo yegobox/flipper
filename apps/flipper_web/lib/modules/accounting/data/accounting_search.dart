@@ -150,8 +150,8 @@ List<AccountingSearchResult> searchAccounting(
     }
   }
 
-  contacts(customers, AccountingSearchKind.customer, 'Customer');
-  contacts(suppliers, AccountingSearchKind.supplier, 'Supplier');
+  contacts(customers, AccountingSearchKind.customer, l10n.customer);
+  contacts(suppliers, AccountingSearchKind.supplier, l10n.booksSupplier);
 
   return out;
 }
