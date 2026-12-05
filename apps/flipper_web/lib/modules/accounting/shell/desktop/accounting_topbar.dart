@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/features/module_launcher/all_apps_sheet.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_search.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_search_providers.dart';
 import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
 import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_icon.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_toast.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -117,33 +122,160 @@ class _Breadcrumb extends StatelessWidget {
   }
 }
 
-class _TopSearchField extends StatefulWidget {
+class _TopSearchField extends ConsumerStatefulWidget {
   const _TopSearchField();
 
   @override
-  State<_TopSearchField> createState() => _TopSearchFieldState();
+  ConsumerState<_TopSearchField> createState() => _TopSearchFieldState();
 }
 
-class _TopSearchFieldState extends State<_TopSearchField> {
+class _TopSearchFieldState extends ConsumerState<_TopSearchField> {
+  static const _debounce = Duration(milliseconds: 200);
+
   final _focusNode = FocusNode();
+  final _controller = TextEditingController();
+  final _link = LayerLink();
+  OverlayEntry? _overlay;
+  Timer? _timer;
   bool _focused = false;
 
   @override
   void initState() {
     super.initState();
-    _focusNode.addListener(
-      () => setState(() => _focused = _focusNode.hasFocus),
-    );
+    _focusNode.addListener(_onFocus);
+    HardwareKeyboard.instance.addHandler(_onKey);
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    _timer?.cancel();
+    _removeOverlay();
+    _focusNode.removeListener(_onFocus);
     _focusNode.dispose();
+    _controller.dispose();
     super.dispose();
+  }
+
+  void _onFocus() {
+    if (!mounted) return;
+    setState(() => _focused = _focusNode.hasFocus);
+  }
+
+  /// Ctrl+K / ⌘K focuses the field; Esc closes the results.
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    final kb = HardwareKeyboard.instance;
+    if (event.logicalKey == LogicalKeyboardKey.keyK &&
+        (kb.isControlPressed || kb.isMetaPressed)) {
+      _focusNode.requestFocus();
+      _controller.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _controller.text.length,
+      );
+      return true;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape && _overlay != null) {
+      _close(clear: false);
+      return true;
+    }
+    return false;
+  }
+
+  void _onChanged(String text) {
+    _timer?.cancel();
+    final empty = text.trim().length < accountingSearchMinChars;
+    if (empty) {
+      // Nothing to search: close at once and drop the query.
+      ref.read(accountingSearchQueryProvider.notifier).state = '';
+      _removeOverlay();
+      return;
+    }
+    _timer = Timer(_debounce, () {
+      if (!mounted) return;
+      ref.read(accountingSearchQueryProvider.notifier).state = text;
+      _showOverlay();
+    });
+  }
+
+  void _showOverlay() {
+    if (_overlay != null) return;
+    final entry = OverlayEntry(builder: _buildOverlay);
+    _overlay = entry;
+    Overlay.of(context).insert(entry);
+  }
+
+  void _removeOverlay() {
+    _overlay?.remove();
+    _overlay?.dispose();
+    _overlay = null;
+  }
+
+  void _close({required bool clear}) {
+    _timer?.cancel();
+    _removeOverlay();
+    if (clear) {
+      _controller.clear();
+      ref.read(accountingSearchQueryProvider.notifier).state = '';
+    }
+  }
+
+  void _open(AccountingSearchResult r) {
+    switch (r.kind) {
+      case AccountingSearchKind.journal:
+        ref.read(journalFilterProvider.notifier).state = JournalFilter.all;
+        ref.read(accountingViewProvider.notifier).state =
+            AccountingView.journal;
+      case AccountingSearchKind.account:
+        ref.read(ledgerAccountCodeProvider.notifier).state = r.key;
+        ref.read(accountingViewProvider.notifier).state =
+            AccountingView.ledger;
+      case AccountingSearchKind.invoice:
+        ref.read(accountingViewProvider.notifier).state =
+            AccountingView.invoices;
+      case AccountingSearchKind.bill:
+        ref.read(accountingViewProvider.notifier).state = AccountingView.bills;
+    }
+    _close(clear: true);
+    _focusNode.unfocus();
+  }
+
+  void _submit(String _) {
+    final results = ref.read(accountingSearchResultsProvider);
+    if (results.isNotEmpty) _open(results.first);
+  }
+
+  Widget _buildOverlay(BuildContext context) {
+    return Stack(
+      children: [
+        // Click anywhere outside to close.
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: () => _close(clear: false),
+          ),
+        ),
+        CompositedTransformFollower(
+          link: _link,
+          showWhenUnlinked: false,
+          targetAnchor: Alignment.bottomLeft,
+          followerAnchor: Alignment.topLeft,
+          offset: const Offset(0, 8),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: _SearchResults(onSelect: _open),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    return CompositedTransformTarget(link: _link, child: _buildField(context));
+  }
+
+  Widget _buildField(BuildContext context) {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),
       width: 280,
@@ -177,6 +309,10 @@ class _TopSearchFieldState extends State<_TopSearchField> {
           Expanded(
             child: TextField(
               focusNode: _focusNode,
+              controller: _controller,
+              onChanged: _onChanged,
+              onSubmitted: _submit,
+              textInputAction: TextInputAction.search,
               style: AccountingTokens.sans(
                 fontSize: 14,
                 color: AccountingTokens.ink1,
@@ -209,6 +345,84 @@ class _TopSearchFieldState extends State<_TopSearchField> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The dropdown. The only widget that watches the search results, so data
+/// changes recompute them only while it is open.
+class _SearchResults extends ConsumerWidget {
+  const _SearchResults({required this.onSelect});
+
+  final ValueChanged<AccountingSearchResult> onSelect;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final results = ref.watch(accountingSearchResultsProvider);
+    return Material(
+      color: AccountingTokens.surface,
+      elevation: 8,
+      borderRadius: BorderRadius.circular(12),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minWidth: 360,
+          maxWidth: 360,
+          maxHeight: 360,
+        ),
+        child: results.isEmpty
+            ? Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  'No matches',
+                  style: AccountingTokens.sans(
+                    fontSize: 13,
+                    color: AccountingTokens.ink3,
+                  ),
+                ),
+              )
+            : ListView.builder(
+                shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                itemCount: results.length,
+                itemBuilder: (context, i) {
+                  final r = results[i];
+                  return InkWell(
+                    onTap: () => onSelect(r),
+                    hoverColor: AccountingTokens.surface2,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            r.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AccountingTokens.sans(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: AccountingTokens.ink1,
+                            ),
+                          ),
+                          Text(
+                            r.subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AccountingTokens.sans(
+                              fontSize: 12,
+                              color: AccountingTokens.ink3,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
       ),
     );
   }
