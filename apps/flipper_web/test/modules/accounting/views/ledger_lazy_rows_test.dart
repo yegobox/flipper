@@ -509,11 +509,12 @@ void main() {
       final container = _container(tester, AccountingGeneralLedgerView);
       expect(find.text('Sale · 1500'), findsNothing);
 
-      container.read(accountingFocusProvider.notifier).state =
-          const AccountingFocus(
-            kind: AccountingSearchKind.journal,
-            key: 'JE-1500',
-          );
+      container
+          .read(accountingFocusProvider.notifier)
+          .state = const AccountingFocus(
+        kind: AccountingSearchKind.journal,
+        key: 'JE-1500',
+      );
       await tester.pump();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -534,11 +535,12 @@ void main() {
       );
       final container = _container(tester, AccountingGeneralLedgerView);
 
-      container.read(accountingFocusProvider.notifier).state =
-          const AccountingFocus(
-            kind: AccountingSearchKind.journal,
-            key: 'JE-BANK',
-          );
+      container
+          .read(accountingFocusProvider.notifier)
+          .state = const AccountingFocus(
+        kind: AccountingSearchKind.journal,
+        key: 'JE-BANK',
+      );
       await tester.pump();
 
       expect(container.read(accountingFocusProvider), isNotNull);
@@ -559,11 +561,12 @@ void main() {
       await tester.pump();
       expect(find.text('Sale · 500'), findsNothing);
 
-      container.read(accountingFocusProvider.notifier).state =
-          const AccountingFocus(
-            kind: AccountingSearchKind.journal,
-            key: 'JE-500',
-          );
+      container
+          .read(accountingFocusProvider.notifier)
+          .state = const AccountingFocus(
+        kind: AccountingSearchKind.journal,
+        key: 'JE-500',
+      );
       await tester.pump();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));

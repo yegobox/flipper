@@ -78,7 +78,6 @@ void main() {
     expect(r.first.subtitle, 'Customer · 0788');
   });
 
-
   test('empty and one-character queries return nothing', () {
     final journal = [_entry(1)];
     expect(_search('', journal: journal), isEmpty);

@@ -2,7 +2,14 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 
-enum AccountingSearchKind { journal, account, invoice, bill, customer, supplier }
+enum AccountingSearchKind {
+  journal,
+  account,
+  invoice,
+  bill,
+  customer,
+  supplier,
+}
 
 class AccountingSearchResult {
   const AccountingSearchResult({
