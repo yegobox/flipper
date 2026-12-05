@@ -26740,6 +26740,13 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get webPayAmountHint => 'Montant en RWF par période';
 
   @override
+  String get webPayPricePerMonthLabel => 'Prix mensuel convenu (RWF)';
+
+  @override
+  String get webPayPricePerMonthHint =>
+      'Facultatif, pour le dossier uniquement. La facturation ne l\'utilise pas.';
+
+  @override
   String get webPayCustomerPaysWith => 'Le client paie avec';
 
   @override

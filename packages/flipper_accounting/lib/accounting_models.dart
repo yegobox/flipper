@@ -1,3 +1,5 @@
+import 'dart:async';
+
 enum AccountType { asset, liability, equity, income, expense }
 
 enum AccountNormal { debit, credit }
@@ -282,4 +284,100 @@ class GlPosting {
   final int debit;
   final int credit;
   final int balance;
+}
+
+/// Whether two journals hold exactly the same entries, field for field.
+///
+/// The ledger streams re-emit a fresh list on every Ditto change, including
+/// ones that did not touch the journal Books is showing. Each fresh list
+/// recomputed the opening balances, the account balances and every report
+/// built on them, which held the UI isolate for seconds on a real journal.
+/// Comparing every field (not an id or a count) means a stream that really
+/// changed an amount, a status or a line is never dropped.
+bool journalEntriesEqual(List<JournalEntry> a, List<JournalEntry> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    final x = a[i];
+    final y = b[i];
+    if (identical(x, y)) continue;
+    if (x.id != y.id ||
+        x.uuid != y.uuid ||
+        x.date != y.date ||
+        x.memo != y.memo ||
+        x.ref != y.ref ||
+        x.status != y.status ||
+        x.src != y.src ||
+        x.lines.length != y.lines.length) {
+      return false;
+    }
+    for (var j = 0; j < x.lines.length; j++) {
+      final l = x.lines[j];
+      final m = y.lines[j];
+      if (l.ac != m.ac || l.dr != m.dr || l.cr != m.cr) return false;
+    }
+  }
+  return true;
+}
+
+/// Whether two charts of accounts are identical, field for field.
+bool accountsEqual(List<Account> a, List<Account> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    final x = a[i];
+    final y = b[i];
+    if (identical(x, y)) continue;
+    if (x.code != y.code ||
+        x.name != y.name ||
+        x.type != y.type ||
+        x.sub != y.sub ||
+        x.normal != y.normal ||
+        x.bal != y.bal ||
+        x.contra != y.contra ||
+        x.note != y.note) {
+      return false;
+    }
+  }
+  return true;
+}
+
+extension DistinctUntilErrorStream<T> on Stream<T> {
+  /// Like [Stream.distinct], but an error resets it.
+  ///
+  /// [Stream.distinct] keeps its last data event across an error, so a
+  /// recovery equal to the data before the error was dropped and a provider
+  /// built on the stream stayed in its error state. Here the first data event
+  /// after an error is always delivered; errors pass through unchanged.
+  Stream<T> distinctUntilError(bool Function(T previous, T next) equals) =>
+      Stream<T>.eventTransformed(
+        this,
+        (sink) => _DistinctUntilErrorSink<T>(sink, equals),
+      );
+}
+
+class _DistinctUntilErrorSink<T> implements EventSink<T> {
+  _DistinctUntilErrorSink(this._out, this._equals);
+
+  final EventSink<T> _out;
+  final bool Function(T previous, T next) _equals;
+  bool _hasPrevious = false;
+  late T _previous;
+
+  @override
+  void add(T event) {
+    if (_hasPrevious && _equals(_previous, event)) return;
+    _hasPrevious = true;
+    _previous = event;
+    _out.add(event);
+  }
+
+  @override
+  void addError(Object error, [StackTrace? stackTrace]) {
+    _hasPrevious = false;
+    _out.addError(error, stackTrace);
+  }
+
+  @override
+  void close() => _out.close();
 }

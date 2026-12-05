@@ -742,6 +742,7 @@ class _RequestStockReviewPageState
       await widget.draft.send(
         store: services.strategy,
         supplierBranchId: widget.supplier.id,
+        supplierBranchName: widget.supplier.name,
         requesterBranchId: requester,
         note: _note.text,
       );

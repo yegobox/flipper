@@ -23,9 +23,15 @@ abstract class AccountingRepository {
   /// Real-time stream of completed transactions. Emits a new list on every
   /// remote change. Implementations should close internal resources when the
   /// stream subscription is cancelled.
+  ///
+  /// [openBalancesOnly] keeps only the rows with money still owed (open
+  /// receivables and payables), which is all aging reads. A till's whole sale
+  /// history is mostly settled sales; this keeps those out of the emitted
+  /// lists, so they are never copied to or held by the UI isolate.
   Stream<List<Map<String, dynamic>>> watchTransactions({
     required String branchId,
     DateTime? startDate,
     DateTime? endDate,
+    bool openBalancesOnly = false,
   });
 }

@@ -552,6 +552,8 @@ abstract class DatabaseSyncInterface extends AiStrategy
     String? orderNote,
     String? financingId,
     String? requestId,
+    String? mainBranchName,
+    String? subBranchName,
   });
 
   Future<Business?> signup({

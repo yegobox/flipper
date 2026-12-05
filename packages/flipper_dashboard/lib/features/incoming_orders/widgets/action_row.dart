@@ -1,9 +1,11 @@
 // ignore_for_file: unused_result
 
+import 'package:flipper_analytics/flipper_analytics.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_dashboard/SnackBarMixin.dart';
 import 'package:flipper_dashboard/features/incoming_orders/om_tokens.dart';
 import 'package:flipper_dashboard/features/incoming_orders/providers/incoming_orders_provider.dart';
+import 'package:flipper_dashboard/features/incoming_orders/widgets/request_branch_names.dart';
 import 'package:flipper_dashboard/features/production_output/services/production_output_service.dart';
 import 'package:flipper_dashboard/features/production_output/widgets/work_order_bottom_sheet.dart';
 import 'package:flipper_dashboard/features/production_output/widgets/work_order_form.dart';
@@ -170,7 +172,10 @@ class ActionRow extends ConsumerWidget
     final choice = await showDispatchSheet(
       context,
       destinationName:
-          ref.read(transferBranchNameProvider(request.subBranchId)) ??
+          requesterBranchName(
+            request,
+            lookedUp: ref.read(transferBranchNameProvider(request.subBranchId)),
+          ) ??
           context.flipperL10n.branch,
       summary: context.flipperL10n.deliveryItemsSummary(
         items.length,
@@ -200,7 +205,16 @@ class ActionRow extends ConsumerWidget
             search: stringValue?.isNotEmpty == true ? stringValue : null,
           ),
         );
-      } catch (_) {}
+      } catch (e, s) {
+        // approveRequest already told the user; keep the cause for PostHog.
+        talker.error('Approve failed for ${request.id}', e, s);
+        reportException(
+          e,
+          s,
+          type: 'stock_approval',
+          properties: {'step': 'approve_tap', 'request_id': request.id},
+        );
+      }
     }
   }
 

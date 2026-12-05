@@ -112,6 +112,11 @@ bool isOpenPayable(Map<String, dynamic> txn) {
   return accountingRemainingBalance(txn) > 0;
 }
 
+/// A transaction aging can use: an open receivable or an open payable.
+/// Top-level, so it can run on the isolate that parses a big result.
+bool isOpenAccountingBalance(Map<String, dynamic> txn) =>
+    isOpenReceivable(txn) || isOpenPayable(txn);
+
 /// Cash/collected portion of a sale (accrual: subtotal minus open balance).
 int accountingCollectedAmount(Map<String, dynamic> txn) {
   final sub = accountingSubTotal(txn);
