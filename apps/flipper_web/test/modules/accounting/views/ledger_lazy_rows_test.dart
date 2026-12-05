@@ -546,6 +546,108 @@ void main() {
       expect(container.read(accountingFocusProvider), isNotNull);
     });
 
+    testWidgets('the ledger tints only the entry the result names when two '
+        'entries share a number', (tester) async {
+      // Posted documents number entries by the clock, so two entries can
+      // share `JE-7`; only their uuids tell them apart.
+      JournalEntry posted(String memo, String uuid) => JournalEntry(
+        id: 'JE-7',
+        date: 'Nov 4',
+        memo: memo,
+        ref: memo,
+        status: JournalStatus.posted,
+        src: 'Bill',
+        lines: const [
+          JournalLine(ac: '1010', dr: 5),
+          JournalLine(ac: '4010', cr: 5),
+        ],
+        uuid: uuid,
+      );
+      await _pump(
+        tester,
+        const AccountingGeneralLedgerView(),
+        journal: [
+          posted('Second · rent', 'je-uuid-b'),
+          posted('First · rent', 'je-uuid-a'),
+        ],
+      );
+      final container = _container(tester, AccountingGeneralLedgerView);
+      Finder tinted(String memo) => find.ancestor(
+        of: find.text(memo),
+        matching: find.byWidgetPredicate(
+          (w) => w is Container && w.color == AccountingTokens.accentTint,
+        ),
+      );
+
+      container
+          .read(accountingFocusProvider.notifier)
+          .state = const AccountingFocus(
+        kind: AccountingSearchKind.journal,
+        key: 'je-uuid-b',
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(container.read(accountingFocusProvider), isNull);
+      expect(tinted('Second · rent'), findsOneWidget);
+      expect(tinted('First · rent'), findsNothing);
+      await tester.pump(const Duration(seconds: 4));
+      expect(tinted('Second · rent'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('switching account mid-scroll leaves the new ledger where it '
+        'is', (tester) async {
+      final bank = [
+        for (var i = 0; i < 300; i++)
+          JournalEntry(
+            id: 'JE-B$i',
+            date: 'Nov 5',
+            memo: 'Bank · $i',
+            ref: 'B$i',
+            status: JournalStatus.posted,
+            src: 'Manual',
+            lines: const [
+              JournalLine(ac: '1020', dr: 10),
+              JournalLine(ac: '4010', cr: 10),
+            ],
+          ),
+      ];
+      await _pump(
+        tester,
+        const AccountingGeneralLedgerView(),
+        journal: [...bank, ..._journal(2000)],
+      );
+      final container = _container(tester, AccountingGeneralLedgerView);
+      final position = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+
+      container
+          .read(accountingFocusProvider.notifier)
+          .state = const AccountingFocus(
+        kind: AccountingSearchKind.journal,
+        key: 'JE-1500',
+      );
+      await tester.pump();
+      // The first jump has gone out; the posting is not built yet.
+      expect(position.pixels, greaterThan(0));
+      expect(find.text('Sale · 1500'), findsNothing);
+
+      container.read(ledgerAccountCodeProvider.notifier).state = '1020';
+      position.jumpTo(0);
+      for (var i = 0; i < 12; i++) {
+        await tester.pump();
+      }
+
+      // Oldest first: the account opens on its first posting.
+      expect(find.text('Bank · 299'), findsOneWidget);
+      expect(position.pixels, 0);
+      await tester.pump(const Duration(seconds: 4));
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the journal clears its filters and scrolls to the entry', (
       tester,
     ) async {

@@ -53,12 +53,19 @@ class _AccountingGeneralLedgerViewState
     rowKey: _highlightRowKey,
     headerHeight: 260,
     firstGuessRowHeight: 46,
-    isAlive: () => mounted,
+    // A scroll still in flight stops once another account is open: its row
+    // index belongs to the account it was asked for.
+    isAlive: () =>
+        mounted && ref.read(ledgerAccountCodeProvider) == _scrollAccount,
   );
 
-  /// Entry number whose postings are tinted (a search result for it).
-  String? _highlightJeId;
+  /// Entry (`uuid ?? id`) whose postings are tinted (a search result for it).
+  /// The entry number alone is not unique.
+  String? _highlightKey;
   bool _scrollPending = false;
+
+  /// Account whose ledger the pending scroll targets.
+  String? _scrollAccount;
   Timer? _highlightTimer;
 
   @override
@@ -86,19 +93,20 @@ class _AccountingGeneralLedgerViewState
         .where((e) => (e.uuid ?? e.id) == focus.key)
         .firstOrNull;
     if (entry == null) return;
+    final key = entry.uuid ?? entry.id;
     final posted = ref
         .read(generalLedgerPostingsProvider)
-        .any((p) => p.jeId == entry.id);
+        .any((p) => _entryKey(p) == key);
     if (!posted) return;
 
     ref.read(accountingFocusProvider.notifier).state = null;
     _highlightTimer?.cancel();
     setState(() {
-      _highlightJeId = entry.id;
+      _highlightKey = key;
       _scrollPending = true;
     });
     _highlightTimer = Timer(const Duration(seconds: 3), () {
-      if (mounted) setState(() => _highlightJeId = null);
+      if (mounted) setState(() => _highlightKey = null);
     });
   }
 
@@ -115,12 +123,13 @@ class _AccountingGeneralLedgerViewState
     final account = accountMap[code];
     final postings = ref.watch(generalLedgerPostingsProvider);
 
-    final highlightJeId = _highlightJeId;
-    final firstHighlighted = highlightJeId == null
+    final highlightKey = _highlightKey;
+    final firstHighlighted = highlightKey == null
         ? -1
-        : postings.indexWhere((p) => p.jeId == highlightJeId);
+        : postings.indexWhere((p) => _entryKey(p) == highlightKey);
     if (_scrollPending) {
       _scrollPending = false;
+      _scrollAccount = code;
       if (firstHighlighted >= 0) _scroller.scrollTo(firstHighlighted);
     }
 
@@ -215,7 +224,7 @@ class _AccountingGeneralLedgerViewState
                       return _GlPostingRow(
                         key: i == firstHighlighted ? _highlightRowKey : null,
                         posting: postings[i],
-                        highlight: postings[i].jeId == highlightJeId,
+                        highlight: _entryKey(postings[i]) == highlightKey,
                       );
                     },
                   ),
@@ -227,6 +236,9 @@ class _AccountingGeneralLedgerViewState
     );
   }
 }
+
+/// The identity search gives an entry: its uuid, else its number.
+String _entryKey(GlPosting p) => p.jeUuid ?? p.jeId;
 
 class _GlPostingRow extends StatelessWidget {
   const _GlPostingRow({
