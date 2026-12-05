@@ -352,6 +352,70 @@ void main() {
       },
     );
 
+    testWidgets('a result in the middle of a long journal lands on it', (
+      tester,
+    ) async {
+      // Real rows are shorter than any fixed guess: a jump by estimate alone
+      // lands thousands of pixels away from an entry at index 1,500.
+      final sales = _journal(3000);
+      await _pump(
+        tester,
+        AccountingJournalView(onNewEntry: () {}, onRecordExpense: () {}),
+        journal: [...sales.take(1500), manual, ...sales.skip(1500)],
+      );
+      final container = _container(tester, AccountingJournalView);
+
+      container.read(accountingFocusProvider.notifier).state = toManual;
+      for (var i = 0; i < 12; i++) {
+        await tester.pump();
+      }
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Manual · rent'), findsOneWidget);
+      expect(tinted('Manual · rent'), findsOneWidget);
+      final rect = tester.getRect(find.text('Manual · rent'));
+      expect(rect.top, greaterThanOrEqualTo(0));
+      expect(rect.bottom, lessThanOrEqualTo(900));
+      // Its neighbours are on screen with it.
+      expect(find.text('Sale · 1499'), findsOneWidget);
+      expect(_rowsBuilt(), lessThan(100));
+      await tester.pump(const Duration(seconds: 4));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a result above the rows on screen scrolls back up to it', (
+      tester,
+    ) async {
+      final sales = _journal(3000);
+      await _pump(
+        tester,
+        AccountingJournalView(onNewEntry: () {}, onRecordExpense: () {}),
+        journal: [...sales.take(700), manual, ...sales.skip(700)],
+      );
+      final container = _container(tester, AccountingJournalView);
+      final position = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pump();
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pump();
+      expect(find.text('Sale · 0'), findsOneWidget);
+
+      container.read(accountingFocusProvider.notifier).state = toManual;
+      for (var i = 0; i < 12; i++) {
+        await tester.pump();
+      }
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(tinted('Manual · rent'), findsOneWidget);
+      final rect = tester.getRect(find.text('Manual · rent'));
+      expect(rect.top, greaterThanOrEqualTo(0));
+      expect(rect.bottom, lessThanOrEqualTo(900));
+      await tester.pump(const Duration(seconds: 4));
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a result waiting when the journal opens is taken', (
       tester,
     ) async {

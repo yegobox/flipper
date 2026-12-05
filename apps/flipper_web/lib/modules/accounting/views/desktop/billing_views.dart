@@ -275,13 +275,19 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
   final _queryController = TextEditingController();
   Timer? _queryTimer;
 
+  /// Number (lower-cased) a far search result narrowed the table to; the
+  /// search box shows it, and typing there drops it. See [_takeFocus].
+  String? _pinnedId;
+
   /// Row a search result asked us to show (`uuid ?? id`), tinted for a moment.
   String? _highlightKey;
-  bool _scrollPending = false;
   Timer? _highlightTimer;
   final _highlightRowKey = GlobalKey();
 
   static const _highlightFor = Duration(seconds: 3);
+
+  /// Furthest row index a search result widens the page to.
+  static const _revealReach = 2 * kAccountingTablePageSize;
 
   bool get _isInvoice => widget.kind == DocKind.invoice;
 
@@ -321,6 +327,7 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
     _queryTimer = Timer(const Duration(milliseconds: 200), () {
       if (!mounted) return;
       setState(() {
+        _pinnedId = null;
         _query = text.trim().toLowerCase();
         _shown = kAccountingTablePageSize;
       });
@@ -329,6 +336,11 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
 
   /// Shows the row a search result asked for: clears whatever hides it,
   /// scrolls to it, tints it for a moment and opens its preview.
+  ///
+  /// The table builds every row it shows in one frame, and a business can
+  /// hold thousands of documents. So a match within the first two pages
+  /// widens the page to it; one further down narrows the table to its number
+  /// (the match and any namesakes) instead of building every row above it.
   void _takeFocus(AccountingFocus? focus) {
     if (focus == null || focus.kind != _focusKind) return;
     ref.read(accountingFocusProvider.notifier).state = null;
@@ -339,19 +351,51 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
     final target = docs.where((d) => (d.uuid ?? d.id) == focus.key).firstOrNull;
     if (target == null) return;
 
+    // Where it sits once the tab and search are cleared.
+    final sortColumn = _sortColumn;
+    final ordered = sortColumn == null
+        ? docs
+        : sortDocuments(docs, sortColumn, ascending: _sortAscending);
+    final at = ordered.indexWhere((d) => (d.uuid ?? d.id) == focus.key);
+    final pin = at >= _shown && at >= _revealReach;
+
     _queryTimer?.cancel();
-    _queryController.clear();
+    if (pin) {
+      _queryController.text = target.id;
+    } else {
+      _queryController.clear();
+    }
     ref.read(docTabFilterProvider.notifier).state = DocTabFilter.all;
     _highlightTimer?.cancel();
     setState(() {
       _query = '';
       _highlightKey = focus.key;
-      _scrollPending = true;
+      if (pin) {
+        _pinnedId = target.id.toLowerCase();
+        _shown = kAccountingTablePageSize;
+      } else {
+        _pinnedId = null;
+        if (at >= _shown) {
+          _shown =
+              (at ~/ kAccountingTablePageSize + 1) * kAccountingTablePageSize;
+        }
+      }
     });
     _highlightTimer = Timer(_highlightFor, () {
       if (mounted) setState(() => _highlightKey = null);
     });
     _openBilling(BillingUiState(kind: widget.kind, preview: target));
+    // Scroll to it once it is built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final rowContext = _highlightRowKey.currentContext;
+      if (mounted && rowContext != null) {
+        Scrollable.ensureVisible(
+          rowContext,
+          alignment: 0.3,
+          duration: const Duration(milliseconds: 250),
+        );
+      }
+    });
   }
 
   @override
@@ -373,7 +417,10 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
     final tab = ref.watch(docTabFilterProvider);
     final currency = ref.watch(accountingCurrencyProvider);
     // Typed search first, so the chip counts describe what the search found.
-    final searched = _query.isEmpty
+    final pinnedId = _pinnedId;
+    final searched = pinnedId != null
+        ? _docs.where((d) => d.id.toLowerCase() == pinnedId).toList()
+        : _query.isEmpty
         ? _docs
         : _docs.where((d) => docMatchesQuery(d, _query)).toList();
     final counts = docTabCounts(searched);
@@ -383,27 +430,7 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
       list = sortDocuments(list, sortColumn, ascending: _sortAscending);
     }
 
-    // A search result may sit beyond the rows shown: widen the page to it,
-    // then scroll to it once it is built.
     final highlightKey = _highlightKey;
-    if (_scrollPending && highlightKey != null) {
-      final at = list.indexWhere((d) => (d.uuid ?? d.id) == highlightKey);
-      if (at >= _shown) {
-        _shown =
-            (at ~/ kAccountingTablePageSize + 1) * kAccountingTablePageSize;
-      }
-      _scrollPending = false;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final rowContext = _highlightRowKey.currentContext;
-        if (mounted && rowContext != null) {
-          Scrollable.ensureVisible(
-            rowContext,
-            alignment: 0.3,
-            duration: const Duration(milliseconds: 250),
-          );
-        }
-      });
-    }
 
     final outstanding = _docs
         .where(docIsOpen)

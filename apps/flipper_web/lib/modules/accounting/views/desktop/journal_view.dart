@@ -11,6 +11,7 @@ import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_page_header.dart';
 import 'package:flipper_web/modules/accounting/widgets/status_pill.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class AccountingJournalView extends ConsumerStatefulWidget {
@@ -29,13 +30,14 @@ class AccountingJournalView extends ConsumerStatefulWidget {
 }
 
 class _AccountingJournalViewState extends ConsumerState<AccountingJournalView> {
-  /// Rows are built lazily with no fixed height, so landing on a far entry
-  /// jumps to this estimate first, then fine-tunes once the row exists.
-  static const _estimatedHeaderHeight = 200.0;
-  static const _estimatedRowHeight = 84.0;
+  /// Rows are built lazily and wrap, so their height is unknown until built.
+  /// Landing on a far entry jumps by the height of the rows built so far, one
+  /// jump a frame, until the entry is built; this caps the jumps.
+  static const _maxScrollSteps = 12;
   static const _highlightFor = Duration(seconds: 3);
 
   final _scroll = ScrollController();
+  final _listKey = GlobalKey();
   final _highlightRowKey = GlobalKey();
   String? _highlightKey;
   bool _scrollPending = false;
@@ -83,27 +85,54 @@ class _AccountingJournalViewState extends ConsumerState<AccountingJournalView> {
   }
 
   void _scrollToHighlight(int index) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      final max = _scroll.position.maxScrollExtent;
-      final estimate =
-          (_estimatedHeaderHeight + index * _estimatedRowHeight - 160).clamp(
-            0.0,
-            max,
-          );
-      _scroll.jumpTo(estimate);
-      // The row is built near the viewport now: centre it exactly.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final rowContext = _highlightRowKey.currentContext;
-        if (mounted && rowContext != null) {
-          Scrollable.ensureVisible(
-            rowContext,
-            alignment: 0.3,
-            duration: const Duration(milliseconds: 200),
-          );
-        }
-      });
-    });
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _scrollStep(index, _maxScrollSteps),
+    );
+  }
+
+  /// One frame of landing on row [index]: centre it if it is built, otherwise
+  /// jump toward it by the average height of the rows that are built.
+  void _scrollStep(int index, int stepsLeft) {
+    if (!mounted || !_scroll.hasClients) return;
+    final rowContext = _highlightRowKey.currentContext;
+    if (rowContext != null) {
+      Scrollable.ensureVisible(
+        rowContext,
+        alignment: 0.3,
+        duration: const Duration(milliseconds: 200),
+      );
+      return;
+    }
+    final list = _listKey.currentContext?.findRenderObject();
+    if (stepsLeft <= 0 || list is! RenderSliverMultiBoxAdaptor) return;
+    final first = list.firstChild;
+    final last = list.lastChild;
+    if (first == null || last == null) return;
+    final firstIndex = list.indexOf(first);
+    final lastIndex = list.indexOf(last);
+    final top = list.childScrollOffset(first)!;
+    final bottom = list.childScrollOffset(last)! + last.size.height;
+    final rowHeight = (bottom - top) / (lastIndex - firstIndex + 1);
+    final viewport = RenderAbstractViewport.of(first);
+    // Scroll offset that puts the target's top at the top of the screen.
+    final double target;
+    if (index > lastIndex) {
+      final lastTop = viewport.getOffsetToReveal(last, 0).offset;
+      target = lastTop + last.size.height + (index - lastIndex - 1) * rowHeight;
+    } else {
+      final firstTop = viewport.getOffsetToReveal(first, 0).offset;
+      target = firstTop - (firstIndex - index) * rowHeight;
+    }
+    final position = _scroll.position;
+    _scroll.jumpTo(
+      (target - position.viewportDimension * 0.3).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      ),
+    );
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _scrollStep(index, stepsLeft - 1),
+    );
   }
 
   @override
@@ -282,6 +311,7 @@ class _AccountingJournalViewState extends ConsumerState<AccountingJournalView> {
               else
                 SliverAccountingCard(
                   sliver: SliverList.builder(
+                    key: _listKey,
                     itemCount: list.length,
                     itemBuilder: (context, i) {
                       final e = list[i];

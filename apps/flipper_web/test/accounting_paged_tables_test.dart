@@ -204,6 +204,74 @@ void main() {
       },
     );
 
+    testWidgets(
+      'a far result filters the table to its number instead of building every '
+      'row up to it',
+      (tester) async {
+        final docs = [for (var i = 0; i < 1200; i++) uniqueDoc(i)];
+        final container = await pumpList(tester, docs);
+
+        container
+            .read(accountingFocusProvider.notifier)
+            .state = AccountingFocus(
+          kind: AccountingSearchKind.invoice,
+          key: 'uuid-1100',
+        );
+        await tester.pump();
+        await tester.pump();
+
+        // Only the match's number, never the 1,101 rows above it.
+        final rows = tableRows(tester);
+        expect(rows.length, lessThanOrEqualTo(kAccountingTablePageSize));
+        expect(rows, hasLength(1));
+        expect(
+          find.descendant(
+            of: find.byType(DataTable),
+            matching: find.text('INV-1100'),
+          ),
+          findsOneWidget,
+        );
+        expect(rows.single.color, isNotNull);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller?.text,
+          'INV-1100',
+        );
+        expect(container.read(billingUiProvider)?.preview?.uuid, 'uuid-1100');
+        await tester.pump(const Duration(seconds: 4));
+
+        // Typing over it searches as usual; clearing it brings the page back.
+        await tester.enterText(find.byType(TextField), 'INV-110');
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tableRows(tester), hasLength(10));
+        await tester.enterText(find.byType(TextField), '');
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tableRows(tester), hasLength(kAccountingTablePageSize));
+      },
+    );
+
+    testWidgets('a result in a sorted table is found in the sorted order', (
+      tester,
+    ) async {
+      final container = await pumpList(tester, [
+        uniqueDoc(1, total: 300),
+        uniqueDoc(2, total: 100),
+      ]);
+      await tester.tap(find.text('Amount'));
+      await tester.pump();
+
+      container.read(accountingFocusProvider.notifier).state = AccountingFocus(
+        kind: AccountingSearchKind.invoice,
+        key: 'uuid-1',
+      );
+      await tester.pump();
+      await tester.pump();
+
+      final rows = tableRows(tester);
+      expect(rows[0].color, isNull);
+      expect(rows[1].color, isNotNull);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
     testWidgets('two documents with the same number: the right one is marked', (
       tester,
     ) async {
