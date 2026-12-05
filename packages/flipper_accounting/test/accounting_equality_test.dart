@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flipper_accounting/accounting_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -34,8 +36,10 @@ void main() {
     });
 
     test('a different length is a change', () {
-      expect(journalEntriesEqual([_entry()], [_entry(), _entry(id: 'JE-2')]),
-          isFalse);
+      expect(
+        journalEntriesEqual([_entry()], [_entry(), _entry(id: 'JE-2')]),
+        isFalse,
+      );
     });
 
     test('every entry field is compared', () {
@@ -124,6 +128,99 @@ void main() {
       expect(accountsEqual([acct()], [acct(name: 'Till')]), isFalse);
       expect(accountsEqual([acct()], [acct(note: 'n')]), isFalse);
       expect(accountsEqual([acct()], [acct(), acct()]), isFalse);
+    });
+  });
+
+  group('distinctUntilError', () {
+    bool sameInt(int a, int b) => a == b;
+
+    /// Every event [source] delivers, errors as `'error:<e>'` and the end as
+    /// `'done'`.
+    Future<List<Object>> events(Stream<int> source) {
+      final seen = <Object>[];
+      final done = Completer<List<Object>>();
+      source
+          .distinctUntilError(sameInt)
+          .listen(
+            seen.add,
+            onError: (Object e) => seen.add('error:$e'),
+            onDone: () {
+              seen.add('done');
+              done.complete(seen);
+            },
+          );
+      return done.future;
+    }
+
+    test('drops consecutive equal values', () async {
+      final c = StreamController<int>();
+      final result = events(c.stream);
+      for (final v in [1, 1, 2, 2, 2, 1]) {
+        c.add(v);
+      }
+      await c.close();
+      expect(await result, [1, 2, 1, 'done']);
+    });
+
+    test('a value equal to the one before an error is delivered', () async {
+      final c = StreamController<int>();
+      final result = events(c.stream);
+      c
+        ..add(1)
+        ..addError('boom')
+        ..add(1)
+        ..add(1);
+      await c.close();
+      // Plain distinct would give [1, 'error:boom', 'done'] and leave a
+      // provider stuck on the error.
+      expect(await result, [1, 'error:boom', 1, 'done']);
+    });
+
+    test('forwards errors with their stack trace', () async {
+      final c = StreamController<int>();
+      final trace = StackTrace.current;
+      final errors = <(Object, StackTrace)>[];
+      final done = Completer<void>();
+      c.stream
+          .distinctUntilError(sameInt)
+          .listen(
+            (_) {},
+            onError: (Object e, StackTrace s) => errors.add((e, s)),
+            onDone: done.complete,
+          );
+      c
+        ..addError('a', trace)
+        ..addError('b', trace);
+      await c.close();
+      await done.future;
+      expect(errors.map((e) => e.$1), ['a', 'b']);
+      expect(errors.every((e) => identical(e.$2, trace)), isTrue);
+    });
+
+    test('cancelling the result cancels the source', () async {
+      var cancelled = false;
+      final c = StreamController<int>(onCancel: () => cancelled = true);
+      final sub = c.stream.distinctUntilError(sameInt).listen((_) {});
+      c.add(1);
+      await sub.cancel();
+      expect(cancelled, isTrue);
+    });
+
+    test('each listener of a broadcast stream starts fresh', () async {
+      final c = StreamController<int>.broadcast();
+      final out = c.stream.distinctUntilError(sameInt);
+      final first = <int>[];
+      final second = <int>[];
+      out.listen(first.add);
+      c.add(1);
+      await Future<void>.delayed(Duration.zero);
+      out.listen(second.add);
+      c
+        ..add(1)
+        ..add(2);
+      await c.close();
+      expect(first, [1, 2]);
+      expect(second, [1, 2]);
     });
   });
 }

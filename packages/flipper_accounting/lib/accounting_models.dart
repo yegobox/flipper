@@ -1,3 +1,5 @@
+import 'dart:async';
+
 enum AccountType { asset, liability, equity, income, expense }
 
 enum AccountNormal { debit, credit }
@@ -338,4 +340,44 @@ bool accountsEqual(List<Account> a, List<Account> b) {
     }
   }
   return true;
+}
+
+extension DistinctUntilErrorStream<T> on Stream<T> {
+  /// Like [Stream.distinct], but an error resets it.
+  ///
+  /// [Stream.distinct] keeps its last data event across an error, so a
+  /// recovery equal to the data before the error was dropped and a provider
+  /// built on the stream stayed in its error state. Here the first data event
+  /// after an error is always delivered; errors pass through unchanged.
+  Stream<T> distinctUntilError(bool Function(T previous, T next) equals) =>
+      Stream<T>.eventTransformed(
+        this,
+        (sink) => _DistinctUntilErrorSink<T>(sink, equals),
+      );
+}
+
+class _DistinctUntilErrorSink<T> implements EventSink<T> {
+  _DistinctUntilErrorSink(this._out, this._equals);
+
+  final EventSink<T> _out;
+  final bool Function(T previous, T next) _equals;
+  bool _hasPrevious = false;
+  late T _previous;
+
+  @override
+  void add(T event) {
+    if (_hasPrevious && _equals(_previous, event)) return;
+    _hasPrevious = true;
+    _previous = event;
+    _out.add(event);
+  }
+
+  @override
+  void addError(Object error, [StackTrace? stackTrace]) {
+    _hasPrevious = false;
+    _out.addError(error, stackTrace);
+  }
+
+  @override
+  void close() => _out.close();
 }
