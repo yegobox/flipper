@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ditto_live/ditto_live.dart';
+import 'package:flipper_models/perf/perf_track.dart';
 import 'package:flipper_models/sync/ditto_observer_utils.dart';
 import 'package:flipper_models/sync/dql_for_sync_subscription.dart';
 import 'package:flipper_web/core/utils/ditto_singleton.dart';
@@ -8,9 +9,15 @@ import 'package:flutter/foundation.dart';
 
 final Set<String> _accountingSubscriptionKeys = {};
 
+/// Bumped by [resetAccountingCloudSubscriptionKeys]. A registration loop
+/// that started under an older generation stops: its business or branch is
+/// no longer the one open.
+var _accountingSubscriptionGeneration = 0;
+
 /// Clears dedupe cache so the next bootstrap re-registers cloud subscriptions.
 void resetAccountingCloudSubscriptionKeys() {
   _accountingSubscriptionKeys.clear();
+  _accountingSubscriptionGeneration++;
   debugPrint('[Accounting] cloud subscription keys cleared');
 }
 
@@ -18,6 +25,19 @@ void resetAccountingCloudSubscriptionKeys() {
 /// refresh registers the same query again). A business switch cancels them,
 /// so the previous business's lines stop syncing.
 ({String key, List<dynamic> subscriptions})? _journalLinesSubscription;
+
+/// Pause after each registration. `registerSubscription` is a synchronous
+/// UI-thread call that can block while Ditto ingests, so thirteen of them
+/// back to back froze Windows on a first Books visit; yielding between them
+/// lets frames and input through.
+@visibleForTesting
+Duration accountingSubscriptionPace = const Duration(milliseconds: 40);
+
+/// How long to wait before the journal-line eviction scan. It is a full scan
+/// of `journal_lines` that competes with the first sync for Ditto, so it must
+/// not run while Books is opening. Zero runs it inline (tests).
+@visibleForTesting
+Duration accountingEvictionDelay = const Duration(seconds: 45);
 
 /// Cloud pull subscriptions for GL + POS collections (mirrors
 /// [ensureBranchCatalogCloudSubscriptions] for catalog data).
@@ -34,21 +54,41 @@ Future<void> ensureAccountingCloudSubscriptions({
 }) async {
   if (businessId.isEmpty) return;
 
+  // Registrations pause between each other, so a business or branch switch
+  // can land mid-loop. Its reset bumps the generation, and this loop stops
+  // rather than subscribe the old scope's remaining collections (or let the
+  // old journal_lines replace the new one's).
+  final generation = _accountingSubscriptionGeneration;
+  bool superseded() => generation != _accountingSubscriptionGeneration;
+
   for (final entry in accountingCloudSubscriptionSpecs(
     businessId: businessId,
     branchId: branchId,
   )) {
+    if (superseded()) return _stopSuperseded(businessId);
     if (!_accountingSubscriptionKeys.add(entry.key)) continue;
     try {
       final prepared = prepareDqlSyncSubscription(entry.sql, entry.args);
-      final subscription = ditto.sync.registerSubscription(
-        prepared.dql,
-        arguments: prepared.arguments,
+      // Timed, so a registration that blocks the UI thread is named in the
+      // stall trail (`ui_stall` telemetry, perf.log) instead of just freezing.
+      final subscription = await PerfTrack.track(
+        'books.subscribe:${entry.key.split('|').first}',
+        () async => ditto.sync.registerSubscription(
+          prepared.dql,
+          arguments: prepared.arguments,
+        ),
       );
+      // The switch landed while this one registered: undo it.
+      if (superseded()) {
+        _cancelQuietly(subscription, entry.key);
+        return _stopSuperseded(businessId);
+      }
       debugPrint('[Accounting] cloud subscription registered ${entry.key}');
       if (entry.key.startsWith('journal_lines|')) {
         _replaceJournalLinesSubscription(entry.key, subscription);
       }
+      // Let the UI isolate draw and take input before the next one.
+      await Future<void>.delayed(accountingSubscriptionPace);
     } catch (e, st) {
       _accountingSubscriptionKeys.remove(entry.key);
       debugPrint(
@@ -59,11 +99,52 @@ Future<void> ensureAccountingCloudSubscriptions({
     }
   }
 
-  await evictOtherBusinessesJournalLines(
-    ditto: ditto,
-    businessId: businessId,
-    userId: userId ?? DittoSingleton.persistenceUserId,
+  final evictUser = userId ?? DittoSingleton.persistenceUserId;
+  if (accountingEvictionDelay == Duration.zero) {
+    await evictOtherBusinessesJournalLines(
+      ditto: ditto,
+      businessId: businessId,
+      userId: evictUser,
+      isCurrent: () => !superseded(),
+    );
+    return;
+  }
+  // Off the open path: bootstrap must not wait for, or compete with, a scan.
+  unawaited(
+    Future<void>.delayed(accountingEvictionDelay, () async {
+      // A switch during the delay: this business's keep-set may leave out
+      // the new one (a stale user_access), and EVICT would drop its lines,
+      // unsynced ones included. The new business's own bootstrap evicts.
+      if (superseded()) return _skipSupersededEviction(businessId);
+      try {
+        await evictOtherBusinessesJournalLines(
+          ditto: ditto,
+          businessId: businessId,
+          userId: evictUser,
+          isCurrent: () => !superseded(),
+        );
+      } catch (e) {
+        debugPrint('[Accounting] deferred journal line eviction failed: $e');
+      }
+    }),
   );
+}
+
+void _stopSuperseded(String businessId) => debugPrint(
+  '[Accounting] cloud subscriptions for $businessId superseded by a switch',
+);
+
+void _skipSupersededEviction(String businessId) => debugPrint(
+  '[Accounting] journal line eviction for $businessId dropped: '
+  'a business or branch switch superseded it',
+);
+
+void _cancelQuietly(dynamic subscription, String key) {
+  try {
+    subscription.cancel();
+  } catch (e) {
+    debugPrint('[Accounting] cloud subscription cancel failed $key: $e');
+  }
 }
 
 void _replaceJournalLinesSubscription(String key, dynamic subscription) {
@@ -236,7 +317,9 @@ Future<Set<String>?> _userBusinessIds(dynamic ditto, String? userId) async {
 
 /// Runs once per business per process; the scoped subscription keeps the
 /// evicted lines from coming back. Evicts nothing while [userId]'s
-/// businesses are unknown.
+/// businesses are unknown, or when [isCurrent] says [businessId] is no
+/// longer the one open (checked after the `user_access` read, so a switch
+/// that lands during it also skips, and a later run can still evict).
 ///
 /// [ditto] is a [Ditto], `dynamic` for tests (see
 /// [ensureAccountingCloudSubscriptions]).
@@ -244,6 +327,7 @@ Future<void> evictOtherBusinessesJournalLines({
   required dynamic ditto,
   required String businessId,
   required String? userId,
+  bool Function()? isCurrent,
 }) async {
   if (businessId.isEmpty || _journalLinesEvictedFor.contains(businessId)) {
     return;
@@ -255,6 +339,9 @@ Future<void> evictOtherBusinessesJournalLines({
       'the user\'s businesses are unknown',
     );
     return;
+  }
+  if (isCurrent != null && !isCurrent()) {
+    return _skipSupersededEviction(businessId);
   }
   if (!_journalLinesEvictedFor.add(businessId)) return;
   keep.add(businessId);
@@ -278,8 +365,11 @@ Future<void> evictOtherBusinessesJournalLines({
 ///
 /// Books gates the shell on COA presence — journals and transactions can stream
 /// in after the shell is visible.
+///
+/// [ditto] is a [Ditto], `dynamic` for tests (see
+/// [ensureAccountingCloudSubscriptions]).
 Future<bool> waitForChartOfAccountsReplication({
-  required Ditto ditto,
+  required dynamic ditto,
   required String businessId,
   Duration? timeout,
 }) async {

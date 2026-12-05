@@ -281,6 +281,8 @@ mixin StockMixin implements StockInterface {
     String? orderNote,
     String? financingId,
     String? requestId,
+    String? mainBranchName,
+    String? subBranchName,
   }) async {
     throw UnimplementedError();
   }

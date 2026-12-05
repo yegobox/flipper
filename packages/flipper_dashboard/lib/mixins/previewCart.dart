@@ -487,6 +487,7 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
           .createStockRequest(
             items,
             mainBranchId: supplier.id,
+            mainBranchName: supplier.name,
             subBranchId: ProxyService.box.getBranchId()!,
             deliveryNote: deliveryNote,
             orderNote: null,

@@ -63,6 +63,7 @@ class SupabaseAccountingRepository implements AccountingRepository {
     required String branchId,
     DateTime? startDate,
     DateTime? endDate,
+    bool openBalancesOnly = false,
   }) {
     return _client
         .from(_txTable)
@@ -71,6 +72,7 @@ class SupabaseAccountingRepository implements AccountingRepository {
         .map((rows) {
           return rows.cast<Map<String, dynamic>>().where((r) {
             if (!isAccountingRecognizedTransaction(r)) return false;
+            if (openBalancesOnly && !isOpenAccountingBalance(r)) return false;
             final sub = (r['sub_total'] as num? ?? 0);
             if (sub <= 0) return false;
             if (startDate != null) {
