@@ -114,6 +114,23 @@ int _rowsBuilt() => find.textContaining('Sale · ').evaluate().length;
 ProviderContainer _container(WidgetTester tester, Type view) =>
     ProviderScope.containerOf(tester.element(find.byType(view)));
 
+/// A posting or entry row tinted as a search result.
+Finder _tinted(String memo) => find.ancestor(
+  of: find.text(memo),
+  matching: find.byWidgetPredicate(
+    (w) => w is Container && w.color == AccountingTokens.accentTint,
+  ),
+);
+
+/// [row] lies inside the list's viewport. A lazy list also builds rows in its
+/// cache extent, off screen, so finding the widget alone proves nothing.
+void _expectOnScreen(WidgetTester tester, Finder row) {
+  final viewport = tester.getRect(find.byType(Scrollable).first);
+  final rect = tester.getRect(row);
+  expect(rect.top, greaterThanOrEqualTo(viewport.top));
+  expect(rect.bottom, lessThanOrEqualTo(viewport.bottom));
+}
+
 void main() {
   group('General ledger', () {
     testWidgets('builds only the rows on screen', (tester) async {
@@ -521,8 +538,11 @@ void main() {
 
       expect(container.read(accountingFocusProvider), isNull);
       expect(find.text('Sale · 1500'), findsOneWidget);
+      _expectOnScreen(tester, find.text('Sale · 1500'));
+      expect(_tinted('Sale · 1500'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pump(const Duration(seconds: 4));
+      expect(_tinted('Sale · 1500'), findsNothing);
     });
 
     testWidgets('the ledger leaves an entry for another account alone', (
@@ -572,12 +592,6 @@ void main() {
         ],
       );
       final container = _container(tester, AccountingGeneralLedgerView);
-      Finder tinted(String memo) => find.ancestor(
-        of: find.text(memo),
-        matching: find.byWidgetPredicate(
-          (w) => w is Container && w.color == AccountingTokens.accentTint,
-        ),
-      );
 
       container
           .read(accountingFocusProvider.notifier)
@@ -590,10 +604,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(container.read(accountingFocusProvider), isNull);
-      expect(tinted('Second · rent'), findsOneWidget);
-      expect(tinted('First · rent'), findsNothing);
+      expect(_tinted('Second · rent'), findsOneWidget);
+      _expectOnScreen(tester, find.text('Second · rent'));
+      expect(_tinted('First · rent'), findsNothing);
       await tester.pump(const Duration(seconds: 4));
-      expect(tinted('Second · rent'), findsNothing);
+      expect(_tinted('Second · rent'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -677,6 +692,8 @@ void main() {
       expect(container.read(journalSourceFilterProvider), isNull);
       expect(container.read(accountingFocusProvider), isNull);
       expect(find.text('Sale · 500'), findsOneWidget);
+      _expectOnScreen(tester, find.text('Sale · 500'));
+      expect(_tinted('Sale · 500'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pump(const Duration(seconds: 4));
     });

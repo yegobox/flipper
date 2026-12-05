@@ -71,6 +71,37 @@ int _tintedRows(WidgetTester tester) => tester
     )
     .length;
 
+/// The name in the one tinted data row.
+String? _tintedName(WidgetTester tester) {
+  final row = tester
+      .widget<Table>(find.byType(Table))
+      .children
+      .singleWhere(
+        (r) =>
+            r.decoration is BoxDecoration &&
+            (r.decoration! as BoxDecoration).color ==
+                AccountingTokens.accentTint,
+      );
+  for (final cell in row.children) {
+    final names = find
+        .descendant(
+          of: find.byWidget(cell),
+          matching: find.textContaining(RegExp(r'^(Customer|Vendor) \d+$')),
+        )
+        .evaluate();
+    if (names.isNotEmpty) return (names.first.widget as Text).data;
+  }
+  return null;
+}
+
+/// [row] lies inside the page's viewport, not merely built.
+void _expectOnScreen(WidgetTester tester, Finder row) {
+  final viewport = tester.getRect(find.byType(Scrollable).first);
+  final rect = tester.getRect(row);
+  expect(rect.top, greaterThanOrEqualTo(viewport.top));
+  expect(rect.bottom, lessThanOrEqualTo(viewport.bottom));
+}
+
 void main() {
   testWidgets('a customer result clears the table search, widens the page, '
       'scrolls to and tints the row, and opens it', (tester) async {
@@ -95,10 +126,9 @@ void main() {
     );
     expect(container.read(contactsUiProvider)?.detailContact?.uuid, last.uuid);
     expect(container.read(contactsUiProvider)?.isCustomer, isTrue);
-    final rect = tester.getRect(find.text(last.name));
-    expect(rect.top, greaterThanOrEqualTo(0));
-    expect(rect.bottom, lessThanOrEqualTo(900));
+    _expectOnScreen(tester, find.text(last.name));
     expect(_tintedRows(tester), 1);
+    expect(_tintedName(tester), last.name);
 
     await tester.pump(const Duration(seconds: 4));
     expect(_tintedRows(tester), 0);
@@ -121,7 +151,9 @@ void main() {
     expect(container.read(accountingFocusProvider), isNull);
     expect(container.read(contactsUiProvider)?.detailContact?.name, 'Vendor 1');
     expect(container.read(contactsUiProvider)?.isCustomer, isFalse);
+    _expectOnScreen(tester, find.text('Vendor 1'));
     expect(_tintedRows(tester), 1);
+    expect(_tintedName(tester), 'Vendor 1');
     await tester.pump(const Duration(seconds: 4));
   });
 
