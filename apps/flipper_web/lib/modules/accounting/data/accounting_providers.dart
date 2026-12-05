@@ -249,7 +249,7 @@ final accountingLedgerRepositoryProvider = Provider<AccountingLedgerRepository>(
   },
 );
 
-Completer<void>? _accountingBootstrapInFlight;
+Completer<bool>? _accountingBootstrapInFlight;
 
 /// The scope ([_accountingBootstrapScope]) [_accountingBootstrapInFlight]
 /// bootstraps. A run for another scope never shares its future.
@@ -396,10 +396,14 @@ Future<void> coaFallbackSeedInContainer(
 
 /// Ditto subscriptions + COA replication wait. Uses [ref.read] only — safe to call from
 /// providers without triggering same-frame rebuild loops.
-Future<void> runAccountingPostSyncBootstrap(Ref ref) async {
+///
+/// True once the chart is settled: it replicated, or this run seeded it after
+/// the poll timed out. The caller seeds only when this is false, which is
+/// never before the poll is over.
+Future<bool> runAccountingPostSyncBootstrap(Ref ref) async {
   if (ref.read(accountingBackendStrategyProvider) !=
       AccountingBackendStrategy.ditto) {
-    return;
+    return false;
   }
 
   final businessId = ref.read(accountingBusinessIdProvider);
@@ -413,16 +417,20 @@ Future<void> runAccountingPostSyncBootstrap(Ref ref) async {
     return inFlight.future;
   }
 
-  final completer = Completer<void>();
+  final completer = Completer<bool>();
   _accountingBootstrapInFlight = completer;
   _accountingBootstrapInFlightScope = scope;
 
+  var settled = false;
   try {
-    if (businessId.isEmpty) return;
+    if (businessId.isEmpty) return false;
 
     _ensureAccountingBootstrapScope(businessId, branchId);
     final instance = accountingBootstrapDitto(ref);
-    if (instance == null) return;
+    if (instance == null) return false;
+    // Read now: a rebuild during the wait unmounts [ref], and the server
+    // call below still runs.
+    final bootstrapService = ref.read(accountingBootstrapServiceProvider);
 
     // Paint the first Books frame before any synchronous Ditto call.
     if (accountingFirstFrameYield > Duration.zero) {
@@ -434,19 +442,18 @@ Future<void> runAccountingPostSyncBootstrap(Ref ref) async {
     // subscriptions are process-wide, deduped by key, and need no [ref].
     // Not for a scope switched away from during the wait: that switch
     // cleared the keys, and its own run subscribes for the new scope.
-    if (_accountingBootstrapScopeKey != scope) return;
+    if (_accountingBootstrapScopeKey != scope) return false;
     await ensureAccountingCloudSubscriptions(
       ditto: instance,
       businessId: businessId,
       branchId: branchId.isEmpty ? null : branchId,
     );
 
-    // The rest reads providers, which a rebuilt [ref] can no longer do.
-    if (!ref.mounted) return;
-
+    // The server call and the COA poll need no [ref], so they run even if a
+    // rebuild unmounted it: the run sharing this future must not seed a
+    // chart that is still replicating.
     try {
-      await ref
-          .read(accountingBootstrapServiceProvider)
+      await bootstrapService
           .ensureBusinessReady(businessId)
           .timeout(
             const Duration(seconds: 2),
@@ -470,6 +477,11 @@ Future<void> runAccountingPostSyncBootstrap(Ref ref) async {
       ditto: instance,
       businessId: businessId,
     );
+    settled = coaReady;
+
+    // Seeding and refreshing need a live [ref]. A rebuilt provider seeds
+    // itself if the chart did not arrive (see the return value).
+    if (!ref.mounted) return coaReady;
 
     if (!coaReady) {
       debugPrint(
@@ -491,11 +503,12 @@ Future<void> runAccountingPostSyncBootstrap(Ref ref) async {
 
     invalidateAccountingDataStreams(ref);
     debugPrint('[Accounting] post-sync bootstrap complete');
+    return settled = true;
   } catch (e, st) {
     if (!completer.isCompleted) completer.completeError(e, st);
     rethrow;
   } finally {
-    if (!completer.isCompleted) completer.complete();
+    if (!completer.isCompleted) completer.complete(settled);
     if (identical(_accountingBootstrapInFlight, completer)) {
       _accountingBootstrapInFlight = null;
     }
@@ -556,9 +569,11 @@ Future<void> _bootstrapAccountingCoa(Ref ref) async {
       }
     }
     try {
-      await runAccountingPostSyncBootstrap(ref);
+      final settled = await runAccountingPostSyncBootstrap(ref);
       final coaCount = ref.read(accountingCoaProvider).length;
-      if (coaCount == 0) {
+      // Not when the chart replicated but the stream has yet to emit it: a
+      // seed then writes default rows over the business's own accounts.
+      if (!settled && coaCount == 0) {
         debugPrint(
           '[Accounting] COA stream still empty after bootstrap — retrying fallback',
         );

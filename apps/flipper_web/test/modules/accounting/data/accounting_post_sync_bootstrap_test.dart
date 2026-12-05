@@ -1,5 +1,6 @@
 // runAccountingPostSyncBootstrap against a fake Ditto: the first-frame wait,
-// a rebuild or a scope switch during it, and the bootstrap's capped retry.
+// a rebuild or a scope switch during it, the fallback seed that must wait
+// for the COA poll, and the bootstrap's capped retry.
 import 'dart:async';
 
 import 'package:flipper_web/core/ditto/accounting_cloud_sync.dart';
@@ -14,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../../helpers/accounting_unit_test_overrides.dart';
 import '../../../helpers/fake_accounting_ledger_repository.dart';
+import '../../../helpers/fake_accounting_repository.dart';
 
 // Ditto, Sync and Store are final classes; the bootstrap takes the handle as
 // `dynamic` (accountingBootstrapDitto), so these stand in for them.
@@ -29,12 +31,14 @@ class _Result {
 }
 
 class _Store {
+  /// Whether the chart of accounts has replicated yet.
+  var coaArrived = true;
+
   Future<_Result> execute(
     String dql, {
     Map<String, dynamic> arguments = const {},
   }) async {
-    // The chart of accounts has replicated.
-    if (dql.contains('FROM chart_of_accounts')) {
+    if (coaArrived && dql.contains('FROM chart_of_accounts')) {
       return _Result([
         _Item({'_id': 'coa-1'}),
       ]);
@@ -201,6 +205,78 @@ void main() {
     expect(logs.where((m) => m.contains('delayed stream refresh')), isEmpty);
   });
 
+  group('the Books bootstrap provider', () {
+    late _SeedLog ledger;
+    late ProviderContainer books;
+
+    setUp(() {
+      ledger = _SeedLog();
+      books = ProviderContainer(
+        overrides: [
+          accountingBackendStrategyProvider.overrideWithValue(
+            AccountingBackendStrategy.ditto,
+          ),
+          dittoReadyProvider.overrideWith((ref) => true),
+          selectedBusinessRestoreProvider.overrideWith((ref) async {}),
+          accountingBusinessIdProvider.overrideWithValue(_business),
+          accountingBranchIdProvider.overrideWithValue(_branch),
+          accountingBootstrapServiceProvider.overrideWithValue(_Bootstrap()),
+          // The chart stream stays empty, as on a new till before the
+          // stream catches up with the store.
+          accountingLedgerRepositoryProvider.overrideWithValue(ledger),
+          accountingRepositoryProvider.overrideWithValue(
+            FakeAccountingRepository(),
+          ),
+        ],
+      );
+      books.listen(accountingCoaBootstrapProvider, (_, _) {});
+    });
+
+    tearDown(() => books.dispose());
+
+    test('a rebuild during the first-frame wait never seeds before the '
+        'COA poll is over', () async {
+      ditto.store.coaArrived = false;
+      unawaited(books.read(accountingCoaBootstrapProvider.future));
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      // What DittoBootstrap does once Ditto starts on a first open.
+      books.invalidate(accountingCoaBootstrapProvider);
+      final rebuilt = books.read(accountingCoaBootstrapProvider.future);
+
+      // Subscribed, and well into the poll: no default chart written.
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      expect(ditto.sync.registered, hasLength(specCount(_business)));
+      expect(ledger.seeds, isEmpty);
+
+      // The business's own chart arrives: still never seeded over.
+      ditto.store.coaArrived = true;
+      await rebuilt.timeout(const Duration(seconds: 5));
+      expect(ledger.seeds, isEmpty);
+    });
+
+    test('an unsettled chart still gets the fallback seed', () async {
+      // No Ditto handle: the bootstrap settles nothing, and the stream is
+      // empty, so the provider seeds as before.
+      accountingBootstrapDitto = (_) => null;
+      await books
+          .read(accountingCoaBootstrapProvider.future)
+          .timeout(const Duration(seconds: 5));
+      expect(ledger.seeds, [_business]);
+    });
+
+    test('a chart that arrives during the poll is never seeded over', () async {
+      ditto.store.coaArrived = false;
+      final done = books.read(accountingCoaBootstrapProvider.future);
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      ditto.store.coaArrived = true;
+
+      await done.timeout(const Duration(seconds: 5));
+      // Settled by replication, though the chart stream is still empty.
+      expect(books.read(accountingCoaProvider), isEmpty);
+      expect(ledger.seeds, isEmpty);
+    });
+  });
+
   group('bootstrap retry', () {
     test('is capped at three, backing off', () {
       final error = StateError('ditto busy');
@@ -247,4 +323,13 @@ class _FlakyLedger extends FakeAccountingLedgerRepository {
 
   @override
   Future<void> ensureSeeded({required String businessId}) async => onSeed();
+}
+
+class _SeedLog extends FakeAccountingLedgerRepository {
+  /// The businesses a fallback seed wrote default charts for.
+  final seeds = <String>[];
+
+  @override
+  Future<void> ensureSeeded({required String businessId}) async =>
+      seeds.add(businessId);
 }
