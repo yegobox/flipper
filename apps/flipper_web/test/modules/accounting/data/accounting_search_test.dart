@@ -45,7 +45,94 @@ List<AccountingSearchResult> _search(
   bills: bills,
 );
 
+AccountingContact _contact(String id, String name, {String phone = ''}) =>
+    AccountingContact(
+      id: id,
+      name: name,
+      contact: '',
+      phone: phone,
+      email: '',
+      tin: '',
+      since: '',
+      terms: '',
+      balance: 0,
+      uuid: 'u-$id',
+    );
+
 void main() {
+  test('finds customers and suppliers when given them', () {
+    final r = searchAccounting(
+      'mari',
+      journal: const [],
+      accounts: const [],
+      invoices: const [],
+      bills: const [],
+      customers: [_contact('C-1', 'Mariko', phone: '0788')],
+      suppliers: [_contact('S-1', 'Marie Ltd')],
+    );
+    expect(r.map((e) => e.kind), [
+      AccountingSearchKind.customer,
+      AccountingSearchKind.supplier,
+    ]);
+    expect(r.first.rowKey, 'u-C-1');
+    expect(r.first.subtitle, 'Customer · 0788');
+  });
+
+  test('finds contacts by contact person, email, phone or TIN', () {
+    AccountingContact person(
+      String id, {
+      String contact = '',
+      String email = '',
+      String phone = '',
+      String tin = '',
+    }) => AccountingContact(
+      id: id,
+      name: 'Person $id',
+      contact: contact,
+      phone: phone,
+      email: email,
+      tin: tin,
+      since: '',
+      terms: '',
+      balance: 0,
+    );
+    List<AccountingSearchResult> find(String q) => searchAccounting(
+      q,
+      journal: const [],
+      accounts: const [],
+      invoices: const [],
+      bills: const [],
+      customers: [
+        person('1', contact: 'Aline Uwase'),
+        person('2', email: 'books@kivu.rw'),
+        person('3', phone: '0788123'),
+        person('4', tin: '101202303'),
+      ],
+    );
+
+    final byContact = find('aline').single;
+    expect(byContact.key, '1');
+    // No uuid: the row is found by its id.
+    expect(byContact.rowKey, '1');
+    expect(byContact.subtitle, 'Customer');
+    expect(find('kivu').single.subtitle, 'Customer · books@kivu.rw');
+    expect(find('0788123').single.subtitle, 'Customer · 0788123');
+    expect(find('101202').single.key, '4');
+  });
+
+  test('caps contacts per kind', () {
+    final r = searchAccounting(
+      'shop',
+      journal: const [],
+      accounts: const [],
+      invoices: const [],
+      bills: const [],
+      suppliers: [for (var i = 0; i < 20; i++) _contact('S-$i', 'Shop $i')],
+      perKind: 3,
+    );
+    expect(r.map((e) => e.kind), List.filled(3, AccountingSearchKind.supplier));
+  });
+
   test('empty and one-character queries return nothing', () {
     final journal = [_entry(1)];
     expect(_search('', journal: journal), isEmpty);

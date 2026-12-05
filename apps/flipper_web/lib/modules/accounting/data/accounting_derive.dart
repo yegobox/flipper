@@ -182,7 +182,16 @@ List<GlPosting> generalLedgerPostings(
   // Journal streams emit newest-first; a running balance must be accumulated
   // oldest-first so the last row lands on the closing balance.
   final postings =
-      <({String date, String jeId, String memo, int debit, int credit})>[];
+      <
+        ({
+          String date,
+          String jeId,
+          String? jeUuid,
+          String memo,
+          int debit,
+          int credit,
+        })
+      >[];
   for (final e in journal.reversed) {
     if (e.status != JournalStatus.posted) continue;
     for (final line in e.lines) {
@@ -190,6 +199,7 @@ List<GlPosting> generalLedgerPostings(
       postings.add((
         date: e.date,
         jeId: e.id,
+        jeUuid: e.uuid,
         memo: e.memo,
         debit: line.dr,
         credit: line.cr,
@@ -220,6 +230,7 @@ List<GlPosting> generalLedgerPostings(
       GlPosting(
         date: p.date,
         jeId: p.jeId,
+        jeUuid: p.jeUuid,
         memo: p.memo,
         debit: p.debit,
         credit: p.credit,

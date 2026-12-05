@@ -276,10 +276,18 @@ class GlPosting {
     required this.debit,
     required this.credit,
     required this.balance,
+    this.jeUuid,
   });
 
   final String date;
+
+  /// The entry's number, as shown. Not unique: posted documents number
+  /// entries by the clock.
   final String jeId;
+
+  /// The entry's unique id, when it has one. Identify an entry by
+  /// `jeUuid ?? jeId`, as search does.
+  final String? jeUuid;
   final String memo;
   final int debit;
   final int credit;
