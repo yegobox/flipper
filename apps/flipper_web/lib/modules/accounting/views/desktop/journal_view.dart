@@ -9,6 +9,7 @@ import 'package:flipper_web/modules/accounting/data/accounting_search_providers.
 import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
 import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_page_header.dart';
+import 'package:flipper_web/modules/accounting/widgets/lazy_row_scroller.dart';
 import 'package:flipper_web/modules/accounting/widgets/status_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,14 +30,17 @@ class AccountingJournalView extends ConsumerStatefulWidget {
 }
 
 class _AccountingJournalViewState extends ConsumerState<AccountingJournalView> {
-  /// Rows are built lazily with no fixed height, so landing on a far entry
-  /// jumps to this estimate first, then fine-tunes once the row exists.
-  static const _estimatedHeaderHeight = 200.0;
-  static const _estimatedRowHeight = 84.0;
   static const _highlightFor = Duration(seconds: 3);
 
   final _scroll = ScrollController();
   final _highlightRowKey = GlobalKey();
+  late final _scroller = LazyRowScroller(
+    controller: _scroll,
+    rowKey: _highlightRowKey,
+    headerHeight: 200,
+    firstGuessRowHeight: 84,
+    isAlive: () => mounted,
+  );
   String? _highlightKey;
   bool _scrollPending = false;
   Timer? _highlightTimer;
@@ -82,30 +86,6 @@ class _AccountingJournalViewState extends ConsumerState<AccountingJournalView> {
     });
   }
 
-  void _scrollToHighlight(int index) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      final max = _scroll.position.maxScrollExtent;
-      final estimate =
-          (_estimatedHeaderHeight + index * _estimatedRowHeight - 160).clamp(
-            0.0,
-            max,
-          );
-      _scroll.jumpTo(estimate);
-      // The row is built near the viewport now: centre it exactly.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final rowContext = _highlightRowKey.currentContext;
-        if (mounted && rowContext != null) {
-          Scrollable.ensureVisible(
-            rowContext,
-            alignment: 0.3,
-            duration: const Duration(milliseconds: 200),
-          );
-        }
-      });
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     ref.listen<AccountingFocus?>(accountingFocusProvider, (_, next) {
@@ -141,7 +121,7 @@ class _AccountingJournalViewState extends ConsumerState<AccountingJournalView> {
     if (_scrollPending && highlightKey != null) {
       _scrollPending = false;
       final at = list.indexWhere((e) => (e.uuid ?? e.id) == highlightKey);
-      if (at >= 0) _scrollToHighlight(at);
+      if (at >= 0) _scroller.scrollTo(at);
     }
 
     // A busy business has thousands of entries a month: build only the rows
@@ -284,6 +264,7 @@ class _AccountingJournalViewState extends ConsumerState<AccountingJournalView> {
                   sliver: SliverList.builder(
                     itemCount: list.length,
                     itemBuilder: (context, i) {
+                      _scroller.lastBuilt = i;
                       final e = list[i];
                       final isTarget = (e.uuid ?? e.id) == highlightKey;
                       return _JournalRow(

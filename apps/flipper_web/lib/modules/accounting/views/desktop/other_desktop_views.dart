@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flipper_accounting/liquid_accounts.dart'
     show
@@ -12,6 +14,8 @@ import 'package:flipper_web/modules/accounting/data/bank_rec_matching.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_derive.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_search.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_search_providers.dart';
 import 'package:flipper_web/modules/accounting/data/services/bank_balance_service.dart';
 import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
 import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
@@ -24,6 +28,7 @@ import 'package:flipper_web/modules/accounting/widgets/accounting_toast.dart';
 import 'package:flipper_web/modules/accounting/widgets/money_accounts_breakdown.dart';
 import 'package:flipper_web/modules/accounting/widgets/sms_balance_check_card.dart';
 import 'package:flipper_web/modules/accounting/widgets/create_account_modal.dart';
+import 'package:flipper_web/modules/accounting/widgets/lazy_row_scroller.dart';
 import 'package:flipper_web/modules/accounting/widgets/status_pill.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -31,11 +36,77 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
-class AccountingGeneralLedgerView extends ConsumerWidget {
+class AccountingGeneralLedgerView extends ConsumerStatefulWidget {
   const AccountingGeneralLedgerView({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AccountingGeneralLedgerView> createState() =>
+      _AccountingGeneralLedgerViewState();
+}
+
+class _AccountingGeneralLedgerViewState
+    extends ConsumerState<AccountingGeneralLedgerView> {
+  final _scroll = ScrollController();
+  final _highlightRowKey = GlobalKey();
+  late final _scroller = LazyRowScroller(
+    controller: _scroll,
+    rowKey: _highlightRowKey,
+    headerHeight: 260,
+    firstGuessRowHeight: 46,
+    isAlive: () => mounted,
+  );
+
+  /// Entry number whose postings are tinted (a search result for it).
+  String? _highlightJeId;
+  bool _scrollPending = false;
+  Timer? _highlightTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    // Search kept the ledger open: the request is already waiting.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _takeFocus(ref.read(accountingFocusProvider));
+    });
+  }
+
+  @override
+  void dispose() {
+    _highlightTimer?.cancel();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Takes a journal-entry result only when the entry has a posting on the
+  /// open account. Otherwise it is left for the Journal, which search opens.
+  void _takeFocus(AccountingFocus? focus) {
+    if (focus == null || focus.kind != AccountingSearchKind.journal) return;
+    final entry = ref
+        .read(accountingJournalProvider)
+        .where((e) => (e.uuid ?? e.id) == focus.key)
+        .firstOrNull;
+    if (entry == null) return;
+    final posted = ref
+        .read(generalLedgerPostingsProvider)
+        .any((p) => p.jeId == entry.id);
+    if (!posted) return;
+
+    ref.read(accountingFocusProvider.notifier).state = null;
+    _highlightTimer?.cancel();
+    setState(() {
+      _highlightJeId = entry.id;
+      _scrollPending = true;
+    });
+    _highlightTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _highlightJeId = null);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<AccountingFocus?>(accountingFocusProvider, (_, next) {
+      _takeFocus(next);
+    });
     final l10n = context.flipperL10n;
     final code = ref.watch(ledgerAccountCodeProvider);
     final accounts = ref.watch(accountingAccountsProvider);
@@ -44,9 +115,19 @@ class AccountingGeneralLedgerView extends ConsumerWidget {
     final account = accountMap[code];
     final postings = ref.watch(generalLedgerPostingsProvider);
 
+    final highlightJeId = _highlightJeId;
+    final firstHighlighted = highlightJeId == null
+        ? -1
+        : postings.indexWhere((p) => p.jeId == highlightJeId);
+    if (_scrollPending) {
+      _scrollPending = false;
+      if (firstHighlighted >= 0) _scroller.scrollTo(firstHighlighted);
+    }
+
     // A busy till's Cash on Hand has thousands of postings: build only the
     // rows on screen.
     return CustomScrollView(
+      controller: _scroll,
       slivers: [
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(28, 24, 28, 40),
@@ -129,8 +210,14 @@ class AccountingGeneralLedgerView extends ConsumerWidget {
                 SliverAccountingCard(
                   sliver: SliverList.builder(
                     itemCount: postings.length,
-                    itemBuilder: (context, i) =>
-                        _GlPostingRow(posting: postings[i]),
+                    itemBuilder: (context, i) {
+                      _scroller.lastBuilt = i;
+                      return _GlPostingRow(
+                        key: i == firstHighlighted ? _highlightRowKey : null,
+                        posting: postings[i],
+                        highlight: postings[i].jeId == highlightJeId,
+                      );
+                    },
                   ),
                 ),
             ],
@@ -142,14 +229,22 @@ class AccountingGeneralLedgerView extends ConsumerWidget {
 }
 
 class _GlPostingRow extends StatelessWidget {
-  const _GlPostingRow({required this.posting});
+  const _GlPostingRow({
+    super.key,
+    required this.posting,
+    this.highlight = false,
+  });
 
   final GlPosting posting;
+
+  /// Tinted while a search result is pointing at this posting's entry.
+  final bool highlight;
 
   @override
   Widget build(BuildContext context) {
     final p = posting;
-    return Padding(
+    return Container(
+      color: highlight ? AccountingTokens.accentTint : null,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       child: Row(
         children: [

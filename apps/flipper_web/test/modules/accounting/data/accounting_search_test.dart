@@ -45,7 +45,40 @@ List<AccountingSearchResult> _search(
   bills: bills,
 );
 
+AccountingContact _contact(String id, String name, {String phone = ''}) =>
+    AccountingContact(
+      id: id,
+      name: name,
+      contact: '',
+      phone: phone,
+      email: '',
+      tin: '',
+      since: '',
+      terms: '',
+      balance: 0,
+      uuid: 'u-$id',
+    );
+
 void main() {
+  test('finds customers and suppliers when given them', () {
+    final r = searchAccounting(
+      'mari',
+      journal: const [],
+      accounts: const [],
+      invoices: const [],
+      bills: const [],
+      customers: [_contact('C-1', 'Mariko', phone: '0788')],
+      suppliers: [_contact('S-1', 'Marie Ltd')],
+    );
+    expect(r.map((e) => e.kind), [
+      AccountingSearchKind.customer,
+      AccountingSearchKind.supplier,
+    ]);
+    expect(r.first.rowKey, 'u-C-1');
+    expect(r.first.subtitle, 'Customer · 0788');
+  });
+
+
   test('empty and one-character queries return nothing', () {
     final journal = [_entry(1)];
     expect(_search('', journal: journal), isEmpty);

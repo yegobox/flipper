@@ -2,6 +2,8 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_derive.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_search.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_search_providers.dart';
 import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
 import 'package:flipper_web/modules/accounting/views/desktop/journal_view.dart';
 import 'package:flipper_web/modules/accounting/views/desktop/other_desktop_views.dart';
@@ -302,6 +304,99 @@ void main() {
           .flipperL10n;
       expect(find.text(l10n.booksNoEntriesMatchFilter), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Search landing', () {
+    const other = JournalEntry(
+      id: 'JE-BANK',
+      date: 'Nov 3',
+      memo: 'Bank fee',
+      ref: 'B1',
+      status: JournalStatus.posted,
+      src: 'Manual',
+      lines: [
+        JournalLine(ac: '1020', cr: 10),
+        JournalLine(ac: '4010', dr: 10),
+      ],
+    );
+
+    testWidgets('the ledger scrolls to a posting on its account', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        const AccountingGeneralLedgerView(),
+        journal: _journal(2000),
+      );
+      final container = _container(tester, AccountingGeneralLedgerView);
+      expect(find.text('Sale · 1500'), findsNothing);
+
+      container.read(accountingFocusProvider.notifier).state =
+          const AccountingFocus(
+            kind: AccountingSearchKind.journal,
+            key: 'JE-1500',
+          );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(container.read(accountingFocusProvider), isNull);
+      expect(find.text('Sale · 1500'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('the ledger leaves an entry for another account alone', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        const AccountingGeneralLedgerView(),
+        journal: [other, ..._journal(3)],
+      );
+      final container = _container(tester, AccountingGeneralLedgerView);
+
+      container.read(accountingFocusProvider.notifier).state =
+          const AccountingFocus(
+            kind: AccountingSearchKind.journal,
+            key: 'JE-BANK',
+          );
+      await tester.pump();
+
+      expect(container.read(accountingFocusProvider), isNotNull);
+    });
+
+    testWidgets('the journal clears its filters and scrolls to the entry', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        AccountingJournalView(onNewEntry: () {}, onRecordExpense: () {}),
+        journal: _journal(2000),
+      );
+      final container = _container(tester, AccountingJournalView);
+      container.read(journalFilterProvider.notifier).state =
+          JournalFilter.pending;
+      container.read(journalSourceFilterProvider.notifier).state = 'Manual';
+      await tester.pump();
+      expect(find.text('Sale · 500'), findsNothing);
+
+      container.read(accountingFocusProvider.notifier).state =
+          const AccountingFocus(
+            kind: AccountingSearchKind.journal,
+            key: 'JE-500',
+          );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(container.read(journalFilterProvider), JournalFilter.all);
+      expect(container.read(journalSourceFilterProvider), isNull);
+      expect(container.read(accountingFocusProvider), isNull);
+      expect(find.text('Sale · 500'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 4));
     });
   });
 
