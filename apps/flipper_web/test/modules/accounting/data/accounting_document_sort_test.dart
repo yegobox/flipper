@@ -61,6 +61,19 @@ void main() {
       ]);
     });
 
+    test('due sorts by calendar date; a missing due date sorts first', () {
+      final docs = [
+        _doc('A', due: '2 Dec 2026'),
+        _doc('B', due: ''),
+        _doc('C', due: '3 Nov 2026'),
+      ];
+      expect(_ids(sortDocuments(docs, DocSortColumn.due, ascending: true)), [
+        'B',
+        'C',
+        'A',
+      ]);
+    });
+
     test('equal rows keep their original order in both directions', () {
       final docs = [for (var i = 0; i < 6; i++) _doc('D$i', total: 5)];
       final want = _ids(docs);

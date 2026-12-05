@@ -237,6 +237,48 @@ void main() {
       expect(tableRows(tester).where((r) => r.color != null), isEmpty);
     });
 
+    testWidgets('a tab chip filters the list', (tester) async {
+      final container = await pumpList(tester, [
+        uniqueDoc(1),
+        uniqueDoc(2, status: DocStatus.draft),
+      ]);
+
+      await tester.tap(find.text('Draft (1)'));
+      await tester.pump();
+
+      expect(container.read(docTabFilterProvider), DocTabFilter.draft);
+      expect(tableRows(tester), hasLength(1));
+    });
+
+    testWidgets('a bill result lands on the bill in Bills', (tester) async {
+      final bills = [
+        uniqueDoc(1, id: 'BILL-1', who: 'Supplier'),
+        uniqueDoc(2, id: 'BILL-2', who: 'Supplier'),
+      ];
+      await _pump(
+        tester,
+        const AccountingDocListView(kind: DocKind.bill),
+        overrides: [
+          accountingBillsProvider.overrideWithValue(bills),
+          accountingCurrencyProvider.overrideWithValue('RWF'),
+        ],
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AccountingDocListView)),
+      );
+      container.read(accountingFocusProvider.notifier).state =
+          const AccountingFocus(kind: AccountingSearchKind.bill, key: 'uuid-2');
+      await tester.pump();
+      await tester.pump();
+
+      expect(container.read(accountingFocusProvider), isNull);
+      expect(container.read(billingUiProvider)?.preview?.uuid, 'uuid-2');
+      final rows = tableRows(tester);
+      expect(rows[0].color, isNull);
+      expect(rows[1].color, isNotNull);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
     testWidgets('sorting by amount, searching and chip counts', (tester) async {
       final docs = [
         uniqueDoc(1, who: 'Alpha', total: 300),
