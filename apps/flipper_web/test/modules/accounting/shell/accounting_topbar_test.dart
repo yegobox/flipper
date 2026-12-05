@@ -13,6 +13,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+AccountingContact _contact(String id, String name) => AccountingContact(
+  id: id,
+  name: name,
+  contact: '',
+  phone: '',
+  email: '',
+  tin: '',
+  since: '',
+  terms: '',
+  balance: 0,
+  uuid: 'uuid-$id',
+);
+
 Future<void> _pump(WidgetTester tester, {VoidCallback? onOpenLauncher}) async {
   tester.view.physicalSize = const Size(1440, 900);
   tester.view.devicePixelRatio = 1;
@@ -40,15 +53,32 @@ Future<void> _pump(WidgetTester tester, {VoidCallback? onOpenLauncher}) async {
         ]),
         accountingJournalProvider.overrideWithValue(const [
           JournalEntry(
+            id: 'JE-8',
+            date: '2026-10-01',
+            memo: 'Water',
+            ref: 'R8',
+            status: JournalStatus.posted,
+            src: 'Manual',
+            lines: [],
+            uuid: 'je-uuid-8',
+          ),
+          JournalEntry(
             id: 'JE-9',
             date: '2026-10-02',
             memo: 'Office rent',
             ref: 'R9',
             status: JournalStatus.posted,
             src: 'Manual',
-            lines: [],
+            lines: [JournalLine(ac: '1025', cr: 10)],
             uuid: 'je-uuid-9',
           ),
+        ]),
+        // Searched only once something else has loaded them.
+        accountingCustomersProvider.overrideWithValue([
+          _contact('C-1', 'Mariko'),
+        ]),
+        accountingSuppliersProvider.overrideWithValue([
+          _contact('S-1', 'Zuri Ltd'),
         ]),
         accountingInvoicesProvider.overrideWithValue(const [
           AccountingDocument(
@@ -174,6 +204,59 @@ void main() {
       expect(c.read(ledgerAccountCodeProvider), '1025');
       // An account has its own view; no list row to point at.
       expect(c.read(accountingFocusProvider), isNull);
+    });
+
+    testWidgets('customers and suppliers open their lists once loaded', (
+      tester,
+    ) async {
+      await _pump(tester);
+      final c = container(tester);
+
+      // Nothing has loaded the contacts yet: search does not start them.
+      await tester.enterText(field, 'zuri');
+      await tester.pump(debounce);
+      expect(find.textContaining('Zuri Ltd'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      c.read(accountingCustomersProvider);
+      c.read(accountingSuppliersProvider);
+      await tester.enterText(field, 'zur');
+      await tester.pump(debounce);
+      await tester.tap(find.textContaining('Zuri Ltd'));
+      await tester.pump();
+      expect(c.read(accountingViewProvider), AccountingView.suppliers);
+      expect(c.read(accountingFocusProvider)?.key, 'uuid-S-1');
+
+      await tester.enterText(field, 'mariko');
+      await tester.pump(debounce);
+      await tester.tap(find.textContaining('Mariko'));
+      await tester.pump();
+      expect(c.read(accountingViewProvider), AccountingView.customers);
+      expect(c.read(accountingFocusProvider)?.key, 'uuid-C-1');
+    });
+
+    testWidgets('an entry posted to the open ledger stays in the ledger; '
+        'any other entry opens the Journal', (tester) async {
+      await _pump(tester);
+      final c = container(tester);
+      c.read(accountingViewProvider.notifier).state = AccountingView.ledger;
+      c.read(ledgerAccountCodeProvider.notifier).state = '1025';
+
+      await tester.enterText(field, 'rent');
+      await tester.pump(debounce);
+      await tester.tap(find.textContaining('Office rent'));
+      await tester.pump();
+      expect(c.read(accountingViewProvider), AccountingView.ledger);
+      expect(c.read(accountingFocusProvider)?.key, 'je-uuid-9');
+
+      // The same entry with another account open goes to the Journal.
+      c.read(ledgerAccountCodeProvider.notifier).state = '1010';
+      await tester.enterText(field, 'rent');
+      await tester.pump(debounce);
+      await tester.tap(find.textContaining('Office rent'));
+      await tester.pump();
+      expect(c.read(accountingViewProvider), AccountingView.journal);
     });
 
     testWidgets('no match says so; a tap outside closes the dropdown', (

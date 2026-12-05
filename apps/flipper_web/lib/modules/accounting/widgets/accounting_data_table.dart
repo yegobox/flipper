@@ -27,6 +27,8 @@ class AccountingDataTable extends StatefulWidget {
     this.onRowTap,
     this.rowTapExcludeTrailingColumns = 0,
     this.pageSize = kAccountingTablePageSize,
+    this.highlightIndex,
+    this.highlightKey,
   });
 
   final List<AccountingTableColumn> columns;
@@ -40,6 +42,12 @@ class AccountingDataTable extends StatefulWidget {
   /// Rows shown at first and added per "Show more" tap.
   final int pageSize;
 
+  /// Row to tint (a search result pointing at it). The page widens to include
+  /// it, and [highlightKey], when given, is attached to its first cell so the
+  /// owner can scroll to it.
+  final int? highlightIndex;
+  final GlobalKey? highlightKey;
+
   @override
   State<AccountingDataTable> createState() => _AccountingDataTableState();
 }
@@ -51,6 +59,10 @@ class _AccountingDataTableState extends State<AccountingDataTable> {
   Widget build(BuildContext context) {
     final columns = widget.columns;
     final allRows = widget.rows;
+    final highlightIndex = widget.highlightIndex;
+    if (highlightIndex != null && highlightIndex >= _shown) {
+      _shown = (highlightIndex ~/ widget.pageSize + 1) * widget.pageSize;
+    }
     final shown = allRows.length < _shown ? allRows.length : _shown;
     final rows = allRows.sublist(0, shown);
     final mutedRow = widget.mutedRow;
@@ -98,7 +110,9 @@ class _AccountingDataTableState extends State<AccountingDataTable> {
                     for (var ri = 0; ri < rows.length; ri++)
                       TableRow(
                         decoration: BoxDecoration(
-                          color: Colors.transparent,
+                          color: ri == highlightIndex
+                              ? AccountingTokens.accentTint
+                              : Colors.transparent,
                           border: Border(
                             bottom: BorderSide(
                               color: ri == rows.length - 1
@@ -121,7 +135,12 @@ class _AccountingDataTableState extends State<AccountingDataTable> {
                                   ? null
                                   : () => onRowTap(ri),
                               align: columns[ci].align,
-                              child: rows[ri][ci],
+                              child: ri == highlightIndex && ci == 0
+                                  ? KeyedSubtree(
+                                      key: widget.highlightKey,
+                                      child: rows[ri][ci],
+                                    )
+                                  : rows[ri][ci],
                             ),
                         ],
                       ),

@@ -4,6 +4,7 @@ import 'package:flipper_web/modules/accounting/data/accounting_search.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_search_providers.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_providers.dart';
+import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flipper_web/modules/accounting/views/desktop/billing_views.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_data_table.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_icon.dart';
@@ -88,6 +89,42 @@ void main() {
       expect(find.text('row 39'), findsOneWidget);
       expect(find.text('row 40'), findsNothing);
       expect(_showMoreLabel(tester), 'Show 10 more');
+    });
+
+    testWidgets('a highlighted row past the page widens it, tinted and keyed', (
+      tester,
+    ) async {
+      final key = GlobalKey();
+      await _pump(
+        tester,
+        AccountingDataTable(
+          columns: const [AccountingTableColumn(label: 'Name')],
+          rows: [
+            for (var i = 0; i < 250; i++) [Text('row $i')],
+          ],
+          pageSize: 100,
+          highlightIndex: 120,
+          highlightKey: key,
+        ),
+      );
+
+      // The page holding row 120 is shown, and no more.
+      expect(find.text('row 199'), findsOneWidget);
+      expect(find.text('row 200'), findsNothing);
+      expect(
+        find.descendant(of: find.byKey(key), matching: find.text('row 120')),
+        findsOneWidget,
+      );
+      final tinted = tester
+          .widget<Table>(find.byType(Table))
+          .children
+          .where(
+            (r) =>
+                r.decoration is BoxDecoration &&
+                (r.decoration! as BoxDecoration).color ==
+                    AccountingTokens.accentTint,
+          );
+      expect(tinted, hasLength(1));
     });
 
     testWidgets('a short table has no button; row taps keep their index', (

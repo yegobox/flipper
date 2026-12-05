@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/domain/party/party_draft.dart';
 import 'package:flipper_models/domain/party/party_validation.dart';
@@ -5,6 +7,8 @@ import 'package:flipper_web/core/supabase_provider.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_derive.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_document_math.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_search.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_search_providers.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_providers.dart';
 import 'package:flipper_web/modules/accounting/data/party_backfill.dart';
@@ -155,10 +159,58 @@ class AccountingContactsView extends ConsumerStatefulWidget {
 class _AccountingContactsViewState
     extends ConsumerState<AccountingContactsView> {
   String _query = '';
+  final _queryController = TextEditingController();
+
+  /// Contact a search result asked us to show (`uuid ?? id`), tinted briefly.
+  String? _highlightKey;
+  bool _scrollPending = false;
+  Timer? _highlightTimer;
+  final _highlightRowKey = GlobalKey();
+
+  AccountingSearchKind get _focusKind => widget.isCustomer
+      ? AccountingSearchKind.customer
+      : AccountingSearchKind.supplier;
+
+  @override
+  void dispose() {
+    _highlightTimer?.cancel();
+    _queryController.dispose();
+    super.dispose();
+  }
+
+  /// Shows the contact a search result asked for: clears the table search,
+  /// scrolls to it, tints it for a moment and opens its drawer.
+  void _takeFocus(AccountingFocus? focus) {
+    if (focus == null || focus.kind != _focusKind) return;
+    ref.read(accountingFocusProvider.notifier).state = null;
+    final people = widget.isCustomer
+        ? ref.read(accountingCustomersProvider)
+        : ref.read(accountingSuppliersProvider);
+    final target = people
+        .where((p) => (p.uuid ?? p.id) == focus.key)
+        .firstOrNull;
+    if (target == null) return;
+
+    _queryController.clear();
+    _highlightTimer?.cancel();
+    setState(() {
+      _query = '';
+      _highlightKey = focus.key;
+      _scrollPending = true;
+    });
+    _highlightTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _highlightKey = null);
+    });
+    _openDetail(target);
+  }
 
   @override
   void initState() {
     super.initState();
+    // Search switched to this view: the request is already waiting.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _takeFocus(ref.read(accountingFocusProvider));
+    });
     // One-time reconciler: push canonical Supabase party rows missing from
     // Ditto (migrated rows / failed dual-writes) so POS live lists see them.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -188,6 +240,9 @@ class _AccountingContactsViewState
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AccountingFocus?>(accountingFocusProvider, (_, next) {
+      _takeFocus(next);
+    });
     final people = widget.isCustomer
         ? ref.watch(accountingCustomersProvider)
         : ref.watch(accountingSuppliersProvider);
@@ -199,6 +254,23 @@ class _AccountingContactsViewState
               '${p.name} ${p.contact} ${p.email}'.toLowerCase().contains(ql),
         )
         .toList();
+    final highlightKey = _highlightKey;
+    final highlightIndex = highlightKey == null
+        ? null
+        : list.indexWhere((p) => (p.uuid ?? p.id) == highlightKey);
+    if (_scrollPending && highlightKey != null) {
+      _scrollPending = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final rowContext = _highlightRowKey.currentContext;
+        if (mounted && rowContext != null) {
+          Scrollable.ensureVisible(
+            rowContext,
+            alignment: 0.3,
+            duration: const Duration(milliseconds: 250),
+          );
+        }
+      });
+    }
     final totalBal = people.fold<int>(0, (s, p) => s + p.balance);
     final owing = people.where((p) => p.balance > 0).length;
     final l10n = context.flipperL10n;
@@ -217,6 +289,7 @@ class _AccountingContactsViewState
                 : l10n.booksSuppliersSubtitle('${people.length}'),
             actions: [
               AccountingInlineSearch(
+                controller: _queryController,
                 hintText: isCustomer
                     ? l10n.booksSearchCustomers
                     : l10n.booksSearchSuppliers,
@@ -297,6 +370,10 @@ class _AccountingContactsViewState
               ],
               onRowTap: (i) => _openDetail(list[i]),
               rowTapExcludeTrailingColumns: 1,
+              highlightIndex: highlightIndex != null && highlightIndex >= 0
+                  ? highlightIndex
+                  : null,
+              highlightKey: _highlightRowKey,
               rows: [
                 for (final p in list)
                   [

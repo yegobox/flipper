@@ -30,6 +30,11 @@ final accountingSearchQueryProvider = StateProvider.autoDispose<String>(
 /// any data provider, so an idle search box costs nothing. It reads providers
 /// Books already keeps loaded; it starts no query or observer of its own, and
 /// it uses the plain chart (not the balance-computing accounts provider).
+///
+/// Customers and suppliers are searched only once something else has already
+/// loaded them (Customers/Suppliers or a document editor was opened). Loading
+/// them starts Ditto party observers, and registering one blocked the UI for
+/// a minute on a busy till, so search never starts them itself.
 final accountingSearchResultsProvider =
     Provider.autoDispose<List<AccountingSearchResult>>((ref) {
       final query = ref.watch(accountingSearchQueryProvider);
@@ -40,5 +45,11 @@ final accountingSearchResultsProvider =
         accounts: ref.watch(accountingCoaProvider),
         invoices: ref.watch(accountingInvoicesProvider),
         bills: ref.watch(accountingBillsProvider),
+        customers: ref.exists(accountingCustomersProvider)
+            ? ref.watch(accountingCustomersProvider)
+            : const [],
+        suppliers: ref.exists(accountingSuppliersProvider)
+            ? ref.watch(accountingSuppliersProvider)
+            : const [],
       );
     });
