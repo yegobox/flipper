@@ -1,5 +1,6 @@
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_dashboard/features/incoming_orders/om_tokens.dart';
+import 'package:flipper_dashboard/features/incoming_orders/widgets/request_branch_names.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/providers/branch_by_id_provider.dart';
 import 'package:flutter/material.dart';
@@ -28,44 +29,35 @@ class BranchInfo extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final unknown = context.flipperL10n.incomingOrdersUnknown;
     if (isIncoming) {
-      final fromAsync = request.subBranchId != null
-          ? ref.watch(branchByIdProvider(branchId: request.subBranchId))
-          : null;
-
-      final fromName =
-          fromAsync?.when(
-            data: (b) => b?.name ?? request.branch?.name ?? unknown,
-            loading: () => request.branch?.name ?? '…',
-            error: (_, __) => request.branch?.name ?? unknown,
-          ) ??
-          request.branch?.name ??
-          unknown;
-
+      final lookup = request.subBranchId == null
+          ? null
+          : ref.watch(branchByIdProvider(branchId: request.subBranchId));
       return _FlowStrip(
-        fromName: fromName,
+        fromName:
+            requesterBranchName(request, lookedUp: lookup?.value?.name) ??
+            _pendingOr(lookup, unknown),
         toName: activeBranch.name ?? unknown,
         embedded: embedded,
       );
     }
 
     // Outgoing: this store is requester (sub); destination is mainBranch.
-    final toAsync = request.mainBranchId != null
-        ? ref.watch(branchByIdProvider(branchId: request.mainBranchId))
-        : null;
-    final toName =
-        toAsync?.when(
-          data: (b) => b?.name ?? unknown,
-          loading: () => '…',
-          error: (_, __) => unknown,
-        ) ??
-        unknown;
-
+    final lookup = request.mainBranchId == null
+        ? null
+        : ref.watch(branchByIdProvider(branchId: request.mainBranchId));
     return _FlowStrip(
       fromName: activeBranch.name ?? request.branch?.name ?? unknown,
-      toName: toName,
+      toName:
+          supplierBranchName(request, lookedUp: lookup?.value?.name) ??
+          _pendingOr(lookup, unknown),
       embedded: embedded,
     );
   }
+
+  /// '…' only while the lookup is still running; Unknown once it has failed
+  /// or found nothing.
+  static String _pendingOr(AsyncValue<Branch?>? lookup, String unknown) =>
+      lookup != null && lookup.isLoading ? '…' : unknown;
 }
 
 class _FlowStrip extends StatelessWidget {
@@ -99,7 +91,7 @@ class _FlowStrip extends StatelessWidget {
             height: 34,
             decoration: BoxDecoration(
               color: OmTokens.surface,
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: BorderRadius.circular(OmTokens.radiusSm),
               border: Border.all(color: OmTokens.line2),
             ),
             child: const Icon(
@@ -116,13 +108,13 @@ class _FlowStrip extends StatelessWidget {
                 _FlowLine(
                   label: '${context.flipperL10n.incomingOrdersFromLabel} ',
                   value: fromName,
-                  valueColor: OmTokens.greenStrong,
+                  valueColor: OmTokens.ink,
                 ),
                 const SizedBox(height: 4),
                 _FlowLine(
                   label: '${context.flipperL10n.incomingOrdersToLabel} ',
                   value: toName,
-                  valueColor: OmTokens.accentStrong,
+                  valueColor: OmTokens.ink,
                 ),
               ],
             ),

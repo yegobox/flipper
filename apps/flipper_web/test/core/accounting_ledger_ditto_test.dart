@@ -5,6 +5,7 @@
 //   LIBDITTOFFI_PATH=<app>/macos/Pods/DittoFlutter/DittoCore.xcframework/\
 //     macos-arm64_x86_64/DittoCore.framework/DittoCore \
 //     flutter test test/core/accounting_ledger_ditto_test.dart
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ditto_live/ditto_live.dart';
@@ -14,6 +15,7 @@ import 'package:flipper_web/services/ditto_mixins/accounting_mixin.dart';
 import 'package:flipper_web/services/ditto_mixins/ditto_core_mixin.dart';
 import 'package:flipper_web/services/ditto_mixins/ditto_rows_off_ui.dart';
 import 'package:flipper_web/services/ditto_mixins/shared_change_feeds.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
@@ -60,6 +62,9 @@ class _FakeSync {
 
   /// Registering a query containing this throws.
   String? failOn;
+
+  /// Runs inside each registration, before it returns.
+  void Function(String dql)? onRegister;
   var failCancel = false;
 
   _FakeSubscription registerSubscription(
@@ -70,7 +75,11 @@ class _FakeSync {
     if (failOn != null && dql.contains(failOn!)) {
       throw StateError('not allowed: $dql');
     }
-    return registered[dql] = _FakeSubscription(failCancel: failCancel);
+    final subscription = registered[dql] = _FakeSubscription(
+      failCancel: failCancel,
+    );
+    onRegister?.call(dql);
+    return subscription;
   }
 }
 
@@ -96,6 +105,9 @@ class _FakeStore {
   final userAccess = <String, Map<String, dynamic>>{};
   Object? executeError;
   Object? userAccessError;
+
+  /// Runs inside each `user_access` read, before it returns.
+  void Function()? onUserAccess;
   Object? observerError;
   _FakeObserver? observer;
   void Function(dynamic)? onChange;
@@ -106,6 +118,7 @@ class _FakeStore {
   }) async {
     if (dql.contains('FROM user_access')) {
       if (userAccessError != null) throw userAccessError!;
+      onUserAccess?.call();
       final doc = userAccess[arguments['id']];
       return _FakeResult([if (doc != null) _FakeItem(doc)]);
     }
@@ -197,8 +210,9 @@ void main() {
     });
 
     test('branch collections are added only with a branch', () {
-      final keys = accountingCloudSubscriptionSpecs(businessId: _biz)
-          .map((s) => s.key);
+      final keys = accountingCloudSubscriptionSpecs(
+        businessId: _biz,
+      ).map((s) => s.key);
       expect(keys.where((k) => k.startsWith('transactions|')), isEmpty);
     });
   });
@@ -340,6 +354,68 @@ void main() {
       expect(linesSub(second).cancelled, isTrue);
     });
 
+    group('a business switch mid-loop', () {
+      _FakeSubscription sub(String table) => ditto.sync.registered.entries
+          .singleWhere((e) => e.key.contains('FROM $table '))
+          .value;
+
+      test('stops before the old business\'s next registration', () async {
+        // The switch lands in the pause after journal_entries.
+        ditto.sync.onRegister = (dql) {
+          if (dql.contains('FROM journal_entries ')) {
+            Timer.run(resetAccountingCloudSubscriptionKeys);
+          }
+        };
+        await ensureAccountingCloudSubscriptions(
+          ditto: ditto,
+          businessId: biz,
+          branchId: 'br-1',
+          userId: _user,
+        );
+
+        expect(ditto.sync.registrations, 2);
+        expect(sub('journal_entries').cancelled, isFalse);
+        // No journal_lines for the old business, and no eviction for it.
+        expect(
+          ditto.sync.registered.keys.where((q) => q.contains('journal_lines')),
+          isEmpty,
+        );
+        expect(evictedFor(ditto), isEmpty);
+      });
+
+      test('cancels a registration the switch landed during', () async {
+        ditto.sync.onRegister = (dql) {
+          if (dql.contains('FROM journal_entries ')) {
+            resetAccountingCloudSubscriptionKeys();
+          }
+        };
+        await ensureAccountingCloudSubscriptions(
+          ditto: ditto,
+          businessId: biz,
+          userId: _user,
+        );
+
+        expect(ditto.sync.registrations, 2);
+        expect(sub('chart_of_accounts').cancelled, isFalse);
+        expect(sub('journal_entries').cancelled, isTrue);
+      });
+
+      test('a cancel that fails there is only logged', () async {
+        ditto.sync.failCancel = true;
+        ditto.sync.onRegister = (dql) {
+          if (dql.contains('FROM chart_of_accounts ')) {
+            resetAccountingCloudSubscriptionKeys();
+          }
+        };
+        await ensureAccountingCloudSubscriptions(
+          ditto: ditto,
+          businessId: biz,
+          userId: _user,
+        );
+        expect(ditto.sync.registrations, 1);
+      });
+    });
+
     test('a failed cancel does not stop the new subscription', () async {
       ditto.sync.failCancel = true;
       await ensureAccountingCloudSubscriptions(
@@ -429,6 +505,123 @@ void main() {
         ]);
       },
     );
+
+    test(
+      'outside tests the eviction runs after the delay, not inline',
+      () async {
+        accountingEvictionDelay = const Duration(milliseconds: 20);
+        await ensureAccountingCloudSubscriptions(
+          ditto: ditto,
+          businessId: biz,
+          userId: _user,
+        );
+        // Subscribed, and returned without waiting for the scan.
+        expect(ditto.sync.registered, isNotEmpty);
+        expect(evictedFor(ditto), isEmpty);
+
+        // Then it runs on its own (polled: a loaded CI box delays timers).
+        for (var i = 0; i < 100 && evictedFor(ditto).isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(evictedFor(ditto), [
+          {biz},
+        ]);
+      },
+    );
+
+    group('a business switch before the deferred eviction', () {
+      late List<String> logs;
+
+      setUp(() {
+        accountingEvictionDelay = const Duration(milliseconds: 20);
+        logs = <String>[];
+        final print = debugPrint;
+        addTearDown(() => debugPrint = print);
+        debugPrint = (String? m, {int? wrapWidth}) => logs.add(m ?? '');
+      });
+
+      /// Polls until the deferred eviction for [biz] was dropped (a loaded
+      /// CI box delays timers).
+      Future<bool> dropped() async {
+        bool seen() => logs.any(
+          (m) => m.contains('journal line eviction for $biz dropped'),
+        );
+        for (var i = 0; i < 100 && !seen(); i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        return seen();
+      }
+
+      test('during the delay: the old business evicts nothing', () async {
+        await ensureAccountingCloudSubscriptions(
+          ditto: ditto,
+          businessId: biz,
+          userId: _user,
+        );
+        // The user switches business before the scan starts.
+        resetAccountingCloudSubscriptionKeys();
+
+        expect(await dropped(), isTrue);
+        expect(ditto.store.executed, isEmpty);
+      });
+
+      test('during the user_access read: it evicts nothing, and stays '
+          'free to evict later', () async {
+        ditto.store.onUserAccess = () {
+          ditto.store.onUserAccess = null;
+          resetAccountingCloudSubscriptionKeys();
+        };
+        await ensureAccountingCloudSubscriptions(
+          ditto: ditto,
+          businessId: biz,
+          userId: _user,
+        );
+
+        expect(await dropped(), isTrue);
+        expect(evictedFor(ditto), isEmpty);
+
+        // Back on this business: it was not marked evicted, so it runs.
+        await ensureAccountingCloudSubscriptions(
+          ditto: ditto,
+          businessId: biz,
+          userId: _user,
+        );
+        for (var i = 0; i < 100 && evictedFor(ditto).isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(evictedFor(ditto), [
+          {biz},
+        ]);
+      });
+    });
+
+    test('a deferred eviction that throws is logged, not raised', () async {
+      accountingEvictionDelay = const Duration(milliseconds: 1);
+      final logs = <String>[];
+      final print = debugPrint;
+      addTearDown(() => debugPrint = print);
+      // The only thing in the eviction that can throw is its own logging.
+      debugPrint = (String? m, {int? wrapWidth}) {
+        if ((m ?? '').contains('eviction skipped')) throw StateError('log');
+        logs.add(m ?? '');
+      };
+
+      // No user_access doc: the eviction logs that it skipped, and throws.
+      final unknown = _FakeDitto();
+      await ensureAccountingCloudSubscriptions(
+        ditto: unknown,
+        businessId: biz,
+        userId: _user,
+      );
+      bool failed() =>
+          logs.any((m) => m.contains('deferred journal line eviction failed'));
+      for (var i = 0; i < 100 && !failed(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+
+      expect(failed(), isTrue);
+      expect(evictedFor(unknown), isEmpty);
+    });
 
     test('the eviction keeps the businesses it is given', () {
       expect(

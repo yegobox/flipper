@@ -9,6 +9,11 @@ class InventoryRequest {
   String? mainBranchId;
   String? subBranchId;
 
+  /// Names stored by the requester when the request is made, so the other
+  /// business (whose branch documents never reach this device) can show them.
+  String? mainBranchName;
+  String? subBranchName;
+
   DateTime? createdAt;
   // e.g., "pending", "approved", "partiallyApproved", "rejected", "fulfilled"
   String? status;
@@ -87,6 +92,8 @@ class InventoryRequest {
     this.tinNumber,
     this.itemCounts,
     this.subBranchId,
+    this.mainBranchName,
+    this.subBranchName,
     this.createdAt,
     this.status,
     required this.branchId,
@@ -138,6 +145,8 @@ class InventoryRequest {
       id: id,
       mainBranchId: mainBranchId,
       subBranchId: subBranchId,
+      mainBranchName: mainBranchName,
+      subBranchName: subBranchName,
       branchId: branchId,
       createdAt: createdAt,
       status: status,
@@ -186,6 +195,8 @@ class InventoryRequest {
         id: id,
         mainBranchId: mainBranchId,
         subBranchId: subBranchId,
+        mainBranchName: mainBranchName,
+        subBranchName: subBranchName,
         branchId: branchId,
         createdAt: createdAt,
         status: status,
