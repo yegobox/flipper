@@ -253,7 +253,7 @@ mixin CapellaTransactionMixin implements TransactionInterface {
     }
 
     try {
-      final ditto = dittoService.dittoInstance;
+      final ditto = dittoHandle;
       if (ditto == null) {
         talker.error('Ditto not initialized:13');
         if (rethrowErrors) {
@@ -433,6 +433,12 @@ mixin CapellaTransactionMixin implements TransactionInterface {
       dynamic observer;
       var cancelled = false;
 
+      // Set once the observer has delivered to this stream. The first caller
+      // of a query gets Ditto's initial result as well as its seed; the seed
+      // then only decodes the same rows again, or rows older than the
+      // observer's if a write landed while it was read, so it is dropped.
+      var delivered = false;
+
       List<ITransaction> convertItems(dynamic queryResult) {
         final transactions = <ITransaction>[];
         for (final item in queryResult.items) {
@@ -462,8 +468,9 @@ mixin CapellaTransactionMixin implements TransactionInterface {
                 query: query,
                 arguments: arguments,
                 linger: _posObserverLinger,
-                onChange: (QueryResult queryResult) {
+                onChange: (dynamic queryResult) {
                   if (cancelled || controller.isClosed) return;
+                  delivered = true;
                   controller.add(convertItems(queryResult));
                 },
               );
@@ -471,7 +478,7 @@ mixin CapellaTransactionMixin implements TransactionInterface {
                 query,
                 arguments: arguments,
               );
-              if (cancelled || controller.isClosed) return;
+              if (cancelled || controller.isClosed || delivered) return;
               controller.add(convertItems(snapshot));
             } catch (e, s) {
               talker.error('Error in transactionsStream setup: $e');
