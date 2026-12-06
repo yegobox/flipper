@@ -1,12 +1,12 @@
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flipper_web/features/login/signup_view.dart';
 import 'package:flipper_web/features/login/signup_providers.dart';
 import 'package:flipper_web/repositories/signup_repository.dart';
 import 'package:flipper_web/models/business_type.dart';
-import 'package:flipper_web/widgets/app_button.dart';
 
 import '../../helpers/fake_product_analytics.dart';
 
@@ -130,6 +130,28 @@ class TestWrapper extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A form that is already complete and verified, whose submit succeeds
+/// without a network, so a test can drive what happens after signup.
+class _CompletedSignupForm extends SignupForm {
+  _CompletedSignupForm(this.businessType);
+
+  final BusinessType businessType;
+
+  @override
+  SignupFormState build() => SignupFormState(
+    username: 'newshop',
+    fullName: 'New Shop',
+    businessType: businessType,
+    tinNumber: '123456789',
+    phoneNumber: '+250788123456',
+    verifiedContact: '+250788123456',
+    isUsernameAvailable: true,
+  );
+
+  @override
+  Future<bool> submitForm() async => true;
 }
 
 void main() {
@@ -285,6 +307,114 @@ void main() {
       await tester.pump();
 
       expect(container.read(signupFormProvider).country, 'Rwanda');
+    });
+  });
+
+  group('After a successful signup', () {
+    final retailer = BusinessType(id: '1', typeName: 'Flipper Retailer');
+    late List<MethodCall> launched;
+
+    setUp(() {
+      launched = [];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('plugins.flutter.io/url_launcher'),
+            (call) async {
+              launched.add(call);
+              return true;
+            },
+          );
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('plugins.flutter.io/url_launcher'),
+            null,
+          );
+    });
+
+    /// Opens the signup screen on top of a home page, the way the sign-in
+    /// screen opens it, so the view can leave once signup succeeds.
+    Future<FlipperAppLocalizations> pumpSignup(WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(700, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            signupRepositoryProvider.overrideWithValue(mockRepository),
+            signupFormProvider.overrideWith(
+              () => _CompletedSignupForm(retailer),
+            ),
+            businessTypesProvider.overrideWithValue([retailer]),
+            countriesProvider.overrideWithValue(['Rwanda', 'Kenya', 'Uganda']),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: FlipperLocalizationDelegates.delegates,
+            supportedLocales: FlipperLocalizationDelegates.supportedLocales,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const Scaffold(body: SignupView()),
+                    ),
+                  ),
+                  child: const Text('open signup'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open signup'));
+      await tester.pumpAndSettle();
+      final l10n = tester.element(find.byType(SignupView)).flipperL10n;
+      await tester.tap(find.text(l10n.createAccount));
+      await tester.pumpAndSettle();
+      return l10n;
+    }
+
+    testWidgets('the account-created message waits for the get-the-app '
+        'dialog and outlives a long look at it', (tester) async {
+      final l10n = await pumpSignup(tester);
+
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.text(l10n.webSignupAccountCreated), findsNothing);
+
+      // Longer than the snackbar's own 4 seconds: shown before the dialog,
+      // it would have expired by now.
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.text(l10n.webSignupAccountCreated), findsNothing);
+
+      await tester.tap(find.text(l10n.signIn));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(SignupView), findsNothing);
+      expect(find.text(l10n.webSignupAccountCreated), findsOneWidget);
+    });
+
+    testWidgets('the dialog opens the Play Store and Microsoft Store', (
+      tester,
+    ) async {
+      final l10n = await pumpSignup(tester);
+
+      await tester.tap(find.text(l10n.webHomeNativePlay));
+      await tester.pump();
+      await tester.tap(find.text(l10n.webHomeNativeWindows));
+      await tester.pump();
+
+      final urls = launched
+          .where((call) => call.method == 'launch')
+          .map((call) => (call.arguments as Map)['url'])
+          .toList();
+      expect(urls, [
+        'https://play.google.com/store/apps/details?id=rw.flipper',
+        'https://apps.microsoft.com/detail/9pg12jb1wrgz',
+      ]);
+      // Opening a store leaves the dialog up until the user signs in.
+      expect(find.byType(AlertDialog), findsOneWidget);
     });
   });
 }
