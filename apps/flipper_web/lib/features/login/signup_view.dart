@@ -3,6 +3,7 @@ import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_models/helperModels/signup_countries.dart';
 import 'package:flipper_web/features/login/signin_styles.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -444,6 +445,9 @@ class _SignupViewState extends ConsumerState<SignupView> {
       // frame as the navigation it duplicated.
       _handOffSnackBar = true;
       _showSuccess(context.flipperL10n.webSignupAccountCreated);
+      // Web signups often never learn the Android / Windows apps exist.
+      await _showGetTheAppDialog();
+      if (!mounted) return;
       try {
         context.go('/login');
       } catch (_) {
@@ -455,6 +459,36 @@ class _SignupViewState extends ConsumerState<SignupView> {
           context.flipperL10n.webSignupFailedTryAgain;
       _showError(msg);
     }
+  }
+
+  Future<void> _showGetTheAppDialog() {
+    final l10n = context.flipperL10n;
+    Future<void> open(String url) =>
+        launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${l10n.webHomeNativeLead} ${l10n.webHomeNativeAccent}'),
+        content: Text(l10n.webHomeNativeBody),
+        actions: [
+          TextButton(
+            onPressed: () => open(
+              'https://play.google.com/store/apps/details?id=rw.flipper',
+            ),
+            child: Text(l10n.webHomeNativePlay),
+          ),
+          TextButton(
+            onPressed: () =>
+                open('https://apps.microsoft.com/detail/9pg12jb1wrgz'),
+            child: Text(l10n.webHomeNativeWindows),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(l10n.signIn),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildUsernameField(SignupFormState state) {

@@ -1,10 +1,15 @@
 import 'dart:convert';
 
+import 'dart:ui' show PlatformDispatcher;
+
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+
 import 'package:flipper_models/helperModels/UniversalProduct.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/secrets.dart' as secrets;
 import 'package:flipper_payments/flipper_payments.dart' show PaymentsHttpClient;
 
+import 'package:flipper_services/app_build_info.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:http/http.dart' as http;
 import 'dart:io';
@@ -153,6 +158,11 @@ mixin FlipperHttpClient implements HttpClientInterface {
     Map<String, String> headers = {
       'Content-Type': 'application/json',
       'userId': userId ?? "",
+      // Lets flipper-turbo tell which platform a signup came from (team alert).
+      'X-Flipper-Platform': defaultTargetPlatform.name,
+      if (AppBuildInfo.releaseVersion.isNotEmpty)
+        'X-Flipper-App-Version': AppBuildInfo.releaseVersion,
+      'X-Flipper-Locale': PlatformDispatcher.instance.locale.languageCode,
     };
 
     // Add basic authentication using credentials from AppSecrets

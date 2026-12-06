@@ -25,6 +25,9 @@ Map<String, String> apiHubHeaders() {
   return {
     'Content-Type': 'application/json',
     'Accept': 'application/json',
+    // Lets flipper-turbo tell web signups from app signups (team alert).
+    'X-Flipper-Platform': 'web',
+    'X-Flipper-Locale': PlatformDispatcher.instance.locale.languageCode,
     'Authorization': 'Basic ${base64Encode(utf8.encode(credentials))}',
   };
 }
@@ -145,6 +148,28 @@ class SignupRepository {
     );
   }
 
+  /// Same shape as the native app's `trackSignupCompleted`: carries
+  /// `business_id` and the business group so web signups join the
+  /// signup -> product_created -> transaction_completed funnel.
+  Future<void> _trackSignupCompleted({
+    required String? businessId,
+    required String businessTypeId,
+    required String country,
+  }) async {
+    await _analytics.track(
+      AnalyticsEvents.signupCompleted,
+      properties: {
+        'source': 'signup_repository',
+        if (businessId != null && businessId.isNotEmpty) ...{
+          AnalyticsProperties.businessId: businessId,
+          AnalyticsGroups.property: {AnalyticsGroups.business: businessId},
+        },
+        'business_type_id': businessTypeId,
+        'country': country,
+      },
+    );
+  }
+
   Future<Map<String, dynamic>> registerBusiness({
     required String username,
     required String fullName,
@@ -186,17 +211,14 @@ class SignupRepository {
 
       // Check if the request was successful
       if (response.statusCode == 200 || response.statusCode == 201) {
-        await _analytics.track(
-          AnalyticsEvents.signupCompleted,
-          properties: {
-            'source': 'signup_repository',
-            'business_type_id': businessTypeId,
-            'country': country,
-          },
-        );
         // Parse and return the response data to caller
         try {
           final Map<String, dynamic> responseData = jsonDecode(response.body);
+          await _trackSignupCompleted(
+            businessId: responseData['id']?.toString(),
+            businessTypeId: businessTypeId,
+            country: country,
+          );
           if (kDebugMode) {
             print('Registration successful: $responseData');
           }
@@ -206,6 +228,11 @@ class SignupRepository {
           if (kDebugMode) {
             print('Registration successful but response parsing failed: $e');
           }
+          await _trackSignupCompleted(
+            businessId: null,
+            businessTypeId: businessTypeId,
+            country: country,
+          );
           return {'statusCode': response.statusCode, 'body': response.body};
         }
       } else {
