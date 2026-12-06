@@ -2,6 +2,7 @@
 
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/helperModels/signup_countries.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'package:flipper_analytics/flipper_analytics.dart';
 import 'package:flipper_web/core/analytics/analytics_provider.dart';
@@ -151,23 +152,32 @@ class SignupRepository {
   /// Same shape as the native app's `trackSignupCompleted`: carries
   /// `business_id` and the business group so web signups join the
   /// signup -> product_created -> transaction_completed funnel.
+  ///
+  /// Never throws and is not awaited by the caller: the business already
+  /// exists, so analytics must not be able to change what signup returns.
   Future<void> _trackSignupCompleted({
     required String? businessId,
     required String businessTypeId,
     required String country,
   }) async {
-    await _analytics.track(
-      AnalyticsEvents.signupCompleted,
-      properties: {
-        'source': 'signup_repository',
-        if (businessId != null && businessId.isNotEmpty) ...{
-          AnalyticsProperties.businessId: businessId,
-          AnalyticsGroups.property: {AnalyticsGroups.business: businessId},
+    try {
+      await _analytics.track(
+        AnalyticsEvents.signupCompleted,
+        properties: {
+          'source': 'signup_repository',
+          if (businessId != null && businessId.isNotEmpty) ...{
+            AnalyticsProperties.businessId: businessId,
+            AnalyticsGroups.property: {AnalyticsGroups.business: businessId},
+          },
+          'business_type_id': businessTypeId,
+          'country': country,
         },
-        'business_type_id': businessTypeId,
-        'country': country,
-      },
-    );
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        print('signup_completed tracking failed: $e');
+      }
+    }
   }
 
   Future<Map<String, dynamic>> registerBusiness({
@@ -211,30 +221,32 @@ class SignupRepository {
 
       // Check if the request was successful
       if (response.statusCode == 200 || response.statusCode == 201) {
-        // Parse and return the response data to caller
+        // Decode first, so only a bad body (never analytics) can send the
+        // caller the raw-body fallback.
+        Map<String, dynamic>? responseData;
         try {
-          final Map<String, dynamic> responseData = jsonDecode(response.body);
-          await _trackSignupCompleted(
-            businessId: responseData['id']?.toString(),
-            businessTypeId: businessTypeId,
-            country: country,
-          );
-          if (kDebugMode) {
-            print('Registration successful: $responseData');
-          }
-          return responseData;
+          responseData = jsonDecode(response.body) as Map<String, dynamic>;
         } catch (e) {
-          // If parsing fails, still return a minimal map containing status code and raw body
           if (kDebugMode) {
             print('Registration successful but response parsing failed: $e');
           }
-          await _trackSignupCompleted(
-            businessId: null,
+        }
+        // One completion event per signup, fire-and-forget.
+        unawaited(
+          _trackSignupCompleted(
+            businessId: responseData?['id']?.toString(),
             businessTypeId: businessTypeId,
             country: country,
-          );
+          ),
+        );
+        if (responseData == null) {
+          // Still return a minimal map containing status code and raw body.
           return {'statusCode': response.statusCode, 'body': response.body};
         }
+        if (kDebugMode) {
+          print('Registration successful: $responseData');
+        }
+        return responseData;
       } else {
         // Extract error message if available
         Map<String, dynamic>? errorData;

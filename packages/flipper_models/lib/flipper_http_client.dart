@@ -40,16 +40,36 @@ class DefaultFlipperHttpClient with FlipperHttpClient {
 abstract class HttpClientInterface implements PaymentsHttpClient {
   Future<http.StreamedResponse> send(http.BaseRequest request);
   Future<http.Response> get(Uri url, {Map<String, String>? headers});
-  Future<http.Response> post(Uri url,
-      {Map<String, String>? headers, Object? body, Encoding? encoding});
-  Future<http.Response> patch(Uri url,
-      {Map<String, String>? headers, Object? body, Encoding? encoding});
-  Future<http.Response> put(Uri url,
-      {Map<String, String>? headers, Object? body, Encoding? encoding});
-  Future<http.Response> delete(Uri url,
-      {Map<String, String>? headers, Object? body, Encoding? encoding});
-  Future<http.Response> getUniversalProducts(Uri url,
-      {Map<String, String>? headers, Object? body, Encoding? encoding});
+  Future<http.Response> post(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+    Encoding? encoding,
+  });
+  Future<http.Response> patch(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+    Encoding? encoding,
+  });
+  Future<http.Response> put(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+    Encoding? encoding,
+  });
+  Future<http.Response> delete(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+    Encoding? encoding,
+  });
+  Future<http.Response> getUniversalProducts(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+    Encoding? encoding,
+  });
 }
 
 /// Mixin for HTTP client logic. Requires the implementing class to provide an http.Client via the `_inner` getter.
@@ -88,32 +108,52 @@ mixin FlipperHttpClient implements HttpClientInterface {
   }
 
   @override
-  Future<http.Response> post(Uri url,
-      {Map<String, String>? headers, Object? body, Encoding? encoding}) async {
+  Future<http.Response> post(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+    Encoding? encoding,
+  }) async {
     return _sendUnstreamed('POST', url, headers, body, encoding);
   }
 
   @override
-  Future<http.Response> patch(Uri url,
-      {Map<String, String>? headers, Object? body, Encoding? encoding}) async {
+  Future<http.Response> patch(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+    Encoding? encoding,
+  }) async {
     return _sendUnstreamed('PATCH', url, headers, body, encoding);
   }
 
   @override
-  Future<http.Response> put(Uri url,
-      {Map<String, String>? headers, Object? body, Encoding? encoding}) async {
+  Future<http.Response> put(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+    Encoding? encoding,
+  }) async {
     return _sendUnstreamed('PUT', url, headers, body, encoding);
   }
 
   @override
-  Future<http.Response> delete(Uri url,
-      {Map<String, String>? headers, Object? body, Encoding? encoding}) async {
+  Future<http.Response> delete(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+    Encoding? encoding,
+  }) async {
     return _sendUnstreamed('DELETE', url, headers, body, encoding);
   }
 
   Future<http.Response> _sendUnstreamed(
-      String method, Uri url, Map<String, String>? headers,
-      [Object? body, Encoding? encoding]) async {
+    String method,
+    Uri url,
+    Map<String, String>? headers, [
+    Object? body,
+    Encoding? encoding,
+  ]) async {
     var request = http.Request(method, url);
 
     // Get default headers
@@ -175,8 +215,12 @@ mixin FlipperHttpClient implements HttpClientInterface {
   }
 
   @override
-  Future<http.Response> getUniversalProducts(Uri url,
-      {Map<String, String>? headers, Object? body, Encoding? encoding}) async {
+  Future<http.Response> getUniversalProducts(
+    Uri url, {
+    Map<String, String>? headers,
+    Object? body,
+    Encoding? encoding,
+  }) async {
     final response = await http.post(url, headers: headers, body: body);
     final jsonResponse = json.decode(response.body);
 
@@ -186,19 +230,21 @@ mixin FlipperHttpClient implements HttpClientInterface {
       final List<dynamic> itemClsList = jsonResponse['data']['itemClsList'];
       UniversalProduct product = UniversalProduct.fromJson(itemClsList[0]);
       final result = await repository.get<UnversalProduct>(
-          query:
-              Query(where: [Where('itemClsCd').isExactly(product.itemClsCd)]));
+        query: Query(where: [Where('itemClsCd').isExactly(product.itemClsCd)]),
+      );
       if (result.isEmpty) {
-        repository.upsert<UnversalProduct>(UnversalProduct(
-          itemClsCd: product.itemClsCd,
-          itemClsNm: product.itemClsNm,
-          itemClsLvl: product.itemClsLvl,
-          taxTyCd: product.taxTyCd,
-          mjrTgYn: product.mjrTgYn,
-          useYn: product.useYn,
-          businessId: product.businessId,
-          branchId: product.branchId,
-        ));
+        repository.upsert<UnversalProduct>(
+          UnversalProduct(
+            itemClsCd: product.itemClsCd,
+            itemClsNm: product.itemClsNm,
+            itemClsLvl: product.itemClsLvl,
+            taxTyCd: product.taxTyCd,
+            mjrTgYn: product.mjrTgYn,
+            useYn: product.useYn,
+            businessId: product.businessId,
+            branchId: product.branchId,
+          ),
+        );
         talker.info("UniversalProduct added: ${product.itemClsCd}");
       }
     }

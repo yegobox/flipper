@@ -443,11 +443,13 @@ class _SignupViewState extends ConsumerState<SignupView> {
       // account exists once they get there. It carried a "Sign in" action that
       // no one could ever tap — dispose() cleared the snackbar in the same
       // frame as the navigation it duplicated.
-      _handOffSnackBar = true;
-      _showSuccess(context.flipperL10n.webSignupAccountCreated);
       // Web signups often never learn the Android / Windows apps exist.
       await _showGetTheAppDialog();
       if (!mounted) return;
+      // Shown only once the dialog closes: a snackbar shown before it would
+      // run out its time behind the dialog and never reach the sign-in page.
+      _handOffSnackBar = true;
+      _showSuccess(context.flipperL10n.webSignupAccountCreated);
       try {
         context.go('/login');
       } catch (_) {
