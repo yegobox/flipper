@@ -1,5 +1,6 @@
 import 'package:flipper_dashboard/pos_layout_breakpoints.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
+import 'package:flipper_web/features/module_launcher/app_launcher_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -139,18 +140,7 @@ class PosRailSvgs {
   <path d="M9 12h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
 </svg>''';
 
-  static const appGrid =
-      '''<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <circle cx="5" cy="5" r="1.5" fill="currentColor"/>
-  <circle cx="12" cy="5" r="1.5" fill="currentColor"/>
-  <circle cx="19" cy="5" r="1.5" fill="currentColor"/>
-  <circle cx="5" cy="12" r="1.5" fill="currentColor"/>
-  <circle cx="12" cy="12" r="1.5" fill="currentColor"/>
-  <circle cx="19" cy="12" r="1.5" fill="currentColor"/>
-  <circle cx="5" cy="19" r="1.5" fill="currentColor"/>
-  <circle cx="12" cy="19" r="1.5" fill="currentColor"/>
-  <circle cx="19" cy="19" r="1.5" fill="currentColor"/>
-</svg>''';
+  static const appGrid = kAppLauncherSvg;
 
   static const aiChat =
       '''<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">

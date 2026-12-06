@@ -2,6 +2,7 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/features/business_selection/business_branch_selector.dart';
 import 'package:flipper_web/features/module_launcher/all_apps_sheet.dart';
 import 'package:flipper_web/features/module_launcher/app_launcher_host.dart';
+import 'package:flipper_web/features/module_launcher/app_launcher_icon.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
 import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
 import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
@@ -65,9 +66,7 @@ class AccountingMobileHeader extends ConsumerWidget {
                     _HeaderIconButton(
                       key: const Key('books-mobile-apps'),
                       onPressed: () => AllAppsSheet.open(context),
-                      child: const Icon(
-                        Icons.apps_rounded,
-                        size: 20,
+                      child: const AppLauncherIcon(
                         color: AccountingTokens.ink2,
                       ),
                     ),

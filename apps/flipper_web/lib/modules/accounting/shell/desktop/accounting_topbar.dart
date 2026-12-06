@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/features/module_launcher/all_apps_sheet.dart';
+import 'package:flipper_web/features/module_launcher/app_launcher_icon.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_search.dart';
@@ -583,10 +584,8 @@ class _AppsButton extends StatelessWidget {
             child: const SizedBox(
               width: 40,
               height: 40,
-              child: Icon(
-                Icons.apps_rounded,
-                size: 20,
-                color: AccountingTokens.ink2,
+              child: Center(
+                child: AppLauncherIcon(color: AccountingTokens.ink2),
               ),
             ),
           ),
