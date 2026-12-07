@@ -461,6 +461,21 @@ mixin CapellaTransactionMixin implements TransactionInterface {
           unawaited(() async {
             try {
               if (cancelled || controller.isClosed) return;
+              Future<void> emitSnapshot() async {
+                final snapshot = await ditto.store.execute(
+                  query,
+                  arguments: arguments,
+                );
+                if (cancelled || controller.isClosed) return;
+                controller.add(convertItems(snapshot));
+              }
+
+              // Rows first, observer after the screen has painted: the
+              // registration is a blocking FFI call (3 s to 11 s on tills
+              // while Ditto syncs).
+              await emitSnapshot();
+              await afterFirstPaint();
+              if (cancelled || controller.isClosed) return;
               observer = sharedStoreObservers.register(
                 ditto: ditto,
                 name: 'transactionsStream',
@@ -468,18 +483,13 @@ mixin CapellaTransactionMixin implements TransactionInterface {
                 query: query,
                 arguments: arguments,
                 linger: _posObserverLinger,
-                onChange: (dynamic queryResult) {
+                onChange: (QueryResult queryResult) {
                   if (cancelled || controller.isClosed) return;
-                  delivered = true;
                   controller.add(convertItems(queryResult));
                 },
               );
-              final snapshot = await ditto.store.execute(
-                query,
-                arguments: arguments,
-              );
-              if (cancelled || controller.isClosed || delivered) return;
-              controller.add(convertItems(snapshot));
+              // A change between the snapshot and the registration.
+              await emitSnapshot();
             } catch (e, s) {
               talker.error('Error in transactionsStream setup: $e');
               // Live rows already reached this stream: an empty list or an

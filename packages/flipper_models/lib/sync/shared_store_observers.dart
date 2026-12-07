@@ -151,6 +151,19 @@ class SharedStoreObservers {
 /// The app's shared store observers.
 final SharedStoreObservers sharedStoreObservers = SharedStoreObservers();
 
+/// Waits so the screen that asked for a store observer paints before the
+/// observer is registered.
+///
+/// Registering is a synchronous FFI call on the UI isolate, and the first one
+/// after launch took 2 s to 11 s on Windows tills while Ditto was syncing
+/// (`obs-open:transactionsStream`, `obs-open:transactionItems`). A shared
+/// observer only spares the second registration. Seed the stream with an async
+/// `store.execute`, `await afterFirstPaint()`, then register: the till shows
+/// its rows first and any stall falls behind them instead of in front.
+Future<void> afterFirstPaint({
+  Duration settle = const Duration(milliseconds: 300),
+}) => Future<void>.delayed(settle);
+
 /// One caller's place on a shared observer. [cancel] only detaches the
 /// caller; the Ditto observer goes once nobody has listened for its linger.
 class SharedStoreObserver {
