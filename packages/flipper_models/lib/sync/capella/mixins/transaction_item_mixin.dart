@@ -731,7 +731,7 @@ mixin CapellaTransactionItemMixin implements TransactionItemInterface {
     // Shared: the cart's lines are watched again on every rebuild of the
     // cart providers, and registering is a synchronous FFI call that blocks
     // the UI while Ditto is busy. A rebuild rejoins the registered observer.
-    bool registerObserver() {
+    bool attachObserver() {
       final live = sharedStoreObservers.register(
         ditto: ditto,
         name: 'transactionItems',
@@ -799,7 +799,7 @@ mixin CapellaTransactionItemMixin implements TransactionItemInterface {
       if (cancelled || controller.isClosed) return;
       var joined = false;
       try {
-        joined = registerObserver();
+        joined = attachObserver();
       } catch (e, s) {
         talker.error('Error registering transaction items observer: $e');
         fail(e, s);
