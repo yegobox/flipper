@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
 import 'package:flipper_models/sync/shared_store_observers.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Just enough of a Ditto store: it counts registrations (each one is the
@@ -86,6 +89,19 @@ void main() {
     store.fire('r1');
     expect(a, ['r1']);
     expect(b, ['r1']);
+  });
+
+  test('a caller knows whether it joined: only a new observer gets Ditto\'s '
+      'first result', () async {
+    final first = listen([]);
+    final second = listen([]);
+    expect(first.joined, isFalse);
+    expect(second.joined, isTrue);
+
+    // A lingering observer is joined too.
+    await first.cancel();
+    await second.cancel();
+    expect(listen([]).joined, isTrue);
   });
 
   test('argument order does not matter; argument values do', () {
@@ -243,4 +259,32 @@ void main() {
   test('the app-wide instance lingers for the default', () {
     expect(sharedStoreObservers.linger, SharedStoreObservers.defaultLinger);
   });
+
+  group('afterFirstPaint', () {
+    test('with no binding there is no frame to wait for', () async {
+      var done = false;
+      unawaited(afterFirstPaint().then((_) => done = true));
+      await pumpEventQueue();
+      expect(done, isTrue);
+    });
+
+    test('gives up when no frame comes (a hidden window)', () async {
+      final noFrames = _NoFrames();
+      final watch = Stopwatch()..start();
+      await afterFirstPaint(maxWait: _short, binding: noFrames);
+      expect(watch.elapsed, greaterThanOrEqualTo(_short));
+      expect(noFrames.asked, 1);
+    });
+  });
+}
+
+/// A binding whose frame never comes, as a minimised till window.
+class _NoFrames extends Fake implements SchedulerBinding {
+  int asked = 0;
+
+  @override
+  Future<void> get endOfFrame {
+    asked++;
+    return Completer<void>().future;
+  }
 }

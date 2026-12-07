@@ -1,5 +1,4 @@
 import 'package:flipper_models/sync/utils/cart_line_doc_cache.dart';
-
 import 'dart:async';
 
 import 'package:flipper_models/SyncStrategy.dart';
@@ -14,7 +13,6 @@ import 'package:supabase_models/brick/repository.dart';
 import 'package:flipper_web/services/ditto_service.dart';
 import 'package:talker/talker.dart';
 import 'package:flipper_models/sync/shared_store_observers.dart';
-import 'package:ditto_live/ditto_live.dart' show QueryResult;
 
 /// Prefer explicit `id` (UUID) over Ditto's auto-generated `_id`.
 String? _dittoDocumentId(Map<String, dynamic> data) {
@@ -36,6 +34,11 @@ mixin CapellaTransactionItemMixin implements TransactionItemInterface {
   Repository get repository;
   Talker get talker;
   DittoService get dittoService => DittoService.instance;
+
+  /// The Ditto instance; tests hand in a fake here (as the other Capella
+  /// mixins do).
+  dynamic get dittoHandle => dittoService.dittoInstance;
+
   @override
   Future<void> addTransactionItem({
     ITransaction? transaction,
@@ -87,23 +90,25 @@ mixin CapellaTransactionItemMixin implements TransactionItemInterface {
     }
 
     final v = variation!;
-    final ok = await (capella as dynamic).saveTransactionItem(
-      compositePrice: compositePrice,
-      ignoreForReport: ignoreForReport,
-      updatableQty: quantity,
-      variation: v,
-      doneWithTransaction: doneWithTransaction ?? false,
-      amountTotal: amountTotal,
-      customItem: false,
-      pendingTransaction: transaction,
-      invoiceNumber: null,
-      currentStock: currentStock,
-      useTransactionItemForQty: true,
-      partOfComposite: partOfComposite,
-      item: null,
-      sarTyCd: null,
-      updatePendingTransactionSubtotal: true,
-    ) as bool;
+    final ok =
+        await (capella as dynamic).saveTransactionItem(
+              compositePrice: compositePrice,
+              ignoreForReport: ignoreForReport,
+              updatableQty: quantity,
+              variation: v,
+              doneWithTransaction: doneWithTransaction ?? false,
+              amountTotal: amountTotal,
+              customItem: false,
+              pendingTransaction: transaction,
+              invoiceNumber: null,
+              currentStock: currentStock,
+              useTransactionItemForQty: true,
+              partOfComposite: partOfComposite,
+              item: null,
+              sarTyCd: null,
+              updatePendingTransactionSubtotal: true,
+            )
+            as bool;
     if (!ok) {
       throw StateError('saveTransactionItem failed in addTransactionItem');
     }
@@ -341,9 +346,9 @@ mixin CapellaTransactionItemMixin implements TransactionItemInterface {
         'endDate': endDate.add(const Duration(days: 1)).toIso8601String(),
       },
     );
-    return _parseTransactionItemQuery(result)
-        .where((i) => _reportItemBranchMatches(i, branchId))
-        .toList();
+    return _parseTransactionItemQuery(
+      result,
+    ).where((i) => _reportItemBranchMatches(i, branchId)).toList();
   }
 
   /// Inclusive report-day window (Ditto playground / transaction paging parity).
@@ -371,9 +376,9 @@ mixin CapellaTransactionItemMixin implements TransactionItemInterface {
         'endDate': localEndDate.toIso8601String(),
       },
     );
-    return _parseTransactionItemQuery(result)
-        .where((i) => _reportItemBranchMatches(i, branchId))
-        .toList();
+    return _parseTransactionItemQuery(
+      result,
+    ).where((i) => _reportItemBranchMatches(i, branchId)).toList();
   }
 
   /// All PLU rows for Transaction Reports in [startDate]…[endDate] (branch-scoped).
@@ -593,7 +598,7 @@ mixin CapellaTransactionItemMixin implements TransactionItemInterface {
     bool fetchRemote = false,
     bool forceRealData = true,
   }) {
-    final ditto = dittoService.dittoInstance;
+    final ditto = dittoHandle;
     if (ditto == null) {
       talker.error('Ditto not initialized:10');
       return Stream.value([]);
@@ -675,12 +680,46 @@ mixin CapellaTransactionItemMixin implements TransactionItemInterface {
     dynamic observer;
     var cancelled = false;
 
+    // Set once the observer has delivered to this stream. A read still in
+    // flight then holds rows no newer than the observer's, so it is dropped.
+    var observed = false;
+
+    List<TransactionItem> convertItems(dynamic result, String label) {
+      final items = <TransactionItem>[];
+      for (final doc in result.items) {
+        try {
+          final data = Map<String, dynamic>.from(doc.value);
+          items.add(_convertFromDittoDocument(data));
+        } catch (e) {
+          talker.error('Error converting transaction item ($label): $e');
+        }
+      }
+      talker.debug(
+        'transactionItemsStreams $label txn=${transactionId ?? '-'}: '
+        '${_summarizeItems(items)}',
+      );
+      return items;
+    }
+
+    // The observer only fires on *changes*, and a joined one sends no initial
+    // result, so the stream is seeded (and reconciled after registering) by an
+    // async read of the same query.
+    Future<void> emitSnapshot(String label) async {
+      try {
+        final result = await ditto.store.execute(query, arguments: arguments);
+        if (cancelled || controller.isClosed || observed) return;
+        controller.add(convertItems(result, label));
+      } catch (e) {
+        talker.error('Error reading transaction items stream ($label): $e');
+      }
+    }
+
     // Shared: the cart's lines are watched again on every rebuild of the
     // cart providers, and registering is a synchronous FFI call that blocks
-    // the UI while Ditto is busy. A rebuild rejoins the registered observer;
-    // the execute below seeds it, since a joiner gets no initial result.
-    void registerLive() {
-      if (cancelled || controller.isClosed) return;
+    // the UI while Ditto is busy. A rebuild rejoins the registered observer.
+    bool registerLive() {
+      // Unordered: Ditto 5 rejects ORDER BY on sync subscriptions.
+      talker.debug('Registering specific subscription: $subscriptionQuery');
       final preparedTi = prepareDqlSyncSubscription(
         subscriptionQuery,
         arguments,
@@ -689,24 +728,16 @@ mixin CapellaTransactionItemMixin implements TransactionItemInterface {
         preparedTi.dql,
         arguments: preparedTi.arguments,
       );
-      observer = sharedStoreObservers.register(
+      final live = sharedStoreObservers.register(
         ditto: ditto,
         name: 'transactionItems',
         collection: 'transaction_items',
         query: query,
         arguments: arguments,
-        onChange: (QueryResult queryResult) {
-          if (controller.isClosed) return;
-
-          final items = <TransactionItem>[];
-          for (final doc in queryResult.items) {
-            try {
-              final data = Map<String, dynamic>.from(doc.value);
-              items.add(_convertFromDittoDocument(data));
-            } catch (e) {
-              talker.error('Error converting transaction item: $e');
-            }
-          }
+        onChange: (dynamic queryResult) {
+          if (cancelled || controller.isClosed) return;
+          observed = true;
+          final items = convertItems(queryResult, 'onChange');
           // Ditto has just told us what this cart holds. Adopting it keeps the
           // add path's cache honest whatever changed the rows — a delete, a qty
           // edit, bar mode, or another device — instead of relying on every
@@ -721,56 +752,38 @@ mixin CapellaTransactionItemMixin implements TransactionItemInterface {
           if (transactionId != null && transactionId.isNotEmpty) {
             cartLineDocCache.seed(
               transactionId: transactionId,
-              rows: queryResult.items.map(
-                (doc) => Map<String, dynamic>.from(doc.value),
-              ),
+              rows: [
+                for (final doc in queryResult.items)
+                  Map<String, dynamic>.from(doc.value),
+              ],
             );
           }
-          talker.debug(
-            'transactionItemsStreams onChange txn=${transactionId ?? '-'}: '
-            '${_summarizeItems(items)}',
-          );
           controller.add(items);
         },
       );
+      observer = live;
+      return live.joined;
     }
 
-    // Seed the stream immediately — the observer only fires on *changes*, so
-    // without this initial fetch the stream would emit 0 items until the next
-    // Ditto mutation event.
-    ditto.store
-        .execute(query, arguments: arguments)
-        .then((result) {
-          if (controller.isClosed) return;
-          final items = <TransactionItem>[];
-          for (final doc in result.items) {
-            try {
-              final data = Map<String, dynamic>.from(doc.value);
-              items.add(_convertFromDittoDocument(data));
-            } catch (e) {
-              talker.error('Error converting transaction item (initial): $e');
-            }
-          }
-          talker.debug(
-            'transactionItemsStreams seed txn=${transactionId ?? '-'}: '
-            '${_summarizeItems(items)}',
-          );
-          if (!controller.isClosed) controller.add(items);
-        })
-        .catchError((e) {
-          talker.error('Error seeding transaction items stream: $e');
-        });
-
-    // Live updates and sync start once the screen has painted its rows.
-    unawaited(
-      afterFirstPaint().then((_) {
-        try {
-          registerLive();
-        } catch (e) {
-          talker.error('Error registering transaction items observer: $e');
-        }
-      }),
-    );
+    // Rows first; live updates and sync once the screen has painted them. A
+    // failed seed still goes on to register, so later writes reach the cart.
+    unawaited(() async {
+      await emitSnapshot('seed');
+      await afterFirstPaint();
+      if (cancelled || controller.isClosed) return;
+      final bool joined;
+      try {
+        joined = registerLive();
+      } catch (e) {
+        talker.error('Error registering transaction items observer: $e');
+        return;
+      }
+      // A new observer gets Ditto's current result. A joined one sends
+      // nothing until the next change, so a change between the seed and now
+      // (a qty edit during the wait) is read here, dropped if the observer
+      // delivers first.
+      if (joined) await emitSnapshot('reconcile');
+    }());
 
     controller.onCancel = () async {
       cancelled = true;

@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 
 /// One Ditto store observer per store, query and arguments, shared by every
 /// caller that registers the same query, and kept for a while after the last
@@ -80,6 +81,7 @@ class SharedStoreObservers {
     final key = observerKey(query, arguments);
     final byQuery = _byStore[target];
     var shared = byQuery?[key];
+    final joined = shared != null;
     if (shared != null) {
       shared.idle?.cancel();
       shared.idle = null;
@@ -102,11 +104,15 @@ class SharedStoreObservers {
     if (wanted > shared.linger) shared.linger = wanted;
 
     late final SharedStoreObserver handle;
-    handle = SharedStoreObserver._(() {
-      final owner = shared!;
-      owner.listeners.remove(handle);
-      if (owner.listeners.isEmpty) _release(target, key, owner);
-    }, (dynamic queryResult) => onChange(queryResult as R));
+    handle = SharedStoreObserver._(
+      () {
+        final owner = shared!;
+        owner.listeners.remove(handle);
+        if (owner.listeners.isEmpty) _release(target, key, owner);
+      },
+      (dynamic queryResult) => onChange(queryResult as R),
+      joined: joined,
+    );
     shared.listeners.add(handle);
     return handle;
   }
@@ -151,8 +157,8 @@ class SharedStoreObservers {
 /// The app's shared store observers.
 final SharedStoreObservers sharedStoreObservers = SharedStoreObservers();
 
-/// Waits so the screen that asked for a store observer paints before the
-/// observer is registered.
+/// Waits until the screen that asked for a store observer has painted, so the
+/// observer is registered after it.
 ///
 /// Registering is a synchronous FFI call on the UI isolate, and the first one
 /// after launch took 2 s to 11 s on Windows tills while Ditto was syncing
@@ -160,14 +166,41 @@ final SharedStoreObservers sharedStoreObservers = SharedStoreObservers();
 /// observer only spares the second registration. Seed the stream with an async
 /// `store.execute`, `await afterFirstPaint()`, then register: the till shows
 /// its rows first and any stall falls behind them instead of in front.
+///
+/// It lets the seeded rows reach their widgets, then waits for the end of the
+/// next frame (`endOfFrame` schedules one if none is). A hidden or minimised
+/// window produces no frame, so the wait gives up after [maxWait]: going live
+/// must never hang on the window being visible. With no binding (a headless
+/// isolate, a plain unit test) there is no frame to wait for.
 Future<void> afterFirstPaint({
-  Duration settle = const Duration(milliseconds: 300),
-}) => Future<void>.delayed(settle);
+  Duration maxWait = const Duration(seconds: 2),
+  @visibleForTesting SchedulerBinding? binding,
+}) async {
+  // The seed's `controller.add` reaches its listeners in a microtask; let it
+  // mark their widgets dirty before asking for the frame that shows them.
+  await Future<void>.delayed(Duration.zero);
+  final scheduler = binding ?? _schedulerBindingOrNull();
+  if (scheduler == null) return;
+  await scheduler.endOfFrame.timeout(maxWait, onTimeout: () {});
+}
+
+SchedulerBinding? _schedulerBindingOrNull() {
+  try {
+    return SchedulerBinding.instance;
+  } catch (_) {
+    return null;
+  }
+}
 
 /// One caller's place on a shared observer. [cancel] only detaches the
 /// caller; the Ditto observer goes once nobody has listened for its linger.
 class SharedStoreObserver {
-  SharedStoreObserver._(this._detach, this._onChange);
+  SharedStoreObserver._(this._detach, this._onChange, {required this.joined});
+
+  /// True when this caller joined an observer that was already registered.
+  /// Ditto sends a new observer the query's current result; a joiner gets
+  /// nothing until the next change, so it reads the query itself.
+  final bool joined;
 
   final void Function() _detach;
   final void Function(dynamic queryResult) _onChange;
