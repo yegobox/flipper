@@ -157,6 +157,119 @@ class SharedStoreObservers {
 /// The app's shared store observers.
 final SharedStoreObservers sharedStoreObservers = SharedStoreObservers();
 
+/// Sync subscriptions shared per Ditto, query and arguments by callers that
+/// hold one and let it go, like [SharedStoreObservers] does for observers.
+///
+/// `SharedSyncSubscriptions` (supabase_models) keeps one subscription for the
+/// whole session, which suits a branch-wide query. A query pinned to one cart
+/// would leave a subscription behind for every ticket a till ever opened.
+/// Registering and cancelling are synchronous FFI calls on the UI isolate,
+/// and the cart's lines stream is rebuilt on every invalidation of the cart
+/// providers (about 40 call sites). Here a rebuild takes the subscription that
+/// is already registered, and the last holder's release cancels it only after
+/// [linger], off the rebuild's path.
+class SharedSyncSubscriptionLeases {
+  SharedSyncSubscriptionLeases({this.linger = defaultLinger});
+
+  static const defaultLinger = SharedStoreObservers.defaultLinger;
+
+  /// How long a subscription nobody holds stays registered.
+  final Duration linger;
+
+  final Map<Object, Map<String, _SharedSubscription>> _byDitto =
+      Map<Object, Map<String, _SharedSubscription>>.identity();
+
+  /// Subscriptions registered with Ditto now, idle ones included.
+  @visibleForTesting
+  int get registered =>
+      _byDitto.values.fold(0, (sum, byQuery) => sum + byQuery.length);
+
+  /// Holds the sync subscription for [query] and [arguments] on [ditto],
+  /// registering it only when none is. A registration that throws keeps
+  /// nothing, and the next call tries again.
+  SyncSubscriptionLease acquire(
+    dynamic ditto,
+    String query, {
+    Map<String, dynamic>? arguments,
+  }) {
+    final Object target = ditto;
+    final key = SharedStoreObservers.observerKey(query, arguments);
+    var shared = _byDitto[target]?[key];
+    if (shared != null) {
+      shared.idle?.cancel();
+      shared.idle = null;
+    } else {
+      final dynamic subscription = arguments == null
+          ? ditto.sync.registerSubscription(query)
+          : ditto.sync.registerSubscription(query, arguments: arguments);
+      shared = _SharedSubscription(subscription);
+      (_byDitto[target] ??= <String, _SharedSubscription>{})[key] = shared;
+    }
+    shared.holders++;
+    final owner = shared;
+    return SyncSubscriptionLease._(() {
+      owner.holders--;
+      if (owner.holders == 0) _release(target, key, owner);
+    });
+  }
+
+  void _release(Object ditto, String key, _SharedSubscription shared) {
+    shared.idle = Timer(linger, () {
+      final byQuery = _byDitto[ditto];
+      if (byQuery != null && identical(byQuery[key], shared)) {
+        byQuery.remove(key);
+        if (byQuery.isEmpty) _byDitto.remove(ditto);
+      }
+      shared.cancel();
+    });
+  }
+
+  /// Cancels every subscription now, so one test's never reach the next.
+  @visibleForTesting
+  void clear() {
+    final all = [for (final byQuery in _byDitto.values) ...byQuery.values];
+    _byDitto.clear();
+    for (final shared in all) {
+      shared.idle?.cancel();
+      shared.cancel();
+    }
+  }
+}
+
+/// The app's shared, held sync subscriptions.
+final SharedSyncSubscriptionLeases sharedSyncSubscriptionLeases =
+    SharedSyncSubscriptionLeases();
+
+/// One caller's hold on a shared sync subscription. [release] is idempotent.
+class SyncSubscriptionLease {
+  SyncSubscriptionLease._(this._onRelease);
+
+  final void Function() _onRelease;
+  bool _released = false;
+
+  void release() {
+    if (_released) return;
+    _released = true;
+    _onRelease();
+  }
+}
+
+class _SharedSubscription {
+  _SharedSubscription(this.subscription);
+
+  final dynamic subscription;
+  int holders = 0;
+  Timer? idle;
+
+  void cancel() {
+    try {
+      subscription.cancel();
+    } catch (_) {
+      // Already gone with its Ditto session.
+    }
+  }
+}
+
 /// Waits until the screen that asked for a store observer has painted, so the
 /// observer is registered after it.
 ///

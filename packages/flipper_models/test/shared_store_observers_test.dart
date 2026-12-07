@@ -260,6 +260,81 @@ void main() {
     expect(sharedStoreObservers.linger, SharedStoreObservers.defaultLinger);
   });
 
+  group('SharedSyncSubscriptionLeases', () {
+    late SharedSyncSubscriptionLeases leases;
+    late _SyncDitto ditto;
+    const dql = 'SELECT * FROM transaction_items WHERE transactionId = :t';
+
+    setUp(() {
+      leases = SharedSyncSubscriptionLeases(linger: _short);
+      ditto = _SyncDitto();
+    });
+
+    tearDown(() => leases.clear());
+
+    test('one subscription per query and arguments, held by many', () async {
+      final a = leases.acquire(ditto, dql, arguments: {'t': 'x'});
+      final b = leases.acquire(ditto, dql, arguments: {'t': 'x'});
+      leases.acquire(ditto, dql, arguments: {'t': 'y'});
+      expect(ditto.sync.registrations, 2);
+      expect(leases.registered, 2);
+
+      // One holder leaving cancels nothing under the other.
+      a.release();
+      a.release();
+      await Future<void>.delayed(_short * 3);
+      expect(ditto.sync.cancellations, 0);
+
+      // The last one leaving cancels it after the linger, not at once.
+      b.release();
+      expect(ditto.sync.cancellations, 0);
+      await Future<void>.delayed(_short * 3);
+      expect(ditto.sync.cancellations, 1);
+      expect(leases.registered, 1);
+    });
+
+    test('taken again within the linger, it is neither cancelled nor '
+        'registered again', () async {
+      leases.acquire(ditto, dql, arguments: {'t': 'x'}).release();
+      leases.acquire(ditto, dql, arguments: {'t': 'x'});
+      await Future<void>.delayed(_short * 3);
+      expect(ditto.sync.registrations, 1);
+      expect(ditto.sync.cancellations, 0);
+    });
+
+    test('a registration that throws keeps nothing; the next tries again', () {
+      ditto.sync.failNext = true;
+      expect(() => leases.acquire(ditto, dql), throwsStateError);
+      expect(leases.registered, 0);
+
+      leases.acquire(ditto, dql);
+      expect(ditto.sync.registrations, 1);
+      expect(ditto.sync.lastArguments, isNull);
+    });
+
+    test('a cancel that throws (Ditto already gone) is swallowed', () async {
+      ditto.sync.failCancel = true;
+      leases.acquire(ditto, dql).release();
+      await Future<void>.delayed(_short * 3);
+      expect(leases.registered, 0);
+    });
+
+    test('clear cancels every subscription, held or idle', () {
+      leases.acquire(ditto, dql, arguments: {'t': 'x'});
+      leases.acquire(ditto, dql, arguments: {'t': 'y'}).release();
+      leases.clear();
+      expect(ditto.sync.cancellations, 2);
+      expect(leases.registered, 0);
+    });
+
+    test('the app-wide instance lingers like the shared observers', () {
+      expect(
+        sharedSyncSubscriptionLeases.linger,
+        SharedStoreObservers.defaultLinger,
+      );
+    });
+  });
+
   group('afterFirstPaint', () {
     test('with no binding there is no frame to wait for', () async {
       var done = false;
@@ -287,4 +362,40 @@ class _NoFrames extends Fake implements SchedulerBinding {
     asked++;
     return Completer<void>().future;
   }
+}
+
+/// Just enough of `ditto.sync`: it counts registrations and cancellations.
+class _Sync {
+  int registrations = 0;
+  int cancellations = 0;
+  bool failNext = false;
+  bool failCancel = false;
+  Map<String, dynamic>? lastArguments;
+
+  _Subscription registerSubscription(
+    String query, {
+    Map<String, dynamic>? arguments,
+  }) {
+    if (failNext) {
+      failNext = false;
+      throw StateError('ditto busy');
+    }
+    registrations++;
+    lastArguments = arguments;
+    return _Subscription(this);
+  }
+}
+
+class _Subscription {
+  _Subscription(this._sync);
+  final _Sync _sync;
+
+  void cancel() {
+    if (_sync.failCancel) throw StateError('ditto closed');
+    _sync.cancellations++;
+  }
+}
+
+class _SyncDitto {
+  final sync = _Sync();
 }

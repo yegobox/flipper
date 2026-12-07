@@ -675,7 +675,7 @@ mixin CapellaTransactionItemMixin implements TransactionItemInterface {
     // The sync subscription and the observer below are blocking FFI calls on
     // the UI isolate; both are registered after the first paint (see
     // [afterFirstPaint]), behind a seeded stream.
-    dynamic specificSubscription;
+    SyncSubscriptionLease? subscription;
     final controller = StreamController<List<TransactionItem>>.broadcast();
     dynamic observer;
     var cancelled = false;
@@ -683,6 +683,18 @@ mixin CapellaTransactionItemMixin implements TransactionItemInterface {
     // Set once the observer has delivered to this stream. A read still in
     // flight then holds rows no newer than the observer's, so it is dropped.
     var observed = false;
+
+    // Set once rows reached this stream, or once it was told setup failed:
+    // a failed step then adds nothing more.
+    var answered = false;
+
+    // Setup ended with nothing delivered: one error, so the cart shows it
+    // instead of loading forever (as a registration that threw used to).
+    void fail(Object e, StackTrace s) {
+      if (cancelled || controller.isClosed || answered) return;
+      answered = true;
+      controller.addError(e, s);
+    }
 
     List<TransactionItem> convertItems(dynamic result, String label) {
       final items = <TransactionItem>[];
@@ -704,30 +716,22 @@ mixin CapellaTransactionItemMixin implements TransactionItemInterface {
     // The observer only fires on *changes*, and a joined one sends no initial
     // result, so the stream is seeded (and reconciled after registering) by an
     // async read of the same query.
-    Future<void> emitSnapshot(String label) async {
+    Future<void> emitSnapshot(String label, {bool last = false}) async {
       try {
         final result = await ditto.store.execute(query, arguments: arguments);
         if (cancelled || controller.isClosed || observed) return;
+        answered = true;
         controller.add(convertItems(result, label));
-      } catch (e) {
+      } catch (e, s) {
         talker.error('Error reading transaction items stream ($label): $e');
+        if (last) fail(e, s);
       }
     }
 
     // Shared: the cart's lines are watched again on every rebuild of the
     // cart providers, and registering is a synchronous FFI call that blocks
     // the UI while Ditto is busy. A rebuild rejoins the registered observer.
-    bool registerLive() {
-      // Unordered: Ditto 5 rejects ORDER BY on sync subscriptions.
-      talker.debug('Registering specific subscription: $subscriptionQuery');
-      final preparedTi = prepareDqlSyncSubscription(
-        subscriptionQuery,
-        arguments,
-      );
-      specificSubscription = ditto.sync.registerSubscription(
-        preparedTi.dql,
-        arguments: preparedTi.arguments,
-      );
+    bool registerObserver() {
       final live = sharedStoreObservers.register(
         ditto: ditto,
         name: 'transactionItems',
@@ -737,6 +741,7 @@ mixin CapellaTransactionItemMixin implements TransactionItemInterface {
         onChange: (dynamic queryResult) {
           if (cancelled || controller.isClosed) return;
           observed = true;
+          answered = true;
           final items = convertItems(queryResult, 'onChange');
           // Ditto has just told us what this cart holds. Adopting it keeps the
           // add path's cache honest whatever changed the rows — a delete, a qty
@@ -765,33 +770,53 @@ mixin CapellaTransactionItemMixin implements TransactionItemInterface {
       return live.joined;
     }
 
+    // Replication from other devices, shared by every stream of this cart
+    // so a rebuild neither registers nor cancels it. Unordered: Ditto 5
+    // rejects ORDER BY on sync subscriptions. A failure only loses sync:
+    // the local observer still keeps the cart honest about this till's writes.
+    void subscribe() {
+      talker.debug('Registering specific subscription: $subscriptionQuery');
+      final preparedTi = prepareDqlSyncSubscription(
+        subscriptionQuery,
+        arguments,
+      );
+      try {
+        subscription = sharedSyncSubscriptionLeases.acquire(
+          ditto,
+          preparedTi.dql,
+          arguments: preparedTi.arguments,
+        );
+      } catch (e) {
+        talker.error('Error registering transaction items subscription: $e');
+      }
+    }
+
     // Rows first; live updates and sync once the screen has painted them. A
     // failed seed still goes on to register, so later writes reach the cart.
     unawaited(() async {
       await emitSnapshot('seed');
       await afterFirstPaint();
       if (cancelled || controller.isClosed) return;
-      final bool joined;
+      var joined = false;
       try {
-        joined = registerLive();
-      } catch (e) {
+        joined = registerObserver();
+      } catch (e, s) {
         talker.error('Error registering transaction items observer: $e');
-        return;
+        fail(e, s);
       }
+      subscribe();
       // A new observer gets Ditto's current result. A joined one sends
       // nothing until the next change, so a change between the seed and now
       // (a qty edit during the wait) is read here, dropped if the observer
       // delivers first.
-      if (joined) await emitSnapshot('reconcile');
+      if (joined) await emitSnapshot('reconcile', last: true);
     }());
 
     controller.onCancel = () async {
       cancelled = true;
       talker.debug('Cleaning up transactionItemsStreams subscriptions');
       await cancelDittoStoreObserver(observer);
-      try {
-        specificSubscription?.cancel();
-      } catch (_) {}
+      subscription?.release();
       if (!controller.isClosed) {
         await controller.close();
       }

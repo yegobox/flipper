@@ -30,6 +30,9 @@ class _Store extends FakeDittoStore {
   Completer<void>? _hold;
   int _skip = 0;
 
+  /// Makes the next observer registration throw, as Ditto busy or closing.
+  bool failRegister = false;
+
   /// Holds a later `SELECT ... FROM transaction_items` (the next one, or the
   /// one after [skip] others) until the returned completer completes.
   Completer<void> holdNextRead({int skip = 0}) {
@@ -65,6 +68,10 @@ class _Store extends FakeDittoStore {
     Map<String, dynamic>? arguments,
     required void Function(FakeDittoResult) onChange,
   }) {
+    if (failRegister) {
+      failRegister = false;
+      throw StateError('ditto busy');
+    }
     final observer = super.registerObserver(
       sql,
       arguments: arguments,
@@ -152,20 +159,30 @@ void main() {
     capella = _Capella(ditto);
   });
 
-  tearDown(() => sharedStoreObservers.clear());
+  tearDown(() async {
+    sharedSyncSubscriptionLeases.clear();
+    await sharedStoreObservers.clear();
+  });
 
   // No flag filters: the fake store has no COALESCE.
   Stream<List<TransactionItem>> cart() =>
       capella.transactionItemsStreams(transactionId: _txn, branchId: _branch);
 
-  /// Every emission as `id x qty`, collected while [stream] is listened to.
-  ({List<List<String>> emitted, StreamSubscription<List<TransactionItem>> sub})
+  /// Every emission as `id x qty`, and every error, collected while [stream]
+  /// is listened to.
+  ({
+    List<List<String>> emitted,
+    List<Object> errors,
+    StreamSubscription<List<TransactionItem>> sub,
+  })
   collect(Stream<List<TransactionItem>> stream) {
     final emitted = <List<String>>[];
+    final errors = <Object>[];
     final sub = stream.listen(
       (rows) => emitted.add([for (final i in rows) '${i.id}x${i.qty}']),
+      onError: errors.add,
     );
-    return (emitted: emitted, sub: sub);
+    return (emitted: emitted, errors: errors, sub: sub);
   }
 
   Future<void> addLine(String id) => ditto.store.execute(
@@ -202,7 +219,11 @@ void main() {
     expect(pos.emitted.last, unorderedEquals(['ax1', 'bx1']));
 
     await pos.sub.cancel();
-    expect(ditto.sync.live, isEmpty, reason: 'cancel drops the subscription');
+    expect(
+      ditto.sync.live,
+      hasLength(1),
+      reason: 'the subscription lingers for the next rebuild',
+    );
   });
 
   test('a failed first read still goes live', () async {
@@ -238,18 +259,96 @@ void main() {
     expect(ditto.store.liveObserverCount, 0);
   });
 
-  test('a failed registration keeps the rows it read', () async {
+  test('a failed sync subscription still registers the observer', () async {
     ditto.store.seed('transaction_items', _line('a'));
     ditto.sync.failNext = true;
+
+    final pos = collect(cart());
+    await pumpEventQueue();
+    expect(ditto.sync.live, isEmpty);
+    expect(ditto.store.liveObserverCount, 1);
+    expect(pos.errors, isEmpty);
+
+    // A tap's write reaches the cart: no stale line for a second tap.
+    await addLine('b');
+    await pumpEventQueue();
+    expect(pos.emitted.last, unorderedEquals(['ax1', 'bx1']));
+
+    await pos.sub.cancel();
+  });
+
+  test('a failed observer keeps the rows it read, with no error', () async {
+    ditto.store
+      ..seed('transaction_items', _line('a'))
+      ..failRegister = true;
 
     final pos = collect(cart());
     await pumpEventQueue();
     expect(pos.emitted, [
       ['ax1'],
     ]);
-    expect(ditto.store.liveObserverCount, 0);
+    expect(pos.errors, isEmpty, reason: 'the cart already has its rows');
+    expect(ditto.sync.live, hasLength(1), reason: 'sync still registers');
 
     await pos.sub.cancel();
+  });
+
+  test('a failed read and a failed observer end in one error', () async {
+    ditto.store
+      ..seed('transaction_items', _line('a'))
+      ..failOn = 'FROM transaction_items'
+      ..failOnTimes = 1
+      ..failRegister = true;
+
+    final pos = collect(cart());
+    await pumpEventQueue();
+    expect(pos.emitted, isEmpty);
+    expect(
+      pos.errors.single,
+      isA<StateError>(),
+      reason: 'the cart shows an error instead of loading forever',
+    );
+
+    await pos.sub.cancel();
+  });
+
+  group('the sync subscription', () {
+    test('two streams of one cart share it', () async {
+      ditto.store.seed('transaction_items', _line('a'));
+
+      final a = collect(cart());
+      final b = collect(cart());
+      await pumpEventQueue();
+      expect(ditto.sync.registered, hasLength(1));
+      expect(ditto.sync.live, hasLength(1));
+
+      // One leaving does not cancel it under the other.
+      await a.sub.cancel();
+      expect(ditto.sync.live, hasLength(1));
+      await addLine('b');
+      await pumpEventQueue();
+      expect(b.emitted.last, unorderedEquals(['ax1', 'bx1']));
+
+      await b.sub.cancel();
+    });
+
+    test(
+      'a rebuilt cart stream takes it again instead of registering',
+      () async {
+        ditto.store.seed('transaction_items', _line('a'));
+
+        final first = collect(cart());
+        await pumpEventQueue();
+        await first.sub.cancel();
+        final rebuilt = collect(cart());
+        await pumpEventQueue();
+
+        expect(ditto.sync.registered, hasLength(1));
+        expect(ditto.sync.live, hasLength(1));
+
+        await rebuilt.sub.cancel();
+      },
+    );
   });
 
   test(
@@ -268,6 +367,45 @@ void main() {
   );
 
   group('a rebuilt cart stream that joins the registered observer', () {
+    test('ends in one error when both its reads fail', () async {
+      ditto.store.seed('transaction_items', _line('a'));
+      final first = collect(cart());
+      await pumpEventQueue();
+      await first.sub.cancel();
+
+      ditto.store
+        ..failOn = 'FROM transaction_items'
+        ..failOnTimes = 2;
+      final rebuilt = collect(cart());
+      await pumpEventQueue();
+      expect(rebuilt.emitted, isEmpty);
+      expect(rebuilt.errors.single, isA<StateError>());
+
+      await rebuilt.sub.cancel();
+    });
+
+    test('keeps its first rows when only the second read fails', () async {
+      ditto.store.seed('transaction_items', _line('a'));
+      final first = collect(cart());
+      await pumpEventQueue();
+      await first.sub.cancel();
+
+      final seedRead = ditto.store.holdNextRead();
+      final rebuilt = collect(cart());
+      await pumpEventQueue();
+      ditto.store
+        ..failOn = 'FROM transaction_items'
+        ..failOnTimes = 1;
+      seedRead.complete();
+      await pumpEventQueue();
+      expect(rebuilt.emitted, [
+        ['ax1'],
+      ]);
+      expect(rebuilt.errors, isEmpty);
+
+      await rebuilt.sub.cancel();
+    });
+
     test('gets a qty change made while it waited to register', () async {
       ditto.store.seed('transaction_items', _line('a'));
 
