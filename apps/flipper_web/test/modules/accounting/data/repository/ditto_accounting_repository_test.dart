@@ -37,7 +37,13 @@ class _Store {
     Map<String, dynamic> arguments = const {},
   }) async {
     executed.add((dql, arguments));
-    return _Result([for (final r in rows) _Item(r)]);
+    // Rows stand in already sorted; LIMIT and OFFSET apply as Ditto would.
+    final limit = RegExp(r' LIMIT (\d+)').firstMatch(dql)?.group(1);
+    final offset = RegExp(r' OFFSET (\d+)').firstMatch(dql)?.group(1);
+    final page = rows
+        .skip(offset == null ? 0 : int.parse(offset))
+        .take(limit == null ? rows.length : int.parse(limit));
+    return _Result([for (final r in page) _Item(r)]);
   }
 
   _Observer registerObserver(
@@ -195,17 +201,153 @@ void main() {
         await pumpEventQueue();
         await Future<void>.delayed(const Duration(milliseconds: 50));
         expect(emitted.first.map((r) => r['_id']), ['t1'], reason: 'n=$n');
+        expect(store.executed.last.$1, contains('remainingBalance > 0'));
         await sub.cancel();
       }
     },
   );
 
-  test('watching every transaction reads with no date filter', () async {
-    final sub = repo.watchTransactions(branchId: 'b').listen((_) {});
+  test('watching every transaction reads with no date filter, but only '
+      'the newest page', () async {
+    store.rows = [
+      for (var i = 0; i < DittoAccountingRepository.allHistoryPageSize + 7; i++)
+        {'_id': 't$i'},
+    ];
+    final emitted = <List<Map<String, dynamic>>>[];
+    final sub = repo.watchTransactions(branchId: 'b').listen(emitted.add);
     await pumpEventQueue();
-    expect(store.executed.single.$1, isNot(contains(':start')));
-    expect(store.executed.single.$1, isNot(contains(':end')));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final dql = store.executed.single.$1;
+    expect(dql, isNot(contains(':start')));
+    expect(dql, isNot(contains(':end')));
+    expect(
+      dql,
+      endsWith(
+        'ORDER BY createdAt DESC '
+        'LIMIT ${DittoAccountingRepository.allHistoryPageSize}',
+      ),
+    );
+    expect(
+      emitted.single,
+      hasLength(DittoAccountingRepository.allHistoryPageSize),
+    );
     await sub.cancel();
+  });
+
+  group('every Books read is bounded', () {
+    test('a period by its dates, an open-balance read by what is owed, '
+        'anything else by a page', () {
+      final period = DittoAccountingRepository.salesQuery(
+        branchId: 'b',
+        startDate: DateTime(2026, 12, 1),
+        endDate: DateTime(2026, 12, 31),
+      ).query;
+      expect(period, contains('createdAt >= :start'));
+      expect(period, isNot(contains('LIMIT')));
+
+      final open = DittoAccountingRepository.salesQuery(
+        branchId: 'b',
+        openBalancesOnly: true,
+      ).query;
+      expect(open, contains('(remainingBalance > 0 OR remaining_balance > 0)'));
+      expect(
+        open,
+        contains(
+          '(isLoan = true OR is_loan = true '
+          'OR isExpense = true OR is_expense = true)',
+        ),
+      );
+      expect(open, isNot(contains('LIMIT')));
+
+      for (final all in [
+        DittoAccountingRepository.salesQuery(branchId: 'b').query,
+        DittoAccountingRepository.salesQuery(
+          branchId: 'b',
+          startDate: null,
+          endDate: null,
+        ).query,
+      ]) {
+        expect(
+          all,
+          endsWith('LIMIT ${DittoAccountingRepository.allHistoryPageSize}'),
+        );
+      }
+    });
+
+    test('an explicit page applies to any read', () {
+      final q = DittoAccountingRepository.salesQuery(
+        branchId: 'b',
+        startDate: DateTime(2026, 12, 1),
+        limit: 20,
+        offset: 40,
+      ).query;
+      expect(q, endsWith('ORDER BY createdAt DESC LIMIT 20 OFFSET 40'));
+    });
+
+    test('the open-balance and period reads keep the branch filter '
+        'and the shared status rules', () {
+      final (:query, :args) = DittoAccountingRepository.salesQuery(
+        branchId: 'b',
+        openBalancesOnly: true,
+      );
+      expect(
+        query,
+        startsWith(
+          'SELECT * FROM transactions '
+          'WHERE (branchId = :branchId OR branch_id = :branchId) '
+          'AND (status = :completed OR status = :parked) '
+          'AND (subTotal > 0 OR sub_total > 0)',
+        ),
+      );
+      expect(args, {
+        'branchId': 'b',
+        'completed': 'completed',
+        'parked': 'parked',
+      });
+    });
+  });
+
+  test('history loads page by page, newest first, each row once', () async {
+    const n = 2 * DittoAccountingRepository.allHistoryPageSize + 33;
+    store.rows = [
+      for (var i = 0; i < n; i++) {'_id': 't$i'},
+    ];
+    final seen = <String>[];
+    var pages = 0;
+    while (true) {
+      final page = await repo.fetchTransactions(
+        branchId: 'b',
+        offset: seen.length,
+      );
+      pages++;
+      seen.addAll([for (final r in page) r['_id'] as String]);
+      if (page.length < DittoAccountingRepository.allHistoryPageSize) break;
+    }
+    expect(pages, 3);
+    expect(seen, [for (var i = 0; i < n; i++) 't$i']);
+    expect(store.executed.map((e) => e.$1), [
+      endsWith('LIMIT ${DittoAccountingRepository.allHistoryPageSize}'),
+      endsWith(
+        'LIMIT ${DittoAccountingRepository.allHistoryPageSize} '
+        'OFFSET ${DittoAccountingRepository.allHistoryPageSize}',
+      ),
+      endsWith(
+        'LIMIT ${DittoAccountingRepository.allHistoryPageSize} '
+        'OFFSET ${2 * DittoAccountingRepository.allHistoryPageSize}',
+      ),
+    ]);
+  });
+
+  test('a smaller page can be asked for', () async {
+    store.rows = [
+      for (var i = 0; i < 10; i++) {'_id': 't$i'},
+    ];
+    final page = await repo.fetchTransactions(
+      branchId: 'b',
+      limit: 3,
+      offset: 6,
+    );
+    expect(page.map((r) => r['_id']), ['t6', 't7', 't8']);
   });
 
   group('watchCollection', () {
