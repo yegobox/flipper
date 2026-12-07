@@ -433,11 +433,14 @@ mixin CapellaTransactionMixin implements TransactionInterface {
       dynamic observer;
       var cancelled = false;
 
-      // Set once the observer has delivered to this stream. The first caller
-      // of a query gets Ditto's initial result as well as its seed; the seed
-      // then only decodes the same rows again, or rows older than the
-      // observer's if a write landed while it was read, so it is dropped.
+      // Set once rows (from a read or the observer) reached this stream: a
+      // later setup failure then adds no empty list or error over them.
       var delivered = false;
+
+      // Set once the observer has delivered to this stream. A read still in
+      // flight then holds rows no newer than the observer's (older ones if a
+      // write landed while it was read), so it is dropped.
+      var observed = false;
 
       List<ITransaction> convertItems(dynamic queryResult) {
         final transactions = <ITransaction>[];
@@ -458,10 +461,49 @@ mixin CapellaTransactionMixin implements TransactionInterface {
       late final StreamController<List<ITransaction>> controller;
       controller = StreamController<List<ITransaction>>.broadcast(
         onListen: () {
-          unawaited(() async {
+          // A failed step answers an empty list (or the error) only while
+          // nothing has reached the stream: once rows have, either would make
+          // them look gone until the next change.
+          var answered = false;
+          void fail(Object e, StackTrace s) {
+            talker.error('Error in transactionsStream setup: $e');
+            if (cancelled || controller.isClosed || delivered || answered) {
+              return;
+            }
+            answered = true;
+            if (rethrowErrors) {
+              controller.addError(e, s);
+            } else {
+              controller.add(const <ITransaction>[]);
+            }
+          }
+
+          Future<void> emitSnapshot() async {
             try {
-              if (cancelled || controller.isClosed) return;
-              observer = sharedStoreObservers.register(
+              final snapshot = await ditto.store.execute(
+                query,
+                arguments: arguments,
+              );
+              if (cancelled || controller.isClosed || observed) return;
+              delivered = true;
+              controller.add(convertItems(snapshot));
+            } catch (e, s) {
+              fail(e, s);
+            }
+          }
+
+          unawaited(() async {
+            if (cancelled || controller.isClosed) return;
+            // Rows first, observer after the screen has painted: the
+            // registration is a blocking FFI call (3 s to 11 s on tills while
+            // Ditto syncs). A failed read still goes on to register, so later
+            // writes reach the stream.
+            await emitSnapshot();
+            await afterFirstPaint();
+            if (cancelled || controller.isClosed) return;
+            final SharedStoreObserver live;
+            try {
+              observer = live = sharedStoreObservers.register(
                 ditto: ditto,
                 name: 'transactionsStream',
                 collection: 'transactions',
@@ -470,27 +512,20 @@ mixin CapellaTransactionMixin implements TransactionInterface {
                 linger: _posObserverLinger,
                 onChange: (dynamic queryResult) {
                   if (cancelled || controller.isClosed) return;
+                  observed = true;
                   delivered = true;
                   controller.add(convertItems(queryResult));
                 },
               );
-              final snapshot = await ditto.store.execute(
-                query,
-                arguments: arguments,
-              );
-              if (cancelled || controller.isClosed || delivered) return;
-              controller.add(convertItems(snapshot));
             } catch (e, s) {
-              talker.error('Error in transactionsStream setup: $e');
-              // Live rows already reached this stream: an empty list or an
-              // error would make them look gone until the next change.
-              if (cancelled || controller.isClosed || delivered) return;
-              if (rethrowErrors) {
-                controller.addError(e, s);
-              } else {
-                controller.add(const <ITransaction>[]);
-              }
+              fail(e, s);
+              return;
             }
+            // A new observer gets Ditto's current result. A joined one sends
+            // nothing until the next change, so a change between the first
+            // read and now is read here (dropped if the observer delivers
+            // first).
+            if (live.joined) await emitSnapshot();
           }());
         },
         onCancel: () async {

@@ -1,6 +1,8 @@
-// The transactions stream on the shared observer: its seed read must not
-// emit a second time, or emit an older snapshot, after Ditto's own initial
-// result reached it; a stream that joins a registered observer still needs it.
+// The transactions stream on the shared observer: rows come from a read
+// first, and the observer registers only after the screen has painted them.
+// A read never replaces newer rows the observer delivered, a failed step
+// never blanks rows that reached the stream, and a stream that joins a
+// registered observer reads the rows a change moved while it waited.
 //
 // Run from `flipper/packages/flipper_models`:
 //   flutter test test/transactions_stream_shared_test.dart
@@ -23,15 +25,21 @@ const _branch = 'branch-1';
 const _agent = 'agent-1';
 
 /// Like Ditto: a new observer gets the query's current result once, soon
-/// after it registers. [holdNextRead] makes the next transactions read take
-/// its snapshot at once but answer only when released, as a read that is
-/// still in flight while a write lands.
+/// after it registers. [holdNextRead] makes a transactions read take its
+/// snapshot at once but answer only when released, as a read that is still in
+/// flight while a write lands. [failRegister] makes the next registration
+/// throw, as Ditto busy or closing.
 class _Store extends FakeDittoStore {
   Completer<void>? _hold;
+  int _skip = 0;
+  bool failRegister = false;
 
-  /// Holds the next `SELECT ... FROM transactions` until the returned
-  /// completer completes.
-  Completer<void> holdNextRead() => _hold = Completer<void>();
+  /// Holds a later `SELECT ... FROM transactions` (the next one, or the one
+  /// after [skip] others) until the returned completer completes.
+  Completer<void> holdNextRead({int skip = 0}) {
+    _skip = skip;
+    return _hold = Completer<void>();
+  }
 
   @override
   Future<FakeDittoResult> execute(
@@ -43,6 +51,10 @@ class _Store extends FakeDittoStore {
         sql.trim().toUpperCase().startsWith('SELECT') &&
         sql.contains('FROM transactions');
     if (hold == null || !isRead) {
+      return super.execute(sql, arguments: arguments);
+    }
+    if (_skip > 0) {
+      _skip--;
       return super.execute(sql, arguments: arguments);
     }
     _hold = null;
@@ -57,6 +69,10 @@ class _Store extends FakeDittoStore {
     Map<String, dynamic>? arguments,
     required void Function(FakeDittoResult) onChange,
   }) {
+    if (failRegister) {
+      failRegister = false;
+      throw StateError('ditto busy');
+    }
     final observer = super.registerObserver(
       sql,
       arguments: arguments,
@@ -144,106 +160,167 @@ void main() {
       );
 
   /// Every emission's ids, collected while [stream] is listened to.
-  ({List<List<String>> emitted, StreamSubscription<List<ITransaction>> sub})
+  ({
+    List<List<String>> emitted,
+    List<Object> errors,
+    StreamSubscription<List<ITransaction>> sub,
+  })
   collect(Stream<List<ITransaction>> stream) {
     final emitted = <List<String>>[];
+    final errors = <Object>[];
     final sub = stream.listen(
       (rows) => emitted.add([for (final t in rows) t.id]),
+      onError: errors.add,
     );
-    return (emitted: emitted, sub: sub);
+    return (emitted: emitted, errors: errors, sub: sub);
   }
 
-  test('the first stream emits once when the observer answers before '
-      'its seed read', () async {
+  Future<void> sell(String id) => ditto.store.execute(
+    'INSERT INTO transactions DOCUMENTS (:doc)',
+    arguments: {'doc': _sale(id)},
+  );
+
+  test('rows come from a read before the observer registers', () async {
     ditto.store.seed('transactions', _sale('t1'));
     final seedRead = ditto.store.holdNextRead();
 
     final pos = collect(sales());
     await pumpEventQueue();
-    expect(pos.emitted, [
-      ['t1'],
-    ], reason: 'the new observer delivered while the seed was still read');
+    expect(pos.emitted, isEmpty, reason: 'the read is still in flight');
+    expect(
+      ditto.store.liveObserverCount,
+      0,
+      reason: 'the blocking registration waits for the rows to paint',
+    );
 
     seedRead.complete();
     await pumpEventQueue();
+    expect(ditto.store.liveObserverCount, 1);
+    // The read, then the new observer's own first result. A new observer
+    // needs no second read: Ditto's first result covers the wait.
     expect(pos.emitted, [
       ['t1'],
-    ], reason: 'the seed would decode and emit the same rows again');
+      ['t1'],
+    ]);
+
+    await sell('t2');
+    await pumpEventQueue();
+    expect(pos.emitted.last, unorderedEquals(['t1', 't2']));
 
     await pos.sub.cancel();
   });
 
-  test(
-    'a seed read older than a write the observer delivered is dropped',
-    () async {
+  test('a stream cancelled before the paint registers nothing', () async {
+    ditto.store.seed('transactions', _sale('t1'));
+    final seedRead = ditto.store.holdNextRead();
+
+    final pos = collect(sales());
+    await pumpEventQueue();
+    await pos.sub.cancel();
+    seedRead.complete();
+    await pumpEventQueue();
+
+    expect(pos.emitted, isEmpty);
+    expect(ditto.store.liveObserverCount, 0);
+  });
+
+  group('a stream that joins a registered observer', () {
+    test('is seeded, and reads again once joined', () async {
       ditto.store.seed('transactions', _sale('t1'));
 
-      // Registered first, so the next stream's seed is the only initial read
-      // it gets: no extra emission from a new observer.
       final first = collect(sales());
       await pumpEventQueue();
-      // Its seed may land before the new observer's own first result.
       expect(first.emitted.last, ['t1']);
+      expect(ditto.store.liveObserverCount, 1);
 
-      final seedRead = ditto.store.holdNextRead();
-      final pos = collect(sales());
+      // Back to POS: the old stream left, the new one joins the lingering
+      // observer, which sends it no initial result.
+      await first.sub.cancel();
+      final back = collect(sales());
       await pumpEventQueue();
-      expect(pos.emitted, isEmpty, reason: 'its seed read is still in flight');
-
-      // A sale lands while the seed (which saw only t1) is in flight.
-      await ditto.store.execute(
-        'INSERT INTO transactions DOCUMENTS (:doc)',
-        arguments: {'doc': _sale('t2')},
+      expect(back.emitted, [
+        ['t1'],
+        ['t1'],
+      ], reason: 'its own reads are the only way to the rows');
+      expect(
+        ditto.store.liveObserverCount,
+        1,
+        reason: 'it joined the observer instead of registering again',
       );
+
+      // Changes still arrive through the shared observer.
+      await sell('t2');
       await pumpEventQueue();
-      expect(pos.emitted.single, unorderedEquals(['t1', 't2']));
+      expect(back.emitted, hasLength(3));
+      expect(back.emitted.last, unorderedEquals(['t1', 't2']));
+
+      await back.sub.cancel();
+    });
+
+    test('gets a sale that landed while it waited to register', () async {
+      ditto.store.seed('transactions', _sale('t1'));
+
+      final first = collect(sales());
+      await pumpEventQueue();
+      await first.sub.cancel();
+
+      // Its first read saw only t1; t2 lands before it joins, and the
+      // lingering observer has nobody to give it to.
+      final seedRead = ditto.store.holdNextRead();
+      final back = collect(sales());
+      await pumpEventQueue();
+      await sell('t2');
+      await pumpEventQueue();
+      expect(back.emitted, isEmpty);
 
       seedRead.complete();
       await pumpEventQueue();
+      expect(back.emitted.first, ['t1']);
       expect(
-        pos.emitted,
-        hasLength(1),
-        reason: 'the older seed snapshot must not replace the newer rows',
+        back.emitted.last,
+        unorderedEquals(['t1', 't2']),
+        reason:
+            'without the second read t2 would stay hidden until the '
+            'next change',
       );
 
-      await first.sub.cancel();
-      await pos.sub.cancel();
-    },
-  );
+      await back.sub.cancel();
+    });
 
-  test('a stream that joins a registered observer is seeded once', () async {
-    ditto.store.seed('transactions', _sale('t1'));
+    test(
+      'drops a second read older than a write the observer delivered',
+      () async {
+        ditto.store.seed('transactions', _sale('t1'));
 
-    final first = collect(sales());
-    await pumpEventQueue();
-    // Its seed may land before the new observer's own first result.
-    expect(first.emitted.last, ['t1']);
-    expect(ditto.store.liveObserverCount, 1);
+        final first = collect(sales());
+        await pumpEventQueue();
 
-    // Back to POS: the old stream left, the new one joins the lingering
-    // observer, which sends it no initial result.
-    await first.sub.cancel();
-    final back = collect(sales());
-    await pumpEventQueue();
-    expect(back.emitted, [
-      ['t1'],
-    ], reason: 'its own seed is the only way to the rows');
-    expect(
-      ditto.store.liveObserverCount,
-      1,
-      reason: 'it joined the observer instead of registering again',
+        // Hold its second read (after joining), which sees only t1.
+        final secondRead = ditto.store.holdNextRead(skip: 1);
+        final pos = collect(sales());
+        await pumpEventQueue();
+        expect(pos.emitted, [
+          ['t1'],
+        ]);
+
+        // A sale lands while that read is in flight.
+        await sell('t2');
+        await pumpEventQueue();
+        expect(pos.emitted.last, unorderedEquals(['t1', 't2']));
+
+        secondRead.complete();
+        await pumpEventQueue();
+        expect(
+          pos.emitted,
+          hasLength(2),
+          reason: 'the older read must not replace the newer rows',
+        );
+        expect(pos.emitted.last, unorderedEquals(['t1', 't2']));
+
+        await first.sub.cancel();
+        await pos.sub.cancel();
+      },
     );
-
-    // Changes still arrive through the shared observer.
-    await ditto.store.execute(
-      'INSERT INTO transactions DOCUMENTS (:doc)',
-      arguments: {'doc': _sale('t2')},
-    );
-    await pumpEventQueue();
-    expect(back.emitted, hasLength(2));
-    expect(back.emitted.last, unorderedEquals(['t1', 't2']));
-
-    await back.sub.cancel();
   });
 
   test('a row that does not decode is left out, the rest still emit', () async {
@@ -277,20 +354,27 @@ void main() {
       await pos.sub.cancel();
     });
 
-    test('is that error when the caller asks for errors', () async {
-      final errors = <Object>[];
-      final emitted = <List<String>>[];
-      final sub = sales(errors: true).listen(
-        (rows) => emitted.add([for (final t in rows) t.id]),
-        onError: errors.add,
-      );
+    test('still registers, so later sales arrive', () async {
+      final pos = collect(sales());
       await pumpEventQueue();
-      expect(errors.single, isA<StateError>());
-      expect(emitted, [
+      expect(ditto.store.liveObserverCount, 1);
+
+      await sell('t2');
+      await pumpEventQueue();
+      expect(pos.emitted.last, unorderedEquals(['t1', 't2']));
+
+      await pos.sub.cancel();
+    });
+
+    test('is that error when the caller asks for errors', () async {
+      final pos = collect(sales(errors: true));
+      await pumpEventQueue();
+      expect(pos.errors.single, isA<StateError>());
+      expect(pos.emitted, [
         ['t1'],
       ]);
 
-      await sub.cancel();
+      await pos.sub.cancel();
     });
 
     test('says nothing once the stream was cancelled', () async {
@@ -301,20 +385,24 @@ void main() {
       await pumpEventQueue();
       expect(pos.emitted, isEmpty);
     });
-  });
 
-  group('a seed read that fails after the observer delivered', () {
-    test('keeps the live rows instead of an empty list', () async {
-      ditto.store.seed('transactions', _sale('t1'));
-      final seedRead = ditto.store.holdNextRead();
-
+    test('and then a failed registration answer only once', () async {
+      ditto.store.failRegister = true;
       final pos = collect(sales());
       await pumpEventQueue();
-      expect(pos.emitted, [
-        ['t1'],
-      ]);
+      expect(pos.emitted, [<String>[]]);
 
-      seedRead.completeError(StateError('store busy'));
+      await pos.sub.cancel();
+    });
+  });
+
+  group('a step that fails after rows reached the stream', () {
+    test('a failed registration keeps the rows', () async {
+      ditto.store
+        ..seed('transactions', _sale('t1'))
+        ..failRegister = true;
+
+      final pos = collect(sales());
       await pumpEventQueue();
       expect(pos.emitted, [
         ['t1'],
@@ -324,28 +412,42 @@ void main() {
     });
 
     test('adds no error when the caller asks for errors', () async {
+      ditto.store
+        ..seed('transactions', _sale('t1'))
+        ..failRegister = true;
+
+      final pos = collect(sales(errors: true));
+      await pumpEventQueue();
+      expect(pos.errors, isEmpty, reason: 'the stream already has rows');
+      expect(pos.emitted, [
+        ['t1'],
+      ]);
+
+      await pos.sub.cancel();
+    });
+
+    test('a failed second read keeps the rows', () async {
       ditto.store.seed('transactions', _sale('t1'));
+      final first = collect(sales());
+      await pumpEventQueue();
+
       final seedRead = ditto.store.holdNextRead();
-
-      final errors = <Object>[];
-      final emitted = <List<String>>[];
-      final sub = sales(errors: true).listen(
-        (rows) => emitted.add([for (final t in rows) t.id]),
-        onError: errors.add,
-      );
+      final pos = collect(sales(errors: true));
       await pumpEventQueue();
-      expect(emitted, [
+      // The joiner's second read fails.
+      ditto.store
+        ..failOn = 'FROM transactions'
+        ..failOnTimes = 1;
+      seedRead.complete();
+      await pumpEventQueue();
+
+      expect(pos.errors, isEmpty);
+      expect(pos.emitted, [
         ['t1'],
       ]);
 
-      seedRead.completeError(StateError('store busy'));
-      await pumpEventQueue();
-      expect(errors, isEmpty, reason: 'the stream already has live rows');
-      expect(emitted, [
-        ['t1'],
-      ]);
-
-      await sub.cancel();
+      await first.sub.cancel();
+      await pos.sub.cancel();
     });
   });
 }
