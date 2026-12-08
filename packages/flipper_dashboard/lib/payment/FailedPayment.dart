@@ -31,6 +31,14 @@ import 'package:flipper_models/sync/capella/mixins/settings_mixin.dart';
 import 'package:talker_flutter/talker_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+/// Pay stopped before any money moved: the server's amount due is above the
+/// total shown, or could not be read. See `_confirmAmountDue`.
+class _ChargeNotConfirmed implements Exception {
+  const _ChargeNotConfirmed(this.message);
+
+  final String message;
+}
+
 class FailedPayment extends StatefulWidget {
   const FailedPayment({Key? key}) : super(key: key);
 
@@ -104,6 +112,11 @@ class _FailedPaymentState extends State<FailedPayment>
 
   /// Matches backend [calculateAccumulatedDueAmount] / MTN validation; null until loaded.
   double? _chargeBaseRwf;
+
+  /// The server's amount due, shown after a Pay tap found it above the total
+  /// on screen (a lapsed row owes arrears the catalogue price leaves out).
+  /// The next tap charges it; any change of plan clears it.
+  double? _acceptedDue;
 
   // ── card rail (Dodo Payments) ─────────────────────────────────────────────
   //
@@ -507,6 +520,8 @@ class _FailedPaymentState extends State<FailedPayment>
 
   /// Charge base before discounts: server accumulated due, or catalogue when switching plan.
   double _baseChargeBeforeDiscount(Plan plan) {
+    final accepted = _acceptedDue;
+    if (accepted != null) return accepted;
     if (_switchUiDiffersFromPlan(plan)) {
       return _calculateSwitchPlanPrice();
     }
@@ -527,17 +542,10 @@ class _FailedPaymentState extends State<FailedPayment>
     }
     _amountDueInFlight = true;
     try {
-      final data = await ProxyService.ht.getPlanAmountDue(
-        flipperHttpClient: ProxyService.http,
-        planId: planId,
-      );
+      final amt = await _fetchAmountDue(planId);
       if (!_mounted) return;
       // A newer plan update is waiting; its answer supersedes this one.
       if (_amountDueQueuedPlanId != null) return;
-      // data-connector answers `totalAmountDue`; `amountDue` is the old
-      // flipper-turbo name.
-      final raw = data?['totalAmountDue'] ?? data?['amountDue'];
-      final amt = raw is num ? raw.toDouble() : double.tryParse('$raw');
       if (amt != null) {
         setState(() {
           _chargeBaseRwf = amt;
@@ -551,6 +559,61 @@ class _FailedPaymentState extends State<FailedPayment>
       _amountDueQueuedPlanId = null;
       if (queued != null && _mounted) unawaited(_refreshAmountDue(queued));
     }
+  }
+
+  /// What the server says [planId] owes now, or null when it does not say.
+  Future<double?> _fetchAmountDue(String planId) async {
+    final data = await ProxyService.ht.getPlanAmountDue(
+      flipperHttpClient: ProxyService.http,
+      planId: planId,
+    );
+    // data-connector answers `totalAmountDue`; `amountDue` is the old
+    // flipper-turbo name.
+    final raw = data?['totalAmountDue'] ?? data?['amountDue'];
+    return raw is num ? raw.toDouble() : double.tryParse('$raw');
+  }
+
+  /// Never charge more than the screen shows.
+  ///
+  /// Both rails call this after the pre-pay save and before any money moves.
+  /// The server prices the charge from the plan row and its lapsed date, so a
+  /// lapsed row can owe arrears on top of the one period the catalogue price
+  /// shows. When the amount due is above the total shown, it becomes the total
+  /// shown and nothing is charged: the shop taps Pay again to accept it. A
+  /// failed read also charges nothing.
+  Future<void> _confirmAmountDue(Plan plan) async {
+    final l10n = context.flipperL10n;
+    final shown = _baseChargeBeforeDiscount(plan);
+    double? due;
+    try {
+      due = await _fetchAmountDue(plan.id!);
+    } catch (e) {
+      talker.error('Could not confirm the amount due: $e');
+    }
+    if (due == null) {
+      throw _ChargeNotConfirmed(l10n.failedPaymentAmountDueCheckFailed);
+    }
+    if (due.round() <= shown.round()) return;
+    if (_mounted) setState(() => _acceptedDue = due);
+    // A discount was priced on the old total.
+    unawaited(_validateDiscountCode(_enteredDiscountCode));
+    throw _ChargeNotConfirmed(
+      l10n.failedPaymentAmountDueChanged(formatPaymentTotal(due)),
+    );
+  }
+
+  /// Says why Pay stopped, with nothing charged, and leaves Pay available.
+  void _showChargeNotConfirmed(BuildContext context, _ChargeNotConfirmed e) {
+    setState(() {
+      _isLoading = false;
+      _errorMessage = e.message;
+    });
+    showCustomSnackBarUtil(
+      context,
+      e.message,
+      backgroundColor: PaymentTokens.loss,
+      showCloseButton: true,
+    );
   }
 
   /// Calculate price for switched plan from Supabase catalogue.
@@ -903,6 +966,7 @@ class _FailedPaymentState extends State<FailedPayment>
       change();
       _discountCode = null;
       _discountAmount = 0;
+      _acceptedDue = null;
     });
     unawaited(_validateDiscountCode(_enteredDiscountCode));
   }
@@ -1381,6 +1445,7 @@ class _FailedPaymentState extends State<FailedPayment>
           paymentMethod: PaymentRail.card.wireValue,
         );
       }
+      await _confirmAmountDue(plan);
       final result = await handleCardPayment(
         plan: effectivePlan,
         email: _emailController.text.trim(),
@@ -1453,6 +1518,8 @@ class _FailedPaymentState extends State<FailedPayment>
           _reportCardFailure(context, _errorMessage!);
           return;
       }
+    } on _ChargeNotConfirmed catch (e) {
+      if (_mounted) _showChargeNotConfirmed(context, e);
     } on CardCheckoutUnavailable catch (e) {
       if (!_mounted) return;
       setState(() {
@@ -1576,9 +1643,13 @@ class _FailedPaymentState extends State<FailedPayment>
               ? FluentIcons.credit_card_person_20_regular
               : FluentIcons.arrow_sync_20_regular,
           // Both rails start here, so a free plan with nothing to charge
-          // cannot reach Mobile Money or the card page.
+          // cannot reach Mobile Money or the card page. Nor can a tap while
+          // a discount is being checked against a new total.
           onPressed:
-              _plan == null || _waitingForPaymentCompletion || _mustChoosePlan
+              _plan == null ||
+                  _waitingForPaymentCompletion ||
+                  _mustChoosePlan ||
+                  _isValidatingCode
               ? null
               : () async {
                   // The card rail has its own start-and-wait; the Mobile Money
@@ -1636,6 +1707,8 @@ class _FailedPaymentState extends State<FailedPayment>
                         );
                       }
                     }
+                  } on _ChargeNotConfirmed catch (e) {
+                    if (_mounted) _showChargeNotConfirmed(context, e);
                   } on MomoPreapprovalDeclined catch (e) {
                     // The payer refused the Mobile Money mandate, so we never
                     // asked for their money. Saying "payment failed" here sends
@@ -1918,11 +1991,12 @@ class _FailedPaymentState extends State<FailedPayment>
     if (_switchUiDiffersFromPlan(plan)) {
       await _saveSwitchedPlan(effectivePlan, paymentMethod: 'MTNMOMO');
     }
+    await _confirmAmountDue(plan);
 
-    // Charge accumulated due from server when not switching plans (matches MTN validation).
-    final planPrice = _switchUiDiffersFromPlan(plan)
-        ? _calculateSwitchPlanPrice()
-        : _baseChargeBeforeDiscount(plan);
+    // The total shown: the server's accumulated due when not switching plans
+    // (matches MTN validation), else the catalogue price, or a higher amount
+    // due the shop has just been shown and accepted.
+    final planPrice = _baseChargeBeforeDiscount(plan);
     final finalPrice = planPrice - _discountAmount;
     final finalPriceInt = finalPrice > 0 ? finalPrice.toInt() : 0;
 

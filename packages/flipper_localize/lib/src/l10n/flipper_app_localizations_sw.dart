@@ -16895,6 +16895,15 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get failedPaymentChoosePlanToContinue => 'Chagua mpango ili kuendelea';
 
   @override
+  String failedPaymentAmountDueChanged(String amount) {
+    return 'Kiasi unachodaiwa sasa ni $amount, ikijumuisha muda usiolipiwa tangu mpango wako uishe. Hakuna kilichotozwa. Angalia jumla, kisha ulipe tena.';
+  }
+
+  @override
+  String get failedPaymentAmountDueCheckFailed =>
+      'Imeshindwa kuthibitisha kiasi unachodaiwa, kwa hivyo hakuna kilichotozwa. Angalia muunganisho wako kisha ujaribu tena.';
+
+  @override
   String get failedPaymentCouldNotOpenPage =>
       'Imeshindwa kufungua ukurasa wa malipo kwenye kifaa hiki. Jaribu Mobile Money, au maliza malipo kwenye simu au kompyuta yenye kivinjari.';
 

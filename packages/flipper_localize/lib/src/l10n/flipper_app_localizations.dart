@@ -27782,6 +27782,18 @@ abstract class FlipperAppLocalizations {
   /// **'Choose a plan to continue'**
   String get failedPaymentChoosePlanToContinue;
 
+  /// No description provided for @failedPaymentAmountDueChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The amount due is now {amount}, including time unpaid since your plan lapsed. Nothing was charged. Check the total, then pay again.'**
+  String failedPaymentAmountDueChanged(String amount);
+
+  /// No description provided for @failedPaymentAmountDueCheckFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not confirm the amount due, so nothing was charged. Check your connection and try again.'**
+  String get failedPaymentAmountDueCheckFailed;
+
   /// No description provided for @failedPaymentCouldNotOpenPage.
   ///
   /// In en, this message translates to:

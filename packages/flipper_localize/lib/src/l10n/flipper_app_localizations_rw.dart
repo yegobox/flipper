@@ -16950,6 +16950,15 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       'Hitamo ifatabuguzi kugira ngo ukomeze';
 
   @override
+  String failedPaymentAmountDueChanged(String amount) {
+    return 'Amafaranga ugomba kwishyura ubu ni $amount, harimo igihe utishyuye kuva ifatabuguzi ryawe ryarangira. Nta mafaranga yakuweho. Reba igiteranyo, hanyuma wongere wishyure.';
+  }
+
+  @override
+  String get failedPaymentAmountDueCheckFailed =>
+      'Ntibyashobotse kwemeza amafaranga ugomba kwishyura, bityo nta mafaranga yakuweho. Reba interineti yawe hanyuma wongere ugerageze.';
+
+  @override
   String get failedPaymentCouldNotOpenPage =>
       'Ntibyashobotse gufungura paji yo kwishyura kuri iki gikoresho. Gerageza Mobile Money, cyangwa urangirize kwishyura kuri telefoni cyangwa mudasobwa ifite mushakisha.';
 

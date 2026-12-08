@@ -14274,6 +14274,15 @@
     "failedPaymentAdditionalServices": "Additional Services",
     "failedPaymentNewPlanTotal": "New plan total",
     "failedPaymentChoosePlanToContinue": "Choose a plan to continue",
+    "failedPaymentAmountDueChanged": "The amount due is now {amount}, including time unpaid since your plan lapsed. Nothing was charged. Check the total, then pay again.",
+    "@failedPaymentAmountDueChanged": {
+        "placeholders": {
+            "amount": {
+                "type": "String"
+            }
+        }
+    },
+    "failedPaymentAmountDueCheckFailed": "Could not confirm the amount due, so nothing was charged. Check your connection and try again.",
     "failedPaymentCouldNotOpenPage": "Could not open the payment page on this device. Try Mobile Money, or finish the payment on a phone or computer with a browser.",
     "failedPaymentSubscriptionEnded": "This subscription has ended. Pick a plan above to start again.",
     "failedPaymentPageNotReady": "The payment page is not ready yet. Try again in a moment.",

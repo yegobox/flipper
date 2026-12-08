@@ -4637,6 +4637,8 @@
     "failedPaymentAdditionalServices": "Services supplémentaires",
     "failedPaymentNewPlanTotal": "Total du nouveau forfait",
     "failedPaymentChoosePlanToContinue": "Choisissez un forfait pour continuer",
+    "failedPaymentAmountDueChanged": "Le montant dû est maintenant de {amount}, y compris la période impayée depuis l'expiration de votre forfait. Rien n'a été débité. Vérifiez le total, puis payez à nouveau.",
+    "failedPaymentAmountDueCheckFailed": "Impossible de confirmer le montant dû, donc rien n'a été débité. Vérifiez votre connexion et réessayez.",
     "failedPaymentCouldNotOpenPage": "Impossible d'ouvrir la page de paiement sur cet appareil. Essayez Mobile Money, ou terminez le paiement sur un téléphone ou un ordinateur doté d'un navigateur.",
     "failedPaymentSubscriptionEnded": "Cet abonnement est terminé. Choisissez un forfait ci-dessus pour recommencer.",
     "failedPaymentPageNotReady": "La page de paiement n'est pas encore prête. Réessayez dans un instant.",

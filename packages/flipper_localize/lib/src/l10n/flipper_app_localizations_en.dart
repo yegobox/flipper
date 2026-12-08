@@ -16818,6 +16818,15 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get failedPaymentChoosePlanToContinue => 'Choose a plan to continue';
 
   @override
+  String failedPaymentAmountDueChanged(String amount) {
+    return 'The amount due is now $amount, including time unpaid since your plan lapsed. Nothing was charged. Check the total, then pay again.';
+  }
+
+  @override
+  String get failedPaymentAmountDueCheckFailed =>
+      'Could not confirm the amount due, so nothing was charged. Check your connection and try again.';
+
+  @override
   String get failedPaymentCouldNotOpenPage =>
       'Could not open the payment page on this device. Try Mobile Money, or finish the payment on a phone or computer with a browser.';
 

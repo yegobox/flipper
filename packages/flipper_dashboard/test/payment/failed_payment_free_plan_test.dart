@@ -124,6 +124,9 @@ void main() {
   /// Every connector POST, as (url, decoded body).
   late List<(Uri, Map<String, dynamic>)> posts;
 
+  /// What the amount-due reads answer, in order.
+  late List<Object> dueAnswers;
+
   setUpAll(() {
     registerFallbackValue(Plan());
     registerFallbackValue(_MockHttp());
@@ -136,10 +139,14 @@ void main() {
     WidgetTester tester, {
     required Plan plan,
     List<Future<SubscriptionPlanCatalog> Function()>? catalog,
-    num amountDue = 0,
+
+    /// The server's amount due, one answer per read (the screen's load, then
+    /// one per Pay tap); the last repeats. An [Exception] fails that read.
+    List<Object> amountDue = const [0],
     DodoHealth health = DodoHealth.unavailable,
   }) async {
     await getIt.reset();
+    dueAnswers = [...amountDue];
     saved = [];
     posts = [];
     setDodoHealthOverride(health);
@@ -232,7 +239,13 @@ void main() {
         flipperHttpClient: any(named: 'flipperHttpClient'),
         planId: any(named: 'planId'),
       ),
-    ).thenAnswer((_) async => {'totalAmountDue': amountDue});
+    ).thenAnswer((_) async {
+      final answer = dueAnswers.length > 1
+          ? dueAnswers.removeAt(0)
+          : dueAnswers.first;
+      if (answer is Exception) throw answer;
+      return {'totalAmountDue': answer};
+    });
     // Every connector call (MoMo preApprove, Dodo start) is refused, so a
     // payment stops right after the request whose body the test reads.
     when(
@@ -511,7 +524,7 @@ void main() {
       tester,
       plan: _paidPlan(),
       // Two months in arrears: the server's figure, not the catalogue's.
-      amountDue: 40000,
+      amountDue: const [40000],
     );
 
     expect(selectedTile(tester), 'Business');
@@ -531,7 +544,12 @@ void main() {
   testWidgets('a paid plan switched to another tier pays its catalogue price', (
     tester,
   ) async {
-    await pumpPaywall(tester, plan: _paidPlan(), amountDue: 40000);
+    await pumpPaywall(
+      tester,
+      plan: _paidPlan(),
+      // After the switch is saved the server owes one Mobile period.
+      amountDue: const [40000, 5000],
+    );
 
     await chooseTier(tester, 'Mobile');
     expect(selectedTile(tester), 'Mobile');
@@ -736,6 +754,180 @@ void main() {
     expect(find.text(formatPaymentTotal(5000)), findsWidgets);
     expect(payButton(tester).onPressed, isNotNull);
     expect(chooseHint, findsNothing);
+
+    await unmount(tester);
+  });
+
+  const cardRail = DodoHealth(
+    enabled: true,
+    ready: true,
+    modesAvailable: ['test', 'live'],
+  );
+
+  bool dodoStarted() =>
+      posts.any((post) => post.$1.path == '/api/dodo/subscriptions/start');
+
+  final amountChanged = find.textContaining('The amount due is now');
+
+  testWidgets('arrears above the total shown: Mobile Money charges nothing '
+      'until the new amount is accepted', (tester) async {
+    await pumpPaywall(
+      tester,
+      plan: _nullPricePlan(),
+      // The row reads as 0 on load; after the save the server prices the
+      // lapsed days on top of the period.
+      amountDue: const [0, 37000],
+    );
+    expect(find.text(formatPaymentTotal(30000)), findsWidgets);
+
+    await pay(tester);
+
+    expect(momoAmounts(), isEmpty);
+    expect(amountChanged, findsWidgets);
+    expect(find.text(formatPaymentTotal(37000)), findsWidgets);
+    expect(payButton(tester).onPressed, isNotNull);
+
+    await pay(tester);
+
+    expect(momoAmounts(), [37000]);
+
+    await unmount(tester);
+  });
+
+  testWidgets('arrears above the total shown: the card page is not opened '
+      'until the new amount is accepted', (tester) async {
+    await pumpPaywall(
+      tester,
+      plan: _nullPricePlan(),
+      amountDue: const [0, 37000],
+      health: cardRail,
+    );
+    await tester.tap(find.text(PaymentRail.card.label));
+    await settle(tester);
+
+    await pay(tester);
+
+    expect(dodoStarted(), isFalse);
+    expect(amountChanged, findsWidgets);
+    expect(find.text(formatPaymentTotal(37000)), findsWidgets);
+
+    await pay(tester);
+
+    expect(dodoStarted(), isTrue);
+
+    await unmount(tester);
+  });
+
+  testWidgets('a plan change after the new amount goes back to its price', (
+    tester,
+  ) async {
+    await pumpPaywall(
+      tester,
+      plan: _nullPricePlan(),
+      amountDue: const [0, 37000],
+    );
+    await pay(tester);
+    expect(find.text(formatPaymentTotal(37000)), findsWidgets);
+
+    await chooseTier(tester, 'Mobile');
+
+    expect(find.text(formatPaymentTotal(37000)), findsNothing);
+    expect(find.text(formatPaymentTotal(5000)), findsWidgets);
+
+    await unmount(tester);
+  });
+
+  testWidgets('an amount due equal to the total shown charges on the first '
+      'tap', (tester) async {
+    await pumpPaywall(
+      tester,
+      plan: _nullPricePlan(),
+      amountDue: const [0, 30000],
+    );
+
+    await pay(tester);
+
+    expect(amountChanged, findsNothing);
+    expect(momoAmounts(), [30000]);
+
+    await unmount(tester);
+  });
+
+  testWidgets('a failed amount-due read charges nothing on Mobile Money', (
+    tester,
+  ) async {
+    await pumpPaywall(
+      tester,
+      plan: _freePlan(),
+      amountDue: [0, Exception('offline')],
+    );
+
+    await pay(tester);
+
+    expect(momoAmounts(), isEmpty);
+    expect(
+      find.text(
+        'Could not confirm the amount due, so nothing was charged. '
+        'Check your connection and try again.',
+      ),
+      findsWidgets,
+    );
+    expect(payButton(tester).onPressed, isNotNull);
+
+    await unmount(tester);
+  });
+
+  testWidgets('a failed amount-due read does not open the card page', (
+    tester,
+  ) async {
+    await pumpPaywall(
+      tester,
+      plan: _freePlan(),
+      amountDue: [0, Exception('offline')],
+      health: cardRail,
+    );
+    await tester.tap(find.text(PaymentRail.card.label));
+    await settle(tester);
+
+    await pay(tester);
+
+    expect(dodoStarted(), isFalse);
+    expect(
+      find.textContaining('Could not confirm the amount due'),
+      findsWidgets,
+    );
+    expect(payButton(tester).onPressed, isNotNull);
+
+    await unmount(tester);
+  });
+
+  testWidgets('Pay waits while a discount is checked against a new total', (
+    tester,
+  ) async {
+    await pumpPaywall(tester, plan: _freePlan());
+    await enterCode(tester, 'SAVE20');
+    final answer = Completer<Map<String, dynamic>>();
+    when(
+      () => db.validateDiscountCode(
+        code: any(named: 'code'),
+        planName: any(named: 'planName'),
+        amount: any(named: 'amount'),
+      ),
+    ).thenAnswer((_) => answer.future);
+
+    await chooseTier(tester, 'Business');
+
+    expect(payButton(tester).onPressed, isNull);
+
+    answer.complete({
+      'is_valid': true,
+      'discount_type': 'percentage',
+      'discount_value': 20,
+    });
+    await settle(tester);
+
+    expect(payButton(tester).onPressed, isNotNull);
+    expect(find.text(formatPaymentTotal(16000)), findsOneWidget);
 
     await unmount(tester);
   });

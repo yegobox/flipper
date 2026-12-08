@@ -17072,6 +17072,15 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       'Choisissez un forfait pour continuer';
 
   @override
+  String failedPaymentAmountDueChanged(String amount) {
+    return 'Le montant dû est maintenant de $amount, y compris la période impayée depuis l\'expiration de votre forfait. Rien n\'a été débité. Vérifiez le total, puis payez à nouveau.';
+  }
+
+  @override
+  String get failedPaymentAmountDueCheckFailed =>
+      'Impossible de confirmer le montant dû, donc rien n\'a été débité. Vérifiez votre connexion et réessayez.';
+
+  @override
   String get failedPaymentCouldNotOpenPage =>
       'Impossible d\'ouvrir la page de paiement sur cet appareil. Essayez Mobile Money, ou terminez le paiement sur un téléphone ou un ordinateur doté d\'un navigateur.';
 

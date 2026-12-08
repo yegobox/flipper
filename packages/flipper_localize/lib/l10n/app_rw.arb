@@ -6222,6 +6222,8 @@
   "failedPaymentAdditionalServices": "Serivisi z'inyongera",
   "failedPaymentNewPlanTotal": "Igiteranyo cy'ifatabuguzi rishya",
   "failedPaymentChoosePlanToContinue": "Hitamo ifatabuguzi kugira ngo ukomeze",
+  "failedPaymentAmountDueChanged": "Amafaranga ugomba kwishyura ubu ni {amount}, harimo igihe utishyuye kuva ifatabuguzi ryawe ryarangira. Nta mafaranga yakuweho. Reba igiteranyo, hanyuma wongere wishyure.",
+  "failedPaymentAmountDueCheckFailed": "Ntibyashobotse kwemeza amafaranga ugomba kwishyura, bityo nta mafaranga yakuweho. Reba interineti yawe hanyuma wongere ugerageze.",
   "failedPaymentCouldNotOpenPage": "Ntibyashobotse gufungura paji yo kwishyura kuri iki gikoresho. Gerageza Mobile Money, cyangwa urangirize kwishyura kuri telefoni cyangwa mudasobwa ifite mushakisha.",
   "failedPaymentSubscriptionEnded": "Iri fatabuguzi ryarangiye. Hitamo ifatabuguzi hejuru kugira ngo wongere utangire.",
   "failedPaymentPageNotReady": "Paji yo kwishyura ntiraboneka. Ongera ugerageze mu kanya.",
