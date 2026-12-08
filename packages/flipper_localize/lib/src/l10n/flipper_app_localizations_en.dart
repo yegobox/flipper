@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -6110,6 +6109,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   @override
   String get handoverNfcIosAlert =>
       'Hold the top of this iPhone to the back of the driver\'s phone.';
+
+  @override
   String get handoverAckFailed => 'Not saved on your phone yet.';
 
   @override
@@ -11367,7 +11368,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Skipped $count tickets that cannot be deleted (partial payments or reviewed)',
-      one: 'Skipped 1 ticket that cannot be deleted (partial payments or reviewed)',
+      one:
+          'Skipped 1 ticket that cannot be deleted (partial payments or reviewed)',
     );
     return '$_temp0';
   }
@@ -15130,7 +15132,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count items need a supply and retail price, or a link to one of your products',
-      one: '1 item needs a supply and retail price, or a link to one of your products',
+      one:
+          '1 item needs a supply and retail price, or a link to one of your products',
     );
     return '$_temp0';
   }
@@ -16393,7 +16396,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get ordersAllCaughtUp => 'You\'re all caught up';
 
   @override
-  String get ordersAllCaughtUpHint => 'Requests to approve and stock to receive show up here.';
+  String get ordersAllCaughtUpHint =>
+      'Requests to approve and stock to receive show up here.';
 
   @override
   String get ordersNothingWaiting => 'Nothing waiting on other branches';
@@ -16809,6 +16813,18 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get failedPaymentNewPlanTotal => 'New plan total';
+
+  @override
+  String get failedPaymentChoosePlanToContinue => 'Choose a plan to continue';
+
+  @override
+  String failedPaymentAmountDueChanged(String amount) {
+    return 'The amount due is now $amount, including time unpaid since your plan lapsed. Nothing was charged. Check the total, then pay again.';
+  }
+
+  @override
+  String get failedPaymentAmountDueCheckFailed =>
+      'Could not confirm the amount due, so nothing was charged. Check your connection and try again.';
 
   @override
   String get failedPaymentCouldNotOpenPage =>
@@ -19796,7 +19812,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count people report to them, so they will approve that leave whichever role you pick. The roster and everyone else\'s pay is what the manager role adds.',
-      one: '1 person reports to them, so they will approve that leave whichever role you pick. The roster and everyone else\'s pay is what the manager role adds.',
+      one:
+          '1 person reports to them, so they will approve that leave whichever role you pick. The roster and everyone else\'s pay is what the manager role adds.',
     );
     return '$_temp0';
   }
@@ -28782,7 +28799,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count records will be permanently deleted from every branch, together with their ledger entries. This cannot be undone.',
-      one: '1 record will be permanently deleted from every branch, together with its ledger entries. This cannot be undone.',
+      one:
+          '1 record will be permanently deleted from every branch, together with its ledger entries. This cannot be undone.',
     );
     return '$_temp0';
   }

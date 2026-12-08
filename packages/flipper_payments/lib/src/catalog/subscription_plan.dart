@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 /// Supabase addons row mapped in Dart (non-Brick; server table `addons`).
@@ -9,6 +11,16 @@ class PlanAddon {
 
   PlanAddon({String? id, this.planId, this.addonName, this.createdAt})
     : id = id ?? const Uuid().v4();
+
+  /// Build from a Supabase `addons` row (`snake_case` keys).
+  factory PlanAddon.fromSupabaseJson(Map<String, dynamic> row) => PlanAddon(
+    id: row['id']?.toString(),
+    planId: row['plan_id']?.toString(),
+    addonName: row['addon_name']?.toString(),
+    createdAt: row['created_at'] == null
+        ? null
+        : DateTime.tryParse(row['created_at'].toString()),
+  );
 
   factory PlanAddon.fromDittoDocument(Map<String, dynamic> doc) {
     DateTime? parse(dynamic v) =>
@@ -102,7 +114,68 @@ class Plan {
     this.pricePerMonth,
   }) : id = id ?? const Uuid().v4();
 
-  /// Build from a Supabase PostgREST row (`snake_case` keys).
+  /// The business's `plans` row with its `addons`, as the Ditto read gives
+  /// them, or null when it has none. Every Supabase plan read goes through
+  /// here: a plan read without its add-ons is saved back without them.
+  static Future<Plan?> fetchFromSupabase(
+    String businessId, {
+    SupabaseClient? client,
+  }) async {
+    final row = await (client ?? Supabase.instance.client)
+        .from('plans')
+        .select('*, addons(*)')
+        .eq('business_id', businessId)
+        .maybeSingle();
+    if (row == null) return null;
+    return Plan.fromSupabaseJson(Map<String, dynamic>.from(row));
+  }
+
+  /// Live `plans` rows for [businessId]. Realtime rows carry no `addons`
+  /// embed: read each one with [Plan.fromStreamRow].
+  static Stream<List<Map<String, dynamic>>> watchSupabaseRows(
+    String businessId, {
+    SupabaseClient? client,
+  }) =>
+      _rowsOverride?.call(businessId) ??
+      (client ?? Supabase.instance.client)
+          .from('plans')
+          .stream(primaryKey: ['id'])
+          .eq('business_id', businessId);
+
+  static Stream<List<Map<String, dynamic>>> Function(String businessId)?
+  _rowsOverride;
+
+  /// Test seam: [watchSupabaseRows] answers from [rows] instead of Supabase.
+  @visibleForTesting
+  static void setRowsStreamOverride(
+    Stream<List<Map<String, dynamic>>> Function(String businessId)? rows,
+  ) => _rowsOverride = rows;
+
+  /// A realtime `plans` row as a plan. Realtime has no embeds, so a row
+  /// without `addons` keeps [previous]'s add-ons when it is the same plan:
+  /// reading "no add-ons" there would make a Business+HR plan look switched
+  /// and be repriced. A row that carries `addons` replaces them.
+  factory Plan.fromStreamRow(Map<String, dynamic> row, {Plan? previous}) {
+    final samePlan = previous != null && previous.id == row['id']?.toString();
+    if (row.containsKey('addons') || !samePlan) {
+      return Plan.fromSupabaseJson(row);
+    }
+    return Plan.fromSupabaseJson({
+      ...row,
+      'addons': [
+        for (final addon in previous.addons ?? const <PlanAddon>[])
+          {
+            'id': addon.id,
+            'plan_id': addon.planId,
+            'addon_name': addon.addonName,
+            'created_at': addon.createdAt?.toIso8601String(),
+          },
+      ],
+    });
+  }
+
+  /// Build from a Supabase PostgREST row (`snake_case` keys). An embedded
+  /// `addons(*)` list becomes [addons].
   factory Plan.fromSupabaseJson(Map<String, dynamic> row) {
     DateTime? parse(dynamic v) =>
         v == null ? null : DateTime.tryParse(v.toString());
@@ -134,6 +207,10 @@ class Plan {
       lastPaymentDate: parse(row['last_payment_date']),
       monthsCovered: (row['months_covered'] as num?)?.toInt(),
       pricePerMonth: (row['price_per_month'] as num?)?.toInt(),
+      addons: [
+        for (final addon in row['addons'] as List<dynamic>? ?? const [])
+          PlanAddon.fromSupabaseJson(Map<String, dynamic>.from(addon as Map)),
+      ],
     );
   }
 }

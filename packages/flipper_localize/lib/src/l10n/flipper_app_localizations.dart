@@ -10532,7 +10532,7 @@ abstract class FlipperAppLocalizations {
   /// Receiver tap: the driver's phone answered but has no current code (Hand over closed or in the background)
   ///
   /// In en, this message translates to:
-  /// **'The driver's phone isn't handing over. Ask them to open Hand over again.'**
+  /// **'The driver\'s phone isn\'t handing over. Ask them to open Hand over again.'**
   String get handoverNfcDriverNotReady;
 
   /// No description provided for @handoverNfcTapPhones.
@@ -10546,6 +10546,7 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'Hold the top of this iPhone to the back of the driver\'s phone.'**
   String get handoverNfcIosAlert;
+
   /// No description provided for @handoverAckFailed.
   ///
   /// In en, this message translates to:
@@ -27118,7 +27119,7 @@ abstract class FlipperAppLocalizations {
   /// Phone Orders inbox: empty Needs you tab
   ///
   /// In en, this message translates to:
-  /// **'You're all caught up'**
+  /// **'You\'re all caught up'**
   String get ordersAllCaughtUp;
 
   /// Phone Orders inbox: line under the empty Needs you tab
@@ -27774,6 +27775,24 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'New plan total'**
   String get failedPaymentNewPlanTotal;
+
+  /// No description provided for @failedPaymentChoosePlanToContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a plan to continue'**
+  String get failedPaymentChoosePlanToContinue;
+
+  /// No description provided for @failedPaymentAmountDueChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The amount due is now {amount}, including time unpaid since your plan lapsed. Nothing was charged. Check the total, then pay again.'**
+  String failedPaymentAmountDueChanged(String amount);
+
+  /// No description provided for @failedPaymentAmountDueCheckFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not confirm the amount due, so nothing was charged. Check your connection and try again.'**
+  String get failedPaymentAmountDueCheckFailed;
 
   /// No description provided for @failedPaymentCouldNotOpenPage.
   ///

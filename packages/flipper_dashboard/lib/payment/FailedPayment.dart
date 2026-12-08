@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flipper_models/helperModels/talker.dart' as talker_import;
 import 'package:flipper_routing/app.locator.dart';
 import 'package:flipper_routing/app.router.dart';
@@ -30,6 +31,62 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flipper_models/sync/capella/mixins/settings_mixin.dart';
 import 'package:talker_flutter/talker_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// Pay stopped before any money moved: the server's amount due is above the
+/// total shown, or could not be read. See `_confirmAmountDue`.
+class _ChargeNotConfirmed implements Exception {
+  const _ChargeNotConfirmed(this.message);
+
+  final String message;
+}
+
+/// What one Pay tap charges and saves, read once when the tap starts.
+///
+/// Every await in a checkout lets the screen change underneath it: a plan
+/// tile, a discount, a live `plans` row, a fresh amount due. Reading the
+/// plan, the charge or the period price again after one is how a checkout
+/// could confirm 5,000 for Mobile and then save Mobile at Business's price.
+/// So both rails read them only from here.
+class _Checkout {
+  const _Checkout({
+    required this.plan,
+    required this.effectivePlan,
+    required this.switched,
+    required this.templateId,
+    required this.cadence,
+    required this.switchPrice,
+    required this.addons,
+    required this.charge,
+    required this.discount,
+    required this.periodPrice,
+    required this.cardDiscountCode,
+  });
+
+  /// The saved plan Pay was tapped on.
+  final Plan plan;
+
+  /// The plan paid for: [plan], or the switch chosen on screen.
+  final Plan effectivePlan;
+
+  /// The screen's choice differs from [plan], so it is saved first.
+  final bool switched;
+
+  /// The chosen tier, cadence, catalogue price and add-on names, as the
+  /// switch save records them.
+  final String? templateId;
+  final BillingCadence cadence;
+  final double switchPrice;
+  final List<String> addons;
+
+  /// The total shown before the discount; the amount due is checked
+  /// against it, and it is what is charged.
+  final double charge;
+  final double discount;
+
+  /// What the plan row keeps as `total_price` (see `_periodPriceForRow`).
+  final int periodPrice;
+  final String? cardDiscountCode;
+}
 
 class FailedPayment extends StatefulWidget {
   const FailedPayment({Key? key}) : super(key: key);
@@ -81,9 +138,19 @@ class _FailedPaymentState extends State<FailedPayment>
   // Discount code state
   String? _discountCode;
   double _discountAmount = 0;
-  double _originalPrice = 0;
   bool _isValidatingCode = false;
   String? _discountError;
+
+  /// How the applied code discounts (`percentage`/fixed and its value), so the
+  /// same discount can be priced on one period for the plan row.
+  String? _discountType;
+  double _discountValue = 0;
+
+  /// The code last typed, valid or not, so a plan change can check it again.
+  String _enteredDiscountCode = '';
+
+  /// Bumped per validation: an answer for an older code or price is dropped.
+  int _discountValidation = 0;
 
   // Skip payment limit state - managed by CapellaSettingsMixin
   PaymentSkipSettings? _skipSettings;
@@ -95,9 +162,15 @@ class _FailedPaymentState extends State<FailedPayment>
   BillingCadence _switchPlanCadence = BillingCadence.monthly;
   final Set<String> _switchPlanAddonSlugs = {};
   bool _planWasActive = false;
+  bool _catalogLoadFailed = false;
 
   /// Matches backend [calculateAccumulatedDueAmount] / MTN validation; null until loaded.
   double? _chargeBaseRwf;
+
+  /// The server's amount due, shown after a Pay tap found it above the total
+  /// on screen (a lapsed row owes arrears the catalogue price leaves out).
+  /// The next tap charges it; any change of plan clears it.
+  double? _acceptedDue;
 
   // ── card rail (Dodo Payments) ─────────────────────────────────────────────
   //
@@ -359,6 +432,7 @@ class _FailedPaymentState extends State<FailedPayment>
       if (!mounted) return;
       setState(() {
         _catalog = catalog;
+        _catalogLoadFailed = false;
         if (_switchPlanTemplateId == null) {
           _switchPlanTemplateId = catalog.firstOrNull?.id;
         }
@@ -368,7 +442,15 @@ class _FailedPaymentState extends State<FailedPayment>
       });
     } catch (e) {
       talker.error('Failed to load subscription plan catalog: $e');
+      // Without a catalogue an unpriced plan has nothing to offer, so the
+      // screen shows a Retry instead of "Choose a plan" over an empty list.
+      if (mounted) setState(() => _catalogLoadFailed = true);
     }
+  }
+
+  void _retryPlanCatalog() {
+    setState(() => _catalogLoadFailed = false);
+    unawaited(_loadPlanCatalog());
   }
 
   SubscriptionPlanTemplate? _switchTemplateForPlan(Plan? plan) {
@@ -391,11 +473,68 @@ class _FailedPaymentState extends State<FailedPayment>
         .toSet();
   }
 
+  /// A free plan: the nightly `keep_plans_alive` job's marker
+  /// (`payment_method 'FREE'`) or a stored price of 0. A NULL price is unknown,
+  /// and unknown is never free (Flipper-Database #32).
+  bool _isFreePlan(Plan plan) =>
+      plan.paymentMethod?.trim().toUpperCase() == 'FREE' ||
+      (plan.totalPrice != null && plan.totalPrice! <= 0);
+
+  /// No stored price to charge: a free plan, or a legacy row whose price is
+  /// NULL. Either way the catalogue prices it, so it is never the 0 RWF it
+  /// would otherwise charge.
+  bool _isUnpricedPlan(Plan plan) =>
+      _isFreePlan(plan) || plan.totalPrice == null;
+
+  /// The plan's own tier, when the catalogue knows it and prices it above 0
+  /// at [cadence]. A legacy Business+HR row keeps Business+HR this way rather
+  /// than being moved to the first tier.
+  SubscriptionPlanTemplate? _savedPaidTemplate(
+    Plan plan,
+    BillingCadence cadence,
+  ) {
+    final saved =
+        _catalog?.byId(plan.planTemplateId) ??
+        _catalog?.byName(plan.selectedPlan);
+    if (saved == null || saved.calculateTotalFor(cadence: cadence) <= 0) {
+      return null;
+    }
+    return saved;
+  }
+
+  /// The first catalogue template that costs something at [cadence], else the
+  /// first one. Preselecting the free plan would show 0 RWF.
+  SubscriptionPlanTemplate? _firstPaidTemplate(BillingCadence cadence) {
+    for (final template in _catalog?.templates ?? const []) {
+      if (template.calculateTotalFor(cadence: cadence) > 0) return template;
+    }
+    return _catalog?.firstOrNull;
+  }
+
+  /// Nothing to charge: an unpriced plan before a paid one is picked (or
+  /// while the catalogue loads). Pay would ask Mobile Money or the card page
+  /// for 0 RWF.
+  bool get _mustChoosePlan {
+    final plan = _plan;
+    return plan != null &&
+        _isUnpricedPlan(plan) &&
+        _baseChargeBeforeDiscount(plan) <= 0;
+  }
+
+  /// The catalogue failed to load, or nothing in it costs more than 0 at the
+  /// chosen cadence: there is no plan to choose, so offer a Retry.
+  bool get _noPaidPlanToOffer {
+    if (_catalogLoadFailed) return true;
+    final templates = _catalog?.templates;
+    if (templates == null) return false;
+    return !templates.any(
+      (t) => t.calculateTotalFor(cadence: _switchPlanCadence) > 0,
+    );
+  }
+
   /// Initialize plan switch state from current plan
   void _initSwitchPlanFromPlan(Plan? plan) {
     if (plan == null) return;
-    final template = _switchTemplateForPlan(plan);
-    _switchPlanTemplateId = template?.id ?? _catalog?.firstOrNull?.id;
     // `rule` first: `is_yearly_plan` cannot express a daily plan, so reading it
     // alone is what made a daily subscription show as Monthly here.
     _switchPlanCadence = plan.rule != null
@@ -403,9 +542,22 @@ class _FailedPaymentState extends State<FailedPayment>
         : ((plan.isYearlyPlan ?? false)
               ? BillingCadence.yearly
               : BillingCadence.monthly);
+    final unpriced = _isUnpricedPlan(plan);
+    final savedPaid = unpriced
+        ? _savedPaidTemplate(plan, _switchPlanCadence)
+        : null;
+    final template = !unpriced
+        ? _switchTemplateForPlan(plan)
+        : savedPaid ?? _firstPaidTemplate(_switchPlanCadence);
+    _switchPlanTemplateId = template?.id ?? _catalog?.firstOrNull?.id;
+    // A different tier starts with no add-ons: they belong to the saved one.
     _switchPlanAddonSlugs
       ..clear()
-      ..addAll(_savedAddonSlugsForPlan(plan));
+      ..addAll(
+        !unpriced || savedPaid != null
+            ? _savedAddonSlugsForPlan(plan)
+            : const <String>{},
+      );
     _planWasActive = _isPlanStillActive(plan);
   }
 
@@ -422,21 +574,17 @@ class _FailedPaymentState extends State<FailedPayment>
 
   /// Charge base before discounts: server accumulated due, or catalogue when switching plan.
   double _baseChargeBeforeDiscount(Plan plan) {
+    final accepted = _acceptedDue;
+    if (accepted != null) return accepted;
     if (_switchUiDiffersFromPlan(plan)) {
       return _calculateSwitchPlanPrice();
     }
     return _chargeBaseRwf ?? plan.totalPrice?.toDouble() ?? 0.0;
   }
 
-  double _totalDisplayAmount(Plan plan) {
-    if (_discountAmount > 0) {
-      final sub = _originalPrice > 0
-          ? _originalPrice
-          : _baseChargeBeforeDiscount(plan);
-      return sub - _discountAmount;
-    }
-    return _baseChargeBeforeDiscount(plan);
-  }
+  /// The amount Pay charges, by the same sum [_retryPayment] uses.
+  double _totalDisplayAmount(Plan plan) =>
+      _baseChargeBeforeDiscount(plan) - _discountAmount;
 
   Future<void> _refreshAmountDue(String planId) async {
     // Every `plans` stream emission lands here. One request at a time, but an
@@ -448,17 +596,10 @@ class _FailedPaymentState extends State<FailedPayment>
     }
     _amountDueInFlight = true;
     try {
-      final data = await ProxyService.ht.getPlanAmountDue(
-        flipperHttpClient: ProxyService.http,
-        planId: planId,
-      );
+      final amt = await _fetchAmountDue(planId);
       if (!_mounted) return;
       // A newer plan update is waiting; its answer supersedes this one.
       if (_amountDueQueuedPlanId != null) return;
-      // data-connector answers `totalAmountDue`; `amountDue` is the old
-      // flipper-turbo name.
-      final raw = data?['totalAmountDue'] ?? data?['amountDue'];
-      final amt = raw is num ? raw.toDouble() : double.tryParse('$raw');
       if (amt != null) {
         setState(() {
           _chargeBaseRwf = amt;
@@ -474,6 +615,61 @@ class _FailedPaymentState extends State<FailedPayment>
     }
   }
 
+  /// What the server says [planId] owes now, or null when it does not say.
+  Future<double?> _fetchAmountDue(String planId) async {
+    final data = await ProxyService.ht.getPlanAmountDue(
+      flipperHttpClient: ProxyService.http,
+      planId: planId,
+    );
+    // data-connector answers `totalAmountDue`; `amountDue` is the old
+    // flipper-turbo name.
+    final raw = data?['totalAmountDue'] ?? data?['amountDue'];
+    return raw is num ? raw.toDouble() : double.tryParse('$raw');
+  }
+
+  /// Never charge more than the screen shows.
+  ///
+  /// Both rails call this after the pre-pay save and before any money moves.
+  /// The server prices the charge from the plan row and its lapsed date, so a
+  /// lapsed row can owe arrears on top of the one period the catalogue price
+  /// shows. When the amount due is above the total shown, it becomes the total
+  /// shown and nothing is charged: the shop taps Pay again to accept it. A
+  /// failed read also charges nothing.
+  Future<void> _confirmAmountDue(_Checkout checkout) async {
+    final l10n = context.flipperL10n;
+    final shown = checkout.charge;
+    double? due;
+    try {
+      due = await _fetchAmountDue(checkout.plan.id!);
+    } catch (e) {
+      talker.error('Could not confirm the amount due: $e');
+    }
+    if (due == null) {
+      throw _ChargeNotConfirmed(l10n.failedPaymentAmountDueCheckFailed);
+    }
+    if (due.round() <= shown.round()) return;
+    if (_mounted) setState(() => _acceptedDue = due);
+    // A discount was priced on the old total.
+    unawaited(_validateDiscountCode(_enteredDiscountCode));
+    throw _ChargeNotConfirmed(
+      l10n.failedPaymentAmountDueChanged(formatPaymentTotal(due)),
+    );
+  }
+
+  /// Says why Pay stopped, with nothing charged, and leaves Pay available.
+  void _showChargeNotConfirmed(BuildContext context, _ChargeNotConfirmed e) {
+    setState(() {
+      _isLoading = false;
+      _errorMessage = e.message;
+    });
+    showCustomSnackBarUtil(
+      context,
+      e.message,
+      backgroundColor: PaymentTokens.loss,
+      showCloseButton: true,
+    );
+  }
+
   /// Calculate price for switched plan from Supabase catalogue.
   double _calculateSwitchPlanPrice() {
     final template = _selectedSwitchTemplate;
@@ -485,7 +681,10 @@ class _FailedPaymentState extends State<FailedPayment>
   }
 
   /// True when the switch-plan UI does not match the saved plan (user changed tier, billing cycle, or add-ons).
+  /// An unpriced plan always differs: the catalogue plan chosen is what Pay
+  /// charges and saves, never the stored 0 or NULL.
   bool _switchUiDiffersFromPlan(Plan p) {
+    if (_isUnpricedPlan(p)) return true;
     final savedTemplate = _switchTemplateForPlan(p);
     if (_switchPlanTemplateId != savedTemplate?.id) return true;
     if (_switchPlanCadence != BillingCadence.fromWire(p.rule)) return true;
@@ -518,10 +717,18 @@ class _FailedPaymentState extends State<FailedPayment>
       createdAt: base.createdAt,
       paymentCompletedByUser: base.paymentCompletedByUser,
       rule: _switchPlanCadence.wireValue,
-      paymentMethod: base.paymentMethod ?? 'MTNMOMO',
+      // 'FREE' is not a rail: the paid plan is paid by Mobile Money or card.
+      paymentMethod: _isFreePlan(base)
+          ? 'MTNMOMO'
+          : (base.paymentMethod ?? 'MTNMOMO'),
       nextBillingDate: base.nextBillingDate,
       numberOfPayments: base.numberOfPayments ?? 1,
-      addons: base.addons,
+      // What the screen shows, so the card rail bills and records the same
+      // add-ons the Mobile Money save does.
+      addons: [
+        for (final name in _switchPlanAdditionalServices)
+          PlanAddon(planId: base.id, addonName: name),
+      ],
       phoneNumber: base.phoneNumber,
       externalId: base.externalId,
       paymentStatus: base.paymentStatus,
@@ -532,6 +739,22 @@ class _FailedPaymentState extends State<FailedPayment>
       processingStatus: base.processingStatus,
     );
   }
+
+  /// Reads, at the Pay tap, everything a checkout of [plan] charges and
+  /// saves. See [_Checkout].
+  _Checkout _startCheckout(Plan plan) => _Checkout(
+    plan: plan,
+    effectivePlan: _buildEffectivePlanForRetry(),
+    switched: _switchUiDiffersFromPlan(plan),
+    templateId: _selectedSwitchTemplate?.id,
+    cadence: _switchPlanCadence,
+    switchPrice: _calculateSwitchPlanPrice(),
+    addons: _switchPlanAdditionalServices,
+    charge: _baseChargeBeforeDiscount(plan),
+    discount: _discountAmount,
+    periodPrice: _periodPriceForRow(plan),
+    cardDiscountCode: _cardDiscountCode,
+  );
 
   @override
   void dispose() {
@@ -649,51 +872,48 @@ class _FailedPaymentState extends State<FailedPayment>
 
       // Realtime from Supabase (plans are not in local Brick/SQLite)
       try {
-        _subscription = Supabase.instance.client
-            .from('plans')
-            .stream(primaryKey: ['id'])
-            .eq('business_id', businessId)
-            .listen(
-              (rows) {
-                if (rows.isEmpty) return;
-                final updatedPlan = Plan.fromSupabaseJson(
-                  Map<String, dynamic>.from(rows.first),
-                );
-                if (!_mounted) return;
-
-                setState(() {
-                  _plan = updatedPlan;
-                });
-
-                unawaited(_refreshAmountDue(updatedPlan.id!));
-
-                // Same rule as `hasActiveSubscription`: a completed flag on a
-                // plan whose billing date has passed is still expired. Leaving on
-                // the flag alone sent the user home, where verification bounced
-                // them straight back here — the screen flipped in a loop.
-                // Full timestamp, as `hasActiveSubscription` compares it:
-                // `_isPlanStillActive` drops the time, which would keep a plan
-                // billing later today on this screen.
-                final next = updatedPlan.nextBillingDate;
-                if (updatedPlan.paymentCompletedByUser == true &&
-                    next != null &&
-                    DateTime.now().isBefore(next)) {
-                  _paymentTimeoutTimer?.cancel();
-                  _paymentCompletionPollTimer?.cancel();
-                  if (_mounted) {
-                    setState(() {
-                      _waitingForPaymentCompletion = false;
-                    });
-                    locator<RouterService>().navigateTo(FlipperAppRoute());
-                  }
-                }
-              },
-              onError: (error, stackTrace) => logSupabaseRealtimeError(
-                error,
-                source: 'plans failed payment',
-                stackTrace: stackTrace,
-              ),
+        _subscription = Plan.watchSupabaseRows(businessId).listen(
+          (rows) {
+            if (rows.isEmpty) return;
+            final updatedPlan = Plan.fromStreamRow(
+              Map<String, dynamic>.from(rows.first),
+              previous: _plan,
             );
+            if (!_mounted) return;
+
+            setState(() {
+              _plan = updatedPlan;
+            });
+
+            unawaited(_refreshAmountDue(updatedPlan.id!));
+
+            // Same rule as `hasActiveSubscription`: a completed flag on a
+            // plan whose billing date has passed is still expired. Leaving on
+            // the flag alone sent the user home, where verification bounced
+            // them straight back here — the screen flipped in a loop.
+            // Full timestamp, as `hasActiveSubscription` compares it:
+            // `_isPlanStillActive` drops the time, which would keep a plan
+            // billing later today on this screen.
+            final next = updatedPlan.nextBillingDate;
+            if (updatedPlan.paymentCompletedByUser == true &&
+                next != null &&
+                DateTime.now().isBefore(next)) {
+              _paymentTimeoutTimer?.cancel();
+              _paymentCompletionPollTimer?.cancel();
+              if (_mounted) {
+                setState(() {
+                  _waitingForPaymentCompletion = false;
+                });
+                locator<RouterService>().navigateTo(FlipperAppRoute());
+              }
+            }
+          },
+          onError: (error, stackTrace) => logSupabaseRealtimeError(
+            error,
+            source: 'plans failed payment',
+            stackTrace: stackTrace,
+          ),
+        );
       } catch (_) {
         // Subscription fails when offline; initial plan came from Ditto / getPaymentPlan
       }
@@ -726,11 +946,14 @@ class _FailedPaymentState extends State<FailedPayment>
 
   /// Validates and applies a discount code
   Future<void> _validateDiscountCode(String code) async {
+    _enteredDiscountCode = code;
+    final validation = ++_discountValidation;
     if (code.trim().isEmpty) {
       setState(() {
         _discountError = null;
         _discountAmount = 0;
         _discountCode = null;
+        _isValidatingCode = false;
       });
       return;
     }
@@ -741,11 +964,10 @@ class _FailedPaymentState extends State<FailedPayment>
     });
 
     try {
+      // Always the price Pay would charge now: a discount priced on an
+      // earlier plan is how the total shown and the amount charged drifted.
       final planPrice = _plan != null ? _baseChargeBeforeDiscount(_plan!) : 0.0;
-      // Initialize _originalPrice to planPrice if it's unset (<= 0) before validation
-      final effectiveOriginalPrice = _originalPrice <= 0
-          ? planPrice
-          : _originalPrice;
+      final effectiveOriginalPrice = planPrice;
 
       final result = await ProxyService.strategy.validateDiscountCode(
         code: code.trim().toUpperCase(),
@@ -753,26 +975,22 @@ class _FailedPaymentState extends State<FailedPayment>
         amount: effectiveOriginalPrice,
       );
 
+      // A newer code or plan change superseded this answer.
+      if (validation != _discountValidation) return;
       if (mounted) {
         if (result['is_valid'] == true) {
           final discountType = result['discount_type'] as String;
           final discountValue = (result['discount_value'] as num).toDouble();
 
-          final calculatedDiscount = ProxyService.strategy.calculateDiscount(
-            originalPrice: effectiveOriginalPrice,
-            discountType: discountType,
-            discountValue: discountValue,
-          );
+          _discountType = discountType;
+          _discountValue = discountValue;
+          final calculatedDiscount = _discountFor(effectiveOriginalPrice);
 
           setState(() {
             _discountCode = code.trim().toUpperCase();
             _discountAmount = calculatedDiscount;
             _discountError = null;
             _isValidatingCode = false;
-            // Only update _originalPrice if it was previously unset or different
-            if (_originalPrice <= 0) {
-              _originalPrice = planPrice;
-            }
           });
 
           talker.info(
@@ -788,6 +1006,7 @@ class _FailedPaymentState extends State<FailedPayment>
         }
       }
     } catch (e) {
+      if (validation != _discountValidation) return;
       if (mounted) {
         setState(() {
           _discountError =
@@ -799,6 +1018,47 @@ class _FailedPaymentState extends State<FailedPayment>
       }
       talker.error('Error validating discount code: $e');
     }
+  }
+
+  /// The applied code's discount on [price].
+  double _discountFor(double price) => ProxyService.strategy.calculateDiscount(
+    originalPrice: price,
+    discountType: _discountType!,
+    discountValue: _discountValue,
+  );
+
+  /// What the plan row keeps as `total_price`: one period of the plan being
+  /// paid for (the chosen template, or the saved plan's own price when
+  /// nothing changed). data-connector bills every renewal from it, so it is
+  /// never this charge: arrears are owed once. A discount does stay on it, as
+  /// the row has always recorded and as the card rail bills every renewal.
+  int _periodPriceForRow(Plan plan) {
+    final period = _switchUiDiffersFromPlan(plan)
+        ? _calculateSwitchPlanPrice()
+        : (plan.totalPrice ?? 0).toDouble();
+    final discounted =
+        period - (_discountAmount > 0 ? _discountFor(period) : 0);
+    return discounted > 0 ? discounted.toInt() : 0;
+  }
+
+  /// Applies a change to the plan being bought (tier, cadence or add-ons).
+  ///
+  /// A discount is priced on one plan, so it is dropped with the old price
+  /// and the entered code is checked again against the new one. Otherwise the
+  /// summary would keep the old discounted total while Pay charged the new
+  /// price less the old discount.
+  ///
+  /// Nothing changes while Pay runs: the checkout has already read the plan
+  /// it charges (see [_Checkout]), so the screen keeps showing that plan.
+  void _changeSwitchSelection(VoidCallback change) {
+    if (_isLoading) return;
+    setState(() {
+      change();
+      _discountCode = null;
+      _discountAmount = 0;
+      _acceptedDue = null;
+    });
+    unawaited(_validateDiscountCode(_enteredDiscountCode));
   }
 
   /// Debug-only shortcut to preview Payment Plan without active-subscription redirect.
@@ -864,7 +1124,7 @@ class _FailedPaymentState extends State<FailedPayment>
         if (_plan != null)
           FadeTransition(
             opacity: _fadeAnimation,
-            child: _buildSwitchPlanSection(),
+            child: _lockedWhilePaying(_buildSwitchPlanSection()),
           ),
         if (_plan != null)
           FadeTransition(
@@ -1012,6 +1272,14 @@ class _FailedPaymentState extends State<FailedPayment>
     );
   }
 
+  /// The plan choice, shown disabled while Pay runs: the checkout has read
+  /// the plan it charges (see [_Checkout]), so a tap would change nothing.
+  Widget _lockedWhilePaying(Widget child) => IgnorePointer(
+    key: const Key('failed-payment-plan-choice'),
+    ignoring: _isLoading,
+    child: Opacity(opacity: _isLoading ? 0.5 : 1, child: child),
+  );
+
   Widget _buildSwitchPlanSection() {
     final template = _selectedSwitchTemplate;
     final yearlyDiscount = template?.yearlyDiscountPercent ?? 20;
@@ -1057,7 +1325,7 @@ class _FailedPaymentState extends State<FailedPayment>
             cadence: _switchPlanCadence,
             yearlyDiscountPercent: yearlyDiscount,
             onChanged: (cadence) {
-              setState(() => _switchPlanCadence = cadence);
+              _changeSwitchSelection(() => _switchPlanCadence = cadence);
             },
           ),
           const SizedBox(height: 12),
@@ -1072,11 +1340,9 @@ class _FailedPaymentState extends State<FailedPayment>
               icon: templates[i].resolveIcon(),
               selected: _switchPlanTemplateId == templates[i].id,
               onTap: () {
-                setState(() {
+                _changeSwitchSelection(() {
                   _switchPlanTemplateId = templates[i].id;
                   _switchPlanAddonSlugs.clear();
-                  _discountCode = null;
-                  _discountAmount = 0;
                 });
               },
             ),
@@ -1099,7 +1365,7 @@ class _FailedPaymentState extends State<FailedPayment>
                 ),
                 enabled: _switchPlanAddonSlugs.contains(addon.slug),
                 onChanged: (selected) {
-                  setState(() {
+                  _changeSwitchSelection(() {
                     if (selected) {
                       _switchPlanAddonSlugs.add(addon.slug);
                     } else {
@@ -1268,11 +1534,20 @@ class _FailedPaymentState extends State<FailedPayment>
     try {
       // Carry any plan switch the user made above into the card subscription;
       // Dodo prices the tier from the catalogue, so the tier has to be right.
-      final effectivePlan = _buildEffectivePlanForRetry();
+      final checkout = _startCheckout(plan);
+      // As on Mobile Money: the row records the chosen tier, cadence and
+      // add-ons, which the card re-save below keeps.
+      if (checkout.switched) {
+        await _saveSwitchedPlan(
+          checkout,
+          paymentMethod: PaymentRail.card.wireValue,
+        );
+      }
+      await _confirmAmountDue(checkout);
       final result = await handleCardPayment(
-        plan: effectivePlan,
+        plan: checkout.effectivePlan,
         email: _emailController.text.trim(),
-        discountCode: _cardDiscountCode,
+        discountCode: checkout.cardDiscountCode,
       );
 
       if (!_mounted) return;
@@ -1341,6 +1616,8 @@ class _FailedPaymentState extends State<FailedPayment>
           _reportCardFailure(context, _errorMessage!);
           return;
       }
+    } on _ChargeNotConfirmed catch (e) {
+      if (_mounted) _showChargeNotConfirmed(context, e);
     } on CardCheckoutUnavailable catch (e) {
       if (!_mounted) return;
       setState(() {
@@ -1463,7 +1740,14 @@ class _FailedPaymentState extends State<FailedPayment>
           icon: _rail.isCard
               ? FluentIcons.credit_card_person_20_regular
               : FluentIcons.arrow_sync_20_regular,
-          onPressed: _plan == null || _waitingForPaymentCompletion
+          // Both rails start here, so a free plan with nothing to charge
+          // cannot reach Mobile Money or the card page. Nor can a tap while
+          // a discount is being checked against a new total.
+          onPressed:
+              _plan == null ||
+                  _waitingForPaymentCompletion ||
+                  _mustChoosePlan ||
+                  _isValidatingCode
               ? null
               : () async {
                   // The card rail has its own start-and-wait; the Mobile Money
@@ -1521,6 +1805,8 @@ class _FailedPaymentState extends State<FailedPayment>
                         );
                       }
                     }
+                  } on _ChargeNotConfirmed catch (e) {
+                    if (_mounted) _showChargeNotConfirmed(context, e);
                   } on MomoPreapprovalDeclined catch (e) {
                     // The payer refused the Mobile Money mandate, so we never
                     // asked for their money. Saying "payment failed" here sends
@@ -1573,6 +1859,31 @@ class _FailedPaymentState extends State<FailedPayment>
                   }
                 },
         ),
+        if (_mustChoosePlan && _noPaidPlanToOffer) ...[
+          const SizedBox(height: 8),
+          Text(
+            _catalogLoadFailed
+                ? l10n.paymentPlanCouldNotLoadPlans
+                : l10n.paymentPlanNoPlansAvailable,
+            key: const Key('failed-payment-no-plans'),
+            style: PaymentTypography.hint().copyWith(color: PaymentTokens.loss),
+            textAlign: TextAlign.center,
+          ),
+          TextButton.icon(
+            key: const Key('failed-payment-retry-plans'),
+            onPressed: _retryPlanCatalog,
+            icon: const Icon(FluentIcons.arrow_sync_20_regular, size: 18),
+            label: Text(l10n.retry),
+          ),
+        ] else if (_mustChoosePlan) ...[
+          const SizedBox(height: 8),
+          Text(
+            l10n.failedPaymentChoosePlanToContinue,
+            key: const Key('failed-payment-choose-plan-hint'),
+            style: PaymentTypography.hint(),
+            textAlign: TextAlign.center,
+          ),
+        ],
         const SizedBox(height: 12),
         if (!_isLoadingSkipCount) ...[
           if (!_canSkip)
@@ -1626,19 +1937,18 @@ class _FailedPaymentState extends State<FailedPayment>
     final rows = <PaymentSummaryRow>[
       PaymentSummaryRow(
         label: l10n.failedPaymentPlan,
+        // An unpriced plan shows the plan being chosen, not "Basic".
         value:
-            _switchTemplateForPlan(plan)?.name ??
+            (_isUnpricedPlan(plan)
+                ? _selectedSwitchTemplate?.name
+                : _switchTemplateForPlan(plan)?.name) ??
             plan.selectedPlan ??
             l10n.dashboardNotApplicable,
       ),
       if (_discountAmount > 0) ...[
         PaymentSummaryRow(
           label: l10n.subtotal,
-          value: formatPaymentTotal(
-            _originalPrice > 0
-                ? _originalPrice
-                : _baseChargeBeforeDiscount(plan),
-          ),
+          value: formatPaymentTotal(_baseChargeBeforeDiscount(plan)),
           mono: true,
         ),
         PaymentSummaryRow(
@@ -1657,7 +1967,11 @@ class _FailedPaymentState extends State<FailedPayment>
       ),
       PaymentSummaryRow(
         label: l10n.failedPaymentBilling,
-        value: BillingCadence.fromWire(plan.rule).label,
+        value:
+            (_isUnpricedPlan(plan)
+                    ? _switchPlanCadence
+                    : BillingCadence.fromWire(plan.rule))
+                .label,
       ),
       if (plan.additionalDevices != null && plan.additionalDevices! > 0)
         PaymentSummaryRow(
@@ -1688,6 +2002,30 @@ class _FailedPaymentState extends State<FailedPayment>
     );
   }
 
+  /// Persists the plan chosen on this screen (tier, cadence, add-ons and
+  /// catalogue price) before either rail pays for it, so the row records what
+  /// the customer was shown.
+  Future<void> _saveSwitchedPlan(
+    _Checkout checkout, {
+    required String paymentMethod,
+  }) async {
+    final effectivePlan = checkout.effectivePlan;
+    await ProxyService.strategy.saveOrUpdatePaymentPlan(
+      businessId: (await ProxyService.strategy.activeBusiness())!.id,
+      // The effective plan already names the selected template, if any.
+      selectedPlan: effectivePlan.selectedPlan ?? 'Mobile',
+      planTemplateId: checkout.templateId,
+      additionalDevices: effectivePlan.additionalDevices ?? 0,
+      isYearlyPlan: checkout.cadence.isYearly,
+      rule: checkout.cadence.wireValue,
+      totalPrice: checkout.switchPrice,
+      paymentMethod: paymentMethod,
+      plan: effectivePlan,
+      addons: checkout.addons.isNotEmpty ? checkout.addons : null,
+      flipperHttpClient: ProxyService.http,
+    );
+  }
+
   // Retry payment with mobile money. Returns payment reference when successful.
   Future<String?> _retryPayment(
     BuildContext context, {
@@ -1695,6 +2033,8 @@ class _FailedPaymentState extends State<FailedPayment>
     required bool isLoading,
     String? phoneNumber,
   }) async {
+    // Before the first await below. See [_Checkout].
+    final checkout = _startCheckout(plan);
     if (_usePhoneNumber) {
       final phoneValue = (phoneNumber ?? '').trim();
       if (phoneValue.isEmpty) {
@@ -1742,42 +2082,29 @@ class _FailedPaymentState extends State<FailedPayment>
     }
 
     // Use effective plan (includes any plan switch/upgrade from UI)
-    final effectivePlan = _buildEffectivePlanForRetry();
+    final effectivePlan = checkout.effectivePlan;
     effectivePlan.phoneNumber = plan.phoneNumber;
 
     // Save switched plan to backend before payment (handleMomoPayment also saves,
     // but we ensure plan is persisted with switched values). Include add-on-only changes.
-    if (_switchUiDiffersFromPlan(plan)) {
-      await ProxyService.strategy.saveOrUpdatePaymentPlan(
-        businessId: (await ProxyService.strategy.activeBusiness())!.id,
-        selectedPlan:
-            _selectedSwitchTemplate?.name ??
-            effectivePlan.selectedPlan ??
-            'Mobile',
-        planTemplateId: _selectedSwitchTemplate?.id,
-        additionalDevices: effectivePlan.additionalDevices ?? 0,
-        isYearlyPlan: _switchPlanCadence.isYearly,
-        rule: _switchPlanCadence.wireValue,
-        totalPrice: _calculateSwitchPlanPrice(),
-        paymentMethod: 'MTNMOMO',
-        plan: effectivePlan,
-        addons: _switchPlanAdditionalServices.isNotEmpty
-            ? _switchPlanAdditionalServices
-            : null,
-        flipperHttpClient: ProxyService.http,
-      );
+    if (checkout.switched) {
+      await _saveSwitchedPlan(checkout, paymentMethod: 'MTNMOMO');
     }
+    await _confirmAmountDue(checkout);
 
-    // Charge accumulated due from server when not switching plans (matches MTN validation).
-    final planPrice = _switchUiDiffersFromPlan(plan)
-        ? _calculateSwitchPlanPrice()
-        : _baseChargeBeforeDiscount(plan);
-    final finalPrice = planPrice - _discountAmount;
+    // The total shown at the tap: the server's accumulated due when not
+    // switching plans (matches MTN validation), else the catalogue price, or
+    // a higher amount due the shop has just been shown and accepted.
+    final finalPrice = checkout.charge - checkout.discount;
     final finalPriceInt = finalPrice > 0 ? finalPrice.toInt() : 0;
 
     // Handle mobile money payment with the discounted price.
     // Returns payment reference when successful, for polling status.
-    return handleMomoPayment(finalPriceInt, plan: effectivePlan);
+    return handleMomoPayment(
+      finalPriceInt,
+      plan: effectivePlan,
+      periodPrice: checkout.periodPrice,
+    );
   }
 
   /// Polls for payment completion when we have a reference or can check plan.

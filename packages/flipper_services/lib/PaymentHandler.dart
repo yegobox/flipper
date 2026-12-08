@@ -61,9 +61,16 @@ mixin PaymentHandler {
   /// Throws [MomoPreapprovalDeclined] when the payer refused the mandate — the
   /// one case where we deliberately walk away rather than reaching for their
   /// money a second way.
+  ///
+  /// [finalPrice] is what is charged now (arrears and a discount included).
+  /// [periodPrice] is what the plan row keeps as `total_price`: one period's
+  /// price, which data-connector bills every later renewal from. They differ
+  /// when a lapsed plan pays arrears; writing the charge as the price is how
+  /// one catch-up payment became the price of every month after it.
   Future<String?> handleMomoPayment(
     int finalPrice, {
     required Plan plan,
+    required int periodPrice,
 
     /// Called as the mandate moves, so a screen can say "approve the request on
     /// your phone" instead of showing a silent spinner.
@@ -105,8 +112,9 @@ mixin PaymentHandler {
       );
     }
 
-    // Save plan with discounted price BEFORE subscribe so the backend preApprove
-    // uses the correct amount when it fetches the plan from the database.
+    // Save plan with its (discounted) period price BEFORE subscribe so the
+    // backend prices the plan from the database correctly. Never the charge:
+    // arrears are owed once, not every period.
     ProxyService.strategy.saveOrUpdatePaymentPlan(
       additionalDevices: plan.additionalDevices!,
       businessId: (await ProxyService.strategy.activeBusiness())!.id,
@@ -115,7 +123,7 @@ mixin PaymentHandler {
       paymentMethod: "MTNMOMO",
       plan: plan,
       selectedPlan: plan.selectedPlan!,
-      totalPrice: finalPrice.toDouble(),
+      totalPrice: periodPrice.toDouble(),
     );
 
     /// Consent first, money second.
@@ -181,7 +189,7 @@ mixin PaymentHandler {
       paymentMethod: "MTNMOMO",
       plan: plan,
       selectedPlan: plan.selectedPlan!,
-      totalPrice: finalPrice.toDouble(),
+      totalPrice: periodPrice.toDouble(),
     );
 
     final businessId = ProxyService.box.getBusinessId()!;

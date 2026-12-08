@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -6148,6 +6147,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   @override
   String get handoverNfcIosAlert =>
       'Egereza hejuru y\'iyi iPhone inyuma ya telefoni y\'umushoferi.';
+
+  @override
   String get handoverAckFailed => 'Ntibirabikwa kuri telefoni yawe.';
 
   @override
@@ -11452,7 +11453,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Amatike $count adashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
-      one: 'Itike 1 itashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
+      one:
+          'Itike 1 itashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
     );
     return '$_temp0';
   }
@@ -15250,7 +15252,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Ibicuruzwa $count bikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
-      one: 'Igicuruzwa 1 gikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
+      one:
+          'Igicuruzwa 1 gikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
     );
     return '$_temp0';
   }
@@ -16525,7 +16528,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get ordersAllCaughtUp => 'Nta kigutegereje';
 
   @override
-  String get ordersAllCaughtUpHint => 'Ibyo usabwa kwemeza n\'ibicuruzwa byo kwakira bigaragara hano.';
+  String get ordersAllCaughtUpHint =>
+      'Ibyo usabwa kwemeza n\'ibicuruzwa byo kwakira bigaragara hano.';
 
   @override
   String get ordersNothingWaiting => 'Nta gitegereje andi mashami';
@@ -16575,7 +16579,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get requestStockNoProducts => 'Nta gicuruzwa kibonetse';
 
   @override
-  String get requestStockFailed => 'Ntibyashobotse kohereza ubusabe. Ongera ugerageze.';
+  String get requestStockFailed =>
+      'Ntibyashobotse kohereza ubusabe. Ongera ugerageze.';
 
   @override
   String get requestStockDiscard => 'Ureke ubu busabe?';
@@ -16939,6 +16944,19 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get failedPaymentNewPlanTotal => 'Igiteranyo cy\'ifatabuguzi rishya';
+
+  @override
+  String get failedPaymentChoosePlanToContinue =>
+      'Hitamo ifatabuguzi kugira ngo ukomeze';
+
+  @override
+  String failedPaymentAmountDueChanged(String amount) {
+    return 'Amafaranga ugomba kwishyura ubu ni $amount, harimo igihe utishyuye kuva ifatabuguzi ryawe ryarangira. Nta mafaranga yakuweho. Reba igiteranyo, hanyuma wongere wishyure.';
+  }
+
+  @override
+  String get failedPaymentAmountDueCheckFailed =>
+      'Ntibyashobotse kwemeza amafaranga ugomba kwishyura, bityo nta mafaranga yakuweho. Reba interineti yawe hanyuma wongere ugerageze.';
 
   @override
   String get failedPaymentCouldNotOpenPage =>
@@ -19959,7 +19977,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Abantu $count bayoborwa na we, bityo azemeza ibiruhuko byabo uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
-      one: 'Umuntu 1 ayoborwa na we, bityo azemeza ikiruhuko cye uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
+      one:
+          'Umuntu 1 ayoborwa na we, bityo azemeza ikiruhuko cye uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
     );
     return '$_temp0';
   }

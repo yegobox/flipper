@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_routing/app.locator.dart';
 import 'package:flipper_routing/app.router.dart';
@@ -15,7 +16,6 @@ import 'package:flipper_services/dodo/dodo_models.dart';
 import 'package:flipper_services/dodo/dodo_subscription.dart';
 import 'package:flipper_services/payment_rail.dart';
 import 'package:flipper_services/supabase_realtime_utils.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flipper_ui/flipper_ui.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_dashboard/payment/widgets/payment_widgets.dart';
@@ -124,32 +124,29 @@ class _PaymentFinalizeState extends State<PaymentFinalize> with PaymentHandler {
         });
       }
 
-      _subscription = Supabase.instance.client
-          .from('plans')
-          .stream(primaryKey: ['id'])
-          .eq('business_id', businessId)
-          .listen(
-            (rows) {
-              if (rows.isEmpty) return;
-              final updatedPlan = Plan.fromSupabaseJson(
-                Map<String, dynamic>.from(rows.first),
-              );
-              if (!_mounted) return;
-
-              setState(() {
-                _plan = updatedPlan;
-              });
-
-              if (updatedPlan.paymentCompletedByUser == true) {
-                locator<RouterService>().navigateTo(FlipperAppRoute());
-              }
-            },
-            onError: (error, stackTrace) => logSupabaseRealtimeError(
-              error,
-              source: 'plans finalize',
-              stackTrace: stackTrace,
-            ),
+      _subscription = Plan.watchSupabaseRows(businessId).listen(
+        (rows) {
+          if (rows.isEmpty) return;
+          final updatedPlan = Plan.fromStreamRow(
+            Map<String, dynamic>.from(rows.first),
+            previous: _plan,
           );
+          if (!_mounted) return;
+
+          setState(() {
+            _plan = updatedPlan;
+          });
+
+          if (updatedPlan.paymentCompletedByUser == true) {
+            locator<RouterService>().navigateTo(FlipperAppRoute());
+          }
+        },
+        onError: (error, stackTrace) => logSupabaseRealtimeError(
+          error,
+          source: 'plans finalize',
+          stackTrace: stackTrace,
+        ),
+      );
     } catch (e) {
       if (!_mounted || !context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -954,7 +951,12 @@ class _PaymentFinalizeState extends State<PaymentFinalize> with PaymentHandler {
       if (_rail.isCard) {
         await _handleCardPayment(paymentPlan);
       } else {
-        await handleMomoPayment(finalPrice, plan: paymentPlan);
+        // A new plan has no arrears: the charge is one (discounted) period.
+        await handleMomoPayment(
+          finalPrice,
+          plan: paymentPlan,
+          periodPrice: finalPrice,
+        );
       }
     } on CardCheckoutUnavailable catch (e) {
       // No money moved and none will. Offering Mobile Money is the useful next
