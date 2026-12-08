@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flipper_dashboard/payment/FailedPayment.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
@@ -9,6 +12,7 @@ import 'package:flipper_services/HttpApi.dart';
 import 'package:flipper_services/locator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:mocktail/mocktail.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
 
@@ -24,6 +28,21 @@ class _MockHttpApi extends Mock implements HttpApiInterface {}
 
 const _businessId = 'biz-1';
 
+const _hrOnMobile = SubscriptionPlanAddonTemplate(
+  id: 'addon-hr-mobile',
+  planTemplateId: 'tpl-mobile',
+  slug: 'hr',
+  name: 'HR',
+  monthlyPrice: 3000,
+);
+const _hrOnBusiness = SubscriptionPlanAddonTemplate(
+  id: 'addon-hr-business',
+  planTemplateId: 'tpl-business',
+  slug: 'hr',
+  name: 'HR',
+  monthlyPrice: 10000,
+);
+
 const _free = SubscriptionPlanTemplate(
   id: 'tpl-free',
   slug: 'free',
@@ -35,23 +54,26 @@ const _mobile = SubscriptionPlanTemplate(
   slug: 'mobile',
   name: 'Mobile',
   monthlyPrice: 5000,
+  addons: [_hrOnMobile],
 );
 const _business = SubscriptionPlanTemplate(
   id: 'tpl-business',
   slug: 'business',
   name: 'Business',
   monthlyPrice: 20000,
+  addons: [_hrOnBusiness],
 );
+const _catalog = [_free, _mobile, _business];
 
 /// What `keep_plans_alive` (Flipper-Database #32) writes for an idle shop.
-Plan _freePlan() => Plan(
+Plan _freePlan({String rule = 'monthly'}) => Plan(
   id: 'plan-free',
   businessId: _businessId,
   selectedPlan: 'Basic',
   totalPrice: 0,
   paymentMethod: 'FREE',
-  rule: 'monthly',
-  isYearlyPlan: false,
+  rule: rule,
+  isYearlyPlan: rule == 'yearly',
   additionalDevices: 0,
   phoneNumber: '250788000000',
   nextBillingDate: DateTime(2026, 12, 1),
@@ -71,42 +93,83 @@ Plan _paidPlan() => Plan(
   nextBillingDate: DateTime(2026, 12, 1),
 );
 
+/// A legacy paid row with no stored price. Unknown is never free.
+Plan _nullPricePlan() => Plan(
+  id: 'plan-legacy',
+  businessId: _businessId,
+  selectedPlan: 'Business',
+  planTemplateId: 'tpl-business',
+  totalPrice: null,
+  paymentMethod: 'MTNMOMO',
+  rule: 'monthly',
+  isYearlyPlan: false,
+  additionalDevices: 0,
+  addons: [PlanAddon(planId: 'plan-legacy', addonName: 'HR')],
+  phoneNumber: '250788000000',
+  nextBillingDate: DateTime(2026, 12, 1),
+);
+
 /// A lapsed free plan reaches the paywall (FailedPaymentRoute). It must ask
-/// the shop to choose a paid plan, not offer its own 0 RWF plan.
+/// the shop to choose a paid plan, not offer its own 0 RWF plan, and the
+/// amount shown must be the amount charged.
 // flutter test test/payment/failed_payment_free_plan_test.dart
 void main() {
   late _MockDatabaseSync db;
   late _MockHttpApi httpApi;
+  late _MockHttp http_;
+
+  /// Named arguments of every `saveOrUpdatePaymentPlan` call, in order.
+  late List<Map<Symbol, dynamic>> saved;
+
+  /// Every connector POST, as (url, decoded body).
+  late List<(Uri, Map<String, dynamic>)> posts;
 
   setUpAll(() {
     registerFallbackValue(Plan());
     registerFallbackValue(_MockHttp());
+    registerFallbackValue(Uri.parse('https://connector.test'));
   });
 
+  /// [catalog] answers `getSubscriptionPlanCatalog`, one call at a time, so a
+  /// test can fail the first load and succeed on Retry.
   Future<void> pumpPaywall(
     WidgetTester tester, {
     required Plan plan,
-    required List<SubscriptionPlanTemplate> templates,
+    List<Future<SubscriptionPlanCatalog> Function()>? catalog,
     num amountDue = 0,
     DodoHealth health = DodoHealth.unavailable,
   }) async {
     await getIt.reset();
+    saved = [];
+    posts = [];
     setDodoHealthOverride(health);
+    setPaymentsApiBaseUrlOverride('https://connector.test');
     final box = _MockBox();
     db = _MockDatabaseSync();
     httpApi = _MockHttpApi();
+    http_ = _MockHttp();
+    setDefaultPaymentsHttpClient(http_);
     final strategy = _MockSyncStrategy();
     when(() => strategy.current).thenReturn(db);
     when(() => box.defaultCurrency()).thenReturn('RWF');
     when(() => box.getBusinessId()).thenReturn(_businessId);
-    final business = Business(id: _businessId, name: 'Shop', serverId: 1);
+    final business = Business(
+      id: _businessId,
+      name: 'Shop',
+      serverId: 1,
+      email: 'shop@example.com',
+    );
     when(() => db.activeBusiness()).thenAnswer((_) async => business);
     when(
       () => db.getBusiness(businessId: any(named: 'businessId')),
     ).thenAnswer((_) async => business);
+    final answers = [
+      ...(catalog ??
+          [() async => const SubscriptionPlanCatalog(templates: _catalog)]),
+    ];
     when(
       () => db.getSubscriptionPlanCatalog(),
-    ).thenAnswer((_) async => SubscriptionPlanCatalog(templates: templates));
+    ).thenAnswer((_) => answers.removeAt(0)());
     when(
       () => db.getPaymentPlan(
         businessId: any(named: 'businessId'),
@@ -130,7 +193,39 @@ void main() {
         numberOfPayments: any(named: 'numberOfPayments'),
         flipperHttpClient: any(named: 'flipperHttpClient'),
       ),
-    ).thenAnswer((_) async => null);
+    ).thenAnswer((invocation) async {
+      saved.add(invocation.namedArguments);
+      return null;
+    });
+    // A 20% code. 'BOOM' stands for the validation call failing.
+    when(
+      () => db.validateDiscountCode(
+        code: any(named: 'code'),
+        planName: any(named: 'planName'),
+        amount: any(named: 'amount'),
+      ),
+    ).thenAnswer((invocation) async {
+      if (invocation.namedArguments[#code] == 'BOOM') {
+        throw Exception('offline');
+      }
+      return {
+        'is_valid': true,
+        'discount_type': 'percentage',
+        'discount_value': 20,
+      };
+    });
+    when(
+      () => db.calculateDiscount(
+        originalPrice: any(named: 'originalPrice'),
+        discountType: any(named: 'discountType'),
+        discountValue: any(named: 'discountValue'),
+      ),
+    ).thenAnswer(
+      (invocation) =>
+          (invocation.namedArguments[#originalPrice] as double) *
+          (invocation.namedArguments[#discountValue] as double) /
+          100,
+    );
     // data-connector answers "nothing to charge" for a 0 RWF plan.
     when(
       () => httpApi.getPlanAmountDue(
@@ -138,11 +233,28 @@ void main() {
         planId: any(named: 'planId'),
       ),
     ).thenAnswer((_) async => {'totalAmountDue': amountDue});
+    // Every connector call (MoMo preApprove, Dodo start) is refused, so a
+    // payment stops right after the request whose body the test reads.
+    when(
+      () => http_.post(
+        any(),
+        headers: any(named: 'headers'),
+        body: any(named: 'body'),
+        encoding: any(named: 'encoding'),
+      ),
+    ).thenAnswer((invocation) async {
+      posts.add((
+        invocation.positionalArguments.first as Uri,
+        jsonDecode(invocation.namedArguments[#body] as String)
+            as Map<String, dynamic>,
+      ));
+      return http.Response('{"message":"declined"}', 400);
+    });
 
     getIt
       ..registerSingleton<LocalStorage>(box)
       ..registerSingleton<SyncStrategy>(strategy, instanceName: 'strategy')
-      ..registerSingleton<HttpClientInterface>(_MockHttp())
+      ..registerSingleton<HttpClientInterface>(http_)
       ..registerSingleton<HttpApiInterface>(httpApi);
 
     // Debug builds put a "Payment Plan" shortcut in the header's fixed
@@ -169,16 +281,15 @@ void main() {
         home: const FailedPayment(),
       ),
     );
-    // The pulse animation repeats forever, so step time rather than settle.
-    for (var i = 0; i < 5; i++) {
-      await tester.pump(const Duration(milliseconds: 400));
-    }
+    await settle(tester);
   }
 
   Future<void> unmount(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 10));
     setDodoHealthOverride(null);
+    setDefaultPaymentsHttpClient(null);
+    setPaymentsApiBaseUrlOverride(null);
     await getIt.reset();
   }
 
@@ -191,76 +302,108 @@ void main() {
       .map((tile) => tile.name)
       .singleOrNull;
 
+  Future<void> chooseTier(WidgetTester tester, String name) async {
+    tester
+        .widgetList<PaymentPlanTile>(find.byType(PaymentPlanTile))
+        .singleWhere((tile) => tile.name == name)
+        .onTap();
+    await settle(tester);
+  }
+
+  Future<void> chooseCadence(
+    WidgetTester tester,
+    BillingCadence cadence,
+  ) async {
+    tester
+        .widget<PaymentCadenceSegment>(find.byType(PaymentCadenceSegment))
+        .onChanged(cadence);
+    await settle(tester);
+  }
+
+  Future<void> enterCode(WidgetTester tester, String code) async {
+    tester
+        .widget<PaymentDiscountSection>(find.byType(PaymentDiscountSection))
+        .onCodeChanged(code);
+    await settle(tester);
+  }
+
+  Future<void> pay(WidgetTester tester) async {
+    await tester.tap(find.byType(PaymentPrimaryButton));
+    await settle(tester);
+  }
+
+  /// The amounts sent to MTN, read from the preApprove request bodies.
+  List<num> momoAmounts() => [
+    for (final (url, body) in posts)
+      if (url.path.endsWith('/v2/api/preApprove')) body['amount'] as num,
+  ];
+
+  /// Every `saveOrUpdatePaymentPlan` call, as name → value.
+  List<Map<String, Object?>> saves() => [
+    for (final call in saved)
+      {
+        for (final entry in call.entries)
+          entry.key.toString().split('"')[1]: entry.value,
+      },
+  ];
+
   final chooseHint = find.byKey(const Key('failed-payment-choose-plan-hint'));
+  final noPlans = find.byKey(const Key('failed-payment-no-plans'));
+  final retryPlans = find.byKey(const Key('failed-payment-retry-plans'));
 
   testWidgets('a lapsed free plan preselects the first paid plan at its '
       'catalogue price', (tester) async {
-    await pumpPaywall(
-      tester,
-      plan: _freePlan(),
-      templates: const [_free, _mobile, _business],
-    );
+    await pumpPaywall(tester, plan: _freePlan());
 
     expect(selectedTile(tester), 'Mobile');
     // The summary names the plan being chosen, at the catalogue price.
     expect(find.text('Basic'), findsNothing);
-    expect(find.text('Mobile'), findsWidgets);
     expect(find.text(formatPaymentTotal(5000)), findsWidgets);
     expect(find.text(formatPaymentTotal(0)), findsNothing);
     expect(payButton(tester).onPressed, isNotNull);
     expect(chooseHint, findsNothing);
+    expect(noPlans, findsNothing);
 
     await unmount(tester);
   });
 
-  testWidgets('Pay saves the chosen paid plan before charging it', (
+  testWidgets('Mobile Money saves the chosen plan and charges its price', (
     tester,
   ) async {
-    await pumpPaywall(
-      tester,
-      plan: _freePlan(),
-      templates: const [_free, _mobile, _business],
-    );
+    await pumpPaywall(tester, plan: _freePlan());
 
-    await tester.tap(find.byType(PaymentPrimaryButton));
-    for (var i = 0; i < 5; i++) {
-      await tester.pump(const Duration(milliseconds: 200));
-    }
+    await pay(tester);
 
-    final saved = verify(
-      () => db.saveOrUpdatePaymentPlan(
-        businessId: _businessId,
-        addons: any(named: 'addons'),
-        selectedPlan: 'Mobile',
-        planTemplateId: 'tpl-mobile',
-        additionalDevices: 0,
-        isYearlyPlan: false,
-        rule: 'monthly',
-        totalPrice: 5000,
-        paymentMethod: 'MTNMOMO',
-        customerCode: any(named: 'customerCode'),
-        plan: captureAny(named: 'plan'),
-        numberOfPayments: any(named: 'numberOfPayments'),
-        flipperHttpClient: any(named: 'flipperHttpClient'),
-      ),
-    ).captured;
-    final effective = saved.first as Plan;
-    expect(effective.selectedPlan, 'Mobile');
-    expect(effective.totalPrice, 5000);
+    final first = saves().first;
+    expect(first['selectedPlan'], 'Mobile');
+    expect(first['planTemplateId'], 'tpl-mobile');
+    expect(first['rule'], 'monthly');
+    expect(first['totalPrice'], 5000);
+    expect(first['paymentMethod'], 'MTNMOMO');
+    final effective = first['plan'] as Plan;
     expect(effective.paymentMethod, 'MTNMOMO');
+    expect(effective.addons, isEmpty);
+    expect(momoAmounts(), [5000]);
 
     await unmount(tester);
   });
 
-  testWidgets('Pay is disabled with a hint while the total is 0', (
+  testWidgets('a yearly free plan is offered, saved and charged yearly', (
     tester,
   ) async {
-    await pumpPaywall(tester, plan: _freePlan(), templates: const [_free]);
+    await pumpPaywall(tester, plan: _freePlan(rule: 'yearly'));
 
-    expect(selectedTile(tester), 'Free');
-    expect(payButton(tester).onPressed, isNull);
-    expect(chooseHint, findsOneWidget);
-    expect(find.text('Choose a plan to continue'), findsOneWidget);
+    expect(selectedTile(tester), 'Mobile');
+    // 5,000 a month, 12 months, 20% off.
+    expect(find.text(formatPaymentTotal(48000)), findsWidgets);
+
+    await pay(tester);
+
+    final first = saves().first;
+    expect(first['rule'], 'yearly');
+    expect(first['isYearlyPlan'], true);
+    expect(first['totalPrice'], 48000);
+    expect(momoAmounts(), [48000]);
 
     await unmount(tester);
   });
@@ -271,7 +414,9 @@ void main() {
     await pumpPaywall(
       tester,
       plan: _freePlan(),
-      templates: const [_free, _mobile],
+      catalog: [
+        () async => const SubscriptionPlanCatalog(templates: [_free, _mobile]),
+      ],
       health: const DodoHealth(
         enabled: true,
         ready: true,
@@ -280,15 +425,16 @@ void main() {
     );
 
     await tester.tap(find.text(PaymentRail.card.label));
-    await tester.pump(const Duration(milliseconds: 400));
+    await settle(tester);
     expect(find.text('Pay by card'), findsOneWidget);
     expect(payButton(tester).onPressed, isNotNull);
 
-    await tester.tap(find.text('Free').first);
-    await tester.pump(const Duration(milliseconds: 400));
+    await chooseTier(tester, 'Free');
 
     expect(payButton(tester).onPressed, isNull);
     expect(chooseHint, findsOneWidget);
+    expect(find.text('Choose a plan to continue'), findsOneWidget);
+    expect(noPlans, findsNothing);
     verifyNever(
       () => db.saveOrUpdatePaymentPlan(
         businessId: any(named: 'businessId'),
@@ -310,13 +456,60 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('card pays a free plan with the add-ons chosen on screen', (
+    tester,
+  ) async {
+    await pumpPaywall(
+      tester,
+      plan: _freePlan(),
+      health: const DodoHealth(
+        enabled: true,
+        ready: true,
+        modesAvailable: ['test', 'live'],
+      ),
+    );
+    await tester.tap(find.text(PaymentRail.card.label));
+    await settle(tester);
+
+    tester
+        .widget<PaymentAddonRow>(find.widgetWithText(PaymentAddonRow, 'HR'))
+        .onChanged(true);
+    await settle(tester);
+    // Mobile 5,000 + HR 3,000.
+    expect(find.text(formatPaymentTotal(8000)), findsWidgets);
+
+    await pay(tester);
+
+    final saved = saves();
+    // The plan row records the tier, add-on and price before Dodo is asked…
+    expect(saved.first['paymentMethod'], PaymentRail.card.wireValue);
+    expect(saved.first['selectedPlan'], 'Mobile');
+    expect(saved.first['planTemplateId'], 'tpl-mobile');
+    expect(saved.first['addons'], ['HR']);
+    expect(saved.first['totalPrice'], 8000);
+    // …and the card re-save keeps that price.
+    expect(saved.last['totalPrice'], 8000);
+    expect((saved.last['plan'] as Plan).addons!.map((a) => a.addonName), [
+      'HR',
+    ]);
+
+    // Dodo is asked for the tier and the add-on, so it bills both.
+    final (url, start) = posts.single;
+    expect(url.path, '/api/dodo/subscriptions/start');
+    expect(start['plan_template_id'], 'tpl-mobile');
+    expect(start['selected_plan'], 'Mobile');
+    expect(start['addons'], ['HR']);
+    expect(start['is_yearly_plan'], false);
+
+    await unmount(tester);
+  });
+
   testWidgets('a lapsed paid plan keeps its saved plan and amount due', (
     tester,
   ) async {
     await pumpPaywall(
       tester,
       plan: _paidPlan(),
-      templates: const [_free, _mobile, _business],
       // Two months in arrears: the server's figure, not the catalogue's.
       amountDue: 40000,
     );
@@ -326,47 +519,231 @@ void main() {
     expect(payButton(tester).onPressed, isNotNull);
     expect(chooseHint, findsNothing);
 
+    await pay(tester);
+
+    // Nothing switched: no plan save first, and MTN is asked for the due.
+    expect(saves().first['planTemplateId'], isNull);
+    expect(momoAmounts(), [40000]);
+
     await unmount(tester);
   });
+
   testWidgets('a paid plan switched to another tier pays its catalogue price', (
+    tester,
+  ) async {
+    await pumpPaywall(tester, plan: _paidPlan(), amountDue: 40000);
+
+    await chooseTier(tester, 'Mobile');
+    expect(selectedTile(tester), 'Mobile');
+    expect(find.text(formatPaymentTotal(5000)), findsWidgets);
+
+    await pay(tester);
+
+    final first = saves().first;
+    expect(first['selectedPlan'], 'Mobile');
+    expect(first['planTemplateId'], 'tpl-mobile');
+    expect(first['totalPrice'], 5000);
+    expect((first['plan'] as Plan).paymentMethod, 'MTNMOMO');
+    expect(momoAmounts(), [5000]);
+
+    await unmount(tester);
+  });
+
+  testWidgets('a legacy NULL-price Business+HR row keeps Business+HR', (
+    tester,
+  ) async {
+    await pumpPaywall(tester, plan: _nullPricePlan());
+
+    expect(selectedTile(tester), 'Business');
+    expect(
+      tester
+          .widget<PaymentAddonRow>(find.widgetWithText(PaymentAddonRow, 'HR'))
+          .enabled,
+      isTrue,
+    );
+    // Business 20,000 + HR 10,000, priced from the catalogue.
+    expect(find.text(formatPaymentTotal(30000)), findsWidgets);
+    expect(payButton(tester).onPressed, isNotNull);
+
+    await pay(tester);
+
+    final first = saves().first;
+    expect(first['selectedPlan'], 'Business');
+    expect(first['planTemplateId'], 'tpl-business');
+    expect(first['addons'], ['HR']);
+    expect(first['totalPrice'], 30000);
+    expect(momoAmounts(), [30000]);
+
+    await unmount(tester);
+  });
+
+  testWidgets(
+    'a NULL-price row whose tier is unknown gets the first paid one',
+    (tester) async {
+      await pumpPaywall(
+        tester,
+        plan: _nullPricePlan()
+          ..planTemplateId = 'tpl-retired'
+          ..selectedPlan = 'Retired',
+      );
+
+      expect(selectedTile(tester), 'Mobile');
+      expect(
+        tester
+            .widget<PaymentAddonRow>(find.widgetWithText(PaymentAddonRow, 'HR'))
+            .enabled,
+        isFalse,
+      );
+
+      await unmount(tester);
+    },
+  );
+
+  testWidgets('a discount follows a switch to yearly: shown equals charged', (
+    tester,
+  ) async {
+    await pumpPaywall(tester, plan: _freePlan());
+
+    await enterCode(tester, 'SAVE20');
+    // Mobile 5,000 less 20%.
+    expect(find.text(formatPaymentTotal(4000)), findsOneWidget);
+
+    await chooseCadence(tester, BillingCadence.yearly);
+    // Yearly 48,000 less 20% of 48,000: the code is checked again.
+    expect(find.text(formatPaymentTotal(38400)), findsOneWidget);
+    expect(find.text(formatPaymentTotal(4000)), findsNothing);
+
+    await pay(tester);
+    expect(momoAmounts(), [38400]);
+
+    await unmount(tester);
+  });
+
+  testWidgets('a discount follows a tier switch: shown equals charged', (
+    tester,
+  ) async {
+    await pumpPaywall(tester, plan: _freePlan());
+
+    await enterCode(tester, 'SAVE20');
+    expect(find.text(formatPaymentTotal(4000)), findsOneWidget);
+
+    await chooseTier(tester, 'Business');
+    // Business 20,000 less 20% of 20,000.
+    expect(find.text(formatPaymentTotal(16000)), findsOneWidget);
+
+    await pay(tester);
+    expect(momoAmounts(), [16000]);
+
+    await unmount(tester);
+  });
+
+  testWidgets('a code that cannot be checked charges the full price', (
+    tester,
+  ) async {
+    await pumpPaywall(tester, plan: _freePlan());
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PaymentDiscountSection),
+        matching: find.byType(PaymentToggleSwitch),
+      ),
+    );
+    await settle(tester);
+    await enterCode(tester, 'BOOM');
+    expect(find.text('Failed to validate code'), findsOneWidget);
+    expect(find.text(formatPaymentTotal(5000)), findsWidgets);
+
+    await enterCode(tester, '');
+    expect(find.text('Failed to validate code'), findsNothing);
+
+    await unmount(tester);
+  });
+
+  testWidgets('a catalogue that fails to load offers a Retry that recovers', (
     tester,
   ) async {
     await pumpPaywall(
       tester,
-      plan: _paidPlan(),
-      templates: const [_free, _mobile, _business],
-      amountDue: 40000,
+      plan: _freePlan(),
+      catalog: [
+        () async => throw Exception('offline'),
+        () async => const SubscriptionPlanCatalog(templates: _catalog),
+      ],
     );
 
-    await tester.tap(find.text('Mobile').first);
-    await tester.pump(const Duration(milliseconds: 400));
+    expect(payButton(tester).onPressed, isNull);
+    expect(noPlans, findsOneWidget);
+    expect(
+      find.text('Could not load subscription plans. Please try again.'),
+      findsOneWidget,
+    );
+    expect(chooseHint, findsNothing);
+
+    await tester.tap(retryPlans);
+    await settle(tester);
+
     expect(selectedTile(tester), 'Mobile');
-    expect(find.text(formatPaymentTotal(5000)), findsWidgets);
-
-    await tester.tap(find.byType(PaymentPrimaryButton));
-    for (var i = 0; i < 5; i++) {
-      await tester.pump(const Duration(milliseconds: 200));
-    }
-
-    final saved = verify(
-      () => db.saveOrUpdatePaymentPlan(
-        businessId: _businessId,
-        addons: any(named: 'addons'),
-        selectedPlan: 'Mobile',
-        planTemplateId: 'tpl-mobile',
-        additionalDevices: 0,
-        isYearlyPlan: false,
-        rule: 'monthly',
-        totalPrice: 5000,
-        paymentMethod: 'MTNMOMO',
-        customerCode: any(named: 'customerCode'),
-        plan: captureAny(named: 'plan'),
-        numberOfPayments: any(named: 'numberOfPayments'),
-        flipperHttpClient: any(named: 'flipperHttpClient'),
-      ),
-    ).captured;
-    expect((saved.first as Plan).paymentMethod, 'MTNMOMO');
+    expect(payButton(tester).onPressed, isNotNull);
+    expect(noPlans, findsNothing);
 
     await unmount(tester);
   });
+
+  testWidgets('a catalogue with nothing to pay for offers a Retry', (
+    tester,
+  ) async {
+    await pumpPaywall(
+      tester,
+      plan: _freePlan(),
+      catalog: [
+        () async => const SubscriptionPlanCatalog(templates: [_free]),
+        () async => const SubscriptionPlanCatalog(templates: _catalog),
+      ],
+    );
+
+    expect(selectedTile(tester), 'Free');
+    expect(payButton(tester).onPressed, isNull);
+    expect(find.text('No subscription plans are available.'), findsOneWidget);
+    expect(retryPlans, findsOneWidget);
+
+    await tester.tap(retryPlans);
+    await settle(tester);
+
+    expect(selectedTile(tester), 'Mobile');
+    expect(payButton(tester).onPressed, isNotNull);
+
+    await unmount(tester);
+  });
+
+  testWidgets('a catalogue arriving after the plan enables Pay then', (
+    tester,
+  ) async {
+    final pending = Completer<SubscriptionPlanCatalog>();
+    await pumpPaywall(
+      tester,
+      plan: _freePlan(),
+      catalog: [() => pending.future],
+    );
+
+    expect(payButton(tester).onPressed, isNull);
+    expect(chooseHint, findsOneWidget);
+    expect(noPlans, findsNothing);
+
+    pending.complete(const SubscriptionPlanCatalog(templates: _catalog));
+    await settle(tester);
+
+    expect(selectedTile(tester), 'Mobile');
+    expect(find.text(formatPaymentTotal(5000)), findsWidgets);
+    expect(payButton(tester).onPressed, isNotNull);
+    expect(chooseHint, findsNothing);
+
+    await unmount(tester);
+  });
+}
+
+/// The pulse animation repeats forever, so step time rather than settle.
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 5; i++) {
+    await tester.pump(const Duration(milliseconds: 400));
+  }
 }
