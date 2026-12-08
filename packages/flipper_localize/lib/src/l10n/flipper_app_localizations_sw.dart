@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -6132,6 +6131,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   @override
   String get handoverNfcIosAlert =>
       'Weka sehemu ya juu ya iPhone hii nyuma ya simu ya dereva.';
+
+  @override
   String get handoverAckFailed => 'Bado haijahifadhiwa kwenye simu yako.';
 
   @override
@@ -11417,7 +11418,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Tiketi $count zisizoweza kufutwa zimerukwa (malipo ya sehemu au zimekaguliwa)',
-      one: 'Tiketi 1 isiyoweza kufutwa imerukwa (malipo ya sehemu au imekaguliwa)',
+      one:
+          'Tiketi 1 isiyoweza kufutwa imerukwa (malipo ya sehemu au imekaguliwa)',
     );
     return '$_temp0';
   }
@@ -15203,7 +15205,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Bidhaa $count zinahitaji bei ya kununua na ya kuuza, au kuunganishwa na mojawapo ya bidhaa zako',
-      one: 'Bidhaa 1 inahitaji bei ya kununua na ya kuuza, au kuunganishwa na mojawapo ya bidhaa zako',
+      one:
+          'Bidhaa 1 inahitaji bei ya kununua na ya kuuza, au kuunganishwa na mojawapo ya bidhaa zako',
     );
     return '$_temp0';
   }
@@ -16471,7 +16474,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get ordersAllCaughtUp => 'Hakuna kinachokusubiri';
 
   @override
-  String get ordersAllCaughtUpHint => 'Maombi ya kuidhinisha na bidhaa za kupokea huonekana hapa.';
+  String get ordersAllCaughtUpHint =>
+      'Maombi ya kuidhinisha na bidhaa za kupokea huonekana hapa.';
 
   @override
   String get ordersNothingWaiting => 'Hakuna kinachosubiri matawi mengine';
@@ -16886,6 +16890,18 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get failedPaymentNewPlanTotal => 'Jumla ya mpango mpya';
+
+  @override
+  String get failedPaymentChoosePlanToContinue => 'Chagua mpango ili kuendelea';
+
+  @override
+  String failedPaymentAmountDueChanged(String amount) {
+    return 'Kiasi unachodaiwa sasa ni $amount, ikijumuisha muda usiolipiwa tangu mpango wako uishe. Hakuna kilichotozwa. Angalia jumla, kisha ulipe tena.';
+  }
+
+  @override
+  String get failedPaymentAmountDueCheckFailed =>
+      'Imeshindwa kuthibitisha kiasi unachodaiwa, kwa hivyo hakuna kilichotozwa. Angalia muunganisho wako kisha ujaribu tena.';
 
   @override
   String get failedPaymentCouldNotOpenPage =>
@@ -19899,7 +19915,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Watu $count wanaripoti kwake, hivyo ataidhinisha likizo zao kwa jukumu lolote utakalochagua. Jukumu la meneja linaongeza orodha na mishahara ya wote.',
-      one: 'Mtu 1 anaripoti kwake, hivyo ataidhinisha likizo yake kwa jukumu lolote utakalochagua. Jukumu la meneja linaongeza orodha na mishahara ya wote.',
+      one:
+          'Mtu 1 anaripoti kwake, hivyo ataidhinisha likizo yake kwa jukumu lolote utakalochagua. Jukumu la meneja linaongeza orodha na mishahara ya wote.',
     );
     return '$_temp0';
   }

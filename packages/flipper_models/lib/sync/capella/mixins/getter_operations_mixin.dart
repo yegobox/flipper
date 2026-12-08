@@ -9,7 +9,6 @@ import 'package:flipper_models/helperModels/sale_device_id.dart';
 import 'package:flipper_models/sync/transaction_payment_records_sync.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_web/services/ditto_service.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:supabase_models/brick/repository.dart';
 import 'package:talker/talker.dart';
 
@@ -261,15 +260,9 @@ mixin CapellaGetterOperationsMixin implements GetterOperationsInterface {
   }
 }
 
-Future<Plan?> _paymentPlanFromSupabase(String businessId) async {
-  final row = await Supabase.instance.client
-      .from('plans')
-      .select()
-      .eq('business_id', businessId)
-      .maybeSingle();
-  if (row == null) return null;
-  return Plan.fromSupabaseJson(Map<String, dynamic>.from(row));
-}
+/// With its add-ons, as the Ditto read gives them.
+Future<Plan?> _paymentPlanFromSupabase(String businessId) =>
+    Plan.fetchFromSupabase(businessId);
 
 double? _parsePaymentAmount(dynamic v) {
   if (v == null) return null;

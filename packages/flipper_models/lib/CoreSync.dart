@@ -1275,15 +1275,9 @@ class CoreSync extends AiStrategyImpl
     return const bool.fromEnvironment('FLUTTER_TEST_ENV') == true;
   }
 
-  Future<Plan?> _paymentPlanFromSupabase(String businessId) async {
-    final row = await Supabase.instance.client
-        .from('plans')
-        .select()
-        .eq('business_id', businessId)
-        .maybeSingle();
-    if (row == null) return null;
-    return Plan.fromSupabaseJson(Map<String, dynamic>.from(row));
-  }
+  /// With its add-ons, as the Ditto read gives them.
+  Future<Plan?> _paymentPlanFromSupabase(String businessId) =>
+      Plan.fetchFromSupabase(businessId);
 
   @override
   Future<SubscriptionPlanCatalog> getSubscriptionPlanCatalog() async {
