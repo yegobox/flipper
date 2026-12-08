@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flipper_models/helperModels/talker.dart';
+import 'package:flipper_models/perf/stall_evidence.dart';
 import 'package:flipper_models/perf/ui_stall_watchdog.dart';
 import 'package:flipper_models/sync/utils/latest_throttle.dart';
 
@@ -191,6 +192,7 @@ void _timeObserverCallback(
     onChange(queryResult);
   } finally {
     final ms = sw.elapsedMilliseconds;
+    ObserverLoad.instance.record(name, ms);
     if (ms >= kSlowObserverCallbackMs) {
       PerfOpTrail.instance.note('obs:$name', took: Duration(milliseconds: ms));
       int? rows;

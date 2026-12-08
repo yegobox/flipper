@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flipper_models/perf/stall_evidence.dart';
 import 'package:flipper_models/perf/ui_stall_watchdog.dart';
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -132,6 +133,25 @@ void main() {
     ditto.store.onChange!(_FakeResult());
 
     expect(PerfOpTrail.instance.recent().last, startsWith('obs:barTabs('));
+  });
+
+  test('every callback, fast ones too, feeds the stall evidence', () {
+    final ditto = _FakeDitto();
+    final before = DateTime.now();
+    registerTrackedObserver(
+      ditto: ditto,
+      name: 'stallEvidenceProbe',
+      collection: 'transactions',
+      query: 'SELECT * FROM transactions',
+      onChange: (_) {},
+    );
+
+    ditto.store.onChange!(_FakeResult());
+
+    expect(
+      ObserverLoad.instance.summary(from: before, to: DateTime.now()),
+      contains('top=stallEvidenceProbe:'),
+    );
   });
 
   group('with a coalescing window', () {
