@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_routing/app.locator.dart';
 import 'package:flipper_routing/app.router.dart';
@@ -954,7 +955,12 @@ class _PaymentFinalizeState extends State<PaymentFinalize> with PaymentHandler {
       if (_rail.isCard) {
         await _handleCardPayment(paymentPlan);
       } else {
-        await handleMomoPayment(finalPrice, plan: paymentPlan);
+        // A new plan has no arrears: the charge is one (discounted) period.
+        await handleMomoPayment(
+          finalPrice,
+          plan: paymentPlan,
+          periodPrice: finalPrice,
+        );
       }
     } on CardCheckoutUnavailable catch (e) {
       // No money moved and none will. Offering Mobile Money is the useful next

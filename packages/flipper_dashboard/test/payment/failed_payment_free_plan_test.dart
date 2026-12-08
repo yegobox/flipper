@@ -537,6 +537,8 @@ void main() {
     // Nothing switched: no plan save first, and MTN is asked for the due.
     expect(saves().first['planTemplateId'], isNull);
     expect(momoAmounts(), [40000]);
+    // The arrears are charged once; the row keeps one month's price.
+    expect(saves().single['totalPrice'], 20000);
 
     await unmount(tester);
   });
@@ -849,6 +851,87 @@ void main() {
 
     expect(amountChanged, findsNothing);
     expect(momoAmounts(), [30000]);
+
+    await unmount(tester);
+  });
+
+  /// Every `total_price` written, in order.
+  List<Object?> savedPrices() => [for (final s in saves()) s['totalPrice']];
+
+  testWidgets('accepted arrears are charged once: Mobile Money keeps the '
+      'period price on the plan', (tester) async {
+    await pumpPaywall(
+      tester,
+      plan: _nullPricePlan(),
+      amountDue: const [0, 37000],
+    );
+
+    await pay(tester);
+    await pay(tester);
+
+    expect(momoAmounts(), [37000]);
+    // Both pre-pay saves and the save before the charge: Business + HR, one
+    // month. data-connector bills every renewal from this value.
+    expect(savedPrices(), [30000, 30000, 30000]);
+
+    await unmount(tester);
+  });
+
+  testWidgets('accepted arrears are charged once: card keeps the period '
+      'price on the plan', (tester) async {
+    await pumpPaywall(
+      tester,
+      plan: _nullPricePlan(),
+      amountDue: const [0, 37000],
+      health: cardRail,
+    );
+    await tester.tap(find.text(PaymentRail.card.label));
+    await settle(tester);
+
+    await pay(tester);
+    await pay(tester);
+
+    expect(dodoStarted(), isTrue);
+    expect(savedPrices(), isNotEmpty);
+    expect(savedPrices().toSet(), {30000});
+
+    await unmount(tester);
+  });
+
+  testWidgets('a discount stays on the period price, as it always has', (
+    tester,
+  ) async {
+    await pumpPaywall(tester, plan: _freePlan());
+    await enterCode(tester, 'SAVE20');
+
+    await pay(tester);
+
+    expect(momoAmounts(), [4000]);
+    // The switch records the catalogue price; the save before the charge
+    // keeps the discounted month (Mobile 5,000 less 20%), not a charge.
+    expect(savedPrices(), [5000, 4000]);
+
+    await unmount(tester);
+  });
+
+  testWidgets('arrears with a discount: the charge is discounted arrears, the '
+      'plan keeps the discounted month', (tester) async {
+    await pumpPaywall(
+      tester,
+      plan: _nullPricePlan(),
+      amountDue: const [0, 37000],
+    );
+    await enterCode(tester, 'SAVE20');
+    expect(find.text(formatPaymentTotal(24000)), findsOneWidget);
+
+    await pay(tester);
+    // 37,000 less 20%.
+    expect(find.text(formatPaymentTotal(29600)), findsOneWidget);
+    await pay(tester);
+
+    expect(momoAmounts(), [29600]);
+    // 30,000 less 20%, never 29,600.
+    expect(savedPrices().last, 24000);
 
     await unmount(tester);
   });

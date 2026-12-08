@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flipper_models/helperModels/talker.dart' as talker_import;
 import 'package:flipper_routing/app.locator.dart';
 import 'package:flipper_routing/app.router.dart';
@@ -91,6 +92,11 @@ class _FailedPaymentState extends State<FailedPayment>
   double _discountAmount = 0;
   bool _isValidatingCode = false;
   String? _discountError;
+
+  /// How the applied code discounts (`percentage`/fixed and its value), so the
+  /// same discount can be priced on one period for the plan row.
+  String? _discountType;
+  double _discountValue = 0;
 
   /// The code last typed, valid or not, so a plan change can check it again.
   String _enteredDiscountCode = '';
@@ -915,11 +921,9 @@ class _FailedPaymentState extends State<FailedPayment>
           final discountType = result['discount_type'] as String;
           final discountValue = (result['discount_value'] as num).toDouble();
 
-          final calculatedDiscount = ProxyService.strategy.calculateDiscount(
-            originalPrice: effectiveOriginalPrice,
-            discountType: discountType,
-            discountValue: discountValue,
-          );
+          _discountType = discountType;
+          _discountValue = discountValue;
+          final calculatedDiscount = _discountFor(effectiveOriginalPrice);
 
           setState(() {
             _discountCode = code.trim().toUpperCase();
@@ -953,6 +957,27 @@ class _FailedPaymentState extends State<FailedPayment>
       }
       talker.error('Error validating discount code: $e');
     }
+  }
+
+  /// The applied code's discount on [price].
+  double _discountFor(double price) => ProxyService.strategy.calculateDiscount(
+    originalPrice: price,
+    discountType: _discountType!,
+    discountValue: _discountValue,
+  );
+
+  /// What the plan row keeps as `total_price`: one period of the plan being
+  /// paid for (the chosen template, or the saved plan's own price when
+  /// nothing changed). data-connector bills every renewal from it, so it is
+  /// never this charge: arrears are owed once. A discount does stay on it, as
+  /// the row has always recorded and as the card rail bills every renewal.
+  int _periodPriceForRow(Plan plan) {
+    final period = _switchUiDiffersFromPlan(plan)
+        ? _calculateSwitchPlanPrice()
+        : (plan.totalPrice ?? 0).toDouble();
+    final discounted =
+        period - (_discountAmount > 0 ? _discountFor(period) : 0);
+    return discounted > 0 ? discounted.toInt() : 0;
   }
 
   /// Applies a change to the plan being bought (tier, cadence or add-ons).
@@ -2002,7 +2027,11 @@ class _FailedPaymentState extends State<FailedPayment>
 
     // Handle mobile money payment with the discounted price.
     // Returns payment reference when successful, for polling status.
-    return handleMomoPayment(finalPriceInt, plan: effectivePlan);
+    return handleMomoPayment(
+      finalPriceInt,
+      plan: effectivePlan,
+      periodPrice: _periodPriceForRow(plan),
+    );
   }
 
   /// Polls for payment completion when we have a reference or can check plan.
