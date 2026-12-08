@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 
@@ -14,6 +15,17 @@ class _Item {
   Map<String, dynamic> get value {
     valueReads++;
     return row;
+  }
+}
+
+/// An item that reports each JSON fetch.
+class _CountedItem {
+  _CountedItem(this.row, this.onFetch);
+  final Map<String, dynamic> row;
+  final void Function() onFetch;
+  String get jsonString {
+    onFetch();
+    return jsonEncode(row);
   }
 }
 
@@ -77,6 +89,76 @@ void main() {
       minRows: 1,
     );
     expect(rows, _rows(3));
+  });
+
+  group('fetching a big result', () {
+    /// Items fetched since the UI isolate last ran.
+    var sinceYield = 0;
+    var mostBetweenYields = 0;
+
+    /// An item that counts JSON fetches between yields.
+    dynamic counted(Map<String, dynamic> row) => _CountedItem(row, () {
+      sinceYield++;
+      if (sinceYield > mostBetweenYields) mostBetweenYields = sinceYield;
+    });
+
+    setUp(() {
+      sinceYield = 0;
+      mostBetweenYields = 0;
+    });
+
+    test('lets the UI isolate run after every batch', () async {
+      const n = 4 * kDittoFetchBatch + 10;
+      var yields = 0;
+      final rows = await dittoRowsOffUi(
+        _Result([for (final r in _rows(n)) counted(r)]),
+        // Never the time limit: only the batch decides here.
+        slice: const Duration(days: 1),
+        yieldToUi: () async {
+          yields++;
+          sinceYield = 0;
+        },
+      );
+
+      expect(rows, _rows(n));
+      expect(yields, 4);
+      expect(mostBetweenYields, kDittoFetchBatch);
+    });
+
+    test('lets the UI isolate run once a slice of time is used', () async {
+      var yields = 0;
+      final rows = await dittoRowsOffUi(
+        _Result([for (final r in _rows(5)) counted(r)]),
+        minRows: 1,
+        // Every fetch uses up the slice.
+        slice: Duration.zero,
+        yieldToUi: () async {
+          yields++;
+          sinceYield = 0;
+        },
+      );
+
+      expect(rows, _rows(5));
+      expect(yields, 5);
+      expect(mostBetweenYields, 1);
+    });
+
+    test('by default hands the isolate to the event loop', () async {
+      // A timer queued before the read runs while it is still fetching.
+      var timerRan = false;
+      var timerRanMidRead = false;
+      Timer.run(() => timerRan = true);
+      final items = [
+        for (final r in _rows(3))
+          _CountedItem(r, () {
+            if (timerRan) timerRanMidRead = true;
+          }),
+      ];
+      final rows = await dittoRowsOffUi(_Result(items), minRows: 1, batch: 1);
+
+      expect(rows, _rows(3));
+      expect(timerRanMidRead, isTrue);
+    });
   });
 
   test('an empty result is empty', () async {

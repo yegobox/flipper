@@ -210,11 +210,13 @@ mixin AccountingMixin on DittoCore {
     String query,
     Map<String, dynamic> args,
   ) async {
-    if (dittoInstance == null) {
+    final store = changeFeedStore;
+    if (store == null) {
       return handleNotInitializedAndReturn('queryCollection', []);
     }
-    final result = await dittoInstance!.store.execute(query, arguments: args);
-    // The ledger reads the business's whole journal through here.
+    final result = await store.execute(query, arguments: args);
+    // The ledger reads the business's whole journal through here: fetched in
+    // slices that let the UI isolate run, and parsed on another isolate.
     return dittoRowsOffUi(result);
   }
 
@@ -245,8 +247,9 @@ mixin AccountingMixin on DittoCore {
     );
   }
 
-  /// The store [watchCollection] and [watchChanges] observe. `dynamic` so
-  /// tests can swap in a fake, as Ditto's `Store` is a final class.
+  /// The store [queryCollection], [watchCollection] and [watchChanges] read.
+  /// `dynamic` so tests can swap in a fake, as Ditto's `Store` is a final
+  /// class.
   @visibleForTesting
   dynamic get changeFeedStore => dittoInstance?.store;
 
