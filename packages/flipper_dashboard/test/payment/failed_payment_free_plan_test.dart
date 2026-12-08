@@ -167,7 +167,8 @@ void main() {
     List<Future<SubscriptionPlanCatalog> Function()>? catalog,
 
     /// The server's amount due, one answer per read (the screen's load, then
-    /// one per Pay tap); the last repeats. An [Exception] fails that read.
+    /// one per Pay tap); the last repeats. An [Exception] fails that read; a
+    /// [Future] holds it open until it completes.
     List<Object> amountDue = const [0],
     DodoHealth health = DodoHealth.unavailable,
   }) async {
@@ -272,7 +273,7 @@ void main() {
           ? dueAnswers.removeAt(0)
           : dueAnswers.first;
       if (answer is Exception) throw answer;
-      return {'totalAmountDue': answer};
+      return {'totalAmountDue': answer is Future<num> ? await answer : answer};
     });
     // Every connector call (MoMo preApprove, Dodo start) is refused, so a
     // payment stops right after the request whose body the test reads.
@@ -1158,6 +1159,87 @@ void main() {
 
     expect(payButton(tester).onPressed, isNotNull);
     expect(find.text(formatPaymentTotal(16000)), findsOneWidget);
+
+    await unmount(tester);
+  });
+
+  final planChoice = find.byKey(const Key('failed-payment-plan-choice'));
+
+  /// Whether the plan section takes taps now; read as a list so a missing
+  /// section fails the assertion rather than the read.
+  List<bool> planChoiceLocked(WidgetTester tester) => [
+    for (final w in tester.widgetList<IgnorePointer>(planChoice)) w.ignoring,
+  ];
+
+  /// Taps Business, yearly and HR: every change the plan section offers.
+  Future<void> changeEverything(WidgetTester tester) async {
+    await chooseTier(tester, 'Business');
+    await chooseCadence(tester, BillingCadence.yearly);
+    tester
+        .widget<PaymentAddonRow>(find.widgetWithText(PaymentAddonRow, 'HR'))
+        .onChanged(true);
+    await settle(tester);
+  }
+
+  testWidgets('a plan picked while Pay checks the amount due changes nothing: '
+      'Mobile Money charges and saves the plan Pay was tapped on', (
+    tester,
+  ) async {
+    final due = Completer<num>();
+    await pumpPaywall(tester, plan: _freePlan(), amountDue: [0, due.future]);
+    expect(selectedTile(tester), 'Mobile');
+
+    await pay(tester);
+    // The switch is saved; Pay now waits on the amount due.
+    expect(savedPrices(), [5000]);
+    final locked = planChoiceLocked(tester);
+
+    await changeEverything(tester);
+    due.complete(5000);
+    await settle(tester);
+
+    // Mobile at 5,000, as confirmed: never Mobile at Business's price.
+    expect(momoAmounts(), [5000]);
+    final charged = saves().last;
+    expect((charged['plan'] as Plan).selectedPlan, 'Mobile');
+    expect(charged['totalPrice'], 5000);
+    expect(savedPrices(), [5000, 5000]);
+    expect(selectedTile(tester), 'Mobile');
+    expect(find.text(formatPaymentTotal(5000)), findsWidgets);
+    expect(locked, [true]);
+    // The checkout is over, so the plan can be changed again.
+    expect(planChoiceLocked(tester), [false]);
+
+    await unmount(tester);
+  });
+
+  testWidgets('a plan picked while Pay checks the amount due changes nothing: '
+      'the card page opens for the plan Pay was tapped on', (tester) async {
+    final due = Completer<num>();
+    await pumpPaywall(
+      tester,
+      plan: _freePlan(),
+      amountDue: [0, due.future],
+      health: cardRail,
+    );
+    await tester.tap(find.text(PaymentRail.card.label));
+    await settle(tester);
+
+    await pay(tester);
+    final locked = planChoiceLocked(tester);
+
+    await changeEverything(tester);
+    due.complete(5000);
+    await settle(tester);
+
+    final (_, start) = posts.single;
+    expect(start['plan_template_id'], 'tpl-mobile');
+    expect(start['selected_plan'], 'Mobile');
+    expect(start['addons'], isNull);
+    expect(start['is_yearly_plan'], false);
+    expect(savedPrices().toSet(), {5000});
+    expect(selectedTile(tester), 'Mobile');
+    expect(locked, [true]);
 
     await unmount(tester);
   });
