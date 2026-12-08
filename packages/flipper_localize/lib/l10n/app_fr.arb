@@ -4636,6 +4636,7 @@
     "failedPaymentEnterpriseServices": "Services entreprise",
     "failedPaymentAdditionalServices": "Services supplémentaires",
     "failedPaymentNewPlanTotal": "Total du nouveau forfait",
+    "failedPaymentChoosePlanToContinue": "Choisissez un forfait pour continuer",
     "failedPaymentCouldNotOpenPage": "Impossible d'ouvrir la page de paiement sur cet appareil. Essayez Mobile Money, ou terminez le paiement sur un téléphone ou un ordinateur doté d'un navigateur.",
     "failedPaymentSubscriptionEnded": "Cet abonnement est terminé. Choisissez un forfait ci-dessus pour recommencer.",
     "failedPaymentPageNotReady": "La page de paiement n'est pas encore prête. Réessayez dans un instant.",

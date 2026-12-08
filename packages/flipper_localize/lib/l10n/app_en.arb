@@ -14273,6 +14273,7 @@
     "failedPaymentEnterpriseServices": "Enterprise Services",
     "failedPaymentAdditionalServices": "Additional Services",
     "failedPaymentNewPlanTotal": "New plan total",
+    "failedPaymentChoosePlanToContinue": "Choose a plan to continue",
     "failedPaymentCouldNotOpenPage": "Could not open the payment page on this device. Try Mobile Money, or finish the payment on a phone or computer with a browser.",
     "failedPaymentSubscriptionEnded": "This subscription has ended. Pick a plan above to start again.",
     "failedPaymentPageNotReady": "The payment page is not ready yet. Try again in a moment.",

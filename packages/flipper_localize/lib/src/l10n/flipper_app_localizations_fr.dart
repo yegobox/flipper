@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -6197,6 +6196,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   @override
   String get handoverNfcIosAlert =>
       'Placez le haut de cet iPhone contre le dos du téléphone du chauffeur.';
+
+  @override
   String get handoverAckFailed => 'Pas encore enregistré sur votre téléphone.';
 
   @override
@@ -11533,7 +11534,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count tickets ignorés car ils ne peuvent pas être supprimés (paiements partiels ou révisés)',
-      one: '1 ticket ignoré car il ne peut pas être supprimé (paiements partiels ou révisé)',
+      one:
+          '1 ticket ignoré car il ne peut pas être supprimé (paiements partiels ou révisé)',
     );
     return '$_temp0';
   }
@@ -15358,7 +15360,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count articles ont besoin d\'un prix d\'achat et de vente, ou d\'un lien vers l\'un de vos produits',
-      one: '1 article a besoin d\'un prix d\'achat et de vente, ou d\'un lien vers l\'un de vos produits',
+      one:
+          '1 article a besoin d\'un prix d\'achat et de vente, ou d\'un lien vers l\'un de vos produits',
     );
     return '$_temp0';
   }
@@ -16636,7 +16639,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get ordersAllCaughtUp => 'Tout est à jour';
 
   @override
-  String get ordersAllCaughtUpHint => 'Les demandes à approuver et le stock à réceptionner apparaissent ici.';
+  String get ordersAllCaughtUpHint =>
+      'Les demandes à approuver et le stock à réceptionner apparaissent ici.';
 
   @override
   String get ordersNothingWaiting => 'Rien en attente d\'une autre succursale';
@@ -16686,7 +16690,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get requestStockNoProducts => 'Aucun produit trouvé';
 
   @override
-  String get requestStockFailed => 'Impossible d\'envoyer la demande. Réessayez.';
+  String get requestStockFailed =>
+      'Impossible d\'envoyer la demande. Réessayez.';
 
   @override
   String get requestStockDiscard => 'Abandonner cette demande ?';
@@ -17061,6 +17066,10 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get failedPaymentNewPlanTotal => 'Total du nouveau forfait';
+
+  @override
+  String get failedPaymentChoosePlanToContinue =>
+      'Choisissez un forfait pour continuer';
 
   @override
   String get failedPaymentCouldNotOpenPage =>
@@ -20099,7 +20108,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count personnes lui rendent compte : elle approuvera leurs congés quel que soit le rôle choisi. Le rôle de responsable ajoute l\'effectif et la paie de tous.',
-      one: '1 personne lui rend compte : elle approuvera ses congés quel que soit le rôle choisi. Le rôle de responsable ajoute l\'effectif et la paie de tous.',
+      one:
+          '1 personne lui rend compte : elle approuvera ses congés quel que soit le rôle choisi. Le rôle de responsable ajoute l\'effectif et la paie de tous.',
     );
     return '$_temp0';
   }
@@ -29219,7 +29229,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count enregistrements seront définitivement supprimés de toutes les succursales, avec leurs écritures comptables. Cette action est irréversible.',
-      one: '1 enregistrement sera définitivement supprimé de toutes les succursales, avec ses écritures comptables. Cette action est irréversible.',
+      one:
+          '1 enregistrement sera définitivement supprimé de toutes les succursales, avec ses écritures comptables. Cette action est irréversible.',
     );
     return '$_temp0';
   }

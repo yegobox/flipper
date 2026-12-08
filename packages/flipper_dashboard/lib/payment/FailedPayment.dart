@@ -391,11 +391,34 @@ class _FailedPaymentState extends State<FailedPayment>
         .toSet();
   }
 
+  /// A free plan: 0 RWF, or one the nightly `keep_plans_alive` job gave an
+  /// idle shop (`payment_method 'FREE'`). When it lapses the shop is here to
+  /// choose a paid plan, so it is never the plan Pay charges for.
+  bool _isFreePlan(Plan plan) =>
+      (plan.totalPrice ?? 0) <= 0 ||
+      plan.paymentMethod?.trim().toUpperCase() == 'FREE';
+
+  /// The first catalogue template that costs something at [cadence], else the
+  /// first one. Preselecting the free plan would show 0 RWF.
+  SubscriptionPlanTemplate? _firstPaidTemplate(BillingCadence cadence) {
+    for (final template in _catalog?.templates ?? const []) {
+      if (template.calculateTotalFor(cadence: cadence) > 0) return template;
+    }
+    return _catalog?.firstOrNull;
+  }
+
+  /// Nothing to charge: a free plan before a paid one is picked (or while the
+  /// catalogue loads). Pay would ask Mobile Money or the card page for 0 RWF.
+  bool get _mustChoosePlan {
+    final plan = _plan;
+    return plan != null &&
+        _isFreePlan(plan) &&
+        _baseChargeBeforeDiscount(plan) <= 0;
+  }
+
   /// Initialize plan switch state from current plan
   void _initSwitchPlanFromPlan(Plan? plan) {
     if (plan == null) return;
-    final template = _switchTemplateForPlan(plan);
-    _switchPlanTemplateId = template?.id ?? _catalog?.firstOrNull?.id;
     // `rule` first: `is_yearly_plan` cannot express a daily plan, so reading it
     // alone is what made a daily subscription show as Monthly here.
     _switchPlanCadence = plan.rule != null
@@ -403,9 +426,14 @@ class _FailedPaymentState extends State<FailedPayment>
         : ((plan.isYearlyPlan ?? false)
               ? BillingCadence.yearly
               : BillingCadence.monthly);
+    final isFree = _isFreePlan(plan);
+    final template = isFree
+        ? _firstPaidTemplate(_switchPlanCadence)
+        : _switchTemplateForPlan(plan);
+    _switchPlanTemplateId = template?.id ?? _catalog?.firstOrNull?.id;
     _switchPlanAddonSlugs
       ..clear()
-      ..addAll(_savedAddonSlugsForPlan(plan));
+      ..addAll(isFree ? const <String>{} : _savedAddonSlugsForPlan(plan));
     _planWasActive = _isPlanStillActive(plan);
   }
 
@@ -485,7 +513,10 @@ class _FailedPaymentState extends State<FailedPayment>
   }
 
   /// True when the switch-plan UI does not match the saved plan (user changed tier, billing cycle, or add-ons).
+  /// A free plan always differs: the catalogue plan chosen is what Pay
+  /// charges and saves, never the free one.
   bool _switchUiDiffersFromPlan(Plan p) {
+    if (_isFreePlan(p)) return true;
     final savedTemplate = _switchTemplateForPlan(p);
     if (_switchPlanTemplateId != savedTemplate?.id) return true;
     if (_switchPlanCadence != BillingCadence.fromWire(p.rule)) return true;
@@ -518,7 +549,10 @@ class _FailedPaymentState extends State<FailedPayment>
       createdAt: base.createdAt,
       paymentCompletedByUser: base.paymentCompletedByUser,
       rule: _switchPlanCadence.wireValue,
-      paymentMethod: base.paymentMethod ?? 'MTNMOMO',
+      // 'FREE' is not a rail: the paid plan is paid by Mobile Money or card.
+      paymentMethod: _isFreePlan(base)
+          ? 'MTNMOMO'
+          : (base.paymentMethod ?? 'MTNMOMO'),
       nextBillingDate: base.nextBillingDate,
       numberOfPayments: base.numberOfPayments ?? 1,
       addons: base.addons,
@@ -1463,7 +1497,10 @@ class _FailedPaymentState extends State<FailedPayment>
           icon: _rail.isCard
               ? FluentIcons.credit_card_person_20_regular
               : FluentIcons.arrow_sync_20_regular,
-          onPressed: _plan == null || _waitingForPaymentCompletion
+          // Both rails start here, so a free plan with nothing to charge
+          // cannot reach Mobile Money or the card page.
+          onPressed:
+              _plan == null || _waitingForPaymentCompletion || _mustChoosePlan
               ? null
               : () async {
                   // The card rail has its own start-and-wait; the Mobile Money
@@ -1573,6 +1610,15 @@ class _FailedPaymentState extends State<FailedPayment>
                   }
                 },
         ),
+        if (_mustChoosePlan) ...[
+          const SizedBox(height: 8),
+          Text(
+            l10n.failedPaymentChoosePlanToContinue,
+            key: const Key('failed-payment-choose-plan-hint'),
+            style: PaymentTypography.hint(),
+            textAlign: TextAlign.center,
+          ),
+        ],
         const SizedBox(height: 12),
         if (!_isLoadingSkipCount) ...[
           if (!_canSkip)
@@ -1626,8 +1672,11 @@ class _FailedPaymentState extends State<FailedPayment>
     final rows = <PaymentSummaryRow>[
       PaymentSummaryRow(
         label: l10n.failedPaymentPlan,
+        // A free plan shows the paid plan being chosen, not "Basic".
         value:
-            _switchTemplateForPlan(plan)?.name ??
+            (_isFreePlan(plan)
+                ? _selectedSwitchTemplate?.name
+                : _switchTemplateForPlan(plan)?.name) ??
             plan.selectedPlan ??
             l10n.dashboardNotApplicable,
       ),
@@ -1657,7 +1706,11 @@ class _FailedPaymentState extends State<FailedPayment>
       ),
       PaymentSummaryRow(
         label: l10n.failedPaymentBilling,
-        value: BillingCadence.fromWire(plan.rule).label,
+        value:
+            (_isFreePlan(plan)
+                    ? _switchPlanCadence
+                    : BillingCadence.fromWire(plan.rule))
+                .label,
       ),
       if (plan.additionalDevices != null && plan.additionalDevices! > 0)
         PaymentSummaryRow(

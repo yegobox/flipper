@@ -6229,6 +6229,7 @@
   "failedPaymentEnterpriseServices": "Huduma za Biashara Kubwa",
   "failedPaymentAdditionalServices": "Huduma za Ziada",
   "failedPaymentNewPlanTotal": "Jumla ya mpango mpya",
+  "failedPaymentChoosePlanToContinue": "Chagua mpango ili kuendelea",
   "failedPaymentCouldNotOpenPage": "Imeshindwa kufungua ukurasa wa malipo kwenye kifaa hiki. Jaribu Mobile Money, au maliza malipo kwenye simu au kompyuta yenye kivinjari.",
   "failedPaymentSubscriptionEnded": "Usajili huu umeisha. Chagua mpango hapo juu ili kuanza tena.",
   "failedPaymentPageNotReady": "Ukurasa wa malipo bado haujawa tayari. Jaribu tena baada ya muda mfupi.",

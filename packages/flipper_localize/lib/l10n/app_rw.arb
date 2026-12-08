@@ -6221,6 +6221,7 @@
   "failedPaymentEnterpriseServices": "Serivisi z'ibigo binini",
   "failedPaymentAdditionalServices": "Serivisi z'inyongera",
   "failedPaymentNewPlanTotal": "Igiteranyo cy'ifatabuguzi rishya",
+  "failedPaymentChoosePlanToContinue": "Hitamo ifatabuguzi kugira ngo ukomeze",
   "failedPaymentCouldNotOpenPage": "Ntibyashobotse gufungura paji yo kwishyura kuri iki gikoresho. Gerageza Mobile Money, cyangwa urangirize kwishyura kuri telefoni cyangwa mudasobwa ifite mushakisha.",
   "failedPaymentSubscriptionEnded": "Iri fatabuguzi ryarangiye. Hitamo ifatabuguzi hejuru kugira ngo wongere utangire.",
   "failedPaymentPageNotReady": "Paji yo kwishyura ntiraboneka. Ongera ugerageze mu kanya.",
