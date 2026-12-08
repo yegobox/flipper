@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 
 /// One Ditto store observer per store, query and arguments, shared by every
 /// caller that registers the same query, and kept for a while after the last
@@ -80,6 +81,7 @@ class SharedStoreObservers {
     final key = observerKey(query, arguments);
     final byQuery = _byStore[target];
     var shared = byQuery?[key];
+    final joined = shared != null;
     if (shared != null) {
       shared.idle?.cancel();
       shared.idle = null;
@@ -102,11 +104,15 @@ class SharedStoreObservers {
     if (wanted > shared.linger) shared.linger = wanted;
 
     late final SharedStoreObserver handle;
-    handle = SharedStoreObserver._(() {
-      final owner = shared!;
-      owner.listeners.remove(handle);
-      if (owner.listeners.isEmpty) _release(target, key, owner);
-    }, (dynamic queryResult) => onChange(queryResult as R));
+    handle = SharedStoreObserver._(
+      () {
+        final owner = shared!;
+        owner.listeners.remove(handle);
+        if (owner.listeners.isEmpty) _release(target, key, owner);
+      },
+      (dynamic queryResult) => onChange(queryResult as R),
+      joined: joined,
+    );
     shared.listeners.add(handle);
     return handle;
   }
@@ -151,8 +157,121 @@ class SharedStoreObservers {
 /// The app's shared store observers.
 final SharedStoreObservers sharedStoreObservers = SharedStoreObservers();
 
-/// Waits so the screen that asked for a store observer paints before the
-/// observer is registered.
+/// Sync subscriptions shared per Ditto, query and arguments by callers that
+/// hold one and let it go, like [SharedStoreObservers] does for observers.
+///
+/// `SharedSyncSubscriptions` (supabase_models) keeps one subscription for the
+/// whole session, which suits a branch-wide query. A query pinned to one cart
+/// would leave a subscription behind for every ticket a till ever opened.
+/// Registering and cancelling are synchronous FFI calls on the UI isolate,
+/// and the cart's lines stream is rebuilt on every invalidation of the cart
+/// providers (about 40 call sites). Here a rebuild takes the subscription that
+/// is already registered, and the last holder's release cancels it only after
+/// [linger], off the rebuild's path.
+class SharedSyncSubscriptionLeases {
+  SharedSyncSubscriptionLeases({this.linger = defaultLinger});
+
+  static const defaultLinger = SharedStoreObservers.defaultLinger;
+
+  /// How long a subscription nobody holds stays registered.
+  final Duration linger;
+
+  final Map<Object, Map<String, _SharedSubscription>> _byDitto =
+      Map<Object, Map<String, _SharedSubscription>>.identity();
+
+  /// Subscriptions registered with Ditto now, idle ones included.
+  @visibleForTesting
+  int get registered =>
+      _byDitto.values.fold(0, (sum, byQuery) => sum + byQuery.length);
+
+  /// Holds the sync subscription for [query] and [arguments] on [ditto],
+  /// registering it only when none is. A registration that throws keeps
+  /// nothing, and the next call tries again.
+  SyncSubscriptionLease acquire(
+    dynamic ditto,
+    String query, {
+    Map<String, dynamic>? arguments,
+  }) {
+    final Object target = ditto;
+    final key = SharedStoreObservers.observerKey(query, arguments);
+    var shared = _byDitto[target]?[key];
+    if (shared != null) {
+      shared.idle?.cancel();
+      shared.idle = null;
+    } else {
+      final dynamic subscription = arguments == null
+          ? ditto.sync.registerSubscription(query)
+          : ditto.sync.registerSubscription(query, arguments: arguments);
+      shared = _SharedSubscription(subscription);
+      (_byDitto[target] ??= <String, _SharedSubscription>{})[key] = shared;
+    }
+    shared.holders++;
+    final owner = shared;
+    return SyncSubscriptionLease._(() {
+      owner.holders--;
+      if (owner.holders == 0) _release(target, key, owner);
+    });
+  }
+
+  void _release(Object ditto, String key, _SharedSubscription shared) {
+    shared.idle = Timer(linger, () {
+      final byQuery = _byDitto[ditto];
+      if (byQuery != null && identical(byQuery[key], shared)) {
+        byQuery.remove(key);
+        if (byQuery.isEmpty) _byDitto.remove(ditto);
+      }
+      shared.cancel();
+    });
+  }
+
+  /// Cancels every subscription now, so one test's never reach the next.
+  @visibleForTesting
+  void clear() {
+    final all = [for (final byQuery in _byDitto.values) ...byQuery.values];
+    _byDitto.clear();
+    for (final shared in all) {
+      shared.idle?.cancel();
+      shared.cancel();
+    }
+  }
+}
+
+/// The app's shared, held sync subscriptions.
+final SharedSyncSubscriptionLeases sharedSyncSubscriptionLeases =
+    SharedSyncSubscriptionLeases();
+
+/// One caller's hold on a shared sync subscription. [release] is idempotent.
+class SyncSubscriptionLease {
+  SyncSubscriptionLease._(this._onRelease);
+
+  final void Function() _onRelease;
+  bool _released = false;
+
+  void release() {
+    if (_released) return;
+    _released = true;
+    _onRelease();
+  }
+}
+
+class _SharedSubscription {
+  _SharedSubscription(this.subscription);
+
+  final dynamic subscription;
+  int holders = 0;
+  Timer? idle;
+
+  void cancel() {
+    try {
+      subscription.cancel();
+    } catch (_) {
+      // Already gone with its Ditto session.
+    }
+  }
+}
+
+/// Waits until the screen that asked for a store observer has painted, so the
+/// observer is registered after it.
 ///
 /// Registering is a synchronous FFI call on the UI isolate, and the first one
 /// after launch took 2 s to 11 s on Windows tills while Ditto was syncing
@@ -160,14 +279,41 @@ final SharedStoreObservers sharedStoreObservers = SharedStoreObservers();
 /// observer only spares the second registration. Seed the stream with an async
 /// `store.execute`, `await afterFirstPaint()`, then register: the till shows
 /// its rows first and any stall falls behind them instead of in front.
+///
+/// It lets the seeded rows reach their widgets, then waits for the end of the
+/// next frame (`endOfFrame` schedules one if none is). A hidden or minimised
+/// window produces no frame, so the wait gives up after [maxWait]: going live
+/// must never hang on the window being visible. With no binding (a headless
+/// isolate, a plain unit test) there is no frame to wait for.
 Future<void> afterFirstPaint({
-  Duration settle = const Duration(milliseconds: 300),
-}) => Future<void>.delayed(settle);
+  Duration maxWait = const Duration(seconds: 2),
+  @visibleForTesting SchedulerBinding? binding,
+}) async {
+  // The seed's `controller.add` reaches its listeners in a microtask; let it
+  // mark their widgets dirty before asking for the frame that shows them.
+  await Future<void>.delayed(Duration.zero);
+  final scheduler = binding ?? _schedulerBindingOrNull();
+  if (scheduler == null) return;
+  await scheduler.endOfFrame.timeout(maxWait, onTimeout: () {});
+}
+
+SchedulerBinding? _schedulerBindingOrNull() {
+  try {
+    return SchedulerBinding.instance;
+  } catch (_) {
+    return null;
+  }
+}
 
 /// One caller's place on a shared observer. [cancel] only detaches the
 /// caller; the Ditto observer goes once nobody has listened for its linger.
 class SharedStoreObserver {
-  SharedStoreObserver._(this._detach, this._onChange);
+  SharedStoreObserver._(this._detach, this._onChange, {required this.joined});
+
+  /// True when this caller joined an observer that was already registered.
+  /// Ditto sends a new observer the query's current result; a joiner gets
+  /// nothing until the next change, so it reads the query itself.
+  final bool joined;
 
   final void Function() _detach;
   final void Function(dynamic queryResult) _onChange;
