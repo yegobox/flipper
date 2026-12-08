@@ -14,7 +14,8 @@ import 'support/fake_ditto.dart';
 class _Capella extends Mock with CapellaTransactionMixin {
   _Capella(this.fake);
 
-  final FakeDitto fake;
+  /// A [FakeDitto], or a [_Ditto] with a broken part.
+  final Object fake;
 
   @override
   dynamic get dittoHandle => fake;
@@ -25,6 +26,35 @@ class _Capella extends Mock with CapellaTransactionMixin {
 
   @override
   final Talker talker = Talker();
+}
+
+/// A Ditto whose sync subscriptions cannot be registered.
+class _BrokenSync extends FakeDittoSync {
+  @override
+  FakeDittoSubscription registerSubscription(
+    String dql, {
+    Map<String, dynamic>? arguments,
+  }) => throw StateError('sync is down');
+}
+
+/// A store whose observers cannot be registered.
+class _BrokenObserverStore extends FakeDittoStore {
+  @override
+  FakeDittoObserver registerObserver(
+    String sql, {
+    Map<String, dynamic>? arguments,
+    required void Function(FakeDittoResult) onChange,
+  }) => throw StateError('observer refused');
+}
+
+/// [FakeDitto] with either part swapped for a broken one.
+class _Ditto {
+  _Ditto({FakeDittoStore? store, FakeDittoSync? sync})
+    : store = store ?? FakeDittoStore(),
+      sync = sync ?? FakeDittoSync();
+
+  final FakeDittoStore store;
+  final FakeDittoSync sync;
 }
 
 const _branch = 'branch-1';
@@ -61,8 +91,8 @@ void main() {
 
   tearDown(() => sharedStoreObservers.clear());
 
-  Stream<List<ITransaction>> tickets() =>
-      capella.openPosTicketsTransactionsStream(
+  Stream<List<ITransaction>> tickets([_Capella? on]) =>
+      (on ?? capella).openPosTicketsTransactionsStream(
         branchId: _branch,
         removeAdjustmentTransactions: true,
         forceRealData: true,
@@ -84,11 +114,20 @@ void main() {
     }
   }
 
+  /// Waits for the stream to go live: it registers its observer only after
+  /// the first read and the paint wait.
+  Future<void> observerLive(FakeDittoStore store) async {
+    for (var i = 0; i < 100 && store.liveObserverCount == 0; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+  }
+
   test('a rebuilt Tickets stream rejoins the registered observer', () async {
     ditto.store.seed('transactions', _ticket('t1'));
 
     final first = StreamQueue(tickets());
     expect(await nextIds(first), ['t1']);
+    await observerLive(ditto.store);
     expect(ditto.store.liveObserverCount, 1);
 
     // The provider rebuilds: the old stream is cancelled, a new one listens.
@@ -128,10 +167,65 @@ void main() {
     final list = StreamQueue(tickets());
     expect(await nextIds(badge), ['t1']);
     expect(await nextIds(list), ['t1']);
+    await observerLive(ditto.store);
     expect(ditto.store.liveObserverCount, 1);
 
     await badge.cancel();
     await list.cancel();
+  });
+
+  test(
+    'a failed sync subscription keeps the tickets and the observer',
+    () async {
+      final broken = _Ditto(sync: _BrokenSync());
+      broken.store.seed('transactions', _ticket('t1'));
+      final seen = <List<String>>[];
+      final queue = StreamQueue(
+        tickets(_Capella(broken)).map((list) {
+          seen.add([for (final t in list) t.id]);
+          return list;
+        }),
+      );
+
+      expect(await nextIds(queue), ['t1']);
+      await observerLive(broken.store);
+
+      // The local observer still went live, so a new ticket reaches the till.
+      await broken.store.execute(
+        'INSERT INTO transactions DOCUMENTS (:doc)',
+        arguments: {'doc': _ticket('t2')},
+      );
+      expect(
+        await nextIds(queue, (ids) => ids.length == 2),
+        unorderedEquals(['t1', 't2']),
+      );
+      expect(
+        seen,
+        everyElement(isNotEmpty),
+        reason: 'the failed subscription must not wipe the tickets',
+      );
+      expect(broken.store.liveObserverCount, 1);
+
+      await queue.cancel();
+    },
+  );
+
+  test('a failed observer keeps the tickets already shown', () async {
+    final broken = _Ditto(store: _BrokenObserverStore());
+    broken.store.seed('transactions', _ticket('t1'));
+    final seen = <List<String>>[];
+    final sub = tickets(
+      _Capella(broken),
+    ).listen((list) => seen.add([for (final t in list) t.id]));
+
+    // Let the setup run to its end: first read, paint wait, failed observer.
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+
+    expect(seen, [
+      ['t1'],
+    ], reason: 'no empty list after the rows are out');
+
+    await sub.cancel();
   });
 }
 

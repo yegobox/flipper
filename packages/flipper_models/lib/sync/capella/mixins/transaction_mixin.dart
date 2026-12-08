@@ -625,6 +625,9 @@ mixin CapellaTransactionMixin implements TransactionInterface {
       dynamic observer;
       var cancelled = false;
       var listenStarted = false;
+      // Once rows are out, a failed setup step must not replace them with an
+      // empty list: the till would show no tickets until the next change.
+      var emitted = false;
 
       List<ITransaction> convertItems(dynamic queryResult) {
         final transactions = <ITransaction>[];
@@ -653,6 +656,7 @@ mixin CapellaTransactionMixin implements TransactionInterface {
               Future<void> emitIfOpen(dynamic queryResult) async {
                 if (cancelled || controller.isClosed) return;
                 controller.add(convertItems(queryResult));
+                emitted = true;
               }
 
               Future<void> executeAndEmit() async {
@@ -663,6 +667,7 @@ mixin CapellaTransactionMixin implements TransactionInterface {
                 );
                 if (cancelled || controller.isClosed) return;
                 controller.add(convertItems(snapshot));
+                emitted = true;
               }
 
               if (cancelled || controller.isClosed) return;
@@ -680,19 +685,25 @@ mixin CapellaTransactionMixin implements TransactionInterface {
               await afterFirstPaint();
               if (cancelled || controller.isClosed) return;
 
-              final preparedTx = prepareDqlSyncSubscription(
-                'SELECT * FROM transactions WHERE branchId = :branchId',
-                {'branchId': branchId},
-              );
-              SharedSyncSubscriptions.register(
-                ditto,
-                preparedTx.dql,
-                arguments: preparedTx.arguments,
-              );
-              // Partial payments / PAID amounts live in this collection —
-              // without a subscription peers see the ticket but not
-              // installments.
-              ensureTransactionPaymentRecordsSyncSubscription(ditto);
+              // Syncing from peers is extra: a failed subscription must not
+              // stop the local observer, or the till never hears a change.
+              try {
+                final preparedTx = prepareDqlSyncSubscription(
+                  'SELECT * FROM transactions WHERE branchId = :branchId',
+                  {'branchId': branchId},
+                );
+                SharedSyncSubscriptions.register(
+                  ditto,
+                  preparedTx.dql,
+                  arguments: preparedTx.arguments,
+                );
+                // Partial payments / PAID amounts live in this collection —
+                // without a subscription peers see the ticket but not
+                // installments.
+                ensureTransactionPaymentRecordsSyncSubscription(ditto);
+              } catch (e, s) {
+                talker.error('Open tickets sync subscription failed: $e', s);
+              }
               if (cancelled || controller.isClosed) return;
 
               // Shared like the cart's observer: the Tickets badge and list
@@ -718,7 +729,7 @@ mixin CapellaTransactionMixin implements TransactionInterface {
                 'Error in openPosTicketsTransactionsStream setup: $e',
                 s,
               );
-              if (!cancelled && !controller.isClosed) {
+              if (!emitted && !cancelled && !controller.isClosed) {
                 controller.add(const <ITransaction>[]);
               }
             }
