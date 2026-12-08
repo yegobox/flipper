@@ -4,10 +4,12 @@ import 'dart:io';
 import 'package:flipper_analytics/flipper_analytics.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/perf/perf_track.dart';
+import 'package:flipper_models/perf/stall_evidence.dart';
 import 'package:flipper_models/perf/ui_stall_watchdog.dart';
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
 import 'package:flipper_web/core/local_mode/local_mode.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:path_provider/path_provider.dart';
 
 UiStallWatchdog? _watchdog;
@@ -45,8 +47,22 @@ Future<void> startUiStallMonitoring() async {
   // A normal quit mid-search is not a hang. The binding keeps the listener.
   clearMarkerOnExitRequest(trail);
 
+  SchedulerBinding.instance.addTimingsCallback(recordFrameTimings);
+
   final watchdog = _watchdog = UiStallWatchdog(
-    onStall: (stall) => trail.report('ui_stall', stall.toProperties()),
+    onStall: (stall) {
+      // The engine hands over frame timings in batches a moment after the
+      // frames, so the evidence is read once they have arrived. Everything
+      // else was captured the instant the thread came back.
+      final properties = stall.toProperties();
+      Timer(
+        kStallEvidenceDelay,
+        () => trail.report(
+          'ui_stall',
+          stallProperties(properties, stall.lag),
+        ),
+      );
+    },
     context: () => {'observers': dittoObserverStats.summary()},
   )..start();
   // Time in the background is not a stall. The binding keeps the listener.
@@ -105,3 +121,42 @@ Future<void> sendStallTelemetry(
 
 Future<void> _sendToAnalytics(String event, Map<String, Object?> properties) =>
     FlipperAnalytics.instance.track(event, properties: properties);
+
+/// How long after a stall ends the frame timings are read.
+@visibleForTesting
+const Duration kStallEvidenceDelay = Duration(milliseconds: 1500);
+
+/// Feeds the engine's frame timings to [FrameStats].
+@visibleForTesting
+void recordFrameTimings(List<FrameTiming> timings) {
+  for (final t in timings) {
+    FrameStats.instance.record(
+      build: t.buildDuration,
+      raster: t.rasterDuration,
+      total: t.totalSpan,
+    );
+  }
+}
+
+/// [base] plus what the thread was doing when it stalled for [lag]: the frames
+/// and observer callbacks in that window, and the process's memory.
+///
+/// A stall with no labelled op running is still unexplained; these separate
+/// widget work (`frames` build), the GPU (`frames` raster), a blocked Ditto
+/// call (`frames n=0` while `observers_load` is idle), and memory pressure
+/// (`rss_mb` high on a small PC pages and pauses in the garbage collector).
+@visibleForTesting
+Map<String, Object?> stallProperties(Map<String, Object?> base, Duration lag) {
+  // The stall, plus the delay before the timings arrive and some run-up.
+  final window = lag + kStallEvidenceDelay + const Duration(seconds: 1);
+  int? rssMb;
+  try {
+    rssMb = ProcessInfo.currentRss ~/ (1024 * 1024);
+  } catch (_) {}
+  return {
+    ...base,
+    'frames': FrameStats.instance.summary(window),
+    'observers_load': ObserverLoad.instance.summary(window),
+    if (rssMb != null) 'rss_mb': rssMb,
+  };
+}
