@@ -1,3 +1,4 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 /// Supabase addons row mapped in Dart (non-Brick; server table `addons`).
@@ -9,6 +10,16 @@ class PlanAddon {
 
   PlanAddon({String? id, this.planId, this.addonName, this.createdAt})
     : id = id ?? const Uuid().v4();
+
+  /// Build from a Supabase `addons` row (`snake_case` keys).
+  factory PlanAddon.fromSupabaseJson(Map<String, dynamic> row) => PlanAddon(
+    id: row['id']?.toString(),
+    planId: row['plan_id']?.toString(),
+    addonName: row['addon_name']?.toString(),
+    createdAt: row['created_at'] == null
+        ? null
+        : DateTime.tryParse(row['created_at'].toString()),
+  );
 
   factory PlanAddon.fromDittoDocument(Map<String, dynamic> doc) {
     DateTime? parse(dynamic v) =>
@@ -102,7 +113,24 @@ class Plan {
     this.pricePerMonth,
   }) : id = id ?? const Uuid().v4();
 
-  /// Build from a Supabase PostgREST row (`snake_case` keys).
+  /// The business's `plans` row with its `addons`, as the Ditto read gives
+  /// them, or null when it has none. Every Supabase plan read goes through
+  /// here: a plan read without its add-ons is saved back without them.
+  static Future<Plan?> fetchFromSupabase(
+    String businessId, {
+    SupabaseClient? client,
+  }) async {
+    final row = await (client ?? Supabase.instance.client)
+        .from('plans')
+        .select('*, addons(*)')
+        .eq('business_id', businessId)
+        .maybeSingle();
+    if (row == null) return null;
+    return Plan.fromSupabaseJson(Map<String, dynamic>.from(row));
+  }
+
+  /// Build from a Supabase PostgREST row (`snake_case` keys). An embedded
+  /// `addons(*)` list becomes [addons].
   factory Plan.fromSupabaseJson(Map<String, dynamic> row) {
     DateTime? parse(dynamic v) =>
         v == null ? null : DateTime.tryParse(v.toString());
@@ -134,6 +162,10 @@ class Plan {
       lastPaymentDate: parse(row['last_payment_date']),
       monthsCovered: (row['months_covered'] as num?)?.toInt(),
       pricePerMonth: (row['price_per_month'] as num?)?.toInt(),
+      addons: [
+        for (final addon in row['addons'] as List<dynamic>? ?? const [])
+          PlanAddon.fromSupabaseJson(Map<String, dynamic>.from(addon as Map)),
+      ],
     );
   }
 }

@@ -7,7 +7,6 @@ import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/sync/interfaces/getter_operations_interface.dart';
 import 'package:flutter/foundation.dart' as foundation;
 import 'package:brick_offline_first/brick_offline_first.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:supabase_models/brick/repository.dart';
 
 mixin GetterOperationsMixin implements GetterOperationsInterface {
@@ -15,20 +14,27 @@ mixin GetterOperationsMixin implements GetterOperationsInterface {
   String get apihub;
 
   @override
-  FutureOr<Business?> getBusinessById(
-      {required String businessId, bool fetchOnline = false});
+  FutureOr<Business?> getBusinessById({
+    required String businessId,
+    bool fetchOnline = false,
+  });
   @override
   FutureOr<Branch?> branch({String? name, String? serverId});
 
   @override
-  Future<Device?> getDevice(
-      {required String phone, required String linkingCode}) async {
-    final query = Query(where: [
-      Where('phone', value: phone, compare: Compare.exact),
-      Where('linkingCode', value: linkingCode, compare: Compare.exact),
-    ]);
-    final List<Device> fetchedDevices =
-        await repository.get<Device>(query: query);
+  Future<Device?> getDevice({
+    required String phone,
+    required String linkingCode,
+  }) async {
+    final query = Query(
+      where: [
+        Where('phone', value: phone, compare: Compare.exact),
+        Where('linkingCode', value: linkingCode, compare: Compare.exact),
+      ],
+    );
+    final List<Device> fetchedDevices = await repository.get<Device>(
+      query: query,
+    );
     return fetchedDevices.firstOrNull;
   }
 
@@ -111,19 +117,21 @@ mixin GetterOperationsMixin implements GetterOperationsInterface {
     final query = Query(
       orderBy: [const OrderBy('createdAt', ascending: false)],
     );
-    final List<FlipperSaleCompaign> fetchedCampaigns =
-        await repository.get<FlipperSaleCompaign>(
-      query: query,
-      policy: OfflineFirstGetPolicy.awaitRemoteWhenNoneExist,
-    );
+    final List<FlipperSaleCompaign> fetchedCampaigns = await repository
+        .get<FlipperSaleCompaign>(
+          query: query,
+          policy: OfflineFirstGetPolicy.awaitRemoteWhenNoneExist,
+        );
     return fetchedCampaigns.firstOrNull;
   }
 
   @override
-  FutureOr<List<TransactionPaymentRecord>> getPaymentType(
-      {required String transactionId}) async {
-    final query =
-        Query(where: [Where('transactionId').isExactly(transactionId)]);
+  FutureOr<List<TransactionPaymentRecord>> getPaymentType({
+    required String transactionId,
+  }) async {
+    final query = Query(
+      where: [Where('transactionId').isExactly(transactionId)],
+    );
     return await repository.get<TransactionPaymentRecord>(
       query: query,
       policy: OfflineFirstGetPolicy.awaitRemoteWhenNoneExist,
@@ -154,8 +162,11 @@ mixin GetterOperationsMixin implements GetterOperationsInterface {
   }
 
   @override
-  Future<List<Product>> getProducts(
-      {String? key, int? prodIndex, required String branchId}) async {
+  Future<List<Product>> getProducts({
+    String? key,
+    int? prodIndex,
+    required String branchId,
+  }) async {
     if (key != null) {
       return await repository.get<Product>(
         query: Query(where: [Where('name').isExactly(key)]),
@@ -175,8 +186,7 @@ mixin GetterOperationsMixin implements GetterOperationsInterface {
   Future<Receipt?> getReceipt({required String transactionId}) async {
     return (await repository.get<Receipt>(
       query: Query(where: [Where('transactionId').isExactly(transactionId)]),
-    ))
-        .firstOrNull;
+    )).firstOrNull;
   }
 
   @override
@@ -185,8 +195,9 @@ mixin GetterOperationsMixin implements GetterOperationsInterface {
   }
 
   @override
-  Future<({double expense, double income})> getTransactionsAmountsSum(
-      {required String period}) async {
+  Future<({double expense, double income})> getTransactionsAmountsSum({
+    required String period,
+  }) async {
     DateTime oldDate;
     DateTime temporaryDate;
 
@@ -235,14 +246,10 @@ mixin GetterOperationsMixin implements GetterOperationsInterface {
       // Plan is not stored in Brick/SQLite — read from Supabase (CoreSync uses this
       // mixin; CapellaSync uses [CapellaGetterOperationsMixin] for Ditto-first).
       talker.info(
-          'getPaymentPlan (mixin): businessId=$businessId fetchOnline=$fetchOnline preferFresh=$preferFresh');
-      final row = await Supabase.instance.client
-          .from('plans')
-          .select()
-          .eq('business_id', businessId)
-          .maybeSingle();
-      if (row == null) return null;
-      return Plan.fromSupabaseJson(Map<String, dynamic>.from(row));
+        'getPaymentPlan (mixin): businessId=$businessId fetchOnline=$fetchOnline preferFresh=$preferFresh',
+      );
+      // With its add-ons, as the Ditto read gives them.
+      return await Plan.fetchFromSupabase(businessId);
     } catch (e) {
       talker.error('getPaymentPlan error: $e');
       rethrow;

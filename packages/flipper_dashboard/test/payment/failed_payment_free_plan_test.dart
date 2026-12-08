@@ -597,6 +597,44 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('a NULL-price Business+HR row read from Supabase keeps HR', (
+    tester,
+  ) async {
+    // What getPaymentPlan returns when Ditto is not ready or has no plan:
+    // the `plans` row with its `addons(*)` embed.
+    await pumpPaywall(
+      tester,
+      plan: Plan.fromSupabaseJson(const {
+        'id': 'plan-legacy',
+        'business_id': _businessId,
+        'selected_plan': 'Business',
+        'plan_template_id': 'tpl-business',
+        'total_price': null,
+        'payment_method': 'MTNMOMO',
+        'rule': 'monthly',
+        'is_yearly_plan': false,
+        'additional_devices': 0,
+        'phone_number': '250788000000',
+        'addons': [
+          {'id': 'addon-1', 'plan_id': 'plan-legacy', 'addon_name': 'HR'},
+        ],
+      }),
+    );
+
+    expect(selectedTile(tester), 'Business');
+    expect(find.text(formatPaymentTotal(30000)), findsWidgets);
+
+    await pay(tester);
+
+    final first = saves().first;
+    expect(first['planTemplateId'], 'tpl-business');
+    expect(first['addons'], ['HR']);
+    expect(first['totalPrice'], 30000);
+    expect(momoAmounts(), [30000]);
+
+    await unmount(tester);
+  });
+
   testWidgets(
     'a NULL-price row whose tier is unknown gets the first paid one',
     (tester) async {
