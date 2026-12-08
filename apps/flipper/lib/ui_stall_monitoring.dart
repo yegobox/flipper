@@ -50,19 +50,7 @@ Future<void> startUiStallMonitoring() async {
   SchedulerBinding.instance.addTimingsCallback(recordFrameTimings);
 
   final watchdog = _watchdog = UiStallWatchdog(
-    onStall: (stall) {
-      // The engine hands over frame timings in batches a moment after the
-      // frames, so the evidence is read once they have arrived. Everything
-      // else was captured the instant the thread came back.
-      final properties = stall.toProperties();
-      Timer(
-        kStallEvidenceDelay,
-        () => trail.report(
-          'ui_stall',
-          stallProperties(properties, stall.lag),
-        ),
-      );
-    },
+    onStall: (stall) => reportStall(trail, stall),
     context: () => {'observers': dittoObserverStats.summary()},
   )..start();
   // Time in the background is not a stall. The binding keeps the listener.
@@ -122,15 +110,34 @@ Future<void> sendStallTelemetry(
 Future<void> _sendToAnalytics(String event, Map<String, Object?> properties) =>
     FlipperAnalytics.instance.track(event, properties: properties);
 
+/// The watchdog [startUiStallMonitoring] started, for tests.
+@visibleForTesting
+UiStallWatchdog? get uiStallWatchdog => _watchdog;
+
+/// Undoes [startUiStallMonitoring]'s watchdog and frame timings, for tests.
+@visibleForTesting
+void stopUiStallMonitoring() {
+  final watchdog = _watchdog;
+  if (watchdog == null) return;
+  watchdog.stop();
+  _watchdog = null;
+  SchedulerBinding.instance.removeTimingsCallback(recordFrameTimings);
+}
+
 /// How long after a stall ends the frame timings are read.
 @visibleForTesting
 const Duration kStallEvidenceDelay = Duration(milliseconds: 1500);
 
-/// Feeds the engine's frame timings to [FrameStats].
+/// How far before a stall began its evidence reaches.
 @visibleForTesting
-void recordFrameTimings(List<FrameTiming> timings) {
+const Duration kStallRunUp = Duration(seconds: 1);
+
+/// Feeds the engine's frame timings to [stats].
+@visibleForTesting
+void recordFrameTimings(List<FrameTiming> timings, [FrameStats? stats]) {
+  final into = stats ?? FrameStats.instance;
   for (final t in timings) {
-    FrameStats.instance.record(
+    into.record(
       build: t.buildDuration,
       raster: t.rasterDuration,
       total: t.totalSpan,
@@ -138,25 +145,77 @@ void recordFrameTimings(List<FrameTiming> timings) {
   }
 }
 
-/// [base] plus what the thread was doing when it stalled for [lag]: the frames
-/// and observer callbacks in that window, and the process's memory.
+/// Reports [stall], which ended at [end], in two events tied by `stall_id`.
+///
+/// `ui_stall` goes at once, as before, so a kill in the next hang cannot
+/// lose it: what ran, the observer callbacks and the memory (see
+/// [stallProperties]). The engine hands over frame timings in batches a
+/// moment after the frames, so `ui_stall_frames` follows [kStallEvidenceDelay]
+/// later. Its range is fixed here, so a late timer (the next stall blocking
+/// it) cannot pick up another stall's frames.
+@visibleForTesting
+void reportStall(
+  PerfOpTrail trail,
+  UiStall stall, {
+  DateTime? end,
+  FrameStats? frames,
+  ObserverLoad? observers,
+  int? Function() rss = rssMegabytes,
+  Timer Function(Duration, void Function()) later = Timer.new,
+}) {
+  final stallEnd = end ?? DateTime.now();
+  final properties = stallProperties(
+    stall,
+    end: stallEnd,
+    observers: observers,
+    rssMb: rss(),
+  );
+  final from = stallEnd.subtract(stall.lag + kStallRunUp);
+  final to = stallEnd.add(kStallEvidenceDelay);
+  trail.report('ui_stall', properties);
+  later(kStallEvidenceDelay, () {
+    trail.report('ui_stall_frames', {
+      'stall_id': properties['stall_id'],
+      'lag_ms': stall.lag.inMilliseconds,
+      'frames': (frames ?? FrameStats.instance).summary(from: from, to: to),
+    });
+  });
+}
+
+/// The `ui_stall` event for [stall], which ended at [end]: what was running,
+/// `stall_id` (the end time) and, from [kStallRunUp] before the stall to its
+/// end, the Ditto observer callbacks (`observers_load`), plus the process's
+/// memory [rssMb] read as the thread came back.
 ///
 /// A stall with no labelled op running is still unexplained; these separate
-/// widget work (`frames` build), the GPU (`frames` raster), a blocked Ditto
-/// call (`frames n=0` while `observers_load` is idle), and memory pressure
-/// (`rss_mb` high on a small PC pages and pauses in the garbage collector).
+/// a busy observer (`observers_load` total near `lag_ms`) from memory
+/// pressure (`rss_mb` high on a small PC pages and pauses in the garbage
+/// collector). `ui_stall_frames` adds the frames.
 @visibleForTesting
-Map<String, Object?> stallProperties(Map<String, Object?> base, Duration lag) {
-  // The stall, plus the delay before the timings arrive and some run-up.
-  final window = lag + kStallEvidenceDelay + const Duration(seconds: 1);
-  int? rssMb;
-  try {
-    rssMb = ProcessInfo.currentRss ~/ (1024 * 1024);
-  } catch (_) {}
+Map<String, Object?> stallProperties(
+  UiStall stall, {
+  required DateTime end,
+  ObserverLoad? observers,
+  int? rssMb,
+}) {
+  final from = end.subtract(stall.lag + kStallRunUp);
   return {
-    ...base,
-    'frames': FrameStats.instance.summary(window),
-    'observers_load': ObserverLoad.instance.summary(window),
+    ...stall.toProperties(),
+    'stall_id': end.toUtc().toIso8601String(),
+    'observers_load': (observers ?? ObserverLoad.instance).summary(
+      from: from,
+      to: end,
+    ),
     if (rssMb != null) 'rss_mb': rssMb,
   };
+}
+
+/// The process's resident memory in MB, or null where it cannot be read.
+@visibleForTesting
+int? rssMegabytes([int Function()? read]) {
+  try {
+    return (read ?? () => ProcessInfo.currentRss)() ~/ (1024 * 1024);
+  } catch (_) {
+    return null;
+  }
 }

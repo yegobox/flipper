@@ -14,13 +14,14 @@ class _Frame {
 ///
 /// A `ui_stall` event says the main isolate stopped for `lag_ms` but, when no
 /// labelled op was running, not why. The frames around it tell the two big
-/// causes apart: one frame whose **build** took seconds is widget work on the
-/// UI thread; one whose **raster** took seconds is the GPU/driver; no frame at
-/// all while the thread was blocked means it was stuck outside the frame
-/// pipeline (a Ditto FFI call, a microtask, the garbage collector).
+/// causes apart: a frame whose **build** took most of `lag_ms` is widget work
+/// on the UI thread; one whose **raster** did is the GPU/driver. When the
+/// worst frame is far shorter than the stall, the thread was stuck outside the
+/// frame pipeline (a Ditto FFI call, a microtask, the garbage collector).
 ///
 /// The engine delivers frame timings in batches, a moment after the frames
-/// themselves, so [summary] is read a little after the stall ends.
+/// themselves, so each frame is stamped when its timings arrive and a stall's
+/// range has to reach a little past its end.
 class FrameStats {
   FrameStats({DateTime Function()? clock, this.capacity = 240})
     : _clock = clock ?? DateTime.now;
@@ -43,17 +44,20 @@ class FrameStats {
     }
   }
 
-  /// The frames that arrived in the last [window], as one short line:
-  /// `n=4 worst_build=8120ms worst_raster=14ms worst_total=8190ms`. `n=0` when
-  /// none arrived (the thread was not producing frames).
-  String summary(Duration window) {
-    final since = _clock().subtract(window);
+  /// The frames whose timings arrived between [from] and [to], as one short
+  /// line: `n=4 worst_build=8120ms worst_raster=14ms worst_total=8190ms`.
+  ///
+  /// `n` counts every frame in the range, including the repaints right after
+  /// a stall, so `n>0` is normal. Read `worst_total` against `lag_ms`: close
+  /// to it, a frame was the stall; far below it, the stall was outside the
+  /// frame pipeline. `n=0` only says no timings arrived in the range.
+  String summary({required DateTime from, required DateTime to}) {
     var n = 0;
     var build = Duration.zero;
     var raster = Duration.zero;
     var total = Duration.zero;
     for (final f in _frames) {
-      if (f.arrivedAt.isBefore(since)) continue;
+      if (f.arrivedAt.isBefore(from) || f.arrivedAt.isAfter(to)) continue;
       n++;
       if (f.build > build) build = f.build;
       if (f.raster > raster) raster = f.raster;
@@ -84,6 +88,8 @@ class ObserverLoad {
   final ListQueue<({DateTime at, String name, int ms})> _calls =
       ListQueue<({DateTime at, String name, int ms})>();
 
+  /// Records one callback of observer [name] that took [ms], stamped when it
+  /// ended.
   void record(String name, int ms) {
     _calls.addLast((at: _clock(), name: name, ms: ms));
     while (_calls.length > capacity) {
@@ -91,15 +97,14 @@ class ObserverLoad {
     }
   }
 
-  /// `n=14 total=1830ms top=transactionsStream:620ms` for the last [window];
-  /// `n=0` when no observer called back.
-  String summary(Duration window) {
-    final since = _clock().subtract(window);
+  /// `n=14 total=1830ms top=transactionsStream:620ms` for the callbacks that
+  /// ended between [from] and [to]; `n=0` when no observer called back.
+  String summary({required DateTime from, required DateTime to}) {
     var n = 0;
     var total = 0;
     final byName = <String, int>{};
     for (final c in _calls) {
-      if (c.at.isBefore(since)) continue;
+      if (c.at.isBefore(from) || c.at.isAfter(to)) continue;
       n++;
       total += c.ms;
       byName.update(c.name, (v) => v + c.ms, ifAbsent: () => c.ms);
