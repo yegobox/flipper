@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flipper_dashboard/payment/PaymentFinalize.dart';
@@ -7,12 +8,15 @@ import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/flipper_http_client.dart';
 import 'package:flipper_payments/flipper_payments.dart';
+import 'package:flipper_routing/app.locator.dart';
+import 'package:flipper_routing/app.router.dart';
 import 'package:flipper_services/locator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:mocktail/mocktail.dart';
+import 'package:stacked_services/stacked_services.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
 
 class _MockBox extends Mock implements LocalStorage {}
@@ -22,6 +26,8 @@ class _MockDatabaseSync extends Mock implements DatabaseSyncInterface {}
 class _MockSyncStrategy extends Mock implements SyncStrategy {}
 
 class _MockHttp extends Mock implements HttpClientInterface {}
+
+class _MockRouterService extends Mock implements RouterService {}
 
 const _businessId = 'biz-1';
 
@@ -46,6 +52,7 @@ void main() {
     registerFallbackValue(Plan());
     registerFallbackValue(_MockHttp());
     registerFallbackValue(Uri.parse('https://connector.test'));
+    registerFallbackValue(FlipperAppRoute());
   });
 
   testWidgets('a new plan on Mobile Money charges and saves its price', (
@@ -120,6 +127,9 @@ void main() {
       ..registerSingleton<SyncStrategy>(strategy, instanceName: 'strategy')
       ..registerSingleton<HttpClientInterface>(http_);
 
+    final planRows = StreamController<List<Map<String, dynamic>>>.broadcast();
+    Plan.setRowsStreamOverride((_) => planRows.stream);
+
     tester.view.physicalSize = const Size(1400, 4000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -137,17 +147,54 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 1));
 
+    // A live update of the plan row is shown.
+    planRows.add([
+      {
+        'id': 'plan-new',
+        'business_id': _businessId,
+        'selected_plan': 'Business',
+        'total_price': 25000,
+      },
+    ]);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('25,000'), findsWidgets);
+
     await tester.tap(find.widgetWithText(ElevatedButton, 'Complete Payment'));
     await tester.pump(const Duration(seconds: 1));
 
     expect(charged, [20000]);
     expect(saved, [20000]);
 
+    // An empty update and a realtime error change nothing; a row showing
+    // the plan paid leaves the screen.
+    final router = _MockRouterService();
+    when(() => router.navigateTo(any())).thenAnswer((_) async => null);
+    locator.registerSingleton<RouterService>(router);
+    planRows.add(const []);
+    planRows.addError(Exception('realtime dropped'));
+    await tester.pump(const Duration(seconds: 1));
+    verifyNever(() => router.navigateTo(any()));
+
+    planRows.add([
+      {
+        'id': 'plan-new',
+        'business_id': _businessId,
+        'total_price': 20000,
+        'payment_completed_by_user': true,
+      },
+    ]);
+    await tester.pump(const Duration(seconds: 1));
+    verify(
+      () => router.navigateTo(any(that: isA<FlipperAppRoute>())),
+    ).called(1);
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 10));
     setDodoHealthOverride(null);
     setDefaultPaymentsHttpClient(null);
     setPaymentsApiBaseUrlOverride(null);
+    Plan.setRowsStreamOverride(null);
+    await planRows.close();
     await getIt.reset();
   });
 }

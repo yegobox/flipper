@@ -8,12 +8,15 @@ import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/flipper_http_client.dart';
 import 'package:flipper_payments/flipper_payments.dart';
+import 'package:flipper_routing/app.locator.dart';
+import 'package:flipper_routing/app.router.dart';
 import 'package:flipper_services/HttpApi.dart';
 import 'package:flipper_services/locator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:mocktail/mocktail.dart';
+import 'package:stacked_services/stacked_services.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
 
 class _MockBox extends Mock implements LocalStorage {}
@@ -25,6 +28,8 @@ class _MockSyncStrategy extends Mock implements SyncStrategy {}
 class _MockHttp extends Mock implements HttpClientInterface {}
 
 class _MockHttpApi extends Mock implements HttpApiInterface {}
+
+class _MockRouterService extends Mock implements RouterService {}
 
 const _businessId = 'biz-1';
 
@@ -109,6 +114,23 @@ Plan _nullPricePlan() => Plan(
   nextBillingDate: DateTime(2026, 12, 1),
 );
 
+/// A paid Business+HR plan at the price agreed when it was sold, below
+/// today's catalogue (30,000).
+Plan _paidHrPlan() => Plan(
+  id: 'plan-hr',
+  businessId: _businessId,
+  selectedPlan: 'Business',
+  planTemplateId: 'tpl-business',
+  totalPrice: 25000,
+  paymentMethod: 'MTNMOMO',
+  rule: 'monthly',
+  isYearlyPlan: false,
+  additionalDevices: 0,
+  addons: [PlanAddon(planId: 'plan-hr', addonName: 'HR')],
+  phoneNumber: '250788000000',
+  nextBillingDate: DateTime(2026, 12, 1),
+);
+
 /// A lapsed free plan reaches the paywall (FailedPaymentRoute). It must ask
 /// the shop to choose a paid plan, not offer its own 0 RWF plan, and the
 /// amount shown must be the amount charged.
@@ -127,10 +149,14 @@ void main() {
   /// What the amount-due reads answer, in order.
   late List<Object> dueAnswers;
 
+  /// The screen's live `plans` rows.
+  late StreamController<List<Map<String, dynamic>>> planRows;
+
   setUpAll(() {
     registerFallbackValue(Plan());
     registerFallbackValue(_MockHttp());
     registerFallbackValue(Uri.parse('https://connector.test'));
+    registerFallbackValue(FlipperAppRoute());
   });
 
   /// [catalog] answers `getSubscriptionPlanCatalog`, one call at a time, so a
@@ -147,6 +173,8 @@ void main() {
   }) async {
     await getIt.reset();
     dueAnswers = [...amountDue];
+    planRows = StreamController<List<Map<String, dynamic>>>.broadcast();
+    Plan.setRowsStreamOverride((_) => planRows.stream);
     saved = [];
     posts = [];
     setDodoHealthOverride(health);
@@ -303,6 +331,8 @@ void main() {
     setDodoHealthOverride(null);
     setDefaultPaymentsHttpClient(null);
     setPaymentsApiBaseUrlOverride(null);
+    Plan.setRowsStreamOverride(null);
+    await planRows.close();
     await getIt.reset();
   }
 
@@ -539,6 +569,85 @@ void main() {
     expect(momoAmounts(), [40000]);
     // The arrears are charged once; the row keeps one month's price.
     expect(saves().single['totalPrice'], 20000);
+
+    await unmount(tester);
+  });
+
+  testWidgets('a live update of a paid HR plan keeps it as it is: Pay '
+      'charges the amount due and keeps its own price', (tester) async {
+    await pumpPaywall(tester, plan: _paidHrPlan(), amountDue: const [40000]);
+    expect(find.text(formatPaymentTotal(40000)), findsOneWidget);
+
+    // Realtime rows have no add-ons embed.
+    planRows.add([
+      {
+        'id': 'plan-hr',
+        'business_id': _businessId,
+        'selected_plan': 'Business',
+        'plan_template_id': 'tpl-business',
+        'total_price': 25000,
+        'payment_method': 'MTNMOMO',
+        'rule': 'monthly',
+        'is_yearly_plan': false,
+        'additional_devices': 0,
+        'phone_number': '250788000000',
+        'next_billing_date': '2026-12-01T00:00:00',
+      },
+    ]);
+    await settle(tester);
+
+    // Not read as a switch to Business+HR at the catalogue's 30,000.
+    expect(find.text(formatPaymentTotal(40000)), findsOneWidget);
+    expect(find.text(formatPaymentTotal(30000)), findsNothing);
+
+    await pay(tester);
+
+    expect(momoAmounts(), [40000]);
+    final saved = saves().single;
+    expect(saved['planTemplateId'], isNull);
+    expect(saved['totalPrice'], 25000);
+    expect((saved['plan'] as Plan).addons!.map((a) => a.addonName), ['HR']);
+
+    await unmount(tester);
+  });
+
+  testWidgets('an empty live update or a realtime error leaves the screen '
+      'as it is', (tester) async {
+    await pumpPaywall(tester, plan: _paidHrPlan(), amountDue: const [40000]);
+
+    planRows.add(const []);
+    planRows.addError(Exception('realtime dropped'));
+    await settle(tester);
+
+    expect(selectedTile(tester), 'Business');
+    expect(find.text(formatPaymentTotal(40000)), findsOneWidget);
+    expect(payButton(tester).onPressed, isNotNull);
+
+    await unmount(tester);
+  });
+
+  testWidgets('a live update showing the plan paid leaves the paywall', (
+    tester,
+  ) async {
+    await pumpPaywall(tester, plan: _paidHrPlan(), amountDue: const [40000]);
+    final router = _MockRouterService();
+    when(() => router.navigateTo(any())).thenAnswer((_) async => null);
+    locator.registerSingleton<RouterService>(router);
+
+    planRows.add([
+      {
+        'id': 'plan-hr',
+        'business_id': _businessId,
+        'total_price': 25000,
+        'payment_completed_by_user': true,
+        'next_billing_date': '2099-01-01T00:00:00',
+      },
+    ]);
+    await settle(tester);
+
+    verify(
+      () => router.navigateTo(any(that: isA<FlipperAppRoute>())),
+    ).called(1);
 
     await unmount(tester);
   });

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
@@ -127,6 +128,50 @@ class Plan {
         .maybeSingle();
     if (row == null) return null;
     return Plan.fromSupabaseJson(Map<String, dynamic>.from(row));
+  }
+
+  /// Live `plans` rows for [businessId]. Realtime rows carry no `addons`
+  /// embed: read each one with [Plan.fromStreamRow].
+  static Stream<List<Map<String, dynamic>>> watchSupabaseRows(
+    String businessId, {
+    SupabaseClient? client,
+  }) =>
+      _rowsOverride?.call(businessId) ??
+      (client ?? Supabase.instance.client)
+          .from('plans')
+          .stream(primaryKey: ['id'])
+          .eq('business_id', businessId);
+
+  static Stream<List<Map<String, dynamic>>> Function(String businessId)?
+  _rowsOverride;
+
+  /// Test seam: [watchSupabaseRows] answers from [rows] instead of Supabase.
+  @visibleForTesting
+  static void setRowsStreamOverride(
+    Stream<List<Map<String, dynamic>>> Function(String businessId)? rows,
+  ) => _rowsOverride = rows;
+
+  /// A realtime `plans` row as a plan. Realtime has no embeds, so a row
+  /// without `addons` keeps [previous]'s add-ons when it is the same plan:
+  /// reading "no add-ons" there would make a Business+HR plan look switched
+  /// and be repriced. A row that carries `addons` replaces them.
+  factory Plan.fromStreamRow(Map<String, dynamic> row, {Plan? previous}) {
+    final samePlan = previous != null && previous.id == row['id']?.toString();
+    if (row.containsKey('addons') || !samePlan) {
+      return Plan.fromSupabaseJson(row);
+    }
+    return Plan.fromSupabaseJson({
+      ...row,
+      'addons': [
+        for (final addon in previous.addons ?? const <PlanAddon>[])
+          {
+            'id': addon.id,
+            'plan_id': addon.planId,
+            'addon_name': addon.addonName,
+            'created_at': addon.createdAt?.toIso8601String(),
+          },
+      ],
+    });
   }
 
   /// Build from a Supabase PostgREST row (`snake_case` keys). An embedded

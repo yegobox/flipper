@@ -808,51 +808,48 @@ class _FailedPaymentState extends State<FailedPayment>
 
       // Realtime from Supabase (plans are not in local Brick/SQLite)
       try {
-        _subscription = Supabase.instance.client
-            .from('plans')
-            .stream(primaryKey: ['id'])
-            .eq('business_id', businessId)
-            .listen(
-              (rows) {
-                if (rows.isEmpty) return;
-                final updatedPlan = Plan.fromSupabaseJson(
-                  Map<String, dynamic>.from(rows.first),
-                );
-                if (!_mounted) return;
-
-                setState(() {
-                  _plan = updatedPlan;
-                });
-
-                unawaited(_refreshAmountDue(updatedPlan.id!));
-
-                // Same rule as `hasActiveSubscription`: a completed flag on a
-                // plan whose billing date has passed is still expired. Leaving on
-                // the flag alone sent the user home, where verification bounced
-                // them straight back here — the screen flipped in a loop.
-                // Full timestamp, as `hasActiveSubscription` compares it:
-                // `_isPlanStillActive` drops the time, which would keep a plan
-                // billing later today on this screen.
-                final next = updatedPlan.nextBillingDate;
-                if (updatedPlan.paymentCompletedByUser == true &&
-                    next != null &&
-                    DateTime.now().isBefore(next)) {
-                  _paymentTimeoutTimer?.cancel();
-                  _paymentCompletionPollTimer?.cancel();
-                  if (_mounted) {
-                    setState(() {
-                      _waitingForPaymentCompletion = false;
-                    });
-                    locator<RouterService>().navigateTo(FlipperAppRoute());
-                  }
-                }
-              },
-              onError: (error, stackTrace) => logSupabaseRealtimeError(
-                error,
-                source: 'plans failed payment',
-                stackTrace: stackTrace,
-              ),
+        _subscription = Plan.watchSupabaseRows(businessId).listen(
+          (rows) {
+            if (rows.isEmpty) return;
+            final updatedPlan = Plan.fromStreamRow(
+              Map<String, dynamic>.from(rows.first),
+              previous: _plan,
             );
+            if (!_mounted) return;
+
+            setState(() {
+              _plan = updatedPlan;
+            });
+
+            unawaited(_refreshAmountDue(updatedPlan.id!));
+
+            // Same rule as `hasActiveSubscription`: a completed flag on a
+            // plan whose billing date has passed is still expired. Leaving on
+            // the flag alone sent the user home, where verification bounced
+            // them straight back here — the screen flipped in a loop.
+            // Full timestamp, as `hasActiveSubscription` compares it:
+            // `_isPlanStillActive` drops the time, which would keep a plan
+            // billing later today on this screen.
+            final next = updatedPlan.nextBillingDate;
+            if (updatedPlan.paymentCompletedByUser == true &&
+                next != null &&
+                DateTime.now().isBefore(next)) {
+              _paymentTimeoutTimer?.cancel();
+              _paymentCompletionPollTimer?.cancel();
+              if (_mounted) {
+                setState(() {
+                  _waitingForPaymentCompletion = false;
+                });
+                locator<RouterService>().navigateTo(FlipperAppRoute());
+              }
+            }
+          },
+          onError: (error, stackTrace) => logSupabaseRealtimeError(
+            error,
+            source: 'plans failed payment',
+            stackTrace: stackTrace,
+          ),
+        );
       } catch (_) {
         // Subscription fails when offline; initial plan came from Ditto / getPaymentPlan
       }
