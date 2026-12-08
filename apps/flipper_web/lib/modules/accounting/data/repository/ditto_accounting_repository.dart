@@ -80,14 +80,16 @@ class DittoAccountingRepository implements AccountingRepository {
         999,
       ).toIso8601String();
     }
-    query += ' ORDER BY createdAt DESC';
+    // `_id` breaks ties: sales stamped with the same `createdAt` keep one
+    // order across queries, so paging never repeats or skips one.
+    query += ' ORDER BY createdAt DESC, _id DESC';
 
     final unbounded = startDate == null && endDate == null && !openBalancesOnly;
     final pageSize = limit ?? (unbounded ? allHistoryPageSize : null);
-    if (pageSize != null) {
-      query += ' LIMIT $pageSize';
-      if (offset > 0) query += ' OFFSET $offset';
-    }
+    if (pageSize != null) query += ' LIMIT $pageSize';
+    // A period read skips [offset] rows too, and stays unlimited without a
+    // [limit].
+    if (offset > 0) query += ' OFFSET $offset';
     return (query: query, args: args);
   }
 

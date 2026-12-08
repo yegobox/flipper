@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flipper_web/modules/accounting/data/repository/ditto_accounting_repository.dart';
 import 'package:flipper_web/services/ditto_mixins/accounting_mixin.dart';
@@ -37,10 +38,30 @@ class _Store {
     Map<String, dynamic> arguments = const {},
   }) async {
     executed.add((dql, arguments));
-    // Rows stand in already sorted; LIMIT and OFFSET apply as Ditto would.
+    // Rows stand in already sorted, except that rows sharing a `createdAt`
+    // come back in a new order on every query unless `_id` breaks the tie,
+    // as nothing promises otherwise. LIMIT and OFFSET apply as Ditto would.
+    var sorted = rows;
+    if (rows.any((r) => r.containsKey('createdAt'))) {
+      final shuffle = Random(executed.length);
+      final tieBreak = {
+        for (final r in rows) r['_id']: shuffle.nextInt(1 << 30),
+      };
+      sorted = [...rows]
+        ..sort((a, b) {
+          final byDate = (b['createdAt'] as String).compareTo(
+            a['createdAt'] as String,
+          );
+          if (byDate != 0) return byDate;
+          if (dql.contains('createdAt DESC, _id DESC')) {
+            return (b['_id'] as String).compareTo(a['_id'] as String);
+          }
+          return tieBreak[a['_id']]!.compareTo(tieBreak[b['_id']]!);
+        });
+    }
     final limit = RegExp(r' LIMIT (\d+)').firstMatch(dql)?.group(1);
     final offset = RegExp(r' OFFSET (\d+)').firstMatch(dql)?.group(1);
-    final page = rows
+    final page = sorted
         .skip(offset == null ? 0 : int.parse(offset))
         .take(limit == null ? rows.length : int.parse(limit));
     return _Result([for (final r in page) _Item(r)]);
@@ -223,7 +244,7 @@ void main() {
     expect(
       dql,
       endsWith(
-        'ORDER BY createdAt DESC '
+        'ORDER BY createdAt DESC, _id DESC '
         'LIMIT ${DittoAccountingRepository.allHistoryPageSize}',
       ),
     );
@@ -281,7 +302,20 @@ void main() {
         limit: 20,
         offset: 40,
       ).query;
-      expect(q, endsWith('ORDER BY createdAt DESC LIMIT 20 OFFSET 40'));
+      expect(
+        q,
+        endsWith('ORDER BY createdAt DESC, _id DESC LIMIT 20 OFFSET 40'),
+      );
+    });
+
+    test('a period read skips the offset without a limit', () {
+      final q = DittoAccountingRepository.salesQuery(
+        branchId: 'b',
+        startDate: DateTime(2026, 12, 1),
+        offset: 20,
+      ).query;
+      expect(q, endsWith('ORDER BY createdAt DESC, _id DESC OFFSET 20'));
+      expect(q, isNot(contains('LIMIT')));
     });
 
     test('the open-balance and period reads keep the branch filter '
@@ -336,6 +370,51 @@ void main() {
         'OFFSET ${2 * DittoAccountingRepository.allHistoryPageSize}',
       ),
     ]);
+  });
+
+  test('sales stamped with the same time across a page boundary each '
+      'come back exactly once', () async {
+    // Four pages of three; the middle seven sales share one timestamp.
+    store.rows = [
+      {'_id': 'a0', 'createdAt': '2026-12-07T10:00:03.000'},
+      {'_id': 'a1', 'createdAt': '2026-12-07T10:00:02.000'},
+      for (var i = 0; i < 7; i++)
+        {'_id': 'tie$i', 'createdAt': '2026-12-07T10:00:01.000'},
+      {'_id': 'z0', 'createdAt': '2026-12-07T10:00:00.000'},
+      {'_id': 'z1', 'createdAt': '2026-12-07T09:00:00.000'},
+      {'_id': 'z2', 'createdAt': '2026-12-07T08:00:00.000'},
+    ];
+    final seen = <String>[];
+    while (true) {
+      final page = await repo.fetchTransactions(
+        branchId: 'b',
+        limit: 3,
+        offset: seen.length,
+      );
+      seen.addAll([for (final r in page) r['_id'] as String]);
+      if (page.length < 3) break;
+    }
+    expect(seen, [
+      'a0',
+      'a1',
+      for (var i = 6; i >= 0; i--) 'tie$i',
+      'z0',
+      'z1',
+      'z2',
+    ]);
+  });
+
+  test('a period read pages with an offset alone', () async {
+    store.rows = [
+      for (var i = 0; i < 5; i++) {'_id': 't$i'},
+    ];
+    final rest = await repo.fetchTransactions(
+      branchId: 'b',
+      startDate: DateTime(2026, 12, 1),
+      offset: 2,
+    );
+    expect(rest.map((r) => r['_id']), ['t2', 't3', 't4']);
+    expect(store.executed.single.$1, isNot(contains('LIMIT')));
   });
 
   test('a smaller page can be asked for', () async {

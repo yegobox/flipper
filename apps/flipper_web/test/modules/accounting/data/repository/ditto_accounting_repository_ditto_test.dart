@@ -2,10 +2,8 @@
 // DQL_STRICT_MODE, as production runs. `flutter test` has no Ditto native
 // library, so these skip unless LIBDITTOFFI_PATH points at one, e.g.
 //
-//   LIBDITTOFFI_PATH=<app>/macos/Pods/DittoFlutter/DittoCore.xcframework/\
-//     macos-arm64_x86_64/DittoCore.framework/DittoCore \
-//     flutter test test/modules/accounting/data/repository/\
-//     ditto_accounting_repository_ditto_test.dart
+//   LIBDITTOFFI_PATH=<app>/macos/Pods/DittoFlutter/DittoCore.xcframework/macos-arm64_x86_64/DittoCore.framework/DittoCore \
+//     flutter test test/modules/accounting/data/repository/ditto_accounting_repository_ditto_test.dart
 import 'dart:async';
 import 'dart:io';
 
@@ -128,6 +126,54 @@ void main() {
     skip: skip,
   );
 
+  test('sales stamped with the same time across a page boundary each come '
+      'back once', () async {
+    final stamp = DateTime.utc(
+      2026,
+    ).add(const Duration(seconds: 500)).toIso8601String();
+    // 3 newer, 9 sharing one time, 3 older: pages of 4 cut the ties twice.
+    for (var i = 0; i < 3; i++) {
+      await insert(sale(1000 + i));
+    }
+    for (var i = 0; i < 9; i++) {
+      await insert({...sale(0), '_id': 'tie$i', 'createdAt': stamp});
+    }
+    for (var i = 0; i < 3; i++) {
+      await insert(sale(i));
+    }
+    final seen = <String>[];
+    while (true) {
+      final page = await repo.fetchTransactions(
+        branchId: branch,
+        limit: 4,
+        offset: seen.length,
+      );
+      seen.addAll([for (final r in page) r['_id'] as String]);
+      if (page.length < 4) break;
+    }
+    expect(seen, [
+      's01002',
+      's01001',
+      's01000',
+      for (var i = 8; i >= 0; i--) 'tie$i',
+      's00002',
+      's00001',
+      's00000',
+    ]);
+  }, skip: skip);
+
+  test('a period read takes an offset without a limit', () async {
+    for (var i = 0; i < 5; i++) {
+      await insert(sale(i));
+    }
+    final rest = await repo.fetchTransactions(
+      branchId: branch,
+      startDate: DateTime(2025, 12, 1),
+      offset: 2,
+    );
+    expect([for (final r in rest) r['_id']], ['s00002', 's00001', 's00000']);
+  }, skip: skip);
+
   test(
     'open balances come straight from DQL, camelCase or snake_case',
     () async {
@@ -187,8 +233,18 @@ void main() {
 
   test('a big read leaves the UI isolate free between slices', () async {
     const n = 4000;
-    for (var i = 0; i < n; i++) {
-      await insert(sale(i, extra: {'note': 'x' * 200}));
+    // In batches: one insert per sale outran the test timeout on a busy
+    // machine.
+    for (var b = 0; b < n; b += 500) {
+      final docs = {
+        for (var i = b; i < b + 500; i++)
+          'd$i': sale(i, extra: {'note': 'x' * 200}),
+      };
+      await ditto.store.execute(
+        'INSERT INTO transactions DOCUMENTS '
+        '${docs.keys.map((k) => '(:$k)').join(', ')}',
+        arguments: docs,
+      );
     }
     // A timer that should fire every millisecond: the longest gap between
     // two ticks is the longest the read held the isolate.
