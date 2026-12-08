@@ -571,19 +571,6 @@ mixin CapellaTransactionMixin implements TransactionInterface {
         return Stream.value([]);
       }
 
-      final preparedTx = prepareDqlSyncSubscription(
-        'SELECT * FROM transactions WHERE branchId = :branchId',
-        {'branchId': branchId},
-      );
-      SharedSyncSubscriptions.register(
-        ditto,
-        preparedTx.dql,
-        arguments: preparedTx.arguments,
-      );
-      // Partial payments / PAID amounts live in this collection — without a
-      // subscription peers see the ticket but not installments.
-      ensureTransactionPaymentRecordsSyncSubscription(ditto);
-
       final whereClauses = <String>[];
       final arguments = <String, dynamic>{};
 
@@ -680,10 +667,37 @@ mixin CapellaTransactionMixin implements TransactionInterface {
 
               if (cancelled || controller.isClosed) return;
 
+              // Rows first, then the blocking registrations after the screen
+              // has painted (each is a synchronous FFI call that took up to
+              // 60 s on a till while Ditto syncs). The sync subscriptions
+              // moved here from the top of the stream for the same reason:
+              // local rows do not need them.
+              try {
+                await executeAndEmit();
+              } catch (e, s) {
+                talker.error('Open tickets first read failed: $e', s);
+              }
+              await afterFirstPaint();
+              if (cancelled || controller.isClosed) return;
+
+              final preparedTx = prepareDqlSyncSubscription(
+                'SELECT * FROM transactions WHERE branchId = :branchId',
+                {'branchId': branchId},
+              );
+              SharedSyncSubscriptions.register(
+                ditto,
+                preparedTx.dql,
+                arguments: preparedTx.arguments,
+              );
+              // Partial payments / PAID amounts live in this collection —
+              // without a subscription peers see the ticket but not
+              // installments.
+              ensureTransactionPaymentRecordsSyncSubscription(ditto);
+              if (cancelled || controller.isClosed) return;
+
               // Shared like the cart's observer: the Tickets badge and list
               // rebuild with the POS, and each rebuild used to register again.
-              // [executeAndEmit] seeds a stream that joins an existing one.
-              observer = sharedStoreObservers.register(
+              final live = sharedStoreObservers.register(
                 ditto: ditto,
                 name: 'openPosTicketsTransactionsStream',
                 collection: 'transactions',
@@ -695,7 +709,10 @@ mixin CapellaTransactionMixin implements TransactionInterface {
                 },
               );
 
-              await executeAndEmit();
+              observer = live;
+              // A joined observer sends nothing until the next change, so
+              // read again for a change between the first read and now.
+              if (live.joined) await executeAndEmit();
             } catch (e, s) {
               talker.error(
                 'Error in openPosTicketsTransactionsStream setup: $e',
