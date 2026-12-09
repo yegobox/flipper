@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -11453,8 +11454,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Amatike $count adashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
-      one:
-          'Itike 1 itashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
+      one: 'Itike 1 itashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
     );
     return '$_temp0';
   }
@@ -15252,8 +15252,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Ibicuruzwa $count bikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
-      one:
-          'Igicuruzwa 1 gikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
+      one: 'Igicuruzwa 1 gikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
     );
     return '$_temp0';
   }
@@ -19977,8 +19976,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Abantu $count bayoborwa na we, bityo azemeza ibiruhuko byabo uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
-      one:
-          'Umuntu 1 ayoborwa na we, bityo azemeza ikiruhuko cye uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
+      one: 'Umuntu 1 ayoborwa na we, bityo azemeza ikiruhuko cye uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
     );
     return '$_temp0';
   }
@@ -24270,14 +24268,14 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get booksSmsBalanceDifference => 'Ikinyuranyo';
 
   @override
-  String booksSmsBalancePending(int count, String amount) {
+  String booksSmsBalancePending(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
       other: 'Imirongo $count ya SMS itarahuzwa',
       one: 'Umurongo 1 wa SMS utarahuzwa',
     );
-    return '$_temp0: $amount';
+    return '$_temp0';
   }
 
   @override
@@ -24306,6 +24304,29 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get booksSmsBalancePostAdjustment => 'Andika ihinduka';
+
+  @override
+  String booksSmsBalanceOutBy(String amount) {
+    return 'Ikinyuranyo cya $amount';
+  }
+
+  @override
+  String get booksSmsBalanceBalanced => 'Birahuye';
+
+  @override
+  String get booksSmsBalanceAccountsHeading =>
+      'Amafaranga aheruka kuri buri konti';
+
+  @override
+  String get booksSmsBalanceAdjustTitle => 'Gusiba icyuho ukoresheje ihinduka';
+
+  @override
+  String booksSmsBalanceAdjustHint(String amount) {
+    return 'Ihindura Books ho $amount kugira ngo ihure na banki.';
+  }
+
+  @override
+  String get booksSmsBalanceAlertTitle => 'Integuza y’amafaranga make';
 
   @override
   String get booksSmsBalanceAlertLabel =>

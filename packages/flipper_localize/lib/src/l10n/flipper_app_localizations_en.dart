@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -11368,8 +11369,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Skipped $count tickets that cannot be deleted (partial payments or reviewed)',
-      one:
-          'Skipped 1 ticket that cannot be deleted (partial payments or reviewed)',
+      one: 'Skipped 1 ticket that cannot be deleted (partial payments or reviewed)',
     );
     return '$_temp0';
   }
@@ -15132,8 +15132,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count items need a supply and retail price, or a link to one of your products',
-      one:
-          '1 item needs a supply and retail price, or a link to one of your products',
+      one: '1 item needs a supply and retail price, or a link to one of your products',
     );
     return '$_temp0';
   }
@@ -19812,8 +19811,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count people report to them, so they will approve that leave whichever role you pick. The roster and everyone else\'s pay is what the manager role adds.',
-      one:
-          '1 person reports to them, so they will approve that leave whichever role you pick. The roster and everyone else\'s pay is what the manager role adds.',
+      one: '1 person reports to them, so they will approve that leave whichever role you pick. The roster and everyone else\'s pay is what the manager role adds.',
     );
     return '$_temp0';
   }
@@ -24044,14 +24042,14 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get booksSmsBalanceDifference => 'Difference';
 
   @override
-  String booksSmsBalancePending(int count, String amount) {
+  String booksSmsBalancePending(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
       other: '$count SMS lines not matched yet',
       one: '1 SMS line not matched yet',
     );
-    return '$_temp0: $amount';
+    return '$_temp0';
   }
 
   @override
@@ -24080,6 +24078,28 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get booksSmsBalancePostAdjustment => 'Post adjustment';
+
+  @override
+  String booksSmsBalanceOutBy(String amount) {
+    return 'Out by $amount';
+  }
+
+  @override
+  String get booksSmsBalanceBalanced => 'Balanced';
+
+  @override
+  String get booksSmsBalanceAccountsHeading => 'Latest balance per account';
+
+  @override
+  String get booksSmsBalanceAdjustTitle => 'Close the gap with an adjustment';
+
+  @override
+  String booksSmsBalanceAdjustHint(String amount) {
+    return 'Moves Books by $amount so it matches the bank.';
+  }
+
+  @override
+  String get booksSmsBalanceAlertTitle => 'Low-balance alert';
 
   @override
   String get booksSmsBalanceAlertLabel => 'Email me when it drops below';
@@ -28799,8 +28819,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count records will be permanently deleted from every branch, together with their ledger entries. This cannot be undone.',
-      one:
-          '1 record will be permanently deleted from every branch, together with its ledger entries. This cannot be undone.',
+      one: '1 record will be permanently deleted from every branch, together with its ledger entries. This cannot be undone.',
     );
     return '$_temp0';
   }
