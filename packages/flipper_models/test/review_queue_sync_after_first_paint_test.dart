@@ -8,10 +8,13 @@
 // Run from `flipper/packages/flipper_models`:
 //   flutter test test/review_queue_sync_after_first_paint_test.dart
 
+import 'dart:async';
+
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/sync/capella/mixins/transaction_mixin.dart';
 import 'package:flipper_models/sync/dql_for_sync_subscription.dart';
 import 'package:flipper_models/sync/shared_store_observers.dart';
+import 'package:flipper_models/sync/transaction_query_helpers.dart';
 import 'package:flipper_models/sync/sync_subscription_after_paint.dart';
 import 'package:flipper_models/sync/transaction_payment_records_sync.dart';
 import 'package:flipper_models/sync/utils/kitchen_orders_store.dart';
@@ -70,6 +73,50 @@ class _FlakySync extends FakeDittoSync {
 class _Ditto {
   final store = FakeDittoStore();
   final sync = _FlakySync();
+}
+
+/// What a cold agent device does, in order: `read` for each local query,
+/// `registered` when the sync subscription goes in.
+final _events = <String>[];
+
+class _LoggedStore extends FakeDittoStore {
+  @override
+  Future<FakeDittoResult> execute(
+    String query, {
+    Map<String, dynamic>? arguments,
+  }) {
+    _events.add('read');
+    return super.execute(query, arguments: arguments);
+  }
+}
+
+/// Peers send the agent's sale [replicationDelay] after the subscription is
+/// registered, as Ditto does on a cold device; never before.
+class _ReplicatingSync extends FakeDittoSync {
+  _ReplicatingSync(this.store, this.sale);
+
+  final FakeDittoStore store;
+  final Map<String, dynamic> sale;
+  static const replicationDelay = Duration(milliseconds: 300);
+
+  @override
+  FakeDittoSubscription registerSubscription(
+    String dql, {
+    Map<String, dynamic>? arguments,
+  }) {
+    _events.add('registered');
+    Timer(replicationDelay, () => store.seed('transactions', sale));
+    return super.registerSubscription(dql, arguments: arguments);
+  }
+}
+
+class _ColdAgentDitto {
+  _ColdAgentDitto(Map<String, dynamic> sale) {
+    sync = _ReplicatingSync(store, sale);
+  }
+
+  final store = _LoggedStore();
+  late final _ReplicatingSync sync;
 }
 
 Map<String, dynamic> _ticket(String id) => {
@@ -240,6 +287,47 @@ void main() {
     expect(ditto.sync.registered.map((r) => r.dql), [_branchDql]);
   });
 
+  testWidgets(
+    'transactions(fetchRemote: true) re-reads only after the subscription is '
+    'registered, so a cold agent device still gets its sales',
+    (tester) async {
+      await tester.pumpWidget(const SizedBox());
+      _events.clear();
+      const agent = 'agent-user-1';
+      final ditto = _ColdAgentDitto({
+        ..._ticket('s1'),
+        'status': COMPLETE,
+        'attributedAgentUserId': agent,
+      });
+
+      List<ITransaction>? rows;
+      // The commission summary's read; includePending keeps the status
+      // filter off the review-workflow setting, which needs an app boot.
+      _Capella(ditto)
+          .transactions(
+            status: COMPLETE,
+            includePending: true,
+            attributedAgentUserId: agent,
+            fetchRemote: true,
+          )
+          .then((r) => rows = r);
+
+      // No frame comes (a minimized window): the paint wait runs out at 2 s,
+      // after the whole 600 + 1200 ms re-read window would have passed.
+      await tester.binding.delayed(const Duration(milliseconds: 1900));
+      expect(rows, isNull, reason: 'the re-reads wait for the registration');
+      expect(_events, ['read'], reason: 'only the immediate local read');
+
+      await tester.binding.delayed(const Duration(seconds: 1));
+      expect(_events, ['read', 'registered', 'read']);
+      expect(rows?.map((t) => t.id), ['s1']);
+      expect(
+        ditto.sync.registered.single.dql,
+        capellaTransactionsSyncSubscription(attributedAgentUserId: agent)!.dql,
+      );
+    },
+  );
+
   testWidgets('the kitchen display registers after the paint', (tester) async {
     await tester.pumpWidget(const SizedBox());
     final ditto = _Ditto();
@@ -282,8 +370,44 @@ void main() {
       expect(second.sync.registered, hasLength(1));
     });
 
-    test('no Ditto, nothing to register', () {
-      registerSyncSubscriptionAfterFirstPaint(null, _branchSql, label: 'test');
+    testWidgets('callers before the paint share one attempt, and its end', (
+      tester,
+    ) async {
+      await tester.pumpWidget(const SizedBox());
+      final ditto = _Ditto()..sync.failures = 1;
+      Future<void> register() => registerSyncSubscriptionAfterFirstPaint(
+        ditto,
+        _branchSql,
+        arguments: {'branchId': _branch},
+        label: 'test',
+      );
+
+      final first = register();
+      final second = register();
+      expect(identical(first, second), isTrue);
+
+      var done = false;
+      first.then((_) => done = true);
+      await _paint(tester);
+      expect(done, isTrue, reason: 'a failed attempt completes it too');
+      expect(ditto.sync.registered, isEmpty);
+
+      // The failure freed the key: the next caller makes a new attempt.
+      final retry = register();
+      expect(identical(retry, first), isFalse);
+      await _paint(tester);
+      expect(ditto.sync.registered, hasLength(1));
+
+      // Registered: later callers get the finished attempt.
+      expect(identical(register(), retry), isTrue);
+    });
+
+    test('no Ditto, nothing to register', () async {
+      await registerSyncSubscriptionAfterFirstPaint(
+        null,
+        _branchSql,
+        label: 'test',
+      );
     });
   });
 }

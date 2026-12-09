@@ -1052,13 +1052,14 @@ mixin CapellaTransactionMixin implements TransactionInterface {
       // Pulls remote rows on new devices (commission / refresh) and keeps
       // peers' rows coming. A synchronous FFI call that can block the UI
       // isolate for seconds, so it waits for the paint; the local query below
-      // does not need it.
+      // does not need it. The fetchRemote re-reads wait for it instead.
       final syncSubscription = capellaTransactionsSyncSubscription(
         branchId: branchId,
         attributedAgentUserId: attributedAgentUserId,
       );
+      var subscriptionRegistered = Future<void>.value();
       if (syncSubscription != null) {
-        registerSyncSubscriptionAfterFirstPaint(
+        subscriptionRegistered = registerSyncSubscriptionAfterFirstPaint(
           ditto,
           syncSubscription.dql,
           arguments: syncSubscription.arguments,
@@ -1280,6 +1281,11 @@ mixin CapellaTransactionMixin implements TransactionInterface {
         attributedAgentUserId: attributedAgentUserId,
       );
       if (transactions.isEmpty && shouldWaitForRemote) {
+        // Replication starts only once the subscription is registered, which
+        // waits for the paint (up to 2 s with no frame, e.g. a minimized
+        // window). Time the re-reads from then, or they can all finish before
+        // any row is pulled and a cold commission summary comes back empty.
+        await subscriptionRegistered;
         talker.info(
           'transactions: empty on first fetch with fetchRemote — '
           'waiting for Ditto replication (600ms)',

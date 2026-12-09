@@ -5,9 +5,9 @@ import 'package:flipper_models/sync/shared_store_observers.dart'
     show afterFirstPaint;
 import 'package:supabase_models/sync/shared_sync_subscriptions.dart';
 
-/// Subscriptions already scheduled or registered, per Ditto instance, so a new
-/// Ditto session (re-login) registers its own.
-final Expando<Set<String>> _scheduledByDitto = Expando(
+/// Registration attempts already scheduled or made, per Ditto instance, so a
+/// new Ditto session (re-login) registers its own.
+final Expando<Map<String, Future<void>>> _scheduledByDitto = Expando(
   'syncSubscriptionsAfterFirstPaint',
 );
 
@@ -23,27 +23,30 @@ final Expando<Set<String>> _scheduledByDitto = Expando(
 /// The key is taken at once, so every caller before the paint schedules one
 /// registration. A failed registration frees the key and the next caller tries
 /// again. [label] names the caller in the failure log.
-void registerSyncSubscriptionAfterFirstPaint(
+///
+/// The returned future completes once the registration attempt has run,
+/// whether it succeeded or failed; callers with the same key before the paint
+/// share it. Screens and stream setup ignore it. Only a read that waits for
+/// replication (`transactions(fetchRemote: true)`) awaits it, so its wait is
+/// timed from when peers can start sending rows.
+Future<void> registerSyncSubscriptionAfterFirstPaint(
   dynamic ditto,
   String dql, {
   Map<String, dynamic>? arguments,
   required String label,
 }) {
-  if (ditto == null) return;
-  final scheduled = _scheduledByDitto[ditto] ??= <String>{};
+  if (ditto == null) return Future<void>.value();
+  final scheduled = _scheduledByDitto[ditto] ??= <String, Future<void>>{};
   final key = _keyFor(dql, arguments);
-  if (!scheduled.add(key)) return;
-  unawaited(
-    afterFirstPaint().then((_) {
-      try {
-        SharedSyncSubscriptions.register(ditto, dql, arguments: arguments);
-      } catch (e, s) {
-        // Let the next caller try again.
-        scheduled.remove(key);
-        talker.warning('$label: sync subscription failed: $e\n$s');
-      }
-    }),
-  );
+  return scheduled[key] ??= afterFirstPaint().then((_) {
+    try {
+      SharedSyncSubscriptions.register(ditto, dql, arguments: arguments);
+    } catch (e, s) {
+      // Let the next caller try again.
+      scheduled.remove(key);
+      talker.warning('$label: sync subscription failed: $e\n$s');
+    }
+  });
 }
 
 String _keyFor(String dql, Map<String, dynamic>? arguments) {
