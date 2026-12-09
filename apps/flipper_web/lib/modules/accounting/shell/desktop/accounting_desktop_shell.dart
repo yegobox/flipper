@@ -36,63 +36,64 @@ class AccountingDesktopShell extends ConsumerWidget {
       ref.read(composerOpenProvider.notifier).state = false;
     }
 
+    final scaffold = Scaffold(
+      backgroundColor: AccountingTokens.workspaceBg,
+      body: Stack(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const AccountingSidebar(),
+              Expanded(
+                child: Column(
+                  children: [
+                    const AccountingTopbar(),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final contentWidth = constraints.maxWidth.clamp(
+                            0.0,
+                            AccountingTokens.contentMaxWidth,
+                          );
+                          return Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Align(
+                                alignment: Alignment.topCenter,
+                                child: SizedBox(
+                                  width: contentWidth,
+                                  height: constraints.maxHeight,
+                                  child: _DesktopViewRouter(
+                                    view: view,
+                                    onNewEntry: openComposer,
+                                    onRecordExpense: openExpensePanel,
+                                  ),
+                                ),
+                              ),
+                              const AccountingContactsDrawerHost(),
+                              const AccountingBillingPanelHost(),
+                              const AccountingRecurringPanelHost(),
+                              const AccountingExpensePanelHost(),
+                              const CreateAccountModalHost(),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (composerOpen) JournalComposer(onClose: closeComposer),
+        ],
+      ),
+    );
     return Theme(
       data: Theme.of(
         context,
       ).copyWith(popupMenuTheme: AccountingTokens.popupMenuTheme),
-      child: Scaffold(
-        backgroundColor: AccountingTokens.workspaceBg,
-        body: Stack(
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const AccountingSidebar(),
-                Expanded(
-                  child: Column(
-                    children: [
-                      const AccountingTopbar(),
-                      Expanded(
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final contentWidth = constraints.maxWidth.clamp(
-                              0.0,
-                              AccountingTokens.contentMaxWidth,
-                            );
-                            return Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                Align(
-                                  alignment: Alignment.topCenter,
-                                  child: SizedBox(
-                                    width: contentWidth,
-                                    height: constraints.maxHeight,
-                                    child: _DesktopViewRouter(
-                                      view: view,
-                                      onNewEntry: openComposer,
-                                      onRecordExpense: openExpensePanel,
-                                    ),
-                                  ),
-                                ),
-                                const AccountingContactsDrawerHost(),
-                                const AccountingBillingPanelHost(),
-                                const AccountingRecurringPanelHost(),
-                                const AccountingExpensePanelHost(),
-                                const CreateAccountModalHost(),
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            if (composerOpen) JournalComposer(onClose: closeComposer),
-          ],
-        ),
-      ),
+      child: scaffold,
     );
   }
 }
