@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 abstract final class AccountingTokens {
   static const Color workspaceBg = Color(0xFFF1F4FA);
+
   /// Light rail — matches [EnhancedSideMenu] / PosTokens.surface.
   static const Color sidebarBg = Color(0xFFFFFFFF);
   static const Color sidebarBg2 = Color(0xFFF7F9FE);
@@ -39,6 +40,25 @@ abstract final class AccountingTokens {
   static const double radiusLg = 20;
   static const double radiusMd = 14;
   static const double radiusSm = 10;
+
+  /// Popup / context menus: white card, soft border, rounded.
+  static PopupMenuThemeData get popupMenuTheme => PopupMenuThemeData(
+    color: surface,
+    surfaceTintColor: Colors.transparent,
+    shadowColor: const Color(0x260B1220),
+    elevation: 8,
+    position: PopupMenuPosition.under,
+    menuPadding: const EdgeInsets.symmetric(vertical: 6),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(radiusMd),
+      side: const BorderSide(color: line),
+    ),
+    textStyle: sans(fontSize: 13.5, fontWeight: FontWeight.w600, color: ink1),
+    labelTextStyle: WidgetStatePropertyAll(
+      sans(fontSize: 13.5, fontWeight: FontWeight.w600, color: ink1),
+    ),
+    mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
+  );
 
   static const LinearGradient brandGradient = LinearGradient(
     begin: Alignment.topLeft,
@@ -79,9 +99,26 @@ abstract final class AccountingTokens {
     );
   }
 
-  static TextStyle pageH1 = sans(fontSize: 27, fontWeight: FontWeight.w800, letterSpacing: -0.025 * 27);
-  static TextStyle eyebrow = sans(fontSize: 11, fontWeight: FontWeight.w700, color: ink3, letterSpacing: 0.08 * 11);
-  static TextStyle cardTitle = sans(fontSize: 15.5, fontWeight: FontWeight.w700);
-  static TextStyle tableHead = sans(fontSize: 11, fontWeight: FontWeight.w700, color: ink3, letterSpacing: 0.05 * 11);
+  static TextStyle pageH1 = sans(
+    fontSize: 27,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -0.025 * 27,
+  );
+  static TextStyle eyebrow = sans(
+    fontSize: 11,
+    fontWeight: FontWeight.w700,
+    color: ink3,
+    letterSpacing: 0.08 * 11,
+  );
+  static TextStyle cardTitle = sans(
+    fontSize: 15.5,
+    fontWeight: FontWeight.w700,
+  );
+  static TextStyle tableHead = sans(
+    fontSize: 11,
+    fontWeight: FontWeight.w700,
+    color: ink3,
+    letterSpacing: 0.05 * 11,
+  );
   static TextStyle kpiValue = mono(fontSize: 26, fontWeight: FontWeight.w700);
 }

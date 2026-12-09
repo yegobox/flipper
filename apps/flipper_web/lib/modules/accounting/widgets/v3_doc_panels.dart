@@ -256,7 +256,8 @@ class _DocEditorPanelState extends ConsumerState<DocEditorPanel> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      Expanded(
+                      SizedBox(
+                        width: 150,
                         child: _FieldLabel(
                           label: _isInvoice
                               ? l10n.booksIssueDate
@@ -271,7 +272,8 @@ class _DocEditorPanelState extends ConsumerState<DocEditorPanel> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      Expanded(
+                      SizedBox(
+                        width: 150,
                         child: _FieldLabel(
                           label: l10n.booksDueDateLabel,
                           child: TextFormField(
@@ -1318,6 +1320,8 @@ class _FieldLabel extends StatelessWidget {
       children: [
         Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: AccountingTokens.sans(
             fontSize: 11.5,
             fontWeight: FontWeight.w700,
