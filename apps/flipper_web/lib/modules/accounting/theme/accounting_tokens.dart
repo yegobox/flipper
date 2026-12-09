@@ -47,17 +47,30 @@ abstract final class AccountingTokens {
     surfaceTintColor: Colors.transparent,
     shadowColor: const Color(0x260B1220),
     elevation: 8,
-    position: PopupMenuPosition.under,
+    // No `position`: the call sites' offsets (e.g. `Offset(0, 44)`) are
+    // measured from the button's top, as with the default `over`.
     menuPadding: const EdgeInsets.symmetric(vertical: 6),
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(radiusMd),
       side: const BorderSide(color: line),
     ),
     textStyle: sans(fontSize: 13.5, fontWeight: FontWeight.w600, color: ink1),
-    labelTextStyle: WidgetStatePropertyAll(
-      sans(fontSize: 13.5, fontWeight: FontWeight.w600, color: ink1),
+    // Disabled rows (status lines such as "No new notifications") are dimmed
+    // and show no click cursor.
+    labelTextStyle: WidgetStateProperty.resolveWith(
+      (states) => sans(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w600,
+        color: states.contains(WidgetState.disabled)
+            ? ink1.withValues(alpha: 0.38)
+            : ink1,
+      ),
     ),
-    mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
+    mouseCursor: WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.disabled)
+          ? SystemMouseCursors.basic
+          : SystemMouseCursors.click,
+    ),
   );
 
   static const LinearGradient brandGradient = LinearGradient(

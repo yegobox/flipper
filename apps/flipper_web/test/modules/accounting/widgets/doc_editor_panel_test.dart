@@ -7,6 +7,7 @@ import 'package:flipper_web/modules/accounting/data/accounting_v3_providers.dart
 import 'package:flipper_web/modules/accounting/data/default_chart_of_accounts_seed.dart';
 import 'package:flipper_web/modules/accounting/widgets/v3_doc_panels.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -39,6 +40,7 @@ Future<void> _pump(
   AccountingDocument? doc,
   required Future<void> Function(AccountingDocument, String) onSaved,
   ValueNotifier<Locale>? locale,
+  double textScale = 1,
 }) async {
   tester.view.physicalSize = const Size(1600, 1100);
   tester.view.devicePixelRatio = 1.0;
@@ -60,6 +62,12 @@ Future<void> _pump(
           locale: l,
           localizationsDelegates: FlipperLocalizationDelegates.delegates,
           supportedLocales: FlipperLocalizationDelegates.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
           home: Scaffold(
             body: DocEditorPanel(
               kind: kind,
@@ -104,6 +112,62 @@ void main() {
     await tester.tap(find.text('Save draft'));
     await tester.pumpAndSettle();
     expect(saved.map((s) => s.mode), ['send', 'draft']);
+  });
+
+  testWidgets('at 2x text in Kinyarwanda the cut date labels keep their full '
+      'text in a tooltip, and the fields stay aligned', (tester) async {
+    // At 2x the supplier picker and the line rows overflow their own Rows;
+    // that is not what this test is about, so only overflow is let through.
+    final reportError = FlutterError.onError;
+    FlutterError.onError = (details) {
+      if (details.exceptionAsString().contains('overflowed')) return;
+      reportError?.call(details);
+    };
+    try {
+      await _pump(
+        tester,
+        kind: DocKind.bill,
+        doc: _doc(),
+        onSaved: (_, _) async {},
+        locale: ValueNotifier(const Locale('rw')),
+        textScale: 2,
+      );
+    } finally {
+      FlutterError.onError = reportError;
+    }
+
+    for (final label in ['Itariki ya fagitire', 'Itariki ntarengwa']) {
+      final text = find.text(label);
+      expect(text, findsOneWidget);
+      // The 150 px column cuts the label at this size …
+      expect(
+        tester.renderObject<RenderParagraph>(text).didExceedMaxLines,
+        true,
+      );
+      // … and the tooltip over it still carries all of it.
+      expect(
+        find.ancestor(of: text, matching: find.byTooltip(label)),
+        findsOneWidget,
+      );
+    }
+
+    // One-line labels keep the supplier, bill date and due date fields level.
+    double fieldTop(Finder f) => tester.getTopLeft(f).dy;
+    final supplier = fieldTop(find.byType(DropdownButtonFormField<String>));
+    final billDate = fieldTop(
+      find.ancestor(
+        of: find.text('19 Nov 2026'),
+        matching: find.byType(TextFormField),
+      ),
+    );
+    final dueDate = fieldTop(
+      find.ancestor(
+        of: find.text('19 Dec 2026'),
+        matching: find.byType(TextFormField),
+      ),
+    );
+    expect(billDate, supplier);
+    expect(dueDate, supplier);
   });
 
   testWidgets('an invoice is saved and sent from the send menu', (

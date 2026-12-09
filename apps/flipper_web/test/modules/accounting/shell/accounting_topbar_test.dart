@@ -8,7 +8,10 @@ import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_providers.dart';
 import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
 import 'package:flipper_web/modules/accounting/shell/desktop/accounting_topbar.dart';
+import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,7 +29,11 @@ AccountingContact _contact(String id, String name) => AccountingContact(
   uuid: 'uuid-$id',
 );
 
-Future<void> _pump(WidgetTester tester, {VoidCallback? onOpenLauncher}) async {
+Future<void> _pump(
+  WidgetTester tester, {
+  VoidCallback? onOpenLauncher,
+  bool booksTheme = false,
+}) async {
   tester.view.physicalSize = const Size(1440, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -104,6 +111,10 @@ Future<void> _pump(WidgetTester tester, {VoidCallback? onOpenLauncher}) async {
         ]),
       ],
       child: MaterialApp(
+        // The desktop shell gives Books' menus this theme.
+        theme: booksTheme
+            ? ThemeData(popupMenuTheme: AccountingTokens.popupMenuTheme)
+            : null,
         localizationsDelegates: FlipperLocalizationDelegates.delegates,
         supportedLocales: FlipperLocalizationDelegates.supportedLocales,
         home: Scaffold(body: topbar),
@@ -143,6 +154,63 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('POS'), findsOneWidget);
+  });
+
+  group('Books popup menu theme', () {
+    Future<TestGesture> hover(WidgetTester tester, Finder target) async {
+      final gesture = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+        pointer: 1,
+      );
+      addTearDown(gesture.removePointer);
+      await gesture.addPointer(location: tester.getCenter(target));
+      await tester.pump();
+      return gesture;
+    }
+
+    MouseCursor? activeCursor() =>
+        RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1);
+
+    testWidgets('the fiscal-period menu opens 44 px below the button top, '
+        'as before the theme', (tester) async {
+      await _pump(tester, booksTheme: true);
+      final button = find.byType(PopupMenuButton<DateTime>);
+      final buttonTop = tester.getTopLeft(button).dy;
+
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+
+      // The first row (the year header) sits under the menu's top padding.
+      final firstRowTop = tester
+          .getTopLeft(find.byType(PopupMenuItem<DateTime>).first)
+          .dy;
+      final menuPadding = AccountingTokens.popupMenuTheme.menuPadding!;
+      expect(firstRowTop - menuPadding.vertical / 2, buttonTop + 44);
+
+      // A month is a live choice: full ink and the click cursor.
+      final month = find.byType(PopupMenuItem<DateTime>).at(1);
+      final style = DefaultTextStyle.of(
+        tester.element(find.descendant(of: month, matching: find.byType(Text))),
+      ).style;
+      expect(style.color, AccountingTokens.ink1);
+      await hover(tester, month);
+      expect(activeCursor(), SystemMouseCursors.click);
+    });
+
+    testWidgets('an empty bell menu dims its disabled row and shows no '
+        'click cursor over it', (tester) async {
+      await _pump(tester, booksTheme: true);
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+
+      final empty = find.text('No new notifications');
+      expect(empty, findsOneWidget);
+      final style = DefaultTextStyle.of(tester.element(empty)).style;
+      expect(style.color, AccountingTokens.ink1.withValues(alpha: 0.38));
+
+      await hover(tester, empty);
+      expect(activeCursor(), SystemMouseCursors.basic);
+    });
   });
 
   group('top-bar search', () {

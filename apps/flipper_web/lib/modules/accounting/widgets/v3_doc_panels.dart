@@ -1318,14 +1318,21 @@ class _FieldLabel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AccountingTokens.sans(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            color: AccountingTokens.ink3,
+        // One line keeps the fields in a row level; a label cut short (long
+        // translations, large text) keeps its full text in the tooltip. The
+        // Text already gives screen readers the whole label.
+        Tooltip(
+          message: label,
+          excludeFromSemantics: true,
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AccountingTokens.sans(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: AccountingTokens.ink3,
+            ),
           ),
         ),
         const SizedBox(height: 6),
