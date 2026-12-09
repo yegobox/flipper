@@ -367,7 +367,8 @@ void main() {
       expect(find.text('from bank SMS · 22 Oct, 18:11'), findsOneWidget);
       // Books holds nothing yet; the unmatched SMS line (−2,000) explains
       // part of the 10,000 gap, the rest is unexplained.
-      expect(find.text('1 SMS line not matched yet: (2,000)'), findsOneWidget);
+      expect(find.text('1 SMS line not matched yet'), findsOneWidget);
+      expect(find.text('(2,000)'), findsWidgets);
       expect(
         find.descendant(
           of: find.byKey(const Key('sms-balance-unexplained')),
@@ -473,8 +474,10 @@ void main() {
       await _pump(tester, _Ledger({'1020': const []}), balances: service);
 
       // Every account under the code, and a warning when it has gone quiet.
-      expect(find.textContaining('BK ****0042 · 6,000'), findsOneWidget);
-      expect(find.textContaining('Equity · 4,000'), findsOneWidget);
+      expect(find.text('BK ****0042'), findsOneWidget);
+      expect(find.text('6,000'), findsOneWidget);
+      expect(find.text('Equity'), findsOneWidget);
+      expect(find.text('4,000'), findsOneWidget);
       expect(find.byKey(const Key('sms-balance-stale')), findsOneWidget);
       expect(find.text('3000'), findsOneWidget);
 
@@ -515,12 +518,14 @@ void main() {
         balances: _FakeBalances(owner(twoAccounts: true)),
         chart: chart,
       );
-      expect(find.text('BK'), findsOneWidget);
-      expect(find.text('Equity'), findsNothing);
+      // The tab, and the chip of BK's own account row.
+      expect(find.text('BK'), findsNWidgets(2));
+      // Equity has no tab of its own: it is only a row of the Bank balance.
+      expect(find.text('Equity'), findsOneWidget);
       // Bank as a whole keeps its alert level.
       expect(find.byKey(const Key('sms-balance-alert-field')), findsOneWidget);
 
-      await tester.tap(find.text('BK'));
+      await tester.tap(find.text('BK').first); // the tab, not the row chip
       await _settle(tester);
 
       // Only BK's lines and SMS balance (6,000, not Bank's 10,000): its
@@ -535,7 +540,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('10,000'), findsNothing);
-      expect(find.textContaining('Equity · 4,000'), findsNothing);
+      expect(find.text('Equity'), findsNothing);
       expect(find.byKey(const Key('sms-balance-alert-field')), findsNothing);
     });
 

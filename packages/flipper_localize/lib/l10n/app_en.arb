@@ -18788,14 +18788,11 @@
     "booksSmsBalanceBank": "Bank says (SMS)",
     "booksSmsBalanceBooks": "Books says",
     "booksSmsBalanceDifference": "Difference",
-    "booksSmsBalancePending": "{count, plural, =1{1 SMS line not matched yet} other{{count} SMS lines not matched yet}}: {amount}",
+    "booksSmsBalancePending": "{count, plural, =1{1 SMS line not matched yet} other{{count} SMS lines not matched yet}}",
     "@booksSmsBalancePending": {
         "placeholders": {
             "count": {
                 "type": "int"
-            },
-            "amount": {
-                "type": "String"
             }
         }
     },
@@ -18832,6 +18829,26 @@
     },
     "booksSmsBalanceGapHint": "Some SMS seem to be missing. On the SMS Bridge phone, tap Find missed messages.",
     "booksSmsBalancePostAdjustment": "Post adjustment",
+    "booksSmsBalanceOutBy": "Out by {amount}",
+    "@booksSmsBalanceOutBy": {
+        "placeholders": {
+            "amount": {
+                "type": "String"
+            }
+        }
+    },
+    "booksSmsBalanceBalanced": "Balanced",
+    "booksSmsBalanceAccountsHeading": "Latest balance per account",
+    "booksSmsBalanceAdjustTitle": "Close the gap with an adjustment",
+    "booksSmsBalanceAdjustHint": "Moves Books by {amount} to close the unexplained difference. Pending SMS lines still need matching.",
+    "@booksSmsBalanceAdjustHint": {
+        "placeholders": {
+            "amount": {
+                "type": "String"
+            }
+        }
+    },
+    "booksSmsBalanceAlertTitle": "Low-balance alert",
     "booksSmsBalanceAlertLabel": "Email me when it drops below",
     "booksSmsBalanceAlertSaved": "Alert level saved",
     "booksSmsBalanceAlertFailed": "Could not save the alert level",

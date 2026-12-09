@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -11534,8 +11535,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count tickets ignorés car ils ne peuvent pas être supprimés (paiements partiels ou révisés)',
-      one:
-          '1 ticket ignoré car il ne peut pas être supprimé (paiements partiels ou révisé)',
+      one: '1 ticket ignoré car il ne peut pas être supprimé (paiements partiels ou révisé)',
     );
     return '$_temp0';
   }
@@ -15360,8 +15360,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count articles ont besoin d\'un prix d\'achat et de vente, ou d\'un lien vers l\'un de vos produits',
-      one:
-          '1 article a besoin d\'un prix d\'achat et de vente, ou d\'un lien vers l\'un de vos produits',
+      one: '1 article a besoin d\'un prix d\'achat et de vente, ou d\'un lien vers l\'un de vos produits',
     );
     return '$_temp0';
   }
@@ -20117,8 +20116,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count personnes lui rendent compte : elle approuvera leurs congés quel que soit le rôle choisi. Le rôle de responsable ajoute l\'effectif et la paie de tous.',
-      one:
-          '1 personne lui rend compte : elle approuvera ses congés quel que soit le rôle choisi. Le rôle de responsable ajoute l\'effectif et la paie de tous.',
+      one: '1 personne lui rend compte : elle approuvera ses congés quel que soit le rôle choisi. Le rôle de responsable ajoute l\'effectif et la paie de tous.',
     );
     return '$_temp0';
   }
@@ -24428,14 +24426,14 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get booksSmsBalanceDifference => 'Écart';
 
   @override
-  String booksSmsBalancePending(int count, String amount) {
+  String booksSmsBalancePending(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
       other: '$count lignes SMS pas encore rapprochées',
       one: '1 ligne SMS pas encore rapprochée',
     );
-    return '$_temp0 : $amount';
+    return '$_temp0';
   }
 
   @override
@@ -24464,6 +24462,28 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get booksSmsBalancePostAdjustment => 'Passer un ajustement';
+
+  @override
+  String booksSmsBalanceOutBy(String amount) {
+    return 'Écart de $amount';
+  }
+
+  @override
+  String get booksSmsBalanceBalanced => 'Équilibré';
+
+  @override
+  String get booksSmsBalanceAccountsHeading => 'Dernier solde par compte';
+
+  @override
+  String get booksSmsBalanceAdjustTitle => 'Combler l’écart avec un ajustement';
+
+  @override
+  String booksSmsBalanceAdjustHint(String amount) {
+    return 'Déplace Books de $amount pour combler l’écart inexpliqué. Les lignes SMS en attente restent à rapprocher.';
+  }
+
+  @override
+  String get booksSmsBalanceAlertTitle => 'Alerte de solde bas';
 
   @override
   String get booksSmsBalanceAlertLabel =>
@@ -29238,8 +29258,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count enregistrements seront définitivement supprimés de toutes les succursales, avec leurs écritures comptables. Cette action est irréversible.',
-      one:
-          '1 enregistrement sera définitivement supprimé de toutes les succursales, avec ses écritures comptables. Cette action est irréversible.',
+      one: '1 enregistrement sera définitivement supprimé de toutes les succursales, avec ses écritures comptables. Cette action est irréversible.',
     );
     return '$_temp0';
   }

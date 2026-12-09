@@ -36,7 +36,7 @@ class AccountingDesktopShell extends ConsumerWidget {
       ref.read(composerOpenProvider.notifier).state = false;
     }
 
-    return Scaffold(
+    final scaffold = Scaffold(
       backgroundColor: AccountingTokens.workspaceBg,
       body: Stack(
         children: [
@@ -88,6 +88,12 @@ class AccountingDesktopShell extends ConsumerWidget {
           if (composerOpen) JournalComposer(onClose: closeComposer),
         ],
       ),
+    );
+    return Theme(
+      data: Theme.of(
+        context,
+      ).copyWith(popupMenuTheme: AccountingTokens.popupMenuTheme),
+      child: scaffold,
     );
   }
 }

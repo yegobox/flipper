@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -11418,8 +11419,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Tiketi $count zisizoweza kufutwa zimerukwa (malipo ya sehemu au zimekaguliwa)',
-      one:
-          'Tiketi 1 isiyoweza kufutwa imerukwa (malipo ya sehemu au imekaguliwa)',
+      one: 'Tiketi 1 isiyoweza kufutwa imerukwa (malipo ya sehemu au imekaguliwa)',
     );
     return '$_temp0';
   }
@@ -15205,8 +15205,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Bidhaa $count zinahitaji bei ya kununua na ya kuuza, au kuunganishwa na mojawapo ya bidhaa zako',
-      one:
-          'Bidhaa 1 inahitaji bei ya kununua na ya kuuza, au kuunganishwa na mojawapo ya bidhaa zako',
+      one: 'Bidhaa 1 inahitaji bei ya kununua na ya kuuza, au kuunganishwa na mojawapo ya bidhaa zako',
     );
     return '$_temp0';
   }
@@ -19915,8 +19914,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Watu $count wanaripoti kwake, hivyo ataidhinisha likizo zao kwa jukumu lolote utakalochagua. Jukumu la meneja linaongeza orodha na mishahara ya wote.',
-      one:
-          'Mtu 1 anaripoti kwake, hivyo ataidhinisha likizo yake kwa jukumu lolote utakalochagua. Jukumu la meneja linaongeza orodha na mishahara ya wote.',
+      one: 'Mtu 1 anaripoti kwake, hivyo ataidhinisha likizo yake kwa jukumu lolote utakalochagua. Jukumu la meneja linaongeza orodha na mishahara ya wote.',
     );
     return '$_temp0';
   }
@@ -24177,14 +24175,14 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get booksSmsBalanceDifference => 'Tofauti';
 
   @override
-  String booksSmsBalancePending(int count, String amount) {
+  String booksSmsBalancePending(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
       other: 'Mistari $count ya SMS bado haijalinganishwa',
       one: 'Mstari 1 wa SMS bado haujalinganishwa',
     );
-    return '$_temp0: $amount';
+    return '$_temp0';
   }
 
   @override
@@ -24213,6 +24211,29 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get booksSmsBalancePostAdjustment => 'Weka marekebisho';
+
+  @override
+  String booksSmsBalanceOutBy(String amount) {
+    return 'Tofauti ya $amount';
+  }
+
+  @override
+  String get booksSmsBalanceBalanced => 'Zimelingana';
+
+  @override
+  String get booksSmsBalanceAccountsHeading =>
+      'Salio la hivi karibuni kwa kila akaunti';
+
+  @override
+  String get booksSmsBalanceAdjustTitle => 'Ziba pengo kwa marekebisho';
+
+  @override
+  String booksSmsBalanceAdjustHint(String amount) {
+    return 'Inahamisha Books kwa $amount ili kuziba tofauti isiyoelezeka. Mistari ya SMS inayosubiri bado inahitaji kulinganishwa.';
+  }
+
+  @override
+  String get booksSmsBalanceAlertTitle => 'Tahadhari ya salio dogo';
 
   @override
   String get booksSmsBalanceAlertLabel =>

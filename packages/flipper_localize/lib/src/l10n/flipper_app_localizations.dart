@@ -40014,8 +40014,8 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @booksSmsBalancePending.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 SMS line not matched yet} other{{count} SMS lines not matched yet}}: {amount}'**
-  String booksSmsBalancePending(int count, String amount);
+  /// **'{count, plural, =1{1 SMS line not matched yet} other{{count} SMS lines not matched yet}}'**
+  String booksSmsBalancePending(int count);
 
   /// No description provided for @booksSmsBalanceUnexplained.
   ///
@@ -40058,6 +40058,42 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'Post adjustment'**
   String get booksSmsBalancePostAdjustment;
+
+  /// No description provided for @booksSmsBalanceOutBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Out by {amount}'**
+  String booksSmsBalanceOutBy(String amount);
+
+  /// No description provided for @booksSmsBalanceBalanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Balanced'**
+  String get booksSmsBalanceBalanced;
+
+  /// No description provided for @booksSmsBalanceAccountsHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest balance per account'**
+  String get booksSmsBalanceAccountsHeading;
+
+  /// No description provided for @booksSmsBalanceAdjustTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Close the gap with an adjustment'**
+  String get booksSmsBalanceAdjustTitle;
+
+  /// No description provided for @booksSmsBalanceAdjustHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Moves Books by {amount} to close the unexplained difference. Pending SMS lines still need matching.'**
+  String booksSmsBalanceAdjustHint(String amount);
+
+  /// No description provided for @booksSmsBalanceAlertTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Low-balance alert'**
+  String get booksSmsBalanceAlertTitle;
 
   /// No description provided for @booksSmsBalanceAlertLabel.
   ///
