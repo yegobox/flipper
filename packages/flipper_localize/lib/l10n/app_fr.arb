@@ -6692,7 +6692,7 @@
     "booksSmsBalanceBalanced": "Équilibré",
     "booksSmsBalanceAccountsHeading": "Dernier solde par compte",
     "booksSmsBalanceAdjustTitle": "Combler l’écart avec un ajustement",
-    "booksSmsBalanceAdjustHint": "Déplace Books de {amount} pour qu’il corresponde à la banque.",
+    "booksSmsBalanceAdjustHint": "Déplace Books de {amount} pour combler l’écart inexpliqué. Les lignes SMS en attente restent à rapprocher.",
     "booksSmsBalanceAlertTitle": "Alerte de solde bas",
     "booksSmsBalanceAlertLabel": "M'avertir par e-mail lorsque le solde passe sous",
     "booksSmsBalanceAlertSaved": "Seuil d'alerte enregistré",

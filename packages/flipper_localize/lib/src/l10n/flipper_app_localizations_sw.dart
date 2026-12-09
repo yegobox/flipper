@@ -24229,7 +24229,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String booksSmsBalanceAdjustHint(String amount) {
-    return 'Inahamisha Books kwa $amount ili ilingane na benki.';
+    return 'Inahamisha Books kwa $amount ili kuziba tofauti isiyoelezeka. Mistari ya SMS inayosubiri bado inahitaji kulinganishwa.';
   }
 
   @override

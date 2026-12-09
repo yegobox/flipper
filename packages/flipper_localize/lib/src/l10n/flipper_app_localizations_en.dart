@@ -24095,7 +24095,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String booksSmsBalanceAdjustHint(String amount) {
-    return 'Moves Books by $amount so it matches the bank.';
+    return 'Moves Books by $amount to close the unexplained difference. Pending SMS lines still need matching.';
   }
 
   @override

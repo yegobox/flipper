@@ -24479,7 +24479,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String booksSmsBalanceAdjustHint(String amount) {
-    return 'Déplace Books de $amount pour qu’il corresponde à la banque.';
+    return 'Déplace Books de $amount pour combler l’écart inexpliqué. Les lignes SMS en attente restent à rapprocher.';
   }
 
   @override

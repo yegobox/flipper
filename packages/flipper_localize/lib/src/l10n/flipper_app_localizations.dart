@@ -40086,7 +40086,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @booksSmsBalanceAdjustHint.
   ///
   /// In en, this message translates to:
-  /// **'Moves Books by {amount} so it matches the bank.'**
+  /// **'Moves Books by {amount} to close the unexplained difference. Pending SMS lines still need matching.'**
   String booksSmsBalanceAdjustHint(String amount);
 
   /// No description provided for @booksSmsBalanceAlertTitle.

@@ -18840,7 +18840,7 @@
     "booksSmsBalanceBalanced": "Balanced",
     "booksSmsBalanceAccountsHeading": "Latest balance per account",
     "booksSmsBalanceAdjustTitle": "Close the gap with an adjustment",
-    "booksSmsBalanceAdjustHint": "Moves Books by {amount} so it matches the bank.",
+    "booksSmsBalanceAdjustHint": "Moves Books by {amount} to close the unexplained difference. Pending SMS lines still need matching.",
     "@booksSmsBalanceAdjustHint": {
         "placeholders": {
             "amount": {

@@ -8277,7 +8277,7 @@
   "booksSmsBalanceBalanced": "Birahuye",
   "booksSmsBalanceAccountsHeading": "Amafaranga aheruka kuri buri konti",
   "booksSmsBalanceAdjustTitle": "Gusiba icyuho ukoresheje ihinduka",
-  "booksSmsBalanceAdjustHint": "Ihindura Books ho {amount} kugira ngo ihure na banki.",
+  "booksSmsBalanceAdjustHint": "Ihindura Books ho {amount} kugira ngo ikureho ikinyuranyo kidasobanuwe. Imirongo ya SMS itegereje iracyakeneye guhuzwa.",
   "booksSmsBalanceAlertTitle": "Integuza y’amafaranga make",
   "booksSmsBalanceAlertLabel": "Nyoherereza imeyili niba agiye munsi ya",
   "booksSmsBalanceAlertSaved": "Urugero rwo kumenyeshwa rwabitswe",

@@ -24322,7 +24322,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String booksSmsBalanceAdjustHint(String amount) {
-    return 'Ihindura Books ho $amount kugira ngo ihure na banki.';
+    return 'Ihindura Books ho $amount kugira ngo ikureho ikinyuranyo kidasobanuwe. Imirongo ya SMS itegereje iracyakeneye guhuzwa.';
   }
 
   @override

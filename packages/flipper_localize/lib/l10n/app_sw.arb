@@ -8285,7 +8285,7 @@
   "booksSmsBalanceBalanced": "Zimelingana",
   "booksSmsBalanceAccountsHeading": "Salio la hivi karibuni kwa kila akaunti",
   "booksSmsBalanceAdjustTitle": "Ziba pengo kwa marekebisho",
-  "booksSmsBalanceAdjustHint": "Inahamisha Books kwa {amount} ili ilingane na benki.",
+  "booksSmsBalanceAdjustHint": "Inahamisha Books kwa {amount} ili kuziba tofauti isiyoelezeka. Mistari ya SMS inayosubiri bado inahitaji kulinganishwa.",
   "booksSmsBalanceAlertTitle": "Tahadhari ya salio dogo",
   "booksSmsBalanceAlertLabel": "Nitumie barua pepe likishuka chini ya",
   "booksSmsBalanceAlertSaved": "Kiwango cha tahadhari kimehifadhiwa",
