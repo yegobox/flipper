@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
 import 'package:flipper_models/sync/shared_store_observers.dart';
+import 'package:flipper_models/sync/sync_subscription_after_paint.dart';
 import 'package:ditto_live/ditto_live.dart' show QueryResult;
 import 'package:flipper_models/sync/utils/cart_line_doc_cache.dart';
 import 'package:flipper_models/sync/utils/kitchen_orders_store.dart';
@@ -266,10 +267,11 @@ mixin CapellaTransactionMixin implements TransactionInterface {
         "SELECT * FROM transactions WHERE branchId = :branchId",
         {'branchId': branchId},
       );
-      SharedSyncSubscriptions.register(
+      registerSyncSubscriptionAfterFirstPaint(
         ditto,
         preparedTx.dql,
         arguments: preparedTx.arguments,
+        label: 'transactionsStream',
       );
 
       // Build SQL WHERE clause conditions
@@ -767,20 +769,24 @@ mixin CapellaTransactionMixin implements TransactionInterface {
     }
 
     try {
-      final ditto = dittoService.dittoInstance;
+      final ditto = dittoHandle;
       if (ditto == null) {
         talker.error('Ditto not initialized: reviewQueueTransactionsStream');
         return Stream.value([]);
       }
 
+      // Peers' tickets need the branch subscription, but registering froze
+      // the Review Queue before its first frame (#1047); local rows do not
+      // need it, so it waits for the paint.
       final preparedTx = prepareDqlSyncSubscription(
         'SELECT * FROM transactions WHERE branchId = :branchId',
         {'branchId': branchId},
       );
-      SharedSyncSubscriptions.register(
+      registerSyncSubscriptionAfterFirstPaint(
         ditto,
         preparedTx.dql,
         arguments: preparedTx.arguments,
+        label: 'reviewQueueTransactionsStream',
       );
       ensureTransactionPaymentRecordsSyncSubscription(ditto);
 
@@ -1037,53 +1043,28 @@ mixin CapellaTransactionMixin implements TransactionInterface {
     }
 
     try {
-      final ditto = dittoService.dittoInstance;
+      final ditto = dittoHandle;
       if (ditto == null) {
         talker.error('Ditto not initialized:14');
         return [];
       }
 
-      Future<void> registerBroadTransactionsSubscription() async {
-        final prepared = capellaTransactionsSyncSubscription(
-          branchId: branchId,
-          attributedAgentUserId: attributedAgentUserId,
+      // Pulls remote rows on new devices (commission / refresh) and keeps
+      // peers' rows coming. A synchronous FFI call that can block the UI
+      // isolate for seconds, so it waits for the paint; the local query below
+      // does not need it. The fetchRemote re-reads wait for it instead.
+      final syncSubscription = capellaTransactionsSyncSubscription(
+        branchId: branchId,
+        attributedAgentUserId: attributedAgentUserId,
+      );
+      var subscriptionRegistered = Future<void>.value();
+      if (syncSubscription != null) {
+        subscriptionRegistered = registerSyncSubscriptionAfterFirstPaint(
+          ditto,
+          syncSubscription.dql,
+          arguments: syncSubscription.arguments,
+          label: 'transactions',
         );
-        if (prepared == null) return;
-        try {
-          SharedSyncSubscriptions.register(
-            ditto,
-            prepared.dql,
-            arguments: prepared.arguments,
-          );
-          talker.debug(
-            'transactions: registered broad sync subscription '
-            '(agent=${attributedAgentUserId != null && attributedAgentUserId.isNotEmpty}, '
-            'branch=${branchId != null && branchId.isNotEmpty})',
-          );
-        } catch (e, st) {
-          talker.warning(
-            'transactions: registerSubscription failed: $e\n'
-            '${describeDqlSyncSubscriptionAttempt(prepared.dql, prepared.arguments)}\n'
-            '$st',
-          );
-        }
-      }
-
-      if (fetchRemote) {
-        // Local-first query; pull remote rows on new devices (commission / refresh).
-        unawaited(registerBroadTransactionsSubscription());
-      } else {
-        final syncSubscription = capellaTransactionsSyncSubscription(
-          branchId: branchId,
-          attributedAgentUserId: attributedAgentUserId,
-        );
-        if (syncSubscription != null) {
-          SharedSyncSubscriptions.register(
-            ditto,
-            syncSubscription.dql,
-            arguments: syncSubscription.arguments,
-          );
-        }
       }
 
       // Build SQL WHERE clause conditions
@@ -1300,6 +1281,11 @@ mixin CapellaTransactionMixin implements TransactionInterface {
         attributedAgentUserId: attributedAgentUserId,
       );
       if (transactions.isEmpty && shouldWaitForRemote) {
+        // Replication starts only once the subscription is registered, which
+        // waits for the paint (up to 2 s with no frame, e.g. a minimized
+        // window). Time the re-reads from then, or they can all finish before
+        // any row is pulled and a cold commission summary comes back empty.
+        await subscriptionRegistered;
         talker.info(
           'transactions: empty on first fetch with fetchRemote — '
           'waiting for Ditto replication (600ms)',
@@ -3613,15 +3599,16 @@ mixin CapellaTransactionMixin implements TransactionInterface {
       kitchenOrdersBranchSubscriptionDql,
       {'branchId': branchId},
     );
-    SharedSyncSubscriptions.register(
+    registerSyncSubscriptionAfterFirstPaint(
       ditto,
       prepared.dql,
       arguments: prepared.arguments,
+      label: 'kitchenOrdersStream',
     );
   }
 
   dynamic _requireKitchenDitto(String caller) {
-    final ditto = dittoService.dittoInstance;
+    final ditto = dittoHandle;
     if (ditto == null) {
       talker.error('Ditto not initialized for $caller');
       throw StateError('Ditto not initialized for $caller');
@@ -3643,10 +3630,11 @@ mixin CapellaTransactionMixin implements TransactionInterface {
         'SELECT * FROM transactions WHERE branchId = :branchId',
         {'branchId': branchId},
       );
-      SharedSyncSubscriptions.register(
+      registerSyncSubscriptionAfterFirstPaint(
         ditto,
         preparedTx.dql,
         arguments: preparedTx.arguments,
+        label: 'kitchenOrdersStream',
       );
     } catch (e, s) {
       return Stream.error(e, s);
@@ -4477,11 +4465,15 @@ mixin CapellaTransactionMixin implements TransactionInterface {
             );
           }
 
+          // Both sync subscriptions wait for the POS to paint: each is a
+          // synchronous FFI call that can block the UI isolate for seconds,
+          // and the cart's local rows do not need them.
           final preparedPending = prepareDqlSyncSubscription(query, arguments);
-          SharedSyncSubscriptions.register(
+          registerSyncSubscriptionAfterFirstPaint(
             activeDitto,
             preparedPending.dql,
             arguments: preparedPending.arguments,
+            label: 'pendingTransaction',
           );
 
           // Device-scoped PENDING sync alone never pulls PARKED tickets minted
@@ -4492,21 +4484,12 @@ mixin CapellaTransactionMixin implements TransactionInterface {
             'SELECT * FROM transactions WHERE branchId = :branchId',
             {'branchId': branchId},
           );
-          try {
-            SharedSyncSubscriptions.register(
-              activeDitto,
-              preparedBranch.dql,
-              arguments: preparedBranch.arguments,
-            );
-            talker.debug(
-              'pendingTransaction: registered branch-wide transactions sync '
-              '(branch=$branchId) for cross-device parked/open tickets',
-            );
-          } catch (e, st) {
-            talker.warning(
-              'pendingTransaction: branch-wide transactions sync failed: $e\n$st',
-            );
-          }
+          registerSyncSubscriptionAfterFirstPaint(
+            activeDitto,
+            preparedBranch.dql,
+            arguments: preparedBranch.arguments,
+            label: 'pendingTransaction (branch-wide)',
+          );
 
           /// When the active cart row is completed (or otherwise leaves this
           /// query), Ditto delivers an empty [queryResult]. Ensure a new pending
