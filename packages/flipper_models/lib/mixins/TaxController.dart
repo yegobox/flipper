@@ -65,6 +65,29 @@ Future<Customer?> resolveCustomerForReceipt({
   }
 }
 
+/// The TIN to print for the buyer: the sale's own copy, else the saved
+/// customer's, else the cached box value. A sale whose copy is empty (customer
+/// linked without it, a training/non-purchase-code path) must still show the
+/// TIN of the customer picked, so the record is read before giving up.
+Future<String?> receiptCustomerTin(ITransaction transaction) async {
+  if (_nonEmptyCustomerField(transaction.customerTin)) {
+    return transaction.customerTin;
+  }
+  final customerId = transaction.customerId;
+  if (customerId != null && customerId.isNotEmpty) {
+    try {
+      final saved = await ProxyService.getStrategy(
+        Strategy.capella,
+      ).customerById(customerId);
+      final tin = saved?.custTin?.trim();
+      if (tin != null && tin.isNotEmpty) return tin;
+    } catch (e) {
+      talker.warning('Receipt TIN lookup failed for $customerId: $e');
+    }
+  }
+  return ProxyService.box.customerTin();
+}
+
 class TaxController<OBJ> {
   TaxController({this.object});
 
@@ -604,9 +627,7 @@ class TaxController<OBJ> {
     final customerPhone = (transaction.customerPhone?.isNotEmpty ?? false)
         ? transaction.customerPhone
         : ProxyService.box.currentSaleCustomerPhoneNumber();
-    final customerTin = (transaction.customerTin?.isNotEmpty ?? false)
-        ? transaction.customerTin
-        : ProxyService.box.customerTin();
+    final customerTin = await receiptCustomerTin(transaction);
     final timeFromServer =
         responses.data?.vsdcRcptPbctDate?.toCompactDateTime() ??
         receipt.timeReceivedFromserver!;
@@ -761,9 +782,7 @@ class TaxController<OBJ> {
     final customerPhone = (transaction.customerPhone?.isNotEmpty ?? false)
         ? transaction.customerPhone
         : ProxyService.box.currentSaleCustomerPhoneNumber();
-    final customerTin = (transaction.customerTin?.isNotEmpty ?? false)
-        ? transaction.customerTin
-        : ProxyService.box.customerTin();
+    final customerTin = await receiptCustomerTin(transaction);
     final whenCreated = transaction.lastPaymentDate ?? DateTime.now();
     final header = BranchDocumentSettingsService.current();
     final receiptTel = header.receiptPhoneOr(business.phoneNumber);

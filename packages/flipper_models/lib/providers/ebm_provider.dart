@@ -24,10 +24,15 @@ Future<Ebm?> _loadBranchEbm() async {
     branchId: branchId,
     fetchRemote: true,
   );
-  await ProxyService.box.writeBool(
-    key: 'vatEnabled',
-    value: ebm?.vatEnabled ?? false,
-  );
+  // No row (offline, a failed lookup) must not read as "VAT off": that flips
+  // the POS catalog to tax code D and a VAT shop prints D receipts. Keep the
+  // cached flag until a real row says otherwise.
+  if (ebm != null) {
+    await ProxyService.box.writeBool(
+      key: 'vatEnabled',
+      value: ebm.vatEnabled == true,
+    );
+  }
   if (ProxyService.box.getUserLoggingEnabled() ?? false) {
     await LogService().logException(
       "Logger ${ebm?.vatEnabled}",
@@ -79,13 +84,15 @@ final ebmOnProvider = FutureProvider<bool>((ref) async {
 /// This is used in non-widget contexts where providers can't be used
 /// Returns a Future that resolves to the VAT enabled status
 Future<bool> getVatEnabledFromEbm() async =>
-    (await tryVatEnabledFromEbm()) ?? false;
+    (await tryVatEnabledFromEbm()) ?? ProxyService.box.vatEnabled();
 
 /// [getVatEnabledFromEbm], but `null` when the EBM could not be read, so a
 /// caller can keep its old behaviour instead of assuming "no VAT".
 Future<bool?> tryVatEnabledFromEbm() async {
   try {
-    return (await _loadBranchEbm())?.vatEnabled ?? false;
+    // No row keeps the cached flag (see _loadBranchEbm), never "VAT off".
+    final ebm = await _loadBranchEbm();
+    return ebm == null ? ProxyService.box.vatEnabled() : ebm.vatEnabled == true;
   } catch (e) {
     return null;
   }
