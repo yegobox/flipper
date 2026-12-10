@@ -3,6 +3,7 @@ import 'package:flipper_services/proxy.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart' show FutureProvider;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:supabase_models/brick/models/ebm.model.dart';
+import 'package:supabase_models/brick/repository/storage.dart';
 
 part 'ebm_provider.g.dart';
 
@@ -25,6 +26,25 @@ bool cachedVatEnabledFor(String? branchId) {
       box.vatEnabled();
 }
 
+/// The only way to write the cached `vatEnabled` flag: it always goes with
+/// the branch it was read for, or [cachedVatEnabledFor] would hand one
+/// branch's flag to another after a branch switch.
+extension VatEnabledCache on LocalStorage {
+  /// Caches [value] as [branchId]'s `vatEnabled` flag. Pass `''` when the
+  /// branch is unknown: no branch matches it, so the flag reads as no VAT.
+  /// Both writes land in the box cache synchronously, so no reader sees the
+  /// flag paired with the wrong branch.
+  Future<void> cacheVatEnabled({
+    required String branchId,
+    required bool value,
+  }) async {
+    await Future.wait([
+      writeBool(key: 'vatEnabled', value: value),
+      writeString(key: vatEnabledBranchIdKey, value: branchId),
+    ]);
+  }
+}
+
 /// The current branch's EBM row, fetched remotely when possible so a device
 /// sees an EBM support enabled on the server. Also keeps the `vatEnabled`
 /// box key (read synchronously by the tax-code pickers) in step.
@@ -41,18 +61,11 @@ Future<Ebm?> _loadBranchEbm() async {
   // No row (offline, a failed lookup) must not read as "VAT off": that flips
   // the POS catalog to tax code D and a VAT shop prints D receipts. Keep the
   // cached flag until a real row says otherwise.
-  //
-  // The flag is one global key, so it is stored with the branch it was read
-  // for (see [cachedVatEnabledFor]). Both writes land in the box cache
-  // synchronously, so no reader sees the flag paired with the wrong branch.
   if (ebm != null) {
-    await Future.wait([
-      ProxyService.box.writeBool(
-        key: 'vatEnabled',
-        value: ebm.vatEnabled == true,
-      ),
-      ProxyService.box.writeString(key: vatEnabledBranchIdKey, value: branchId),
-    ]);
+    await ProxyService.box.cacheVatEnabled(
+      branchId: branchId,
+      value: ebm.vatEnabled == true,
+    );
   }
   if (ProxyService.box.getUserLoggingEnabled() ?? false) {
     await LogService().logException(

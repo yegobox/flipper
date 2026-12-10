@@ -5,6 +5,8 @@ import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/internet_probe.dart';
 import 'package:stacked/stacked.dart';
 import 'package:flipper_services/proxy.dart';
+import 'package:flipper_models/providers/ebm_provider.dart'
+    show VatEnabledCache;
 import 'package:flipper_web/core/local_mode/local_mode.dart';
 import 'package:http/http.dart' as http;
 
@@ -179,8 +181,8 @@ class StatusAppBarForWindowsAndWeb
       if (ebm != null) {
         // EBM on and VAT-registered differ for an EBM taxpayer without VAT.
         ebmOn = ebm.isEbmOn;
-        await ProxyService.box.writeBool(
-          key: 'vatEnabled',
+        await ProxyService.box.cacheVatEnabled(
+          branchId: branchId,
           value: ebm.vatEnabled == true,
         );
         // Probe the server this device actually signs against.

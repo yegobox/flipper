@@ -101,6 +101,12 @@ void main() {
         value: any(named: 'value'),
       ),
     ).thenAnswer((_) async {});
+    when(
+      () => env.mockBox.writeString(
+        key: any(named: 'key'),
+        value: any(named: 'value'),
+      ),
+    ).thenAnswer((_) async {});
   });
 
   tearDown(() => LocalMode.debugReset());
@@ -243,6 +249,74 @@ void main() {
 
     expect(loading, findsNothing);
     expect(find.byType(SupportSection), findsOneWidget);
+  });
+
+  // #1052: the cached VAT flag is trusted for a branch only when it was stored
+  // with that branch's id, so every write of it carries the id.
+  group('cached VAT flag', () {
+    testWidgets('load caches the row\'s flag with its branch', (tester) async {
+      clearInteractions(env.mockBox);
+      stubCachedTaxEnabled(false);
+      stubEbm(serverEbm(vatEnabled: true));
+
+      await pumpCard(tester);
+
+      verify(
+        () => env.mockBox.writeBool(key: 'vatEnabled', value: true),
+      ).called(1);
+      verify(
+        () => env.mockBox.writeString(key: vatEnabledBranchIdKey, value: '1'),
+      ).called(1);
+    });
+
+    testWidgets('save caches the flag with the branch it saved', (
+      tester,
+    ) async {
+      stubCachedTaxEnabled(false);
+      stubEbm(serverEbm(vatEnabled: true));
+      when(
+        () => env.mockDbSync.saveEbm(
+          branchId: any(named: 'branchId'),
+          severUrl: any(named: 'severUrl'),
+          bhFId: any(named: 'bhFId'),
+          vatEnabled: any(named: 'vatEnabled'),
+          tourismTaxEnabled: any(named: 'tourismTaxEnabled'),
+          mrc: any(named: 'mrc'),
+          dataConnectorUrl: any(named: 'dataConnectorUrl'),
+        ),
+      ).thenAnswer((_) async => true);
+
+      await pumpCard(tester);
+      clearInteractions(env.mockBox);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'WIS00253379'),
+        'WIS00253370',
+      );
+      await tester.pump();
+      final save = find.text('Save configuration');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      verify(
+        () => env.mockDbSync.saveEbm(
+          branchId: '1',
+          severUrl: any(named: 'severUrl'),
+          bhFId: any(named: 'bhFId'),
+          vatEnabled: true,
+          tourismTaxEnabled: any(named: 'tourismTaxEnabled'),
+          mrc: 'WIS00253370',
+          dataConnectorUrl: any(named: 'dataConnectorUrl'),
+        ),
+      ).called(1);
+      verify(
+        () => env.mockBox.writeBool(key: 'vatEnabled', value: true),
+      ).called(1);
+      verify(
+        () => env.mockBox.writeString(key: vatEnabledBranchIdKey, value: '1'),
+      ).called(1);
+    });
   });
 
   group('receipt header', () {

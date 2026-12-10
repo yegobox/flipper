@@ -145,6 +145,48 @@ void main() {
     });
   });
 
+  group('cacheVatEnabled', () {
+    test('writes the flag and the branch it belongs to', () async {
+      await box.cacheVatEnabled(branchId: 'b2', value: true);
+
+      verify(() => box.writeBool(key: 'vatEnabled', value: true)).called(1);
+      verify(
+        () => box.writeString(key: vatEnabledBranchIdKey, value: 'b2'),
+      ).called(1);
+    });
+
+    test('a flag cached under an unknown branch is no VAT', () async {
+      final store = <String, Object?>{};
+      when(
+        () => box.writeBool(
+          key: any(named: 'key'),
+          value: any(named: 'value'),
+        ),
+      ).thenAnswer((i) async {
+        store[i.namedArguments[#key] as String] = i.namedArguments[#value];
+      });
+      when(
+        () => box.writeString(
+          key: any(named: 'key'),
+          value: any(named: 'value'),
+        ),
+      ).thenAnswer((i) async {
+        store[i.namedArguments[#key] as String] = i.namedArguments[#value];
+      });
+      when(
+        () => box.vatEnabled(),
+      ).thenAnswer((_) => store['vatEnabled'] as bool? ?? false);
+      when(
+        () => box.readString(key: vatEnabledBranchIdKey),
+      ).thenAnswer((_) => store[vatEnabledBranchIdKey] as String?);
+
+      await box.cacheVatEnabled(branchId: '', value: true);
+
+      expect(box.vatEnabled(), isTrue);
+      expect(cachedVatEnabledFor('b1'), isFalse);
+    });
+  });
+
   group('a failed read', () {
     test('tryVatEnabledFromEbm reports unknown, not off', () async {
       ebmAnswers(() async => throw Exception('ditto unavailable'));
