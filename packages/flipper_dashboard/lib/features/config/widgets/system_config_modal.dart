@@ -199,8 +199,8 @@ class _SystemConfigModalCardState extends ConsumerState<SystemConfigModalCard> {
     _mrcController.text = (mrc == null || mrc.isEmpty) ? '' : mrc;
 
     if (ebm != null) {
-      await ProxyService.box.writeBool(
-        key: 'vatEnabled',
+      await ProxyService.box.cacheVatEnabled(
+        branchId: ebm.branchId,
         value: ebm.vatEnabled ?? false,
       );
     }
@@ -330,8 +330,9 @@ class _SystemConfigModalCardState extends ConsumerState<SystemConfigModalCard> {
 
     setState(() => _isSaving = true);
     try {
+      final branchId = ProxyService.box.getBranchId()!;
       final ok = await ProxyService.strategy.saveEbm(
-        branchId: ProxyService.box.getBranchId()!,
+        branchId: branchId,
         severUrl: trimmedServer,
         bhFId: bhf,
         vatEnabled: _vatEnabled,
@@ -354,19 +355,19 @@ class _SystemConfigModalCardState extends ConsumerState<SystemConfigModalCard> {
         ProxyService.box.writeString(key: 'dataConnectorUrl', value: dcBox),
         ProxyService.box.writeString(key: 'bhfId', value: bhf),
         ProxyService.box.writeString(key: 'mrc', value: mrc),
-        ProxyService.box.writeBool(key: 'vatEnabled', value: _vatEnabled),
+        ProxyService.box.cacheVatEnabled(
+          branchId: branchId,
+          value: _vatEnabled,
+        ),
       ]);
 
-      final branchId = ProxyService.box.getBranchId();
-      if (branchId != null) {
-        ref.refresh(outerVariantsProvider(branchId));
-        // The VAT regime decides which tax codes the POS lists too.
-        for (final catalog in posStockFilteredCatalogs(branchId)) {
-          ref.invalidate(catalog);
-        }
-        ref.invalidate(ebmVatEnabledProvider);
-        ref.invalidate(ebmOnProvider);
+      ref.refresh(outerVariantsProvider(branchId));
+      // The VAT regime decides which tax codes the POS lists too.
+      for (final catalog in posStockFilteredCatalogs(branchId)) {
+        ref.invalidate(catalog);
       }
+      ref.invalidate(ebmVatEnabledProvider);
+      ref.invalidate(ebmOnProvider);
 
       setState(() {
         _initialSnapshot = _snapshotFromControllers();

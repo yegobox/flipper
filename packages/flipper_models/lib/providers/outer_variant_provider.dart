@@ -275,6 +275,9 @@ class OuterVariants extends _$OuterVariants {
   /// filter aligned with [branchId] rather than the ambient current branch.
   Future<bool> _resolveBranchVatEnabled(String branchId) async {
     if (branchId.isEmpty) return false;
+    // No row or a failed lookup is "unknown", never "VAT off": reading it as
+    // off lists only tax code D items, and a VAT shop would sell D. The flag
+    // cached for this branch stands in; another branch's never does.
     try {
       var ebm = await ProxyService.strategy.ebm(
         branchId: branchId,
@@ -284,10 +287,12 @@ class OuterVariants extends _$OuterVariants {
         branchId: branchId,
         fetchRemote: true,
       );
-      return ebm?.vatEnabled ?? false;
+      return ebm == null
+          ? cachedVatEnabledFor(branchId)
+          : ebm.vatEnabled == true;
     } catch (e) {
       talker.warning('OuterVariants: VAT lookup failed for $branchId: $e');
-      return false;
+      return cachedVatEnabledFor(branchId);
     }
   }
 

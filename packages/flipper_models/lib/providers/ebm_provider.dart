@@ -3,12 +3,46 @@ import 'package:flipper_services/proxy.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart' show FutureProvider;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:supabase_models/brick/models/ebm.model.dart';
+import 'package:supabase_models/brick/repository/storage.dart';
 
 part 'ebm_provider.g.dart';
 
 /// Thrown by [_loadBranchEbm] when no branch is chosen yet.
 class _NoBranch implements Exception {
   const _NoBranch();
+}
+
+/// Box key holding the branch the cached `vatEnabled` flag was read for.
+const vatEnabledBranchIdKey = 'vatEnabledBranchId';
+
+/// The cached `vatEnabled` flag, as a stand-in for [branchId] when its EBM row
+/// cannot be read. The flag is one global key and a branch switch does not
+/// reset it, so it is trusted only when it was read for [branchId]; any other
+/// branch, or no record of one, is the old default: no VAT.
+bool cachedVatEnabledFor(String? branchId) {
+  final box = ProxyService.box;
+  return branchId != null &&
+      box.readString(key: vatEnabledBranchIdKey) == branchId &&
+      box.vatEnabled();
+}
+
+/// The only way to write the cached `vatEnabled` flag: it always goes with
+/// the branch it was read for, or [cachedVatEnabledFor] would hand one
+/// branch's flag to another after a branch switch.
+extension VatEnabledCache on LocalStorage {
+  /// Caches [value] as [branchId]'s `vatEnabled` flag. Pass `''` when the
+  /// branch is unknown: no branch matches it, so the flag reads as no VAT.
+  /// Both writes land in the box cache synchronously, so no reader sees the
+  /// flag paired with the wrong branch.
+  Future<void> cacheVatEnabled({
+    required String branchId,
+    required bool value,
+  }) async {
+    await Future.wait([
+      writeBool(key: 'vatEnabled', value: value),
+      writeString(key: vatEnabledBranchIdKey, value: branchId),
+    ]);
+  }
 }
 
 /// The current branch's EBM row, fetched remotely when possible so a device
@@ -24,10 +58,15 @@ Future<Ebm?> _loadBranchEbm() async {
     branchId: branchId,
     fetchRemote: true,
   );
-  await ProxyService.box.writeBool(
-    key: 'vatEnabled',
-    value: ebm?.vatEnabled ?? false,
-  );
+  // No row (offline, a failed lookup) must not read as "VAT off": that flips
+  // the POS catalog to tax code D and a VAT shop prints D receipts. Keep the
+  // cached flag until a real row says otherwise.
+  if (ebm != null) {
+    await ProxyService.box.cacheVatEnabled(
+      branchId: branchId,
+      value: ebm.vatEnabled == true,
+    );
+  }
   if (ProxyService.box.getUserLoggingEnabled() ?? false) {
     await LogService().logException(
       "Logger ${ebm?.vatEnabled}",
@@ -79,13 +118,18 @@ final ebmOnProvider = FutureProvider<bool>((ref) async {
 /// This is used in non-widget contexts where providers can't be used
 /// Returns a Future that resolves to the VAT enabled status
 Future<bool> getVatEnabledFromEbm() async =>
-    (await tryVatEnabledFromEbm()) ?? false;
+    (await tryVatEnabledFromEbm()) ??
+    cachedVatEnabledFor(ProxyService.box.getBranchId());
 
 /// [getVatEnabledFromEbm], but `null` when the EBM could not be read, so a
 /// caller can keep its old behaviour instead of assuming "no VAT".
 Future<bool?> tryVatEnabledFromEbm() async {
   try {
-    return (await _loadBranchEbm())?.vatEnabled ?? false;
+    // No row keeps this branch's cached flag (see [cachedVatEnabledFor]).
+    final ebm = await _loadBranchEbm();
+    return ebm == null
+        ? cachedVatEnabledFor(ProxyService.box.getBranchId())
+        : ebm.vatEnabled == true;
   } catch (e) {
     return null;
   }

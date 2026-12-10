@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
+import 'package:flipper_models/providers/ebm_provider.dart';
 import 'package:flipper_services/locator.dart';
 import 'package:flipper_services/status.dart';
 import 'package:flutter/material.dart';
@@ -53,6 +54,12 @@ void main() {
     when(() => box.getServerUrl()).thenAnswer((_) async => _taxUrl);
     when(
       () => box.writeBool(
+        key: any(named: 'key'),
+        value: any(named: 'value'),
+      ),
+    ).thenAnswer((_) async {});
+    when(
+      () => box.writeString(
         key: any(named: 'key'),
         value: any(named: 'value'),
       ),
@@ -252,8 +259,11 @@ void main() {
     await s.checkTaxServerStatus();
 
     expect(s.statusText.value, _downMsg);
-    // The box keeps VAT registration, not "EBM on".
+    // The box keeps VAT registration, not "EBM on", with its branch.
     verify(() => box.writeBool(key: 'vatEnabled', value: false)).called(1);
+    verify(
+      () => box.writeString(key: vatEnabledBranchIdKey, value: 'b1'),
+    ).called(1);
   });
 
   test('EBM switched off clears the banner without a probe', () async {
@@ -293,7 +303,77 @@ void main() {
         value: any(named: 'value'),
       ),
     );
+    verifyNever(
+      () => box.writeString(
+        key: vatEnabledBranchIdKey,
+        value: any(named: 'value'),
+      ),
+    );
   });
+
+  // #1052: the check wrote the flag without its branch. A switch to a VAT
+  // branch B left (B's "on", A) in the box, and back on A a failed lookup
+  // read that as A's flag: A's tax-D products vanished from the POS.
+  test(
+    'a branch switch never hands one branch\'s VAT flag to another',
+    () async {
+      final store = <String, Object?>{
+        'vatEnabled': false,
+        vatEnabledBranchIdKey: 'A',
+      };
+      Future<void> put(Invocation i) async =>
+          store[i.namedArguments[#key] as String] = i.namedArguments[#value];
+      when(
+        () => box.writeBool(
+          key: any(named: 'key'),
+          value: any(named: 'value'),
+        ),
+      ).thenAnswer(put);
+      when(
+        () => box.writeString(
+          key: any(named: 'key'),
+          value: any(named: 'value'),
+        ),
+      ).thenAnswer(put);
+      when(
+        () => box.vatEnabled(),
+      ).thenAnswer((_) => store['vatEnabled'] == true);
+      when(
+        () => box.readString(key: vatEnabledBranchIdKey),
+      ).thenAnswer((_) => store[vatEnabledBranchIdKey] as String?);
+
+      // On branch B, the periodic check reads B's row: VAT on.
+      when(() => box.getBranchId()).thenReturn('B');
+      ebmRow(
+        Ebm(
+          mrc: 'WIS00253379',
+          bhfId: '01',
+          tinNumber: 108754813,
+          dvcSrlNo: '1351571294',
+          taxServerUrl: _taxUrl,
+          businessId: 'biz',
+          branchId: 'B',
+          vatEnabled: true,
+        ),
+      );
+      answer(200);
+      await status().checkTaxServerStatus();
+      expect(store, {'vatEnabled': true, vatEnabledBranchIdKey: 'B'});
+
+      // Back on A, A's lookup fails: B's flag must not stand in for A.
+      when(() => box.getBranchId()).thenReturn('A');
+      when(
+        () => db.ebm(
+          branchId: any(named: 'branchId'),
+          fetchRemote: any(named: 'fetchRemote'),
+        ),
+      ).thenThrow(Exception('ditto unavailable'));
+
+      expect(cachedVatEnabledFor('A'), isFalse);
+      expect(await getVatEnabledFromEbm(), isFalse);
+      expect(cachedVatEnabledFor('B'), isTrue);
+    },
+  );
 
   test('without an injected client it makes and closes its own', () async {
     // Nothing listens on port 1, so this fails fast and offline.
