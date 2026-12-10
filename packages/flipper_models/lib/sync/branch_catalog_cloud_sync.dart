@@ -18,6 +18,11 @@ final Set<String> _branchSarSubscriptionKeys = {};
 /// Ditto cloud/P2P pull for delegated receipt jobs between POS stations.
 final Set<String> _branchDelegationSubscriptionKeys = {};
 
+/// Ditto cloud/P2P pull for customers. Customers are Ditto-only (the
+/// data-connector has no customers pipeline), so on a fresh device the list is
+/// empty until this subscription has replicated them.
+final Set<String> _branchCustomerSubscriptionKeys = {};
+
 /// Registers a branch-scoped counter subscription once per branch.
 /// Pulls fresh `counters` rows from Ditto mesh/cloud without pushing SQLite.
 Future<void> ensureBranchCounterCloudSubscription({
@@ -48,6 +53,42 @@ Future<void> ensureBranchCounterCloudSubscription({
     _branchCounterSubscriptionKeys.remove(key);
     debugPrint(
       'ensureBranchCounterCloudSubscription: failed $key: $e\n'
+      '${describeDqlSyncSubscriptionAttempt(sql, args)}\n'
+      '$st',
+    );
+  }
+}
+
+/// Registers the branch's customers subscription once per branch, at login
+/// instead of when the Customers screen first opens, so a second device has
+/// the list by the time someone looks. Same query as
+/// `customersStream` in `customer_mixin.dart`; [SharedSyncSubscriptions]
+/// de-duplicates, so the screen's own registration is a no-op afterwards.
+Future<void> ensureBranchCustomersCloudSubscription({
+  required Ditto ditto,
+  required String branchId,
+}) async {
+  if (branchId.isEmpty) return;
+
+  final key = 'customers|$branchId';
+  if (!_branchCustomerSubscriptionKeys.add(key)) {
+    return;
+  }
+
+  const sql = 'SELECT * FROM customers WHERE branchId = :branchId';
+  final args = <String, dynamic>{'branchId': branchId};
+
+  try {
+    final prepared = prepareDqlSyncSubscription(sql, args);
+    SharedSyncSubscriptions.register(
+      ditto,
+      prepared.dql,
+      arguments: prepared.arguments,
+    );
+  } catch (e, st) {
+    _branchCustomerSubscriptionKeys.remove(key);
+    debugPrint(
+      'ensureBranchCustomersCloudSubscription: failed $key: $e\n'
       '${describeDqlSyncSubscriptionAttempt(sql, args)}\n'
       '$st',
     );
@@ -173,8 +214,7 @@ Future<void> ensureBranchCatalogCloudSubscriptions({
   if (businessId != null && businessId.isNotEmpty) {
     entries.add((
       key: 'skus|$branchId|$businessId',
-      sql:
-          'SELECT * FROM skus WHERE branchId = :branchId AND businessId = :businessId',
+      sql: 'SELECT * FROM skus WHERE branchId = :branchId AND businessId = :businessId',
       args: {'branchId': branchId, 'businessId': businessId},
     ));
   }

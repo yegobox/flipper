@@ -10,16 +10,20 @@ class AddNewCustomerButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.isLoading = false,
+    this.width = double.infinity,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final bool isLoading;
 
+  /// Full width by default (phone column); desktop passes a bounded width.
+  final double width;
+
   @override
   Widget build(BuildContext context) {
     return FlipperButton(
-      width: double.infinity,
+      width: width,
       height: PosTokens.payButtonHeight,
       color: PosTokens.blue,
       text: isLoading ? context.flipperL10n.addCustomerOpening : label,

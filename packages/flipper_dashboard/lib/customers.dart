@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flipper_dashboard/customappbar.dart';
 import 'package:flipper_dashboard/pos_layout_breakpoints.dart';
 import 'package:flipper_dashboard/providers/customer_phone_provider.dart';
@@ -11,6 +13,7 @@ import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/providers/transactions_provider.dart';
 import 'package:flipper_models/view_models/mixins/riverpod_states.dart';
 import 'package:flipper_services/proxy.dart';
+import 'package:flipper_web/core/local_mode/local_mode.dart';
 import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
@@ -19,6 +22,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:flipper_routing/app.locator.dart';
 import 'package:stacked/stacked.dart';
 import 'package:stacked_services/stacked_services.dart';
+
 import 'add_customer.dart';
 
 class Customers extends StatefulHookConsumerWidget {
@@ -39,17 +43,36 @@ class CustomersState extends ConsumerState<Customers> {
   /// Desktop side panel (add / edit) — null when closed.
   _CustomerFormPanel? _formPanel;
 
-  static const double _desktopContentMaxWidth = 720;
+  static const double _desktopContentMaxWidth = 1200;
+  static const double _desktopAddButtonWidth = 240;
+
+  /// Customers are Ditto-only, so on a fresh device the local store answers
+  /// empty until replication delivers them. Until this window passes, an empty
+  /// list reads "Syncing" and not "No customers found".
+  static const Duration _syncGrace = Duration(seconds: 8);
+  Timer? _syncGraceTimer;
+  bool _syncGraceOver = false;
   static const double _desktopFormPanelWidth = 420;
 
   @override
   void initState() {
     super.initState();
     _searchController.text = ref.read(customerSearchStringProvider);
+    _syncGraceTimer = Timer(_syncGrace, () {
+      if (!mounted) return;
+      setState(() => _syncGraceOver = true);
+    });
   }
+
+  bool _isSyncingEmpty(List<Customer> allCustomers) =>
+      allCustomers.isEmpty &&
+      _searchController.text.isEmpty &&
+      !_syncGraceOver &&
+      !LocalMode.isOn;
 
   @override
   void dispose() {
+    _syncGraceTimer?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -107,24 +130,36 @@ class CustomersState extends ConsumerState<Customers> {
                       .read(customersProvider.notifier)
                       .filterCustomers(allCustomers, searchKeyword);
 
+                  final syncing = _isSyncingEmpty(allCustomers);
                   final listPane = Column(
                     children: [
-                      _buildSearchBar(isWide),
-                      _buildAddButton(
-                        context,
-                        model,
-                        customersRef,
-                        searchKeyword,
-                        transaction,
-                        isWide,
-                      ),
-                      _buildResultStats(filteredCustomers, isWide),
+                      if (isWide)
+                        _buildDesktopHeader(
+                          context,
+                          model,
+                          customersRef,
+                          searchKeyword,
+                          transaction,
+                        )
+                      else ...[
+                        _buildSearchBar(isWide),
+                        _buildAddButton(
+                          context,
+                          model,
+                          customersRef,
+                          searchKeyword,
+                          transaction,
+                          isWide,
+                        ),
+                      ],
+                      _buildResultStats(filteredCustomers, isWide, syncing),
                       Expanded(
                         child: _buildCustomerList(
                           model,
                           transaction,
                           filteredCustomers,
                           isWide,
+                          syncing,
                         ),
                       ),
                     ],
@@ -271,7 +306,11 @@ class CustomersState extends ConsumerState<Customers> {
     );
   }
 
-  Widget _buildResultStats(List<Customer> customers, bool isWide) {
+  Widget _buildResultStats(
+    List<Customer> customers,
+    bool isWide,
+    bool syncing,
+  ) {
     final horizontal = isWide ? 20.0 : 16.0;
     return Padding(
       padding: EdgeInsets.only(left: horizontal, right: horizontal, bottom: 8),
@@ -279,7 +318,9 @@ class CustomersState extends ConsumerState<Customers> {
         alignment: Alignment.centerLeft,
         child: customers.isEmpty
             ? Text(
-                context.flipperL10n.customersNoneFound,
+                syncing
+                    ? context.flipperL10n.startupSyncingData
+                    : context.flipperL10n.customersNoneFound,
                 style: const TextStyle(
                   fontSize: 14,
                   color: PosTokens.ink3,
@@ -298,48 +339,87 @@ class CustomersState extends ConsumerState<Customers> {
     final horizontal = isWide ? 20.0 : 16.0;
     return Padding(
       padding: EdgeInsets.fromLTRB(horizontal, 16, horizontal, 8),
-      child: TextField(
-        controller: _searchController,
-        style: const TextStyle(fontSize: 15, color: PosTokens.ink1),
-        decoration: InputDecoration(
-          hintText: context.flipperL10n.searchCustomersByNameOrPhone,
-          hintStyle: const TextStyle(color: PosTokens.ink4, fontSize: 15),
-          prefixIcon: const Icon(
-            Icons.search_rounded,
-            color: PosTokens.blue,
-            size: 22,
-          ),
-          filled: true,
-          fillColor: PosTokens.surface,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 14,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(PosTokens.radiusMd),
-            borderSide: const BorderSide(color: PosTokens.lineStrong),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(PosTokens.radiusMd),
-            borderSide: const BorderSide(color: PosTokens.blue, width: 1.5),
-          ),
-          suffixIcon: _searchController.text.isNotEmpty
-              ? IconButton(
-                  icon: const Icon(
-                    Icons.clear_rounded,
-                    color: PosTokens.ink3,
-                    size: 20,
+      child: _buildSearchField(),
+    );
+  }
+
+  /// Desktop: search and the add button share one row, so the button does not
+  /// stretch across the whole pane like on a phone.
+  Widget _buildDesktopHeader(
+    BuildContext context,
+    CoreViewModel model,
+    AsyncValue<List<Customer>> customersRef,
+    String searchKeyword,
+    ITransaction transaction,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(child: _buildSearchField()),
+          const SizedBox(width: 12),
+          AddNewCustomerButton(
+            width: _desktopAddButtonWidth,
+            label: _getButtonText(customersRef, searchKeyword),
+            isLoading: _openingCustomerForm,
+            onPressed: _openingCustomerForm
+                ? null
+                : () => _handleButtonPress(
+                    context,
+                    model,
+                    customersRef,
+                    searchKeyword,
+                    transaction,
                   ),
-                  tooltip: context.flipperL10n.clearSearch,
-                  onPressed: () {
-                    _searchController.clear();
-                    _onSearchChanged('');
-                  },
-                )
-              : null,
-        ),
-        onChanged: _onSearchChanged,
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _buildSearchField() {
+    return TextField(
+      controller: _searchController,
+      style: const TextStyle(fontSize: 15, color: PosTokens.ink1),
+      decoration: InputDecoration(
+        hintText: context.flipperL10n.searchCustomersByNameOrPhone,
+        hintStyle: const TextStyle(color: PosTokens.ink4, fontSize: 15),
+        prefixIcon: const Icon(
+          Icons.search_rounded,
+          color: PosTokens.blue,
+          size: 22,
+        ),
+        filled: true,
+        fillColor: PosTokens.surface,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(PosTokens.radiusMd),
+          borderSide: const BorderSide(color: PosTokens.lineStrong),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(PosTokens.radiusMd),
+          borderSide: const BorderSide(color: PosTokens.blue, width: 1.5),
+        ),
+        suffixIcon: _searchController.text.isNotEmpty
+            ? IconButton(
+                icon: const Icon(
+                  Icons.clear_rounded,
+                  color: PosTokens.ink3,
+                  size: 20,
+                ),
+                tooltip: context.flipperL10n.clearSearch,
+                onPressed: () {
+                  _searchController.clear();
+                  _onSearchChanged('');
+                },
+              )
+            : null,
+      ),
+      onChanged: _onSearchChanged,
     );
   }
 
@@ -348,9 +428,33 @@ class CustomersState extends ConsumerState<Customers> {
     ITransaction transaction,
     List<Customer> displayedCustomers,
     bool isWide,
+    bool syncing,
   ) {
     if (displayedCustomers.isEmpty) {
-      return _buildEmptyState(transaction, isWide);
+      return _buildEmptyState(transaction, isWide, syncing);
+    }
+
+    if (isWide) {
+      // Desktop: cards flow into as many columns as the pane fits, not one
+      // phone-width column.
+      return GridView.builder(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        physics: const AlwaysScrollableScrollPhysics(),
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 560,
+          mainAxisExtent: 120,
+          crossAxisSpacing: 12,
+        ),
+        itemCount: displayedCustomers.length,
+        itemBuilder: (context, index) {
+          return _buildCustomerCard(
+            displayedCustomers[index],
+            model,
+            transaction,
+            isWide,
+          );
+        },
+      );
     }
 
     return ListView.builder(
@@ -364,7 +468,7 @@ class CustomersState extends ConsumerState<Customers> {
     );
   }
 
-  Widget _buildEmptyState(ITransaction transaction, bool isWide) {
+  Widget _buildEmptyState(ITransaction transaction, bool isWide, bool syncing) {
     return Center(
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -372,10 +476,19 @@ class CustomersState extends ConsumerState<Customers> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.person_off_outlined, size: 64, color: PosTokens.ink4),
+            if (syncing)
+              const SizedBox(
+                width: 40,
+                height: 40,
+                child: CircularProgressIndicator(strokeWidth: 3),
+              )
+            else
+              Icon(Icons.person_off_outlined, size: 64, color: PosTokens.ink4),
             const SizedBox(height: 16),
             Text(
-              context.flipperL10n.customersNoneFound,
+              syncing
+                  ? context.flipperL10n.startupSyncingData
+                  : context.flipperL10n.customersNoneFound,
               style: const TextStyle(
                 color: PosTokens.ink1,
                 fontSize: 18,
@@ -383,29 +496,32 @@ class CustomersState extends ConsumerState<Customers> {
               ),
             ),
             const SizedBox(height: 8),
-            Text(
-              _searchController.text.isNotEmpty
-                  ? context.flipperL10n.customersTryDifferentSearch
-                  : context.flipperL10n.customersAddToGetStarted,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: PosTokens.ink3),
-            ),
+            if (!syncing)
+              Text(
+                _searchController.text.isNotEmpty
+                    ? context.flipperL10n.customersTryDifferentSearch
+                    : context.flipperL10n.customersAddToGetStarted,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: PosTokens.ink3),
+              ),
             const SizedBox(height: 24),
-            AddNewCustomerButton(
-              label: _searchController.text.isNotEmpty
-                  ? context.flipperL10n.customersAddAsNew(
-                      _searchController.text,
-                    )
-                  : context.flipperL10n.customersAddNew,
-              isLoading: _openingCustomerForm,
-              onPressed: _openingCustomerForm
-                  ? null
-                  : () => _openCustomerForm(
-                      context,
-                      transactionId: transaction.id,
-                      searchedKey: _searchController.text,
-                    ),
-            ),
+            // Desktop already has the add button in the header row.
+            if (!isWide)
+              AddNewCustomerButton(
+                label: _searchController.text.isNotEmpty
+                    ? context.flipperL10n.customersAddAsNew(
+                        _searchController.text,
+                      )
+                    : context.flipperL10n.customersAddNew,
+                isLoading: _openingCustomerForm,
+                onPressed: _openingCustomerForm
+                    ? null
+                    : () => _openCustomerForm(
+                        context,
+                        transactionId: transaction.id,
+                        searchedKey: _searchController.text,
+                      ),
+              ),
           ],
         ),
       ),
@@ -827,9 +943,8 @@ class CustomersState extends ConsumerState<Customers> {
         customerNameController.clear();
       }
 
-      await ProxyService.getStrategy(
-        Strategy.capella,
-      ).assignCustomerToTransaction(customer: customer, transaction: target);
+      await ProxyService.getStrategy(Strategy.capella)
+          .assignCustomerToTransaction(customer: customer, transaction: target);
 
       if (name.isNotEmpty) {
         await ProxyService.box.writeString(key: 'customerName', value: name);
@@ -896,9 +1011,8 @@ class CustomersState extends ConsumerState<Customers> {
 
     try {
       final oldCustomerId = target.customerId;
-      await ProxyService.getStrategy(
-        Strategy.capella,
-      ).removeCustomerFromTransaction(transaction: target);
+      await ProxyService.getStrategy(Strategy.capella)
+          .removeCustomerFromTransaction(transaction: target);
 
       await ProxyService.box.remove(key: 'customerName');
       await ProxyService.box.remove(key: 'currentSaleCustomerPhoneNumber');
