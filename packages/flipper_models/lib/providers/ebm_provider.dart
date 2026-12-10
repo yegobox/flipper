@@ -11,6 +11,20 @@ class _NoBranch implements Exception {
   const _NoBranch();
 }
 
+/// Box key holding the branch the cached `vatEnabled` flag was read for.
+const vatEnabledBranchIdKey = 'vatEnabledBranchId';
+
+/// The cached `vatEnabled` flag, as a stand-in for [branchId] when its EBM row
+/// cannot be read. The flag is one global key and a branch switch does not
+/// reset it, so it is trusted only when it was read for [branchId]; any other
+/// branch, or no record of one, is the old default: no VAT.
+bool cachedVatEnabledFor(String? branchId) {
+  final box = ProxyService.box;
+  return branchId != null &&
+      box.readString(key: vatEnabledBranchIdKey) == branchId &&
+      box.vatEnabled();
+}
+
 /// The current branch's EBM row, fetched remotely when possible so a device
 /// sees an EBM support enabled on the server. Also keeps the `vatEnabled`
 /// box key (read synchronously by the tax-code pickers) in step.
@@ -27,11 +41,18 @@ Future<Ebm?> _loadBranchEbm() async {
   // No row (offline, a failed lookup) must not read as "VAT off": that flips
   // the POS catalog to tax code D and a VAT shop prints D receipts. Keep the
   // cached flag until a real row says otherwise.
+  //
+  // The flag is one global key, so it is stored with the branch it was read
+  // for (see [cachedVatEnabledFor]). Both writes land in the box cache
+  // synchronously, so no reader sees the flag paired with the wrong branch.
   if (ebm != null) {
-    await ProxyService.box.writeBool(
-      key: 'vatEnabled',
-      value: ebm.vatEnabled == true,
-    );
+    await Future.wait([
+      ProxyService.box.writeBool(
+        key: 'vatEnabled',
+        value: ebm.vatEnabled == true,
+      ),
+      ProxyService.box.writeString(key: vatEnabledBranchIdKey, value: branchId),
+    ]);
   }
   if (ProxyService.box.getUserLoggingEnabled() ?? false) {
     await LogService().logException(
@@ -84,15 +105,18 @@ final ebmOnProvider = FutureProvider<bool>((ref) async {
 /// This is used in non-widget contexts where providers can't be used
 /// Returns a Future that resolves to the VAT enabled status
 Future<bool> getVatEnabledFromEbm() async =>
-    (await tryVatEnabledFromEbm()) ?? ProxyService.box.vatEnabled();
+    (await tryVatEnabledFromEbm()) ??
+    cachedVatEnabledFor(ProxyService.box.getBranchId());
 
 /// [getVatEnabledFromEbm], but `null` when the EBM could not be read, so a
 /// caller can keep its old behaviour instead of assuming "no VAT".
 Future<bool?> tryVatEnabledFromEbm() async {
   try {
-    // No row keeps the cached flag (see _loadBranchEbm), never "VAT off".
+    // No row keeps this branch's cached flag (see [cachedVatEnabledFor]).
     final ebm = await _loadBranchEbm();
-    return ebm == null ? ProxyService.box.vatEnabled() : ebm.vatEnabled == true;
+    return ebm == null
+        ? cachedVatEnabledFor(ProxyService.box.getBranchId())
+        : ebm.vatEnabled == true;
   } catch (e) {
     return null;
   }

@@ -136,6 +136,8 @@ class SharedPreferenceStorage implements LocalStorage {
     'branchIdString',
     'customerTin',
     'vatEnabled',
+    // The branch `vatEnabled` was read for (flipper_models ebm_provider).
+    'vatEnabledBranchId',
     'lastZReportDate',
     'receiptLogoBase64',
     'freshSignup',
