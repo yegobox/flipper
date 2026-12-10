@@ -65,6 +65,36 @@ Future<Customer?> resolveCustomerForReceipt({
   }
 }
 
+/// The buyer TIN to print: the in-memory sale's own copy, else the copy the
+/// store holds for the same sale, else the cached box value.
+///
+/// The sale in hand can be a stale object read before the customer was
+/// attached, while the stored sale already carries the TIN (a TS sale for a
+/// customer with a TIN printed a blank line). This reads the *sale's* TIN,
+/// never the customer record: a sale linked to a customer after signing keeps
+/// the TIN it was signed with (`LoanCustomerLinker`, includeTin: false). One
+/// local read, no subscription, and it gives up after two seconds so a busy
+/// Ditto never holds the receipt back.
+Future<String?> receiptCustomerTin(ITransaction transaction) async {
+  if (_nonEmptyCustomerField(transaction.customerTin)) {
+    return transaction.customerTin;
+  }
+  final branchId = transaction.branchId;
+  if (branchId != null && branchId.isNotEmpty) {
+    try {
+      final stored = await ProxyService.getStrategy(Strategy.capella)
+          .getTransaction(branchId: branchId, id: transaction.id)
+          .timeout(const Duration(seconds: 2));
+      if (_nonEmptyCustomerField(stored?.customerTin)) {
+        return stored!.customerTin;
+      }
+    } catch (e) {
+      talker.warning('Receipt TIN read failed for ${transaction.id}: $e');
+    }
+  }
+  return ProxyService.box.customerTin();
+}
+
 class TaxController<OBJ> {
   TaxController({this.object});
 
@@ -604,9 +634,7 @@ class TaxController<OBJ> {
     final customerPhone = (transaction.customerPhone?.isNotEmpty ?? false)
         ? transaction.customerPhone
         : ProxyService.box.currentSaleCustomerPhoneNumber();
-    final customerTin = (transaction.customerTin?.isNotEmpty ?? false)
-        ? transaction.customerTin
-        : ProxyService.box.customerTin();
+    final customerTin = await receiptCustomerTin(transaction);
     final timeFromServer =
         responses.data?.vsdcRcptPbctDate?.toCompactDateTime() ??
         receipt.timeReceivedFromserver!;
@@ -761,9 +789,7 @@ class TaxController<OBJ> {
     final customerPhone = (transaction.customerPhone?.isNotEmpty ?? false)
         ? transaction.customerPhone
         : ProxyService.box.currentSaleCustomerPhoneNumber();
-    final customerTin = (transaction.customerTin?.isNotEmpty ?? false)
-        ? transaction.customerTin
-        : ProxyService.box.customerTin();
+    final customerTin = await receiptCustomerTin(transaction);
     final whenCreated = transaction.lastPaymentDate ?? DateTime.now();
     final header = BranchDocumentSettingsService.current();
     final receiptTel = header.receiptPhoneOr(business.phoneNumber);
