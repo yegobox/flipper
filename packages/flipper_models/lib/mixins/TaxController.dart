@@ -65,8 +65,7 @@ Future<Customer?> resolveCustomerForReceipt({
   }
 }
 
-/// The buyer TIN to print: the in-memory sale's own copy, else the copy the
-/// store holds for the same sale, else the cached box value.
+/// The buyer TIN the store holds for [transaction]'s own sale, or null.
 ///
 /// The sale in hand can be a stale object read before the customer was
 /// attached, while the stored sale already carries the TIN (a TS sale for a
@@ -74,31 +73,57 @@ Future<Customer?> resolveCustomerForReceipt({
 /// never the customer record: a sale linked to a customer after signing keeps
 /// the TIN it was signed with (`LoanCustomerLinker`, includeTin: false). One
 /// local read, no subscription, and it gives up after two seconds so a busy
-/// Ditto never holds the receipt back.
-Future<String?> receiptCustomerTin(
-  ITransaction transaction, {
-  bool unsigned = false,
-}) async {
+/// Ditto never holds the sale back.
+Future<String?> storedSaleCustomerTin(ITransaction transaction) async {
+  final branchId = transaction.branchId;
+  if (branchId == null || branchId.isEmpty) return null;
+  try {
+    final stored = await ProxyService.getStrategy(Strategy.capella)
+        .getTransaction(branchId: branchId, id: transaction.id)
+        .timeout(const Duration(seconds: 2));
+    final tin = stored?.customerTin;
+    return _nonEmptyCustomerField(tin) ? tin : null;
+  } catch (e) {
+    talker.warning('Stored sale TIN read failed for ${transaction.id}: $e');
+    return null;
+  }
+}
+
+/// Before signing: a sale whose in-memory copy has no buyer TIN takes the TIN
+/// its stored copy holds ([storedSaleCustomerTin]).
+///
+/// RRA signs `transaction.customerTin` (`rraBuyerTinOf`), and the fiscal
+/// receipt prints that same field ([signedReceiptCustomerTin]), so the request
+/// and the receipt always carry one value. A failed or slow read leaves the
+/// sale as it was.
+Future<void> recoverSaleCustomerTinBeforeSigning(
+  ITransaction transaction,
+) async {
+  if (_nonEmptyCustomerField(transaction.customerTin)) return;
+  final stored = await storedSaleCustomerTin(transaction);
+  if (stored != null) transaction.customerTin = stored;
+}
+
+/// The buyer TIN a fiscal receipt prints: exactly the one the sale was signed
+/// with. A sale signed without a TIN prints none; nothing fills it in at print
+/// time.
+String? signedReceiptCustomerTin(ITransaction transaction) =>
+    _nonEmptyCustomerField(transaction.customerTin)
+    ? transaction.customerTin
+    : null;
+
+/// The buyer TIN a non-fiscal receipt prints. Nothing is signed, so: the
+/// in-memory sale's copy, else the stored sale's, else the TIN of the customer
+/// attached to the sale, else the cached box value. Each read gives up after
+/// two seconds.
+Future<String?> nonFiscalReceiptCustomerTin(ITransaction transaction) async {
   if (_nonEmptyCustomerField(transaction.customerTin)) {
     return transaction.customerTin;
   }
-  final branchId = transaction.branchId;
-  if (branchId != null && branchId.isNotEmpty) {
-    try {
-      final stored = await ProxyService.getStrategy(Strategy.capella)
-          .getTransaction(branchId: branchId, id: transaction.id)
-          .timeout(const Duration(seconds: 2));
-      if (_nonEmptyCustomerField(stored?.customerTin)) {
-        return stored!.customerTin;
-      }
-    } catch (e) {
-      talker.warning('Receipt TIN read failed for ${transaction.id}: $e');
-    }
-  }
-  // A training / proforma sale sends nothing to RRA, so there is no signed TIN
-  // to stay faithful to: print the TIN of the customer attached to the sale.
+  final stored = await storedSaleCustomerTin(transaction);
+  if (stored != null) return stored;
   final customerId = transaction.customerId;
-  if (unsigned && customerId != null && customerId.isNotEmpty) {
+  if (customerId != null && customerId.isNotEmpty) {
     try {
       final customer = (await Future.value(
         ProxyService.getStrategy(Strategy.capella).customers(id: customerId),
@@ -113,7 +138,10 @@ Future<String?> receiptCustomerTin(
 }
 
 class TaxController<OBJ> {
-  TaxController({this.object});
+  TaxController({this.object, Print? printer}) : _printer = printer ?? Print();
+
+  /// Lays out and presents receipts; tests pass a fake.
+  final Print _printer;
 
   OBJ? object;
 
@@ -482,6 +510,9 @@ class TaxController<OBJ> {
       }
 
       if (!skiGenerateRRAReceiptSignature) {
+        // A stale in-memory sale can lack the buyer TIN its stored copy
+        // holds. Take it before signing, so RRA signs the TIN that prints.
+        await recoverSaleCustomerTinBeforeSigning(transaction);
         final enableTransactionDelegation = ProxyService.box.readBool(
           key: 'enableTransactionDelegation',
         );
@@ -651,10 +682,8 @@ class TaxController<OBJ> {
     final customerPhone = (transaction.customerPhone?.isNotEmpty ?? false)
         ? transaction.customerPhone
         : ProxyService.box.currentSaleCustomerPhoneNumber();
-    final customerTin = await receiptCustomerTin(
-      transaction,
-      unsigned: receiptType == 'TS' || receiptType == 'PS',
-    );
+    // Exactly the TIN RRA signed (see recoverSaleCustomerTinBeforeSigning).
+    final customerTin = signedReceiptCustomerTin(transaction);
     final timeFromServer =
         responses.data?.vsdcRcptPbctDate?.toCompactDateTime() ??
         receipt.timeReceivedFromserver!;
@@ -671,7 +700,7 @@ class TaxController<OBJ> {
     final receiptTel = header.receiptPhoneOr(business?.phoneNumber);
     final receiptEmail = header.receiptEmailOr(business?.email);
 
-    await Print().print(
+    await _printer.print(
       vatEnabled: ebm.vatEnabled ?? false,
       taxTT: totalTT,
       totalTaxTT: calculateTotalTax(totalTT, taxConfigTaxTT!),
@@ -809,10 +838,7 @@ class TaxController<OBJ> {
     final customerPhone = (transaction.customerPhone?.isNotEmpty ?? false)
         ? transaction.customerPhone
         : ProxyService.box.currentSaleCustomerPhoneNumber();
-    final customerTin = await receiptCustomerTin(
-      transaction,
-      unsigned: true, // non-fiscal: never sent to RRA
-    );
+    final customerTin = await nonFiscalReceiptCustomerTin(transaction);
     final whenCreated = transaction.lastPaymentDate ?? DateTime.now();
     final header = BranchDocumentSettingsService.current();
     final receiptTel = header.receiptPhoneOr(business.phoneNumber);
@@ -823,7 +849,7 @@ class TaxController<OBJ> {
     );
 
     Uint8List? bytes;
-    await Print().print(
+    await _printer.print(
       vatEnabled: false,
       taxTT: 0,
       totalTaxTT: 0,
