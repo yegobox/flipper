@@ -77,7 +77,7 @@ Future<Customer?> resolveCustomerForReceipt({
 /// Ditto never holds the receipt back.
 Future<String?> receiptCustomerTin(
   ITransaction transaction, {
-  String? receiptType,
+  bool unsigned = false,
 }) async {
   if (_nonEmptyCustomerField(transaction.customerTin)) {
     return transaction.customerTin;
@@ -98,14 +98,11 @@ Future<String?> receiptCustomerTin(
   // A training / proforma sale sends nothing to RRA, so there is no signed TIN
   // to stay faithful to: print the TIN of the customer attached to the sale.
   final customerId = transaction.customerId;
-  if ((receiptType == 'TS' || receiptType == 'PS') &&
-      customerId != null &&
-      customerId.isNotEmpty) {
+  if (unsigned && customerId != null && customerId.isNotEmpty) {
     try {
-      final customer = (await ProxyService.getStrategy(Strategy.capella)
-              .customers(id: customerId)
-              .timeout(const Duration(seconds: 2)))
-          .firstOrNull;
+      final customer = (await Future.value(
+        ProxyService.getStrategy(Strategy.capella).customers(id: customerId),
+      ).timeout(const Duration(seconds: 2))).firstOrNull;
       if (_nonEmptyCustomerField(customer?.custTin)) return customer!.custTin;
     } catch (e) {
       talker.warning('Receipt customer TIN read failed for $customerId: $e');
@@ -656,7 +653,7 @@ class TaxController<OBJ> {
         : ProxyService.box.currentSaleCustomerPhoneNumber();
     final customerTin = await receiptCustomerTin(
       transaction,
-      receiptType: receiptType,
+      unsigned: receiptType == 'TS' || receiptType == 'PS',
     );
     final timeFromServer =
         responses.data?.vsdcRcptPbctDate?.toCompactDateTime() ??
@@ -814,7 +811,7 @@ class TaxController<OBJ> {
         : ProxyService.box.currentSaleCustomerPhoneNumber();
     final customerTin = await receiptCustomerTin(
       transaction,
-      receiptType: receiptType,
+      unsigned: true, // non-fiscal: never sent to RRA
     );
     final whenCreated = transaction.lastPaymentDate ?? DateTime.now();
     final header = BranchDocumentSettingsService.current();
