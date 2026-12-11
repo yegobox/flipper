@@ -3,6 +3,7 @@ import 'package:flipper_web/features/module_launcher/all_apps_catalog.dart';
 import 'package:flipper_web/features/module_launcher/all_apps_sheet.dart';
 import 'package:flipper_web/features/module_launcher/app_launcher_host.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
@@ -82,5 +83,23 @@ void main() {
 
     expect(hostOpened, 1);
     expect(find.text('POS'), findsNothing);
+  });
+
+  testWidgets('on desktop it is the app switcher, and 2 opens POS', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await _pumpRouter(tester);
+
+    await tester.tap(find.text('open launcher'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose your app'), findsOneWidget);
+    expect(find.text('Books'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+    await tester.pumpAndSettle();
+    expect(find.text('POS page'), findsOneWidget);
   });
 }

@@ -1,6 +1,7 @@
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/core/utils/error_logging.dart';
 import 'package:flipper_web/features/login/signin_styles.dart';
+import 'package:flipper_web/features/module_launcher/app_launcher_tour.dart';
 import 'package:flipper_web/features/business_selection/selected_business_restore.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
 import 'package:flipper_web/modules/accounting/shell/desktop/accounting_desktop_shell.dart';
@@ -53,13 +54,15 @@ class _AccountingBootstrappedShell extends ConsumerWidget {
     ref.watch(accountingJournalReplicationProvider);
     ref.watch(accountingAutoPosterProvider);
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth >= SITokens.desktopBreakpoint) {
-          return const AccountingDesktopShell();
-        }
-        return const AccountingMobileShell();
-      },
+    return AppLauncherTour(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= SITokens.desktopBreakpoint) {
+            return const AccountingDesktopShell();
+          }
+          return const AccountingMobileShell();
+        },
+      ),
     );
   }
 }

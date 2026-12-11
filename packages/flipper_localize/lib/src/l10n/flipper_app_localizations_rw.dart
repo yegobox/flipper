@@ -26314,6 +26314,19 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get webAppsSell => 'Kugurisha';
 
   @override
+  String get launcherTourTitle => 'Switch apps here';
+
+  @override
+  String get launcherTourBody =>
+      'Tap this button any time to move between Books and POS. Your sales and accounts stay in step.';
+
+  @override
+  String get launcherTourShowMe => 'Show me';
+
+  @override
+  String get launcherTourSkip => 'Skip';
+
+  @override
   String get webAppsEverything => 'Ibintu byose by\'ubucuruzi bwawe';
 
   @override
@@ -26444,6 +26457,14 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   @override
   String get webBillingAwaitingSettlement =>
       'Hari ubwishyu buri mu nzira. Niba wabwemeje kuri telefone yawe, birafunguka Mobile Money ikimara kubwemeza.';
+
+  @override
+  String get webBillingBannerEnded =>
+      'Your subscription has ended. You can keep working, but please renew.';
+
+  @override
+  String get webBillingBannerNeedsPlan =>
+      'Choose a plan to support your account. You can keep using Flipper in the meantime.';
 
   @override
   String get webBillingRenewNow => 'Ongera ufate ifatabuguzi';
