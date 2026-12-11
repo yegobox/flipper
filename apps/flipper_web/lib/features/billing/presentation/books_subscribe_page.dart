@@ -19,7 +19,7 @@ import 'package:url_launcher/url_launcher.dart';
 /// app computes them, and the row written is the row the phone reads — so a
 /// business subscribed here is subscribed everywhere.
 ///
-/// Reached from [BooksPaywallPanel], and again by the tab Dodo redirects back
+/// Reached from [BooksBillingBanner], and again by the tab Dodo redirects back
 /// to after a card checkout (`/subscribe?planId=…`), which resumes polling
 /// instead of asking the customer to pay twice.
 class BooksSubscribePage extends ConsumerStatefulWidget {

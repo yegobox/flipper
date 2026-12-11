@@ -1,10 +1,10 @@
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/features/billing/application/books_billing_providers.dart';
+import 'package:flipper_web/features/billing/data/books_entitlement.dart';
 import 'package:flipper_web/features/billing/data/books_return_url.dart';
 import 'package:flipper_web/features/billing/presentation/books_billing_gate.dart';
 import 'package:flipper_web/features/business_selection/business_branch_selector.dart';
 import 'package:flipper_web/features/business_selection/selected_business_restore.dart';
-import 'package:flipper_web/services/auth_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,29 +17,17 @@ import '../helpers/fake_books_plan_repository.dart';
 const _child = Text('BOOKS CONTENT', key: Key('books-content'));
 const _subscribeStub = Text('SUBSCRIBE PAGE', key: Key('subscribe-stub'));
 const _loginStub = Text('LOGIN PAGE', key: Key('login-stub'));
-
-/// Implements rather than extends: the real constructor reaches for
-/// `Supabase.instance`, which tests never initialise.
-class _FakeAuthService implements AuthService {
-  int signOuts = 0;
-
-  @override
-  Future<void> signOut() async => signOuts++;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+const _banner = Key('books-billing-banner');
 
 Future<ProviderContainer> _pumpGate(
   WidgetTester tester, {
   required FakeBooksPlanRepository repo,
   int businessTypeId = 1,
   bool isDefault = false,
-  AuthService? auth,
+  Widget child = _child,
 }) async {
   final container = ProviderContainer(
     overrides: [
-      if (auth != null) authServiceProvider.overrideWithValue(auth),
       booksPlanRepositoryProvider.overrideWithValue(repo),
       booksPaymentRailsProvider.overrideWithValue(FakeBooksPaymentRails()),
       // The real restore reads SharedPreferences and the profile; the gate
@@ -58,7 +46,7 @@ Future<ProviderContainer> _pumpGate(
     routes: [
       GoRoute(
         path: '/accounting',
-        builder: (_, __) => const BooksBillingGate(child: _child),
+        builder: (_, __) => BooksBillingGate(child: child),
       ),
       GoRoute(path: '/subscribe', builder: (_, __) => _subscribeStub),
       GoRoute(
@@ -93,26 +81,28 @@ Future<ProviderContainer> _pumpGate(
 
 void main() {
   group('BooksBillingGate', () {
-    testWidgets('a paid business sees Books', (tester) async {
+    testWidgets('a paid business sees Books and no banner', (tester) async {
       await _pumpGate(
         tester,
         repo: FakeBooksPlanRepository(plans: {'biz-1': paidPlan()}),
       );
 
       expect(find.byKey(const Key('books-content')), findsOneWidget);
-      expect(find.byKey(const Key('books-paywall-panel')), findsNothing);
+      expect(find.byKey(_banner), findsNothing);
     });
 
-    testWidgets('a fresh signup with no plan is locked', (tester) async {
+    testWidgets('a fresh signup with no plan keeps Books, with a notice', (
+      tester,
+    ) async {
       await _pumpGate(tester, repo: FakeBooksPlanRepository());
 
-      expect(find.byKey(const Key('books-content')), findsNothing);
-      expect(find.byKey(const Key('books-paywall-panel')), findsOneWidget);
-      expect(find.text('Flipper Books needs a subscription'), findsOneWidget);
+      expect(find.byKey(const Key('books-content')), findsOneWidget);
+      expect(find.byKey(_banner), findsOneWidget);
+      expect(find.textContaining('Choose a plan to support'), findsOneWidget);
       expect(find.text('Choose a plan'), findsOneWidget);
     });
 
-    testWidgets('an expired plan reads as lapsed, with a renew action', (
+    testWidgets('an expired plan keeps Books, with a renew notice', (
       tester,
     ) async {
       await _pumpGate(
@@ -126,11 +116,14 @@ void main() {
         ),
       );
 
-      expect(find.text('Your subscription has ended'), findsOneWidget);
+      expect(find.byKey(const Key('books-content')), findsOneWidget);
+      expect(find.textContaining('subscription has ended'), findsOneWidget);
       expect(find.text('Renew now'), findsOneWidget);
     });
 
-    testWidgets('a charge in flight says so on the lock', (tester) async {
+    testWidgets('a charge in flight says so and offers no pay button', (
+      tester,
+    ) async {
       await _pumpGate(
         tester,
         repo: FakeBooksPlanRepository(
@@ -138,62 +131,79 @@ void main() {
         ),
       );
 
-      expect(find.byKey(const Key('books-paywall-panel')), findsOneWidget);
+      expect(find.byKey(const Key('books-content')), findsOneWidget);
       expect(find.textContaining('already on its way'), findsOneWidget);
+      expect(
+        find.byKey(const Key('books-billing-banner-action')),
+        findsNothing,
+      );
     });
 
-    testWidgets('the lock leads to the paywall', (tester) async {
+    testWidgets('on a phone the notice wraps instead of overflowing', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: FlipperLocalizationDelegates.delegates,
+          supportedLocales: FlipperLocalizationDelegates.supportedLocales,
+          home: const Scaffold(
+            body: BooksBillingBanner(
+              access: BooksAccessState(status: BooksAccessStatus.expired),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byKey(_banner)).width, lessThanOrEqualTo(390));
+    });
+
+    testWidgets('the banner leads to the paywall', (tester) async {
       await _pumpGate(tester, repo: FakeBooksPlanRepository());
 
-      await tester.tap(find.byKey(const Key('books-paywall-subscribe')));
+      await tester.tap(find.byKey(const Key('books-billing-banner-action')));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('subscribe-stub')), findsOneWidget);
     });
 
-    testWidgets('the lock can sign the user out', (tester) async {
-      final auth = _FakeAuthService();
-      await _pumpGate(tester, repo: FakeBooksPlanRepository(), auth: auth);
-
-      await tester.tap(find.byKey(const Key('books-paywall-sign-out')));
-      await tester.pumpAndSettle();
-      expect(find.text('Sign out?'), findsOneWidget);
-
-      await tester.tap(find.widgetWithText(FilledButton, 'Sign Out'));
-      await tester.pumpAndSettle();
-
-      expect(auth.signOuts, 1);
-      expect(find.byKey(const Key('login-stub')), findsOneWidget);
-    });
-
-    testWidgets('cancelling sign-out keeps the session and the lock', (
-      tester,
-    ) async {
-      final auth = _FakeAuthService();
-      await _pumpGate(tester, repo: FakeBooksPlanRepository(), auth: auth);
-
-      await tester.tap(find.byKey(const Key('books-paywall-sign-out')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
-      await tester.pumpAndSettle();
-
-      expect(auth.signOuts, 0);
-      expect(find.byKey(const Key('books-paywall-panel')), findsOneWidget);
-    });
-
-    testWidgets('a payment settled elsewhere unlocks the open tab', (
+    testWidgets('a payment settled elsewhere clears the banner', (
       tester,
     ) async {
       final repo = FakeBooksPlanRepository(plans: {'biz-1': unpaidPlan()});
       await _pumpGate(tester, repo: repo);
-      expect(find.byKey(const Key('books-paywall-panel')), findsOneWidget);
+      expect(find.byKey(_banner), findsOneWidget);
 
       // data-connector settles the row; Supabase realtime delivers it.
       repo.emit('biz-1', paidPlan());
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('books-content')), findsOneWidget);
-      expect(find.byKey(const Key('books-paywall-panel')), findsNothing);
+      expect(find.byKey(_banner), findsNothing);
+    });
+
+    testWidgets('the page under the banner is never rebuilt from scratch', (
+      tester,
+    ) async {
+      final repo = FakeBooksPlanRepository(plans: {'biz-1': unpaidPlan()});
+      var mounts = 0;
+      await _pumpGate(
+        tester,
+        repo: repo,
+        child: _MountCounter(onMount: () => mounts++),
+      );
+      expect(find.byKey(_banner), findsOneWidget);
+
+      repo.emit('biz-1', paidPlan());
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(_banner), findsNothing);
+      expect(find.text('COUNTED'), findsOneWidget);
+      expect(mounts, 1);
     });
 
     testWidgets('a default Individual business is waived', (tester) async {
@@ -214,7 +224,7 @@ void main() {
       );
 
       expect(find.byKey(const Key('books-content')), findsOneWidget);
-      expect(find.byKey(const Key('books-paywall-panel')), findsNothing);
+      expect(find.byKey(_banner), findsNothing);
     });
   });
 
@@ -246,4 +256,24 @@ void main() {
       expect(url, '/tmp/test.html#/subscribe?planId=plan-1&rail=card');
     });
   });
+}
+
+class _MountCounter extends StatefulWidget {
+  const _MountCounter({required this.onMount});
+
+  final VoidCallback onMount;
+
+  @override
+  State<_MountCounter> createState() => _MountCounterState();
+}
+
+class _MountCounterState extends State<_MountCounter> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onMount();
+  }
+
+  @override
+  Widget build(BuildContext context) => const Text('COUNTED');
 }

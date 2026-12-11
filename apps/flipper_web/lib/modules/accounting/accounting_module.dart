@@ -2,6 +2,7 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/core/utils/error_logging.dart';
 import 'package:flipper_web/features/login/signin_styles.dart';
 import 'package:flipper_web/features/business_selection/selected_business_restore.dart';
+import 'package:flipper_web/features/module_launcher/app_launcher_tour.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
 import 'package:flipper_web/modules/accounting/shell/desktop/accounting_desktop_shell.dart';
 import 'package:flipper_web/modules/accounting/shell/mobile/accounting_mobile_shell.dart';
@@ -31,7 +32,9 @@ class AccountingModuleScreen extends ConsumerWidget {
       },
       // Bootstrap + Ditto observers only after restore — avoids tearing down
       // FFI callbacks while replication is still notifying (macOS crash).
-      data: (_) => const _AccountingBootstrappedShell(),
+      // The first-visit launcher tour is web only; in the native app it is a
+      // plain pass-through.
+      data: (_) => const AppLauncherTour(child: _AccountingBootstrappedShell()),
     );
   }
 }
