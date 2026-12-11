@@ -2,7 +2,6 @@ import 'package:flipper_dashboard/utils/ebm_receipt_gate.dart';
 import 'package:flipper_dashboard/widgets/purchase_code_dialog.dart';
 // ignore_for_file: unused_result
 
-import 'dart:async';
 import 'dart:developer';
 import 'package:flipper_localize/flipper_localize.dart';
 
@@ -620,18 +619,17 @@ class PaymentsState extends ConsumerState<Payments> {
         await branchRequiresPurchaseCode();
     if (!mounted) return;
     if (askPurchaseCode) {
-      // Not awaited, as before: the flow below runs while the dialog is up.
-      unawaited(
-        PurchaseCodeDialog.show(
-          context,
-          onSubmit: (code) async {
-            log("received purchase code: $code");
-            await handleReceiptGeneration(code);
-          },
-          // Still sign, without the customer information: the standard for a
-          // receipt with no customer attached.
-          onSkip: () => handleReceiptGeneration(),
-        ),
+      // Awaited: the page leaves once, after Submit or Cancel has signed and
+      // closed the dialog, never from under it (#1056).
+      await PurchaseCodeDialog.show(
+        context,
+        onSubmit: (code) async {
+          log("received purchase code: $code");
+          await handleReceiptGeneration(code);
+        },
+        // Still sign, without the customer information: the standard for a
+        // receipt with no customer attached.
+        onSkip: () => handleReceiptGeneration(),
       );
     } else {
       await handleReceiptGeneration();

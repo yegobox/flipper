@@ -199,6 +199,8 @@ class _TestPaymentsState extends PaymentsState {
     signed.add(purchaseCode);
     if (realSigning) return super.handleReceiptGeneration(purchaseCode);
     await signing?.future;
+    // Signed: closes the purchase-code dialog, as the real one does.
+    if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
   }
 }
 
@@ -505,36 +507,43 @@ void main() {
       ).thenAnswer((_) async => _sale('txn-pay'));
     });
 
-    Future<_TestPaymentsState> pay(WidgetTester tester) async {
+    /// Starts Confirm Payment. The returned future ends when the page has
+    /// left (or would have).
+    Future<(_TestPaymentsState, Future<void>)> pay(WidgetTester tester) async {
       registerFallbackValue(_sale('fallback'));
       await tester.pumpWidget(app(_TestPayments(_sale('txn-pay'))));
       final state = tester.state<_TestPaymentsState>(
         find.byType(_TestPayments),
       );
       state.paymentType = 'CASH';
-      await state.confirmPayment(
+      final paid = state.confirmPayment(
         model: _FakeModel(),
         isIncome: true,
         transactionType: 'sale',
         categoryId: 'cat-1',
       );
       await tester.pumpAndSettle();
-      return state;
+      return (state, paid);
     }
+
+    _MockRouterService router() =>
+        locator<RouterService>() as _MockRouterService;
 
     testWidgets('a branch that needs no code signs at once, without one', (
       tester,
     ) async {
       branchRequiresCode(false);
-      final state = await pay(tester);
+      final (state, paid) = await pay(tester);
+      await paid;
 
       expect(_dialog, findsNothing);
       expect(state.signed, [null]);
+      verify(() => router().back()).called(1);
     });
 
     testWidgets('Submit signs once with the code', (tester) async {
       branchRequiresCode(true);
-      final state = await pay(tester);
+      final (state, _) = await pay(tester);
       expect(_dialog, findsOneWidget);
       expect(state.signed, isEmpty);
 
@@ -558,7 +567,7 @@ void main() {
       (tester) async {
         branchRequiresCode(true);
         when(() => box.customerName()).thenThrow(Exception('RRA said no'));
-        final state = await pay(tester);
+        final (state, _) = await pay(tester);
         state.realSigning = true;
 
         await tester.enterText(_field, '123456');
@@ -580,7 +589,7 @@ void main() {
 
     testWidgets('Cancel signs once, without the code', (tester) async {
       branchRequiresCode(true);
-      final state = await pay(tester);
+      final (state, _) = await pay(tester);
 
       state.signing = Completer<void>();
       await tester.tap(_cancel);
@@ -592,6 +601,42 @@ void main() {
 
       expect(state.signed, [null]);
     });
+
+    // #1056: the page used to leave at once, under the open dialog.
+    for (final submit in [true, false]) {
+      testWidgets('leaves the page once, after '
+          '${submit ? 'Submit' : 'Cancel'} has signed', (tester) async {
+        branchRequiresCode(true);
+        final (state, paid) = await pay(tester);
+        var left = false;
+        unawaited(paid.then((_) => left = true));
+
+        expect(_dialog, findsOneWidget);
+        verifyNever(() => router().back());
+
+        state.signing = Completer<void>();
+        if (submit) {
+          await tester.enterText(_field, '123456');
+          await tester.pump();
+          await tester.tap(_submit);
+        } else {
+          await tester.tap(_cancel);
+        }
+        await tester.pump();
+        // Still signing: the page stays, under the dialog.
+        expect(_dialog, findsOneWidget);
+        verifyNever(() => router().back());
+        expect(left, isFalse);
+
+        state.signing!.complete();
+        await tester.pumpAndSettle();
+
+        expect(_dialog, findsNothing);
+        expect(left, isTrue);
+        expect(state.signed, [submit ? '123456' : null]);
+        verify(() => router().back()).called(1);
+      });
+    }
   });
 
   group('Payment confirmation', () {
