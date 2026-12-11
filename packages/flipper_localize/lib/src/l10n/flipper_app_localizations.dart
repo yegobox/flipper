@@ -43701,11 +43701,11 @@ abstract class FlipperAppLocalizations {
   /// **'One subscription covers this business on the web, the phone and the desktop app. Pay once and Flipper opens everywhere you use it.'**
   String get webBillingNeedsBody;
 
-  /// No description provided for @webBillingAwaitingSettlement.
+  /// No description provided for @webBillingBannerSettling.
   ///
   /// In en, this message translates to:
-  /// **'A payment is already on its way. If you approved it on your phone, this unlocks as soon as Mobile Money confirms it.'**
-  String get webBillingAwaitingSettlement;
+  /// **'A payment is on its way. This notice clears as soon as Mobile Money confirms it.'**
+  String get webBillingBannerSettling;
 
   /// No description provided for @webBillingBannerEnded.
   ///

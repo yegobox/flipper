@@ -93,7 +93,7 @@ class BooksBillingBanner extends StatelessWidget {
             FluentIcons.info_20_regular,
           );
     final message = settling
-        ? l10n.webBillingAwaitingSettlement
+        ? l10n.webBillingBannerSettling
         : lapsed
         ? l10n.webBillingBannerEnded
         : l10n.webBillingBannerNeedsPlan;
@@ -128,18 +128,18 @@ class BooksBillingBanner extends StatelessWidget {
                 ),
               ],
             ),
-            if (!settling)
-              TextButton(
-                key: const Key('books-billing-banner-action'),
-                onPressed: () => context.go('/subscribe'),
-                // Actions are brand blue; the tint and icon carry the state.
-                style: TextButton.styleFrom(
-                  foregroundColor: PaymentTokens.blue,
-                ),
-                child: Text(
-                  lapsed ? l10n.webBillingRenewNow : l10n.webBillingChoosePlan,
-                ),
+            // Shown while a payment settles too: a declined or timed-out
+            // Mobile Money prompt leaves the plan pending, and this button is
+            // the web's only way back to /subscribe to try again.
+            TextButton(
+              key: const Key('books-billing-banner-action'),
+              onPressed: () => context.go('/subscribe'),
+              // Actions are brand blue; the tint and icon carry the state.
+              style: TextButton.styleFrom(foregroundColor: PaymentTokens.blue),
+              child: Text(
+                lapsed ? l10n.webBillingRenewNow : l10n.webBillingChoosePlan,
               ),
+            ),
           ],
         ),
       ),

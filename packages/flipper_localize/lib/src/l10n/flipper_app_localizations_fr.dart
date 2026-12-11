@@ -26617,8 +26617,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       'Un seul abonnement couvre cette entreprise sur le web, le téléphone et l\'application de bureau. Payez une fois et Flipper s\'ouvre partout où vous l\'utilisez.';
 
   @override
-  String get webBillingAwaitingSettlement =>
-      'Un paiement est déjà en cours. Si vous l\'avez approuvé sur votre téléphone, l\'accès se débloque dès que Mobile Money le confirme.';
+  String get webBillingBannerSettling =>
+      'Un paiement est en cours. Ce message disparaît dès que Mobile Money le confirme.';
 
   @override
   String get webBillingBannerEnded =>

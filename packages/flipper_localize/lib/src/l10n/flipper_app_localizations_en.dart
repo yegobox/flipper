@@ -26208,8 +26208,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       'One subscription covers this business on the web, the phone and the desktop app. Pay once and Flipper opens everywhere you use it.';
 
   @override
-  String get webBillingAwaitingSettlement =>
-      'A payment is already on its way. If you approved it on your phone, this unlocks as soon as Mobile Money confirms it.';
+  String get webBillingBannerSettling =>
+      'A payment is on its way. This notice clears as soon as Mobile Money confirms it.';
 
   @override
   String get webBillingBannerEnded =>
