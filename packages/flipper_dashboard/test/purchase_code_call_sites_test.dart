@@ -10,6 +10,8 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/helperModels/RwApiResponse.dart';
+import 'package:flipper_models/mixins/TaxController.dart';
 import 'package:flipper_models/providers/transactions_provider.dart';
 import 'package:flipper_models/view_models/mixins/_transaction.dart';
 import 'package:flipper_models/view_models/mixins/riverpod_states.dart';
@@ -212,8 +214,14 @@ class _TestConfirmation extends PaymentConfirmation {
 class _TestConfirmationState extends PaymentConfirmationState {
   final signed = <({String? code, FilterType type, bool closeDialog})>[];
 
-  /// Runs the real signing, which fails in tests at the first box read.
+  /// Runs the real signing, which fails in tests at the first box read
+  /// unless [tax] answers for RRA.
   bool realSigning = false;
+  _RecordingTax? tax;
+
+  @override
+  TaxController<ITransaction> taxControllerFor(ITransaction transaction) =>
+      tax ?? super.taxControllerFor(transaction);
 
   @override
   Widget build(BuildContext context) => const SizedBox.shrink();
@@ -237,6 +245,36 @@ class _TestConfirmationState extends PaymentConfirmationState {
       );
     }
     if (closeDialog && mounted) Navigator.of(context).pop();
+  }
+}
+
+/// Stands in for RRA: records what `handleReceipt` was asked to sign.
+class _RecordingTax extends Fake implements TaxController<ITransaction> {
+  final signed = <({String? code, FilterType type})>[];
+
+  @override
+  Future<ReceiptHandleResult> handleReceipt({
+    bool skiGenerateRRAReceiptSignature = false,
+    String? purchaseCode,
+    void Function()? onSuccess,
+    required FilterType filterType,
+    bool persistReceiptTransactionFields = true,
+    bool skipPresentation = false,
+    bool deferPresentation = false,
+    bool signOnly = false,
+    bool presentationOnly = false,
+    RwApiResponse? signedResponse,
+    List<TransactionItem>? transactionItems,
+    Receipt? presentationReceiptForPdf,
+    Customer? customer,
+  }) async {
+    signed.add((code: purchaseCode, type: filterType));
+    return (
+      response: RwApiResponse(resultCd: '000', resultMsg: 'Signed'),
+      bytes: null,
+      presentationReceipt: null,
+      deferredPersist: null,
+    );
   }
 }
 
@@ -583,13 +621,12 @@ void main() {
       ]);
     });
 
-    // Pins only the dialog's hand-off: the typed code reaches
-    // handleReceiptGeneration, which is stubbed here. The real one does not
-    // pass it on to TaxController.handleReceipt yet (#1055, as on main).
-    testWidgets('Submit queues the SMS and hands the code to '
-        'handleReceiptGeneration once', (tester) async {
+    testWidgets('Submit queues the SMS and signs once with the typed code '
+        '(#1055)', (tester) async {
       branchRequiresCode(true);
       final (state, shown) = await confirm(tester, _sale('txn-conf-code'));
+      final tax = state.tax = _RecordingTax();
+      state.realSigning = true;
       expect(_dialog, findsOneWidget);
 
       await tester.enterText(_field, '123456');
@@ -602,12 +639,16 @@ void main() {
       expect(state.signed, [
         (code: '123456', type: FilterType.NS, closeDialog: true),
       ]);
+      // The code reaches RRA's signing, not only handleReceiptGeneration.
+      expect(tax.signed, [(code: '123456', type: FilterType.NS)]);
       expect(_dialog, findsNothing);
     });
 
     testWidgets('Cancel signs once, without the code', (tester) async {
       branchRequiresCode(true);
       final (state, shown) = await confirm(tester, _sale('txn-conf-skip'));
+      final tax = state.tax = _RecordingTax();
+      state.realSigning = true;
 
       await tester.tap(_cancel);
       await tester.pumpAndSettle();
@@ -616,6 +657,8 @@ void main() {
       expect(state.signed, [
         (code: null, type: FilterType.NS, closeDialog: true),
       ]);
+      // No code at all: RWTax never falls back to the box for a sale.
+      expect(tax.signed, [(code: null, type: FilterType.NS)]);
       expect(DigitalReceiptService.isQueuedForSms('txn-conf-skip'), isFalse);
       expect(_dialog, findsNothing);
     });
