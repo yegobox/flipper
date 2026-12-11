@@ -2293,6 +2293,9 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
   }) async {
     if (transaction.customerTin != null &&
         transaction.customerTin!.isNotEmpty) {
+      // Read now: the bloc stops processing when signing settles, even if
+      // this dialog (or the cart) is gone by then (#1057).
+      final processing = ref.read(isProcessingProvider.notifier);
       final result = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
@@ -2312,7 +2315,7 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
               sendDigitalReceiptFuture: sendDigitalReceiptFuture,
               customer: customer,
               creditTenderAmount: creditTenderAmount,
-            ),
+            )..onSettled = processing.stopProcessing,
             child: FormBlocListener<PurchaseCodeFormBloc, String, String>(
               onSubmitting: (context, state) {
                 ref.read(isProcessingProvider.notifier).toggleProcessing();

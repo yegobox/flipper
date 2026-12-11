@@ -19,10 +19,10 @@ import 'package:flutter/material.dart';
 /// A caller whose work runs elsewhere (a form bloc) passes [busy] and
 /// [errorText] from its own state instead.
 ///
-/// While [onSubmit] or [onSkip] runs, both buttons are disabled and the back
-/// button and barrier do nothing, so a sale is never signed twice and never
-/// left signing behind a closed dialog. Each ends the busy state when it
-/// returns or throws.
+/// While [onSubmit] or [onSkip] runs, or while [busy], both buttons are
+/// disabled and the back button and barrier do nothing, so a sale is never
+/// signed twice and never left signing behind a closed dialog. [onSubmit] and
+/// [onSkip] each end the busy state when they return or throw.
 class PurchaseCodeDialog extends StatefulWidget {
   const PurchaseCodeDialog({
     super.key,
@@ -31,7 +31,6 @@ class PurchaseCodeDialog extends StatefulWidget {
     this.onChanged,
     this.busy = false,
     this.errorText,
-    this.cancelWhileBusy = false,
   });
 
   final Future<void> Function(String code)? onSubmit;
@@ -43,9 +42,6 @@ class PurchaseCodeDialog extends StatefulWidget {
 
   /// The caller's error, shown under the field.
   final String? errorText;
-
-  /// Cancel stays enabled while [busy].
-  final bool cancelWhileBusy;
 
   static Future<String?> show(
     BuildContext context, {
@@ -128,9 +124,9 @@ class _PurchaseCodeDialogState extends State<PurchaseCodeDialog> {
     );
     final busy = _busy || widget.busy;
     final canSubmit = _code.text.trim().isNotEmpty && !busy;
-    final canCancel = !_busy && (!widget.busy || widget.cancelWhileBusy);
+    final canCancel = !busy;
     return PopScope(
-      canPop: !_busy,
+      canPop: !busy,
       child: Dialog(
         backgroundColor: PosTokens.surface,
         surfaceTintColor: Colors.transparent,
@@ -255,7 +251,9 @@ class _PurchaseCodeDialogState extends State<PurchaseCodeDialog> {
 ///
 /// Typing goes to the bloc's field and Submit calls the bloc's `submit()`.
 /// The bloc's state drives the spinner and the error under the field. Cancel
-/// calls [onCancel] at any time, also while the sale is signing.
+/// calls [onCancel]. While the sale is signing, Cancel, back and the barrier
+/// do nothing: closing would close the bloc under a sale that still signs and
+/// completes (#1057).
 class SalePurchaseCodeDialog extends StatelessWidget {
   const SalePurchaseCodeDialog({super.key, required this.onCancel});
 
@@ -273,7 +271,6 @@ class SalePurchaseCodeDialog extends StatelessWidget {
                   state is FormBlocFailure || state is FormBlocSubmissionFailed;
               return PurchaseCodeDialog(
                 busy: state is FormBlocSubmitting,
-                cancelWhileBusy: true,
                 errorText: failed ? field.error?.toString() : null,
                 onChanged: bloc.purchaseCode.changeValue,
                 onSubmit: (_) async => bloc.submit(),

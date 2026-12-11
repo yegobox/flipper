@@ -134,8 +134,8 @@ class _CartHostState extends ConsumerState<_CartHost>
 }
 
 /// Answers like `finalizePayment`: on RRA success it completes the sale
-/// (calls onComplete) and the bloc emits success; else it emits failure with
-/// RRA's message on the field.
+/// (calls onComplete); else it returns RRA's error. A throwing [answer] is a
+/// signing that failed. The bloc's own `onSubmitting` does the rest.
 class _RraBloc extends PurchaseCodeFormBloc {
   _RraBloc({
     required this.answer,
@@ -156,16 +156,32 @@ class _RraBloc extends PurchaseCodeFormBloc {
   final List<String> codes;
 
   @override
-  void onSubmitting() async {
-    codes.add(purchaseCode.value);
-    final error = await answer(purchaseCode.value);
-    if (error == null) {
-      onComplete();
-      emitSuccess();
-    } else {
-      purchaseCode.addFieldError(error);
-      emitFailure();
-    }
+  Future<RwApiResponse> finalizePayment({
+    String? purchaseCode,
+    required String paymentType,
+    required ITransaction transaction,
+    String? categoryId,
+    required String transactionType,
+    required double amount,
+    required BuildContext context,
+    required GlobalKey<FormState> formKey,
+    required TextEditingController customerNameController,
+    required Function onComplete,
+    required TextEditingController countryCodeController,
+    void Function()? onSuccess,
+    required double discount,
+    List<TransactionItem>? preloadedLineItemsForCollectPayment,
+    bool skipTransactionPersist = false,
+    bool deferPersistTaxReceiptFields = false,
+    bool sendDigitalReceipt = false,
+    Customer? customer,
+    double creditTenderAmount = 0.0,
+  }) async {
+    codes.add(purchaseCode!);
+    final error = await answer(purchaseCode);
+    if (error != null) return RwApiResponse(resultCd: '910', resultMsg: error);
+    onComplete();
+    return RwApiResponse(resultCd: '000', resultMsg: 'Signed');
   }
 }
 
@@ -475,6 +491,79 @@ void main() {
       await tester.pumpAndSettle();
       expect(await result, isFalse);
     });
+
+    // #1057: Cancel during signing closed the bloc while the sale kept
+    // signing, so isProcessing never stopped.
+    testWidgets('while signing, Cancel and back do nothing; the sale settles '
+        'and frees the till', (tester) async {
+      final rra = Completer<String?>();
+      final result = await ask(
+        tester,
+        _sale('txn-cart-busy'),
+        rra: (_) => rra.future,
+      );
+
+      await tester.enterText(_field, '123456');
+      await tester.pump();
+      await tester.tap(_submit);
+      await tester.pump();
+      expect(container.read(isProcessingProvider), isTrue);
+
+      expect(tester.widget<OutlinedButton>(_cancel).onPressed, isNull);
+      await tester.tap(_cancel, warnIfMissed: false);
+      await tester.binding.handlePopRoute();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pump();
+      expect(_dialog, findsOneWidget);
+      expect(container.read(isProcessingProvider), isTrue);
+
+      rra.complete(null);
+      await tester.pumpAndSettle();
+
+      expect(await result, isTrue);
+      expect(completed, 1);
+      expect(container.read(isProcessingProvider), isFalse);
+      expect(_dialog, findsNothing);
+    });
+
+    for (final outcome in ['signed', 'rejected', 'failed']) {
+      testWidgets('processing stops when signing settles ($outcome) after '
+          'the dialog is gone', (tester) async {
+        final rra = Completer<String?>();
+        final result = await ask(
+          tester,
+          _sale('txn-cart-gone-$outcome'),
+          rra: (_) => rra.future,
+        );
+
+        await tester.enterText(_field, '123456');
+        await tester.pump();
+        await tester.tap(_submit);
+        await tester.pump();
+        expect(container.read(isProcessingProvider), isTrue);
+
+        // Something else closes the dialog (and the bloc) mid-sign.
+        Navigator.of(tester.element(_dialog)).pop(false);
+        await tester.pumpAndSettle();
+        expect(await result, isFalse);
+        expect(_dialog, findsNothing);
+        expect(container.read(isProcessingProvider), isTrue);
+
+        switch (outcome) {
+          case 'signed':
+            rra.complete(null);
+          case 'rejected':
+            rra.complete('Invalid purchase code');
+          default:
+            rra.completeError(Exception('VSDC offline'));
+        }
+        await tester.pumpAndSettle();
+
+        expect(container.read(isProcessingProvider), isFalse);
+        expect(completed, outcome == 'signed' ? 1 : 0);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('a sale without a TIN never asks', (tester) async {
       final result = await ask(
