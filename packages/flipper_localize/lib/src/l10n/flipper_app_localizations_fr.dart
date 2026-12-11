@@ -26475,6 +26475,19 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get webAppsSell => 'Vendre';
 
   @override
+  String get launcherTourTitle => 'Changez d\'application ici';
+
+  @override
+  String get launcherTourBody =>
+      'Appuyez sur ce bouton à tout moment pour passer de Books à POS. Vos ventes et vos comptes restent synchronisés.';
+
+  @override
+  String get launcherTourShowMe => 'Montrez-moi';
+
+  @override
+  String get launcherTourSkip => 'Passer';
+
+  @override
   String get webAppsEverything => 'Tout votre commerce';
 
   @override
@@ -26606,6 +26619,14 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   @override
   String get webBillingAwaitingSettlement =>
       'Un paiement est déjà en cours. Si vous l\'avez approuvé sur votre téléphone, l\'accès se débloque dès que Mobile Money le confirme.';
+
+  @override
+  String get webBillingBannerEnded =>
+      'Votre abonnement est terminé. Vous pouvez continuer à travailler, mais pensez à le renouveler.';
+
+  @override
+  String get webBillingBannerNeedsPlan =>
+      'Choisissez un forfait pour soutenir votre compte. Vous pouvez continuer à utiliser Flipper en attendant.';
 
   @override
   String get webBillingRenewNow => 'Renouveler';

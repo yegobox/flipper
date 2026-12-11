@@ -43491,6 +43491,30 @@ abstract class FlipperAppLocalizations {
   /// **'Everything in your business'**
   String get webAppsEverything;
 
+  /// No description provided for @launcherTourTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch apps here'**
+  String get launcherTourTitle;
+
+  /// No description provided for @launcherTourBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap this button any time to move between Books and POS. Your sales and accounts stay in step.'**
+  String get launcherTourBody;
+
+  /// No description provided for @launcherTourShowMe.
+  ///
+  /// In en, this message translates to:
+  /// **'Show me'**
+  String get launcherTourShowMe;
+
+  /// No description provided for @launcherTourSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get launcherTourSkip;
+
   /// No description provided for @webAppsComingSoon.
   ///
   /// In en, this message translates to:
@@ -43682,6 +43706,18 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'A payment is already on its way. If you approved it on your phone, this unlocks as soon as Mobile Money confirms it.'**
   String get webBillingAwaitingSettlement;
+
+  /// No description provided for @webBillingBannerEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Your subscription has ended. You can keep working, but please renew.'**
+  String get webBillingBannerEnded;
+
+  /// No description provided for @webBillingBannerNeedsPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a plan to support your account. You can keep using Flipper in the meantime.'**
+  String get webBillingBannerNeedsPlan;
 
   /// No description provided for @webBillingRenewNow.
   ///

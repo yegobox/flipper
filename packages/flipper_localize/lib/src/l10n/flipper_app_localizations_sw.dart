@@ -26216,6 +26216,19 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get webAppsSell => 'Kuuza';
 
   @override
+  String get launcherTourTitle => 'Badilisha programu hapa';
+
+  @override
+  String get launcherTourBody =>
+      'Gusa kitufe hiki wakati wowote ili kuhama kati ya Books na POS. Mauzo na hesabu zako huenda sambamba.';
+
+  @override
+  String get launcherTourShowMe => 'Nionyeshe';
+
+  @override
+  String get launcherTourSkip => 'Ruka';
+
+  @override
   String get webAppsEverything => 'Kila kitu katika biashara yako';
 
   @override
@@ -26341,6 +26354,14 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   @override
   String get webBillingAwaitingSettlement =>
       'Malipo tayari yako njiani. Ikiwa uliyaidhinisha kwenye simu yako, hii itafunguka mara Mobile Money itakapoyathibitisha.';
+
+  @override
+  String get webBillingBannerEnded =>
+      'Usajili wako umekwisha. Unaweza kuendelea kufanya kazi, lakini tafadhali fanya upya usajili.';
+
+  @override
+  String get webBillingBannerNeedsPlan =>
+      'Chagua mpango kwa ajili ya akaunti yako. Unaweza kuendelea kutumia Flipper kwa sasa.';
 
   @override
   String get webBillingRenewNow => 'Fanya upya sasa';

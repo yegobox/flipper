@@ -26314,6 +26314,19 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get webAppsSell => 'Kugurisha';
 
   @override
+  String get launcherTourTitle => 'Hindura porogaramu hano';
+
+  @override
+  String get launcherTourBody =>
+      'Kanda kuri iyi buto igihe icyo ari cyo cyose kugira ngo uve muri Books ujye muri POS, cyangwa ugaruke. Ibyagurishijwe n\'ibaruramari byawe bihora bihuye.';
+
+  @override
+  String get launcherTourShowMe => 'Nyereka';
+
+  @override
+  String get launcherTourSkip => 'Simbuka';
+
+  @override
   String get webAppsEverything => 'Ibintu byose by\'ubucuruzi bwawe';
 
   @override
@@ -26444,6 +26457,14 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   @override
   String get webBillingAwaitingSettlement =>
       'Hari ubwishyu buri mu nzira. Niba wabwemeje kuri telefone yawe, birafunguka Mobile Money ikimara kubwemeza.';
+
+  @override
+  String get webBillingBannerEnded =>
+      'Ifatabuguzi ryawe ryarangiye. Ushobora gukomeza gukora, ariko turagusaba kongera gufata ifatabuguzi.';
+
+  @override
+  String get webBillingBannerNeedsPlan =>
+      'Hitamo ifatabuguzi rya konti yawe. Ushobora gukomeza gukoresha Flipper muri iki gihe.';
 
   @override
   String get webBillingRenewNow => 'Ongera ufate ifatabuguzi';

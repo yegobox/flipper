@@ -56,16 +56,16 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         name: 'businessSelection',
         builder: (context, state) => const BusinessSelectionWrapper(),
       ),
-      // Books sits behind the subscription: the gate reads the business's
-      // shared `plans` row and shows the paywall until it is paid.
+      // Books always opens: the gate reads the business's shared `plans` row
+      // and shows a payment banner above it until it is paid.
       GoRoute(
         path: '/accounting',
         name: 'accounting',
         builder: (context, state) =>
             const BooksBillingGate(child: AccountingModuleScreen()),
       ),
-      // The POS, opened from Books' app launcher. Same subscription rule as
-      // Books (and the native app): a paid business, or the paywall.
+      // The POS, opened from Books' app launcher. Same notice as Books: it
+      // always opens, with the payment banner until the business has paid.
       GoRoute(
         path: '/pos',
         name: 'pos',
