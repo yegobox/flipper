@@ -434,19 +434,27 @@ void main() {
       await bloc.close();
     });
 
-    testWidgets('a code the bloc rejects before RRA shows its error', (
-      tester,
-    ) async {
+    testWidgets('an empty bloc submit never reaches RRA and leaves the '
+        'dialog usable, with no error', (tester) async {
       final bloc = _FakeSaleBloc((_) async => null);
       await openSale(tester, bloc, cancels: []);
 
-      // The dialog never submits an empty code, but the bloc may.
+      // The dialog never submits an empty code, but the bloc may. form_bloc
+      // goes Submitting -> SubmissionFailed -> Loaded, so nothing is shown.
       bloc.submit();
-      await tester.pump();
-      await tester.pump();
-      expect(bloc.codes, isEmpty);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
       await tester.pumpAndSettle();
+
+      expect(bloc.codes, isEmpty);
+      expect(bloc.state, isA<FormBlocLoaded<String, String>>());
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Required'), findsNothing);
+      expect(tester.widget<TextField>(_field).enabled, isTrue);
+
+      await tester.enterText(_field, '123456');
+      await tester.pump();
+      await tester.tap(_submit);
+      await tester.pumpAndSettle();
+      expect(bloc.codes, ['123456']);
       await bloc.close();
     });
   });

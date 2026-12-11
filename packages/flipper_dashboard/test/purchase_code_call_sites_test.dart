@@ -583,9 +583,11 @@ void main() {
       ]);
     });
 
-    testWidgets('Submit queues the SMS and signs once with the code', (
-      tester,
-    ) async {
+    // Pins only the dialog's hand-off: the typed code reaches
+    // handleReceiptGeneration, which is stubbed here. The real one does not
+    // pass it on to TaxController.handleReceipt yet (#1055, as on main).
+    testWidgets('Submit queues the SMS and hands the code to '
+        'handleReceiptGeneration once', (tester) async {
       branchRequiresCode(true);
       final (state, shown) = await confirm(tester, _sale('txn-conf-code'));
       expect(_dialog, findsOneWidget);
