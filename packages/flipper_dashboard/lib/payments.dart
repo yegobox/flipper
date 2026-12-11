@@ -1,6 +1,8 @@
 import 'package:flipper_dashboard/utils/ebm_receipt_gate.dart';
+import 'package:flipper_dashboard/widgets/purchase_code_dialog.dart';
 // ignore_for_file: unused_result
 
+import 'dart:async';
 import 'dart:developer';
 import 'package:flipper_localize/flipper_localize.dart';
 
@@ -51,9 +53,6 @@ class PaymentsState extends ConsumerState<Payments> {
   final TextEditingController _countryCodeController = TextEditingController(
     text: '+250',
   );
-
-  bool _busy = false;
-  final TextEditingController _controller = TextEditingController();
 
   late Map<String, bool> isFocusedMap;
   late bool cashPayment;
@@ -561,7 +560,6 @@ class PaymentsState extends ConsumerState<Payments> {
       }
       Navigator.of(context).pop();
     } catch (e) {
-      setState(() => _busy = false);
       showSnackBar(
         context,
         e.toString().split(': ').last,
@@ -622,89 +620,18 @@ class PaymentsState extends ConsumerState<Payments> {
         await branchRequiresPurchaseCode();
     if (!mounted) return;
     if (askPurchaseCode) {
-      showDialog(
-        context: context,
-        builder: (BuildContext context) {
-          final double height = MediaQuery.of(context).size.height;
-          final double adjustedHeight =
-              height * 0.8; // Adjust the height to 80% of the screen height
-
-          return AlertDialog(
-            title: Text(context.flipperL10n.digitalReceipt),
-            content: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: adjustedHeight),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(context.flipperL10n.needDigitalReceipt),
-                    TextFormField(
-                      controller: _controller,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: context.flipperL10n.purchaseCode,
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return context.flipperL10n.pleaseEnterPurchaseCode;
-                        }
-                        return null;
-                      },
-                      onFieldSubmitted: (value) {},
-                      // Handle the purchase code input
-                      onSaved: (value) {},
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            actions: <Widget>[
-              BoxButton(
-                title: context.flipperL10n.submit,
-                busy: _busy,
-                onTap: () async {
-                  if (_formKey.currentState?.validate() ?? false) {
-                    setState(() {
-                      _busy = true;
-                    });
-                    _formKey.currentState?.save();
-                    String purchaseCode = _controller.text;
-                    log("received purchase code: ${purchaseCode}");
-                    try {
-                      await handleReceiptGeneration(purchaseCode);
-                      // Navigator.of(context).pop(); // This pop is handled inside handleReceiptGeneration
-                    } catch (e) {
-                      setState(() {
-                        _busy = false;
-                      });
-                      String errorMessage = e.toString();
-                      int startIndex = errorMessage.indexOf(': ');
-                      if (startIndex != -1) {
-                        errorMessage = errorMessage.substring(startIndex + 2);
-                      }
-                      showSnackBar(
-                        context,
-                        errorMessage,
-                        textColor: Colors.white,
-                        backgroundColor: Colors.red,
-                      );
-                      return;
-                    }
-                  }
-                },
-              ),
-              TextButton(
-                child: Text(context.flipperL10n.cancel),
-                onPressed: () async {
-                  /// still print the purchase code without the customer information!
-                  /// this is standard for non customer attached receipt
-                  await handleReceiptGeneration();
-                },
-              ),
-            ],
-          );
-        },
+      // Not awaited, as before: the flow below runs while the dialog is up.
+      unawaited(
+        PurchaseCodeDialog.show(
+          context,
+          onSubmit: (code) async {
+            log("received purchase code: $code");
+            await handleReceiptGeneration(code);
+          },
+          // Still sign, without the customer information: the standard for a
+          // receipt with no customer attached.
+          onSkip: () => handleReceiptGeneration(),
+        ),
       );
     } else {
       await handleReceiptGeneration();
