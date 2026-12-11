@@ -26475,17 +26475,17 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get webAppsSell => 'Vendre';
 
   @override
-  String get launcherTourTitle => 'Switch apps here';
+  String get launcherTourTitle => 'Changez d\'application ici';
 
   @override
   String get launcherTourBody =>
-      'Tap this button any time to move between Books and POS. Your sales and accounts stay in step.';
+      'Appuyez sur ce bouton à tout moment pour passer de Books à POS. Vos ventes et vos comptes restent synchronisés.';
 
   @override
-  String get launcherTourShowMe => 'Show me';
+  String get launcherTourShowMe => 'Montrez-moi';
 
   @override
-  String get launcherTourSkip => 'Skip';
+  String get launcherTourSkip => 'Passer';
 
   @override
   String get webAppsEverything => 'Tout votre commerce';
@@ -26622,11 +26622,11 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get webBillingBannerEnded =>
-      'Your subscription has ended. You can keep working, but please renew.';
+      'Votre abonnement est terminé. Vous pouvez continuer à travailler, mais pensez à le renouveler.';
 
   @override
   String get webBillingBannerNeedsPlan =>
-      'Choose a plan to support your account. You can keep using Flipper in the meantime.';
+      'Choisissez un forfait pour soutenir votre compte. Vous pouvez continuer à utiliser Flipper en attendant.';
 
   @override
   String get webBillingRenewNow => 'Renouveler';
