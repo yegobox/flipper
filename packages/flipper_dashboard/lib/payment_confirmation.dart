@@ -14,9 +14,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:flipper_overlay/flipper_overlay.dart';
 import 'package:stacked/stacked.dart';
 import 'package:flipper_models/db_model_export.dart';
-
 import 'customappbar.dart';
-
 import 'package:stacked_services/stacked_services.dart';
 import 'package:intl/intl.dart';
 import 'package:flipper_ui/flipper_ui.dart';
@@ -111,8 +109,9 @@ class PaymentConfirmationState extends ConsumerState<PaymentConfirmation> {
     bool closeDialog = true,
   }) async {
     try {
-      await TaxController(object: widget.transaction)
-          .handleReceipt(filterType: filterType);
+      await TaxController(
+        object: widget.transaction,
+      ).handleReceipt(filterType: filterType);
       if (closeDialog && mounted) Navigator.of(context).pop();
     } catch (e) {
       showSnackBar(

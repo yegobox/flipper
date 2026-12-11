@@ -4,7 +4,6 @@ import 'package:flipper_dashboard/widgets/purchase_code_dialog.dart';
 
 import 'dart:async';
 import 'dart:developer';
-
 import 'package:flipper_localize/flipper_localize.dart';
 
 import 'package:flipper_models/SyncStrategy.dart';

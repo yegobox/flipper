@@ -2,7 +2,6 @@
 
 import 'package:flipper_models/helperModels/signup_countries.dart';
 import 'package:flipper_models/domain/party/party_validation.dart';
-
 import 'dart:async';
 
 import 'package:flipper_dashboard/transaction_item_adder_persist.dart';
@@ -342,8 +341,9 @@ String? primaryPaymentMethodForSaleCompletion(List<Payment> paymentMethods) {
 }
 
 double sumTenderFromPaymentMethods(List<Payment> paymentMethods) {
-  final sum = paymentLinesForSaleCompletion(paymentMethods)
-      .fold<double>(0, (s, p) => s + p.amount);
+  final sum = paymentLinesForSaleCompletion(
+    paymentMethods,
+  ).fold<double>(0, (s, p) => s + p.amount);
   return sum > _tenderEpsilon ? sum : 0.0;
 }
 
@@ -507,21 +507,23 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
   FutureOr<void> _changeTransactionStatus({
     required ITransaction transaction,
   }) async {
-    await ProxyService.getStrategy(Strategy.capella)
-        .updateTransaction(transaction: transaction, status: ORDERING);
+    await ProxyService.getStrategy(
+      Strategy.capella,
+    ).updateTransaction(transaction: transaction, status: ORDERING);
   }
 
   Future<void> _markItemsAsDone(
     List<TransactionItem> items,
     dynamic pendingTransaction,
   ) async {
-    await ProxyService.getStrategy(Strategy.capella)
-        .markItemAsDoneWithTransaction(
-          isDoneWithTransaction: true,
-          inactiveItems: items,
-          ignoreForReport: false,
-          pendingTransaction: pendingTransaction,
-        );
+    await ProxyService.getStrategy(
+      Strategy.capella,
+    ).markItemAsDoneWithTransaction(
+      isDoneWithTransaction: true,
+      inactiveItems: items,
+      ignoreForReport: false,
+      pendingTransaction: pendingTransaction,
+    );
   }
 
   Future<void> _refreshTransactionItems({required String transactionId}) async {
@@ -1623,10 +1625,12 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
         phoneNumber = customer!.telNo!.replaceAll("+", "");
       } else {
         // Get country code dynamically from business country
-        final branch = await ProxyService.getStrategy(Strategy.capella)
-            .activeBranch(branchId: ProxyService.box.getBranchId()!);
-        final business = await ProxyService.getStrategy(Strategy.capella)
-            .getBusiness(businessId: branch.businessId!);
+        final branch = await ProxyService.getStrategy(
+          Strategy.capella,
+        ).activeBranch(branchId: ProxyService.box.getBranchId()!);
+        final business = await ProxyService.getStrategy(
+          Strategy.capella,
+        ).getBusiness(businessId: branch.businessId!);
         final countryCode = _getCountryCallingCode(business?.country);
 
         String localPhone =
@@ -2298,68 +2302,44 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
           );
 
           return BlocProvider(
-            create: (context) => PurchaseCodeFormBloc(
-              formKey: formKey,
-              countryCodeController: countryCodeController,
+            create: (context) => createPurchaseCodeFormBloc(
               onComplete: onComplete,
-              customerNameController: ref.watch(customerNameControllerProvider),
               amount: amount,
               discount: discount,
               paymentType: paymentType,
               transaction: transaction,
-              context: dialogContext,
-              skipTransactionPersist: true,
+              dialogContext: dialogContext,
               sendDigitalReceiptFuture: sendDigitalReceiptFuture,
               customer: customer,
               creditTenderAmount: creditTenderAmount,
             ),
-            child: Builder(
-              builder: (context) {
-                final formBloc = context.read<PurchaseCodeFormBloc>();
-                return PurchaseCodeDialog(
-                  onSkip: () async => Navigator.of(dialogContext).pop(false),
-                  onSubmit: (code) async {
-                    ref.read(isProcessingProvider.notifier).toggleProcessing();
-                    try {
-                      formBloc.purchaseCode.updateValue(code);
-                      final done = formBloc.stream.firstWhere(
-                        (s) =>
-                            s is FormBlocSuccess ||
-                            s is FormBlocFailure ||
-                            s is FormBlocSubmissionFailed,
-                      );
-                      formBloc.submit();
-                      final state = await done;
-                      if (state is! FormBlocSuccess) {
-                        throw Exception(
-                          formBloc.purchaseCode.state.error ??
-                              dialogContext
-                                  .flipperL10n
-                                  .purchaseCodeErrorTryAgain,
-                        );
-                      }
-                    } finally {
-                      ref.read(isProcessingProvider.notifier).stopProcessing();
-                    }
-
-                    unawaited(
-                      DigitalReceiptService.queueSmsAfterReceiptUpload(
-                        transaction.id,
-                      ),
-                    );
-
-                    // Do NOT call onComplete() here: finalizePayment (run
-                    // from the bloc's onSubmitting) already invoked it on
-                    // RRA success, which marks the transaction complete and
-                    // clears the cart. Calling it again double-completes the
-                    // sale (double markTransactionAsCompleted / stream
-                    // invalidation). Just close the dialog.
-                    if (dialogContext.mounted) {
-                      Navigator.of(dialogContext).pop(true);
-                    }
-                  },
-                );
+            child: FormBlocListener<PurchaseCodeFormBloc, String, String>(
+              onSubmitting: (context, state) {
+                ref.read(isProcessingProvider.notifier).toggleProcessing();
               },
+              onSuccess: (context, state) {
+                ref.read(isProcessingProvider.notifier).stopProcessing();
+
+                unawaited(
+                  DigitalReceiptService.queueSmsAfterReceiptUpload(
+                    transaction.id,
+                  ),
+                );
+
+                // Do NOT call onComplete() here: finalizePayment (run
+                // from the bloc's onSubmitting) already invoked it on
+                // RRA success, which marks the transaction complete and
+                // clears the cart. Calling it again double-completes the
+                // sale (double markTransactionAsCompleted / stream
+                // invalidation). Just close the dialog.
+                Navigator.of(dialogContext).pop(true);
+              },
+              onFailure: (context, state) {
+                ref.read(isProcessingProvider.notifier).stopProcessing();
+              },
+              child: SalePurchaseCodeDialog(
+                onCancel: () => Navigator.of(dialogContext).pop(false),
+              ),
             ),
           );
         },
@@ -2368,6 +2348,37 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
       return result;
     }
     return null;
+  }
+
+  /// Builds the bloc whose `onSubmitting` signs and completes a TIN sale from
+  /// the purchase-code dialog. Tests override it to answer like RRA.
+  @visibleForTesting
+  PurchaseCodeFormBloc createPurchaseCodeFormBloc({
+    required Function onComplete,
+    required double amount,
+    required double discount,
+    required String paymentType,
+    required ITransaction transaction,
+    required BuildContext dialogContext,
+    required Future<bool> sendDigitalReceiptFuture,
+    Customer? customer,
+    double creditTenderAmount = 0.0,
+  }) {
+    return PurchaseCodeFormBloc(
+      formKey: formKey,
+      countryCodeController: countryCodeController,
+      onComplete: onComplete,
+      customerNameController: ref.watch(customerNameControllerProvider),
+      amount: amount,
+      discount: discount,
+      paymentType: paymentType,
+      transaction: transaction,
+      context: dialogContext,
+      skipTransactionPersist: true,
+      sendDigitalReceiptFuture: sendDigitalReceiptFuture,
+      customer: customer,
+      creditTenderAmount: creditTenderAmount,
+    );
   }
 
   void handleTicketNavigation(ITransaction transaction) {
