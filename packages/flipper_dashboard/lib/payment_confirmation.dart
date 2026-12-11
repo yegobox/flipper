@@ -1,4 +1,5 @@
 import 'package:flipper_dashboard/utils/ebm_receipt_gate.dart';
+import 'package:flipper_dashboard/widgets/purchase_code_dialog.dart';
 import 'package:flipper_models/mixins/TaxController.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/view_models/mixins/riverpod_states.dart';
@@ -13,7 +14,9 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:flipper_overlay/flipper_overlay.dart';
 import 'package:stacked/stacked.dart';
 import 'package:flipper_models/db_model_export.dart';
+
 import 'customappbar.dart';
+
 import 'package:stacked_services/stacked_services.dart';
 import 'package:intl/intl.dart';
 import 'package:flipper_ui/flipper_ui.dart';
@@ -29,9 +32,6 @@ class PaymentConfirmation extends StatefulHookConsumerWidget {
 
 class PaymentConfirmationState extends ConsumerState<PaymentConfirmation> {
   final _routerService = locator<RouterService>();
-  bool _busy = false;
-  final TextEditingController _controller = TextEditingController();
-  final _formKey = GlobalKey<FormState>();
 
   /// Stream may be empty when opening from Transactions (historical sale).
   ITransaction _resolveTransaction(AsyncValue<List<ITransaction>> watched) {
@@ -90,63 +90,18 @@ class PaymentConfirmationState extends ConsumerState<PaymentConfirmation> {
       );
       return;
     }
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        final double height = MediaQuery.of(context).size.height * 0.8;
-        return AlertDialog(
-          title: Text(context.flipperL10n.digitalReceipt),
-          content: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: height),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Text(context.flipperL10n.needDigitalReceipt),
-                  TextFormField(
-                    controller: _controller,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: context.flipperL10n.purchaseCode,
-                    ),
-                    validator: (value) => value?.isEmpty ?? true
-                        ? context.flipperL10n.pleaseEnterPurchaseCode
-                        : null,
-                    onFieldSubmitted: (value) {},
-                    onSaved: (value) {},
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: <Widget>[
-            BoxButton(
-              title: context.flipperL10n.submit,
-              busy: _busy,
-              onTap: () async {
-                if (_formKey.currentState?.validate() ?? false) {
-                  setState(() => _busy = true);
-                  _formKey.currentState?.save();
-                  await DigitalReceiptService.queueSmsAfterReceiptUpload(
-                    widget.transaction.id,
-                  );
-                  await handleReceiptGeneration(
-                    purchaseCode: _controller.text,
-                    filterType: FilterType.NS,
-                  );
-                }
-              },
-            ),
-            TextButton(
-              child: Text(context.flipperL10n.cancel),
-              onPressed: () async {
-                await handleReceiptGeneration(filterType: FilterType.NS);
-              },
-            ),
-          ],
+    await PurchaseCodeDialog.show(
+      context,
+      onSubmit: (code) async {
+        await DigitalReceiptService.queueSmsAfterReceiptUpload(
+          widget.transaction.id,
+        );
+        await handleReceiptGeneration(
+          purchaseCode: code,
+          filterType: FilterType.NS,
         );
       },
+      onSkip: () => handleReceiptGeneration(filterType: FilterType.NS),
     );
   }
 
@@ -156,12 +111,10 @@ class PaymentConfirmationState extends ConsumerState<PaymentConfirmation> {
     bool closeDialog = true,
   }) async {
     try {
-      await TaxController(
-        object: widget.transaction,
-      ).handleReceipt(filterType: filterType);
+      await TaxController(object: widget.transaction)
+          .handleReceipt(filterType: filterType);
       if (closeDialog && mounted) Navigator.of(context).pop();
     } catch (e) {
-      setState(() => _busy = false);
       showSnackBar(
         context,
         e.toString().split(': ').last,

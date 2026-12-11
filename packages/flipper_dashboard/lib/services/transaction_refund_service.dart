@@ -1,8 +1,8 @@
 import 'package:flipper_dashboard/services/sale_exchange_service.dart';
 import 'package:flipper_dashboard/services/transaction_refund_helpers.dart';
-import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_dashboard/utils/ebm_receipt_gate.dart';
 import 'package:flipper_dashboard/utils/sale_stock_deduction.dart';
+import 'package:flipper_dashboard/widgets/purchase_code_dialog.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/domain/party/party_validation.dart';
@@ -103,10 +103,7 @@ class TransactionRefundService {
   }
 
   static Future<bool> showPurchaseCodeDialog(BuildContext context) async {
-    final code = await showDialog<String>(
-      context: context,
-      builder: (_) => const _PurchaseCodeDialog(),
-    );
+    final code = await PurchaseCodeDialog.show(context);
     if (code == null) return false;
     ProxyService.box.writeString(key: 'purchaseCode', value: code);
     return true;
@@ -334,9 +331,8 @@ class TransactionRefundService {
     }
 
     final filterType = _filterTypeFromReceiptType(receiptType);
-    await TaxController(
-      object: transaction,
-    ).handleReceipt(filterType: filterType);
+    await TaxController(object: transaction)
+        .handleReceipt(filterType: filterType);
 
     final updated = await persistRefundMetadata(
       transaction: transaction,
@@ -389,9 +385,8 @@ class TransactionRefundService {
     if (filterType == FilterType.CR ||
         filterType == FilterType.NR ||
         filterType == FilterType.TR) {
-      await TaxController(
-        object: transaction,
-      ).handleReceipt(filterType: filterType);
+      await TaxController(object: transaction)
+          .handleReceipt(filterType: filterType);
       await persistRefundMetadata(
         transaction: transaction,
         refundAmount: refundAmount,
@@ -399,9 +394,8 @@ class TransactionRefundService {
         method: transaction.paymentType ?? 'cash',
       );
     } else {
-      await TaxController(
-        object: transaction,
-      ).handleReceipt(filterType: filterType);
+      await TaxController(object: transaction)
+          .handleReceipt(filterType: filterType);
     }
   }
 
@@ -409,139 +403,7 @@ class TransactionRefundService {
     required ITransaction transaction,
     required FilterType filterType,
   }) async {
-    await TaxController(
-      object: transaction,
-    ).handleReceipt(filterType: filterType);
-  }
-}
-
-/// Asks for the buyer's RRA purchase code before a refund or copy of a TIN
-/// sale. Pops the trimmed code, or null on Cancel. Styled like the Refund
-/// dialog: app font, brand-blue primary.
-class _PurchaseCodeDialog extends StatefulWidget {
-  const _PurchaseCodeDialog();
-
-  @override
-  State<_PurchaseCodeDialog> createState() => _PurchaseCodeDialogState();
-}
-
-class _PurchaseCodeDialogState extends State<_PurchaseCodeDialog> {
-  final _code = TextEditingController();
-
-  @override
-  void dispose() {
-    _code.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final code = _code.text.trim();
-    if (code.isEmpty) return;
-    Navigator.of(context).pop(code);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.flipperL10n;
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
-      borderSide: const BorderSide(color: PosTokens.lineStrong),
-    );
-    return Dialog(
-      backgroundColor: PosTokens.surface,
-      surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 400),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                l10n.refundEnterPurchaseCodeTitle,
-                style: PosTokens.pageTitle,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _code,
-                autofocus: true,
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => _submit(),
-                style: PosTokens.body.copyWith(fontSize: 15),
-                decoration: InputDecoration(
-                  hintText: l10n.refundEnterPurchaseCodeHint,
-                  hintStyle: PosTokens.body.copyWith(
-                    fontSize: 15,
-                    color: PosTokens.ink4,
-                  ),
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    vertical: 13,
-                    horizontal: 14,
-                  ),
-                  border: border,
-                  enabledBorder: border,
-                  focusedBorder: border.copyWith(
-                    borderSide: const BorderSide(
-                      color: PosTokens.blue,
-                      width: 1.5,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: PosTokens.blue,
-                        backgroundColor: PosTokens.blueTint,
-                        side: const BorderSide(color: PosTokens.blue),
-                        minimumSize: const Size.fromHeight(44),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: Text(
-                        l10n.cancel,
-                        style: PosTokens.bodyStrong.copyWith(
-                          color: PosTokens.blue,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: _code.text.trim().isEmpty ? null : _submit,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: PosTokens.blue,
-                        disabledBackgroundColor: PosTokens.blue.withValues(
-                          alpha: 0.4,
-                        ),
-                        minimumSize: const Size.fromHeight(44),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: Text(
-                        l10n.submit,
-                        style: PosTokens.bodyStrong.copyWith(
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    await TaxController(object: transaction)
+        .handleReceipt(filterType: filterType);
   }
 }

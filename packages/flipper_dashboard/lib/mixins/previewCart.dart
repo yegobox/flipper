@@ -2,6 +2,7 @@
 
 import 'package:flipper_models/helperModels/signup_countries.dart';
 import 'package:flipper_models/domain/party/party_validation.dart';
+
 import 'dart:async';
 
 import 'package:flipper_dashboard/transaction_item_adder_persist.dart';
@@ -16,6 +17,7 @@ import 'package:flipper_models/helperModels/sale_cart_qty_rows.dart';
 import 'package:flipper_models/helperModels/sale_completion_helpers.dart';
 
 import 'package:flipper_dashboard/PurchaseCodeForm.dart';
+import 'package:flipper_dashboard/widgets/purchase_code_dialog.dart';
 import 'package:flipper_dashboard/TextEditingControllersMixin.dart';
 import 'package:flipper_dashboard/providers/customer_provider.dart';
 import 'package:flipper_dashboard/providers/customer_phone_provider.dart';
@@ -340,9 +342,8 @@ String? primaryPaymentMethodForSaleCompletion(List<Payment> paymentMethods) {
 }
 
 double sumTenderFromPaymentMethods(List<Payment> paymentMethods) {
-  final sum = paymentLinesForSaleCompletion(
-    paymentMethods,
-  ).fold<double>(0, (s, p) => s + p.amount);
+  final sum = paymentLinesForSaleCompletion(paymentMethods)
+      .fold<double>(0, (s, p) => s + p.amount);
   return sum > _tenderEpsilon ? sum : 0.0;
 }
 
@@ -506,23 +507,21 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
   FutureOr<void> _changeTransactionStatus({
     required ITransaction transaction,
   }) async {
-    await ProxyService.getStrategy(
-      Strategy.capella,
-    ).updateTransaction(transaction: transaction, status: ORDERING);
+    await ProxyService.getStrategy(Strategy.capella)
+        .updateTransaction(transaction: transaction, status: ORDERING);
   }
 
   Future<void> _markItemsAsDone(
     List<TransactionItem> items,
     dynamic pendingTransaction,
   ) async {
-    await ProxyService.getStrategy(
-      Strategy.capella,
-    ).markItemAsDoneWithTransaction(
-      isDoneWithTransaction: true,
-      inactiveItems: items,
-      ignoreForReport: false,
-      pendingTransaction: pendingTransaction,
-    );
+    await ProxyService.getStrategy(Strategy.capella)
+        .markItemAsDoneWithTransaction(
+          isDoneWithTransaction: true,
+          inactiveItems: items,
+          ignoreForReport: false,
+          pendingTransaction: pendingTransaction,
+        );
   }
 
   Future<void> _refreshTransactionItems({required String transactionId}) async {
@@ -1624,12 +1623,10 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
         phoneNumber = customer!.telNo!.replaceAll("+", "");
       } else {
         // Get country code dynamically from business country
-        final branch = await ProxyService.getStrategy(
-          Strategy.capella,
-        ).activeBranch(branchId: ProxyService.box.getBranchId()!);
-        final business = await ProxyService.getStrategy(
-          Strategy.capella,
-        ).getBusiness(businessId: branch.businessId!);
+        final branch = await ProxyService.getStrategy(Strategy.capella)
+            .activeBranch(branchId: ProxyService.box.getBranchId()!);
+        final business = await ProxyService.getStrategy(Strategy.capella)
+            .getBusiness(businessId: branch.businessId!);
         final countryCode = _getCountryCallingCode(business?.country);
 
         String localPhone =
@@ -2296,9 +2293,6 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
         context: context,
         barrierDismissible: false,
         builder: (BuildContext dialogContext) {
-          final double height = MediaQuery.of(dialogContext).size.height;
-          final double adjustedHeight = height * 0.8;
-
           final sendDigitalReceiptFuture = resolveSendDigitalReceipt(
             transaction.id,
           );
@@ -2322,135 +2316,48 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
             child: Builder(
               builder: (context) {
                 final formBloc = context.read<PurchaseCodeFormBloc>();
-
-                return AlertDialog(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  backgroundColor: Colors.grey[100],
-                  title: Text(
-                    dialogContext.flipperL10n.digitalReceipt,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: Colors.blue[800],
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  content: SingleChildScrollView(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: adjustedHeight),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16.0),
-                        child: FormBlocListener<PurchaseCodeFormBloc, String, String>(
-                          onSubmitting: (context, state) {
-                            ref
-                                .read(isProcessingProvider.notifier)
-                                .toggleProcessing();
-                          },
-                          onSuccess: (context, state) {
-                            ref
-                                .read(isProcessingProvider.notifier)
-                                .stopProcessing();
-
-                            unawaited(
-                              DigitalReceiptService.queueSmsAfterReceiptUpload(
-                                transaction.id,
-                              ),
-                            );
-
-                            // Do NOT call onComplete() here: finalizePayment (run
-                            // from the bloc's onSubmitting) already invoked it on
-                            // RRA success, which marks the transaction complete and
-                            // clears the cart. Calling it again double-completes the
-                            // sale (double markTransactionAsCompleted / stream
-                            // invalidation). Just close the dialog.
-                            Navigator.of(dialogContext).pop(true);
-                          },
-                          onFailure: (context, state) {
-                            ref
-                                .read(isProcessingProvider.notifier)
-                                .stopProcessing();
-                          },
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              Text(
-                                dialogContext.flipperL10n.needDigitalReceipt,
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  color: Colors.grey[800],
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                              SizedBox(height: 24),
-                              TextFieldBlocBuilder(
-                                textFieldBloc: formBloc.purchaseCode,
-                                keyboardType: TextInputType.number,
-                                decoration: InputDecoration(
-                                  labelText:
-                                      dialogContext.flipperL10n.purchaseCode,
-                                  fillColor: Colors.white,
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                  prefixIcon: Icon(
-                                    Icons.receipt,
-                                    color: Colors.blue[800],
-                                  ),
-                                  // Explicit error styling to ensure validation
-                                  // errors render visibly (red) across themes
-                                  errorStyle: TextStyle(color: Colors.red[700]),
-                                  errorBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: BorderSide(
-                                      color: Colors.red.shade700,
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                  focusedErrorBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: BorderSide(
-                                      color: Colors.red.shade700,
-                                      width: 2.0,
-                                    ),
-                                  ),
-                                ),
-                                onSubmitted: (value) {
-                                  talker.warning("purchase code submitted[1]");
-                                  formBloc.submit();
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  actions: <Widget>[
-                    BlocBuilder<PurchaseCodeFormBloc, FormBlocState>(
-                      builder: (context, state) {
-                        return Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            TextButton(
-                              onPressed: () =>
-                                  Navigator.of(dialogContext).pop(false),
-                              child: Text(dialogContext.flipperL10n.cancel),
-                            ),
-                            SizedBox(width: 8),
-                            FlipperButton(
-                              busy: state is FormBlocSubmitting,
-                              text: dialogContext.flipperL10n.submit,
-                              textColor: Colors.black,
-                              onPressed: () => formBloc.submit(),
-                            ),
-                          ],
+                return PurchaseCodeDialog(
+                  onSkip: () async => Navigator.of(dialogContext).pop(false),
+                  onSubmit: (code) async {
+                    ref.read(isProcessingProvider.notifier).toggleProcessing();
+                    try {
+                      formBloc.purchaseCode.updateValue(code);
+                      final done = formBloc.stream.firstWhere(
+                        (s) =>
+                            s is FormBlocSuccess ||
+                            s is FormBlocFailure ||
+                            s is FormBlocSubmissionFailed,
+                      );
+                      formBloc.submit();
+                      final state = await done;
+                      if (state is! FormBlocSuccess) {
+                        throw Exception(
+                          formBloc.purchaseCode.state.error ??
+                              dialogContext
+                                  .flipperL10n
+                                  .purchaseCodeErrorTryAgain,
                         );
-                      },
-                    ),
-                  ],
+                      }
+                    } finally {
+                      ref.read(isProcessingProvider.notifier).stopProcessing();
+                    }
+
+                    unawaited(
+                      DigitalReceiptService.queueSmsAfterReceiptUpload(
+                        transaction.id,
+                      ),
+                    );
+
+                    // Do NOT call onComplete() here: finalizePayment (run
+                    // from the bloc's onSubmitting) already invoked it on
+                    // RRA success, which marks the transaction complete and
+                    // clears the cart. Calling it again double-completes the
+                    // sale (double markTransactionAsCompleted / stream
+                    // invalidation). Just close the dialog.
+                    if (dialogContext.mounted) {
+                      Navigator.of(dialogContext).pop(true);
+                    }
+                  },
                 );
               },
             ),
