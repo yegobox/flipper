@@ -582,12 +582,13 @@ class _AppsButton extends StatelessWidget {
           child: Semantics(
             button: true,
             label: label,
-            child: SizedBox(
-              key: appLauncherTourTargetKey,
-              width: 40,
-              height: 40,
-              child: const Center(
-                child: AppLauncherIcon(color: AccountingTokens.ink2),
+            child: const AppLauncherTourTarget(
+              child: SizedBox(
+                width: 40,
+                height: 40,
+                child: Center(
+                  child: AppLauncherIcon(color: AccountingTokens.ink2),
+                ),
               ),
             ),
           ),

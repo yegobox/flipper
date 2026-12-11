@@ -67,11 +67,8 @@ class AccountingMobileHeader extends ConsumerWidget {
                     _HeaderIconButton(
                       key: const Key('books-mobile-apps'),
                       onPressed: () => AllAppsSheet.open(context),
-                      child: KeyedSubtree(
-                        key: appLauncherTourTargetKey,
-                        child: const AppLauncherIcon(
-                          color: AccountingTokens.ink2,
-                        ),
+                      child: const AppLauncherTourTarget(
+                        child: AppLauncherIcon(color: AccountingTokens.ink2),
                       ),
                     ),
                     const SizedBox(width: 8),

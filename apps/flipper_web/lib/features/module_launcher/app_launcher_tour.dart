@@ -3,27 +3,55 @@ import 'dart:math' as math;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/features/module_launcher/all_apps_sheet.dart';
 import 'package:flipper_web/features/module_launcher/app_launcher_host.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Attach to the app-launcher button (desktop top bar or mobile header). The
-/// two layouts are never on screen together, so one key serves both.
-final GlobalKey appLauncherTourTargetKey = GlobalKey(
-  debugLabel: 'appLauncherTourTarget',
-);
-
 const String kAppLauncherTourSeenKey = 'flipper_web.app_launcher_tour_seen.v1';
+
+/// Marks the app-launcher button (desktop top bar or mobile header) for the
+/// [AppLauncherTour] above it. Registers with the nearest tour instead of
+/// holding a GlobalKey, so two Books screens in one tree (a route transition,
+/// a native stack) can never collide; with no tour above, it does nothing.
+class AppLauncherTourTarget extends StatefulWidget {
+  const AppLauncherTourTarget({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<AppLauncherTourTarget> createState() => _AppLauncherTourTargetState();
+}
+
+class _AppLauncherTourTargetState extends State<AppLauncherTourTarget> {
+  _AppLauncherTourState? _tour;
+
+  @override
+  void initState() {
+    super.initState();
+    _tour = context.findAncestorStateOfType<_AppLauncherTourState>();
+    _tour?._target = context;
+  }
+
+  @override
+  void dispose() {
+    if (_tour?._target == context) _tour?._target = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
 
 /// First-visit walkthrough: dims the page, rings the app-launcher button and
 /// tells the user that is where Books and POS are switched. Shown once per
 /// browser (a stored flag), never inside the native app, which has its own
-/// launcher, and never blocks: Skip, a tap outside the button or Esc-free
-/// dismissal all just close it.
+/// launcher, and never blocks: Skip or a tap outside the button closes it.
 class AppLauncherTour extends StatefulWidget {
   const AppLauncherTour({
     super.key,
     required this.child,
     this.delay = const Duration(milliseconds: 900),
+    this.enabled = kIsWeb,
   });
 
   final Widget child;
@@ -32,17 +60,30 @@ class AppLauncherTour extends StatefulWidget {
   /// appears.
   final Duration delay;
 
+  /// Web only. The native app embeds the same Books screen, so off a browser
+  /// the tour does nothing at all, not even read the stored flag.
+  final bool enabled;
+
   @override
   State<AppLauncherTour> createState() => _AppLauncherTourState();
 }
 
 class _AppLauncherTourState extends State<AppLauncherTour> {
+  /// False in the native app: the tour then leaves the tree exactly as it was.
+  bool _active = false;
   bool _visible = false;
+
+  /// The launcher button's context, set by [AppLauncherTourTarget].
+  BuildContext? _target;
 
   @override
   void initState() {
     super.initState();
-    _maybeShow();
+    // Books embedded in the native app sits under an [AppLauncherHost].
+    _active =
+        widget.enabled &&
+        context.getInheritedWidgetOfExactType<AppLauncherHost>() == null;
+    if (_active) _maybeShow();
   }
 
   Future<void> _maybeShow() async {
@@ -50,10 +91,11 @@ class _AppLauncherTourState extends State<AppLauncherTour> {
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getBool(kAppLauncherTourSeenKey) ?? false) return;
       await Future<void>.delayed(widget.delay);
-      if (!mounted || AppLauncherHost.maybeOf(context) != null) return;
       // No button on screen (another layout, or still loading): try next visit.
-      if (appLauncherTourTargetKey.currentContext == null) return;
+      if (!mounted || _target == null || !_target!.mounted) return;
       setState(() => _visible = true);
+      // Seen once it is shown: a reload mid-tour does not bring it back.
+      await prefs.setBool(kAppLauncherTourSeenKey, true);
     } catch (e) {
       // A tour is a nicety; never let it break the page.
     }
@@ -70,12 +112,14 @@ class _AppLauncherTourState extends State<AppLauncherTour> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_active) return widget.child;
     return Stack(
       children: [
         Positioned.fill(child: widget.child),
         if (_visible)
           Positioned.fill(
             child: _TourOverlay(
+              target: () => _target,
               onShowMe: () => _finish(openLauncher: true),
               onSkip: () => _finish(openLauncher: false),
             ),
@@ -86,8 +130,13 @@ class _AppLauncherTourState extends State<AppLauncherTour> {
 }
 
 class _TourOverlay extends StatefulWidget {
-  const _TourOverlay({required this.onShowMe, required this.onSkip});
+  const _TourOverlay({
+    required this.target,
+    required this.onShowMe,
+    required this.onSkip,
+  });
 
+  final BuildContext? Function() target;
   final VoidCallback onShowMe;
   final VoidCallback onSkip;
 
@@ -136,9 +185,11 @@ class _TourOverlayState extends State<_TourOverlay>
   }
 
   Rect? _targetRect() {
-    final target = appLauncherTourTargetKey.currentContext;
+    final target = widget.target();
     final mine = context.findRenderObject();
-    final box = target?.findRenderObject();
+    final box = target != null && target.mounted
+        ? target.findRenderObject()
+        : null;
     if (box is! RenderBox || !box.attached || mine is! RenderBox) return null;
     final topLeft = mine.globalToLocal(box.localToGlobal(Offset.zero));
     return (topLeft & box.size).inflate(6);
@@ -160,15 +211,20 @@ class _TourOverlayState extends State<_TourOverlay>
       return const SizedBox.shrink();
     }
 
-    const cardWidth = 300.0;
-    final left = (rect.center.dx - cardWidth / 2).clamp(
+    // 300 wide, narrower on a small phone, so the clamp below never gets a
+    // reversed range.
+    final cardWidth = math.max(0.0, math.min(300.0, size.width - 24));
+    final double left = (rect.center.dx - cardWidth / 2).clamp(
       12.0,
-      size.width - cardWidth - 12,
+      math.max(12.0, size.width - cardWidth - 12),
     );
     // Room under the button for the arrow to be drawn in.
     final top = rect.bottom + 92;
     final arrowStart = Offset(
-      (left + cardWidth * 0.72).clamp(left + 24, left + cardWidth - 24),
+      (left + cardWidth * 0.72).clamp(
+        left + 24,
+        math.max(left + 24, left + cardWidth - 24),
+      ),
       top - 6,
     );
     final arrowEnd = Offset(rect.center.dx, rect.bottom + 10);

@@ -304,8 +304,10 @@ class _DesktopAppSwitcherState extends State<_DesktopAppSwitcher> {
         return KeyEventResult.handled;
       }
     }
+    final shift = HardwareKeyboard.instance.isShiftPressed;
     final delta = switch (key) {
-      LogicalKeyboardKey.arrowRight || LogicalKeyboardKey.tab => 1,
+      LogicalKeyboardKey.tab => shift ? -1 : 1,
+      LogicalKeyboardKey.arrowRight => 1,
       LogicalKeyboardKey.arrowLeft => -1,
       _ => 0,
     };
@@ -366,7 +368,9 @@ class _DesktopAppSwitcherState extends State<_DesktopAppSwitcher> {
                         stops: [0.55, 1],
                       ),
                     ),
-                    child: Padding(
+                    // Scrolls in a short window instead of clipping the
+                    // apps; a window it fits in never notices.
+                    child: SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(26, 22, 26, 20),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,

@@ -1,5 +1,6 @@
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/features/billing/application/books_billing_providers.dart';
+import 'package:flipper_web/features/billing/data/books_entitlement.dart';
 import 'package:flipper_web/features/billing/data/books_return_url.dart';
 import 'package:flipper_web/features/billing/presentation/books_billing_gate.dart';
 import 'package:flipper_web/features/business_selection/business_branch_selector.dart';
@@ -23,6 +24,7 @@ Future<ProviderContainer> _pumpGate(
   required FakeBooksPlanRepository repo,
   int businessTypeId = 1,
   bool isDefault = false,
+  Widget child = _child,
 }) async {
   final container = ProviderContainer(
     overrides: [
@@ -44,7 +46,7 @@ Future<ProviderContainer> _pumpGate(
     routes: [
       GoRoute(
         path: '/accounting',
-        builder: (_, __) => const BooksBillingGate(child: _child),
+        builder: (_, __) => BooksBillingGate(child: child),
       ),
       GoRoute(path: '/subscribe', builder: (_, __) => _subscribeStub),
       GoRoute(
@@ -137,6 +139,29 @@ void main() {
       );
     });
 
+    testWidgets('on a phone the notice wraps instead of overflowing', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: FlipperLocalizationDelegates.delegates,
+          supportedLocales: FlipperLocalizationDelegates.supportedLocales,
+          home: const Scaffold(
+            body: BooksBillingBanner(
+              access: BooksAccessState(status: BooksAccessStatus.expired),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byKey(_banner)).width, lessThanOrEqualTo(390));
+    });
+
     testWidgets('the banner leads to the paywall', (tester) async {
       await _pumpGate(tester, repo: FakeBooksPlanRepository());
 
@@ -159,6 +184,26 @@ void main() {
 
       expect(find.byKey(const Key('books-content')), findsOneWidget);
       expect(find.byKey(_banner), findsNothing);
+    });
+
+    testWidgets('the page under the banner is never rebuilt from scratch', (
+      tester,
+    ) async {
+      final repo = FakeBooksPlanRepository(plans: {'biz-1': unpaidPlan()});
+      var mounts = 0;
+      await _pumpGate(
+        tester,
+        repo: repo,
+        child: _MountCounter(onMount: () => mounts++),
+      );
+      expect(find.byKey(_banner), findsOneWidget);
+
+      repo.emit('biz-1', paidPlan());
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(_banner), findsNothing);
+      expect(find.text('COUNTED'), findsOneWidget);
+      expect(mounts, 1);
     });
 
     testWidgets('a default Individual business is waived', (tester) async {
@@ -211,4 +256,24 @@ void main() {
       expect(url, '/tmp/test.html#/subscribe?planId=plan-1&rail=card');
     });
   });
+}
+
+class _MountCounter extends StatefulWidget {
+  const _MountCounter({required this.onMount});
+
+  final VoidCallback onMount;
+
+  @override
+  State<_MountCounter> createState() => _MountCounterState();
+}
+
+class _MountCounterState extends State<_MountCounter> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onMount();
+  }
+
+  @override
+  Widget build(BuildContext context) => const Text('COUNTED');
 }

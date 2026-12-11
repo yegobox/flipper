@@ -41,12 +41,15 @@ class BooksBillingGate extends ConsumerWidget {
     final state = ref
         .watch(booksAccessStateProvider(businessId))
         .maybeWhen(data: (s) => s, orElse: () => null);
-    if (state == null || state.grantsAccess) return child;
 
+    // One tree shape whether or not the banner shows, so Books or the till
+    // is never torn down and rebuilt when the plan check lands or a payment
+    // settles.
     return Column(
       children: [
-        BooksBillingBanner(access: state),
-        Expanded(child: child),
+        if (state != null && !state.grantsAccess)
+          BooksBillingBanner(access: state),
+        Expanded(key: const ValueKey('books-billing-gate-child'), child: child),
       ],
     );
   }
@@ -112,11 +115,15 @@ class BooksBillingBanner extends StatelessWidget {
               children: [
                 Icon(icon, size: 18, color: ink),
                 const SizedBox(width: 8),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 640),
-                  child: Text(
-                    message,
-                    style: PaymentTypography.body(color: ink),
+                // Flexible: on a phone the notice wraps inside the row
+                // instead of running off the screen.
+                Flexible(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 640),
+                    child: Text(
+                      message,
+                      style: PaymentTypography.body(color: ink),
+                    ),
                   ),
                 ),
               ],
@@ -125,7 +132,10 @@ class BooksBillingBanner extends StatelessWidget {
               TextButton(
                 key: const Key('books-billing-banner-action'),
                 onPressed: () => context.go('/subscribe'),
-                style: TextButton.styleFrom(foregroundColor: ink),
+                // Actions are brand blue; the tint and icon carry the state.
+                style: TextButton.styleFrom(
+                  foregroundColor: PaymentTokens.blue,
+                ),
                 child: Text(
                   lapsed ? l10n.webBillingRenewNow : l10n.webBillingChoosePlan,
                 ),
