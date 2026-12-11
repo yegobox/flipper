@@ -1,4 +1,5 @@
 import 'package:flipper_localize/flipper_localize.dart';
+import 'package:flipper_payments/flipper_payments.dart';
 import 'package:flipper_web/features/billing/application/books_billing_providers.dart';
 import 'package:flipper_web/features/billing/data/books_entitlement.dart';
 import 'package:flipper_web/features/billing/data/books_return_url.dart';
@@ -121,9 +122,11 @@ void main() {
       expect(find.text('Renew now'), findsOneWidget);
     });
 
-    testWidgets('a charge in flight says so and offers no pay button', (
+    testWidgets('a charge in flight says so and still offers a way to pay', (
       tester,
     ) async {
+      // A declined or timed-out Mobile Money prompt leaves the row PENDING
+      // too, so the banner must not take away the only route to /subscribe.
       await _pumpGate(
         tester,
         repo: FakeBooksPlanRepository(
@@ -132,11 +135,32 @@ void main() {
       );
 
       expect(find.byKey(const Key('books-content')), findsOneWidget);
-      expect(find.textContaining('already on its way'), findsOneWidget);
       expect(
-        find.byKey(const Key('books-billing-banner-action')),
-        findsNothing,
+        find.text(
+          'A payment is on its way. This notice clears as soon as Mobile '
+          'Money confirms it.',
+        ),
+        findsOneWidget,
       );
+      // Nothing is locked any more, so the notice never talks of unlocking.
+      expect(find.textContaining('unlocks'), findsNothing);
+
+      final action = find.byKey(const Key('books-billing-banner-action'));
+      expect(action, findsOneWidget);
+      expect(find.text('Choose a plan'), findsOneWidget);
+      // Brand blue, like every other action.
+      expect(
+        tester
+            .widget<TextButton>(action)
+            .style!
+            .foregroundColor!
+            .resolve(<WidgetState>{}),
+        PaymentTokens.blue,
+      );
+
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('subscribe-stub')), findsOneWidget);
     });
 
     testWidgets('on a phone the notice wraps instead of overflowing', (

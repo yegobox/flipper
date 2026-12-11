@@ -26352,8 +26352,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       'Usajili mmoja unahusu biashara hii kwenye wavuti, simu na programu ya kompyuta. Lipa mara moja na Flipper itafunguka kila mahali unapoitumia.';
 
   @override
-  String get webBillingAwaitingSettlement =>
-      'Malipo tayari yako njiani. Ikiwa uliyaidhinisha kwenye simu yako, hii itafunguka mara Mobile Money itakapoyathibitisha.';
+  String get webBillingBannerSettling =>
+      'Malipo yako njiani. Ujumbe huu utaondoka mara Mobile Money itakapoyathibitisha.';
 
   @override
   String get webBillingBannerEnded =>

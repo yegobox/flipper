@@ -8,6 +8,25 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _card = Key('app-launcher-tour-card');
 
+/// Like the Books shell: a wide window puts the launcher button in the top
+/// bar, a narrow one swaps in a mobile header with it on the left, and the
+/// swap happens during layout.
+Widget _responsivePage() => Scaffold(
+  body: LayoutBuilder(
+    builder: (context, constraints) => Align(
+      alignment: constraints.maxWidth >= 900
+          ? Alignment.topRight
+          : Alignment.topLeft,
+      child: const Padding(
+        padding: EdgeInsets.all(8),
+        child: AppLauncherTourTarget(
+          child: SizedBox(width: 40, height: 40, child: Icon(Icons.apps)),
+        ),
+      ),
+    ),
+  ),
+);
+
 Widget _page({bool withTarget = true}) => Scaffold(
   appBar: AppBar(
     actions: [
@@ -26,11 +45,12 @@ Future<void> _pump(
   bool withTarget = true,
   bool nativeHost = false,
   Size size = const Size(1600, 1000),
+  Widget? page,
 }) async {
   Widget tour = AppLauncherTour(
     delay: Duration.zero,
     enabled: enabled,
-    child: _page(withTarget: withTarget),
+    child: page ?? _page(withTarget: withTarget),
   );
   if (nativeHost) {
     tour = AppLauncherHost(onOpenLauncher: () {}, child: tour);
@@ -55,6 +75,23 @@ Future<void> _pump(
   for (var i = 0; i < 5; i++) {
     await tester.pump(const Duration(milliseconds: 50));
   }
+}
+
+/// The spotlight's tap area is the button's rect grown by 6 on each side.
+void _expectSpotlightOnButton(WidgetTester tester) {
+  final button = tester.getRect(find.byIcon(Icons.apps));
+  final hole = tester.getRect(
+    find.byKey(const Key('app-launcher-tour-target')),
+  );
+  expect(hole.center, button.center);
+  expect(hole.width, closeTo(button.width + 12, 0.01));
+}
+
+Future<void> _resize(WidgetTester tester, Size size) async {
+  tester.view.physicalSize = size;
+  // The resize frame, then the frame the re-measure asks for.
+  await tester.pump();
+  await tester.pump();
 }
 
 Future<bool?> _seen() async =>
@@ -144,6 +181,47 @@ void main() {
     await tester.tap(find.byKey(const Key('app-launcher-tour-skip')));
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byKey(_card), findsNothing);
+  });
+
+  testWidgets('the spotlight follows the button when the window is resized', (
+    tester,
+  ) async {
+    await _pump(tester);
+    _expectSpotlightOnButton(tester);
+    final before = tester.getRect(find.byIcon(Icons.apps));
+
+    // Restore down from maximised: the app bar's button moves left.
+    await _resize(tester, const Size(1100, 800));
+    expect(tester.getRect(find.byIcon(Icons.apps)), isNot(before));
+    _expectSpotlightOnButton(tester);
+
+    // And back.
+    await _resize(tester, const Size(1600, 1000));
+    _expectSpotlightOnButton(tester);
+    expect(tester.takeException(), isNull);
+    // Let the arrow's start delay run out.
+    await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('it follows the button across a desktop to mobile layout '
+      'switch and back', (tester) async {
+    await _pump(tester, page: _responsivePage());
+    _expectSpotlightOnButton(tester);
+    expect(tester.getRect(find.byIcon(Icons.apps)).left, greaterThan(1000));
+
+    // Rotation or a narrow window: the button jumps to the other side.
+    await _resize(tester, const Size(500, 900));
+    expect(tester.getRect(find.byIcon(Icons.apps)).left, lessThan(100));
+    _expectSpotlightOnButton(tester);
+
+    await _resize(tester, const Size(1600, 1000));
+    _expectSpotlightOnButton(tester);
+
+    // The hole still opens the launcher where the button now is.
+    await tester.tap(find.byKey(const Key('app-launcher-tour-target')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(_card), findsNothing);
+    expect(find.text('Choose your app'), findsOneWidget);
   });
 
   testWidgets('a returning user is not shown it again', (tester) async {

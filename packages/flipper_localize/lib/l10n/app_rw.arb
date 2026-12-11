@@ -8880,7 +8880,7 @@
   "webBillingNeedsSubscription": "Flipper Books isaba ifatabuguzi",
   "webBillingEndedBody": "Nta kintu cyasibwe — ibitabo byawe, ibyagurishijwe n'ububiko byose biracyahari. Ongera ufate ifatabuguzi ngo wongere ubifungure.",
   "webBillingNeedsBody": "Ifatabuguzi rimwe rikora kuri ubu bucuruzi ku rubuga, kuri telefone no kuri mudasobwa. Ishyura rimwe maze Flipper ifunguke aho uyikoresha hose.",
-  "webBillingAwaitingSettlement": "Hari ubwishyu buri mu nzira. Niba wabwemeje kuri telefone yawe, birafunguka Mobile Money ikimara kubwemeza.",
+  "webBillingBannerSettling": "Hari ubwishyu buri mu nzira. Ubu butumwa buravaho Mobile Money ikimara kubwemeza.",
   "webBillingBannerEnded": "Ifatabuguzi ryawe ryarangiye. Ushobora gukomeza gukora, ariko turagusaba kongera gufata ifatabuguzi.",
   "webBillingBannerNeedsPlan": "Hitamo ifatabuguzi rya konti yawe. Ushobora gukomeza gukoresha Flipper muri iki gihe.",
   "webBillingRenewNow": "Ongera ufate ifatabuguzi",

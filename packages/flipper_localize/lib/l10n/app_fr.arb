@@ -7295,7 +7295,7 @@
     "webBillingNeedsSubscription": "Flipper Books nécessite un abonnement",
     "webBillingEndedBody": "Rien n'a été supprimé — votre comptabilité, vos ventes et votre stock sont toujours là. Renouvelez l'abonnement pour y accéder à nouveau.",
     "webBillingNeedsBody": "Un seul abonnement couvre cette entreprise sur le web, le téléphone et l'application de bureau. Payez une fois et Flipper s'ouvre partout où vous l'utilisez.",
-    "webBillingAwaitingSettlement": "Un paiement est déjà en cours. Si vous l'avez approuvé sur votre téléphone, l'accès se débloque dès que Mobile Money le confirme.",
+    "webBillingBannerSettling": "Un paiement est en cours. Ce message disparaît dès que Mobile Money le confirme.",
     "webBillingBannerEnded": "Votre abonnement est terminé. Vous pouvez continuer à travailler, mais pensez à le renouveler.",
     "webBillingBannerNeedsPlan": "Choisissez un forfait pour soutenir votre compte. Vous pouvez continuer à utiliser Flipper en attendant.",
     "webBillingRenewNow": "Renouveler",

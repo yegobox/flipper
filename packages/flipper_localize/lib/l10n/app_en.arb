@@ -20073,7 +20073,7 @@
     "webBillingNeedsSubscription": "Flipper Books needs a subscription",
     "webBillingEndedBody": "Nothing has been deleted — your books, sales and stock are all still here. Renew the subscription to open them again.",
     "webBillingNeedsBody": "One subscription covers this business on the web, the phone and the desktop app. Pay once and Flipper opens everywhere you use it.",
-    "webBillingAwaitingSettlement": "A payment is already on its way. If you approved it on your phone, this unlocks as soon as Mobile Money confirms it.",
+    "webBillingBannerSettling": "A payment is on its way. This notice clears as soon as Mobile Money confirms it.",
     "webBillingBannerEnded": "Your subscription has ended. You can keep working, but please renew.",
     "webBillingBannerNeedsPlan": "Choose a plan to support your account. You can keep using Flipper in the meantime.",
     "webBillingRenewNow": "Renew now",

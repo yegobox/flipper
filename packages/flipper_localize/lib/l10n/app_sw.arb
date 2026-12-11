@@ -8888,7 +8888,7 @@
   "webBillingNeedsSubscription": "Flipper Books inahitaji usajili",
   "webBillingEndedBody": "Hakuna kilichofutwa — hesabu zako, mauzo na hisa bado vipo. Fanya upya usajili ili kuvifungua tena.",
   "webBillingNeedsBody": "Usajili mmoja unahusu biashara hii kwenye wavuti, simu na programu ya kompyuta. Lipa mara moja na Flipper itafunguka kila mahali unapoitumia.",
-  "webBillingAwaitingSettlement": "Malipo tayari yako njiani. Ikiwa uliyaidhinisha kwenye simu yako, hii itafunguka mara Mobile Money itakapoyathibitisha.",
+  "webBillingBannerSettling": "Malipo yako njiani. Ujumbe huu utaondoka mara Mobile Money itakapoyathibitisha.",
   "webBillingBannerEnded": "Usajili wako umekwisha. Unaweza kuendelea kufanya kazi, lakini tafadhali fanya upya usajili.",
   "webBillingBannerNeedsPlan": "Chagua mpango kwa ajili ya akaunti yako. Unaweza kuendelea kutumia Flipper kwa sasa.",
   "webBillingRenewNow": "Fanya upya sasa",
