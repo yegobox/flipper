@@ -194,8 +194,9 @@ class _DailyReportFilesScreenState
     final run = () async {
       setState(() => _refreshing = true);
       try {
-        await ProxyService.getStrategy(Strategy.capella)
-            .refreshDailyReportFilesFromCloud(branchId: branchId);
+        await ProxyService.getStrategy(
+          Strategy.capella,
+        ).refreshDailyReportFilesFromCloud(branchId: branchId);
         ref.invalidate(dailyReportFilesProvider(branchId));
         await ref.read(dailyReportFilesProvider(branchId).future);
       } finally {
@@ -666,8 +667,9 @@ class _DailyReportFilesScreenState
       _batchAction = 'archive';
     });
     try {
-      final count = await ProxyService.getStrategy(Strategy.capella)
-          .archiveDailyReportFiles(branchId: branchId, files: pending);
+      final count = await ProxyService.getStrategy(
+        Strategy.capella,
+      ).archiveDailyReportFiles(branchId: branchId, files: pending);
       if (!mounted) return;
       if (count == 0) {
         showCustomSnackBarUtil(
@@ -2382,10 +2384,9 @@ class _FileRow extends StatelessWidget {
       RegExp(r'\.xlsx$', caseSensitive: false),
       '',
     );
-    final dates = RegExp(r'\d{4}-\d{2}-\d{2}')
-        .allMatches(withoutExtension)
-        .map((m) => m.group(0)!)
-        .toList();
+    final dates = RegExp(
+      r'\d{4}-\d{2}-\d{2}',
+    ).allMatches(withoutExtension).map((m) => m.group(0)!).toList();
     if (dates.length >= 2) {
       return FlipperL10n.current.dailyReportFilesMergedRange(
         dates.first,
