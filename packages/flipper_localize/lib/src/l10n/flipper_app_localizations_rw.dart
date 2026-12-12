@@ -26464,8 +26464,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       'Ifatabuguzi rimwe rikora kuri ubu bucuruzi ku rubuga, kuri telefone no kuri mudasobwa. Ishyura rimwe maze Flipper ifunguke aho uyikoresha hose.';
 
   @override
-  String get webBillingAwaitingSettlement =>
-      'Hari ubwishyu buri mu nzira. Niba wabwemeje kuri telefone yawe, birafunguka Mobile Money ikimara kubwemeza.';
+  String get webBillingBannerSettling =>
+      'Hari ubwishyu buri mu nzira. Ubu butumwa buravaho ubwishyu bukimara kwemezwa.';
 
   @override
   String get webBillingBannerEnded =>
