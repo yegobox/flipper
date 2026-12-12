@@ -691,6 +691,19 @@ void main() {
       expect(state.signed, [null]);
     });
 
+    testWidgets('a tap outside keeps the dialog: the sale never leaves '
+        'unsigned', (tester) async {
+      branchRequiresCode(true);
+      final (state, _) = await pay(tester);
+
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+
+      expect(_dialog, findsOneWidget);
+      expect(state.signed, isEmpty);
+      verifyNever(() => router().back());
+    });
+
     // #1056: the page used to leave at once, under the open dialog.
     for (final submit in [true, false]) {
       testWidgets('leaves the page once, after '
