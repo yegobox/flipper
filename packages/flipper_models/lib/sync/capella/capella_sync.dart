@@ -1,4 +1,5 @@
 import 'package:flipper_models/sync/utils/composite_ditto.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -453,12 +454,6 @@ class CapellaSync extends AiStrategyImpl
   @override
   Future<List<Access>> allAccess({required String userId}) {
     return _legacy.allAccess(userId: userId);
-  }
-
-  // TODO(ditto-migration): port `amplifyLogout` to Ditto.
-  @override
-  Future<void> amplifyLogout() {
-    return _legacy.amplifyLogout();
   }
 
   @override
@@ -1920,10 +1915,10 @@ class CapellaSync extends AiStrategyImpl
     return _legacy.refund(itemId: itemId);
   }
 
-  // TODO(ditto-migration): port `removeS3File` to Ditto.
+  // TODO(ditto-migration): port `removeStoredFile` to Ditto.
   @override
-  Future<bool> removeS3File({required String fileName}) {
-    return _legacy.removeS3File(fileName: fileName);
+  Future<bool> removeStoredFile({required String fileName}) {
+    return _legacy.removeStoredFile(fileName: fileName);
   }
 
   // TODO(ditto-migration): port `report` to Ditto.
@@ -2312,12 +2307,6 @@ class CapellaSync extends AiStrategyImpl
     return _legacy.syncOfflineAssets();
   }
 
-  // TODO(ditto-migration): port `syncUserWithAwsIncognito` to Ditto.
-  @override
-  Future<void> syncUserWithAwsIncognito({required String identifier}) {
-    return _legacy.syncUserWithAwsIncognito(identifier: identifier);
-  }
-
   // TODO(ditto-migration): port `totalSales` to Ditto.
   @override
   Stream<double> totalSales({required String branchId}) {
@@ -2464,14 +2453,14 @@ class CapellaSync extends AiStrategyImpl
     scheduleCapellaBrickMirror(repository, unit);
   }
 
-  // TODO(ditto-migration): port `uploadPdfToS3` to Ditto.
+  // TODO(ditto-migration): port `uploadReceiptPdf` to Ditto.
   @override
-  Future<String> uploadPdfToS3(
+  Future<String> uploadReceiptPdf(
     Uint8List pdfData,
     String fileName, {
     required String transactionId,
   }) {
-    return _legacy.uploadPdfToS3(
+    return _legacy.uploadReceiptPdf(
       pdfData,
       fileName,
       transactionId: transactionId,

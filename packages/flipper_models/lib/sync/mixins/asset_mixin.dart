@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:flipper_models/SessionManager.dart';
+
+import 'package:flipper_models/services/r2_storage_service.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:path/path.dart' as path;
-import 'package:amplify_flutter/amplify_flutter.dart' as amplify;
 import 'package:flipper_services/proxy.dart';
 import 'package:brick_offline_first/brick_offline_first.dart' as brick;
 import 'package:supabase_models/brick/repository.dart';
@@ -56,7 +56,7 @@ abstract class AssetInterface {
 }
 
 mixin AssetMixin implements AssetInterface {
-  final sessionManager = SessionManager();
+  final R2StorageService _storage = R2StorageService();
 
   // Queue to track assets that need to be uploaded
   final List<String> _pendingUploads = [];
@@ -227,49 +227,36 @@ mixin AssetMixin implements AssetInterface {
       return Stream.value(100.0); // Return a stream indicating 100% completion
     }
     talker.warning("file to Download:$filePath");
-    if (!await sessionManager.isAuthenticated()) {
-      await sessionManager.signIn("yegobox@gmail.com");
-      if (!await sessionManager.isAuthenticated()) {
-        throw Exception('Failed to authenticate');
-      }
-    }
-    final storagePath = amplify.StoragePath.fromString(
-      'public/${subPath}-$branchId/$assetName',
-    );
-    try {
-      // Create a stream controller to manage the progress
-      final progressController = StreamController<double>();
-      // Start the download process
-      final operation = amplify.Amplify.Storage.downloadFile(
-        path: storagePath,
-        localFile: amplify.AWSFile.fromPath(filePath),
-        onProgress: (progress) {
-          // Calculate the progress percentage
-          final percentageCompleted = (progress.fractionCompleted * 100)
-              .toInt();
-          // Add the progress to the stream
-          progressController.sink.add(percentageCompleted.toDouble());
-        },
-      );
-      // Listen for the download completion
-      () async {
-        try {
-          await operation.result;
-          progressController.close();
-          talker.info("Downloaded file at path ${storagePath}");
-        } catch (error, stackTrace) {
-          progressController.addError(error);
-          progressController.close();
+    final storagePath = 'public/$subPath-$branchId/$assetName';
+    // Cache first (above); only a miss reaches the network. Offline surfaces
+    // as an error on the stream, never an exception here or a hang.
+    final progressController = StreamController<double>();
+    () async {
+      try {
+        await _storage.downloadToFile(
+          kind: subPath,
+          branchId: branchId,
+          name: assetName,
+          dest: file,
+          onProgress: (f) => progressController.add(f * 100),
+        );
+        talker.info('Downloaded file at path $storagePath');
+      } catch (error, stackTrace) {
+        if (R2StorageService.isRetryable(error)) {
+          talker.warning(
+            'Download deferred (offline) for $storagePath: $error',
+          );
+        } else {
           talker.error(
-            "Error downloading file at path $storagePath: $error\n$stackTrace",
+            'Error downloading file at path $storagePath: $error\n$stackTrace',
           );
         }
-      }();
-      return progressController.stream;
-    } catch (e) {
-      talker.error('Error downloading file: $e');
-      rethrow;
-    }
+        progressController.addError(error);
+      } finally {
+        await progressController.close();
+      }
+    }();
+    return progressController.stream;
   }
 
   @override
@@ -427,14 +414,6 @@ mixin AssetMixin implements AssetInterface {
         return successfullyUploaded;
       }
 
-      // Authenticate if needed
-      if (!await sessionManager.isAuthenticated()) {
-        await sessionManager.signIn("yegobox@gmail.com");
-        if (!await sessionManager.isAuthenticated()) {
-          throw Exception('Failed to authenticate for asset sync');
-        }
-      }
-
       // Get all assets that haven't been uploaded yet
       final assets = await repository.get<Assets>(
         query: brick.Query(where: [brick.Where('isUploaded').isExactly(false)]),
@@ -448,19 +427,15 @@ mixin AssetMixin implements AssetInterface {
             // Create the file reference
             final file = File(asset.localPath!);
             if (await file.exists()) {
-              // Upload to S3 using same path pattern as downloadAsset
+              // Upload to R2 using same path pattern as downloadAsset
               // Use stored subPath if available, otherwise default to 'branch'
               final subPath = asset.subPath ?? 'branch';
-              final storagePath = amplify.StoragePath.fromString(
-                'public/$subPath-${asset.branchId}/${asset.assetName}',
+              await _storage.uploadFile(
+                kind: subPath,
+                branchId: asset.branchId!,
+                name: asset.assetName!,
+                file: file,
               );
-
-              await amplify.Amplify.Storage
-                  .uploadFile(
-                    localFile: amplify.AWSFile.fromPath(asset.localPath!),
-                    path: storagePath,
-                  )
-                  .result;
 
               // Update the asset record to mark as uploaded
               asset.isUploaded = true;
@@ -475,6 +450,12 @@ mixin AssetMixin implements AssetInterface {
               talker.warning('Local file not found: ${asset.localPath}');
             }
           } catch (e, s) {
+            if (R2StorageService.isRetryable(e)) {
+              // Offline or storage unwell: stop here, the rest would time out
+              // too. Assets stay isUploaded=false and sync on the next run.
+              talker.warning('Asset sync paused (offline): $e');
+              break;
+            }
             talker.error('Error uploading asset ${asset.assetName}: $e');
             talker.error(s);
             // Continue with next asset even if this one fails

@@ -101,9 +101,6 @@ dependencies:
   flipper_login: any
   supabase_models: any
   sqlite3: ^3.3.1
-  amplify_flutter: ^2.7.0
-  amplify_auth_cognito: ^2.8.0
-  amplify_storage_s3: ^2.8.0
   shared_preferences: ^2.5.2
   easy_localization: ^3.0.7 
   supabase_flutter: ^2.12.0

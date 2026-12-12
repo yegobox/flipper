@@ -306,7 +306,6 @@ mixin CoreMiscellaneous implements CoreMiscellaneousInterface {
         )) {
           await FirebaseAuth.instance.signOut();
         }
-        await ProxyService.strategy.amplifyLogout();
         await Supabase.instance.client.auth.signOut();
       } catch (e) {
         print('Error during remote sign-out (session already cleared): $e');

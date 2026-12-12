@@ -1,13 +1,10 @@
-import 'package:amplify_flutter/amplify_flutter.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/helpers/agent_session_helper.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:flutter/foundation.dart'
-    hide
-        Category; // visibleForTesting; kDebugMode for the commented-out bypass in featureAccess
+import 'package:flutter/foundation.dart' hide Category; // visibleForTesting; kDebugMode for the commented-out bypass in featureAccess
 part 'access_provider.g.dart';
 
 @riverpod

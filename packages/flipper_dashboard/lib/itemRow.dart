@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'package:amplify_flutter/amplify_flutter.dart';
+
 import 'package:flipper_dashboard/SnackBarMixin.dart';
 import 'package:flipper_dashboard/dialog_status.dart';
 import 'package:flipper_dashboard/refresh.dart';
@@ -24,7 +24,7 @@ import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:stacked/stacked.dart';
 import 'package:stacked_services/stacked_services.dart';
-import 'package:amplify_storage_s3/amplify_storage_s3.dart';
+import 'package:flipper_models/services/r2_storage_service.dart';
 import 'package:flutter/foundation.dart' hide Category;
 import 'package:cached_network_image/cached_network_image.dart';
 
@@ -431,9 +431,7 @@ class _RowItemState extends ConsumerState<RowItem>
     final deviceType = DeviceType.getDeviceType(context);
     final bool useListView =
         deviceType == 'Phone' ||
-        (widget.forceListView &&
-            deviceType !=
-                'Desktop'); // Use list view on phones or when forced (except on desktop)
+        (widget.forceListView && deviceType != 'Desktop'); // Use list view on phones or when forced (except on desktop)
 
     final bool isCompactPosList =
         widget.forceListView &&
@@ -1696,22 +1694,14 @@ class _RowItemState extends ConsumerState<RowItem>
     required String branchId,
   }) async {
     try {
-      final filePath = 'public/branch-$branchId/$imageInS3';
-      talker.warning("GettingPreSignedURL:$filePath");
-
-      final file = await Amplify.Storage.getUrl(
-        path: StoragePath.fromString(filePath),
-        options: StorageGetUrlOptions(
-          pluginOptions: S3GetUrlPluginOptions(
-            validateObjectExistence:
-                false, // Don't validate existence to avoid delays
-            expiresIn: Duration(minutes: 30),
-          ),
-        ),
-      ).result;
-
-      final url = file.url.toString();
-      talker.info('Generated presigned URL: $url');
+      // Needs the network; callers show the cached local image first and only
+      // ask for this URL on a miss. Short timeouts live in R2StorageService.
+      final url = (await R2StorageService().getUrl(
+        kind: 'branch',
+        branchId: branchId,
+        name: imageInS3,
+      )).toString();
+      talker.info('Generated presigned URL');
       return url;
     } catch (e) {
       talker.error('Error generating presigned URL: $e');

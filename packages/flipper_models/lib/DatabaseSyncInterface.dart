@@ -417,11 +417,8 @@ abstract class DatabaseSyncInterface extends AiStrategy
 
   Stream<double> totalSales({required String branchId});
 
-  Future<void> syncUserWithAwsIncognito({required String identifier});
-
-  Future<bool> removeS3File({required String fileName});
-
-  Future<void> amplifyLogout();
+  /// Deletes `public/branch-<branchId>/<fileName>` from R2. False = retry later.
+  Future<bool> removeStoredFile({required String fileName});
   Future<List<Product>> getProducts({
     String? key,
     int? prodIndex,
@@ -434,7 +431,7 @@ abstract class DatabaseSyncInterface extends AiStrategy
     String? variantId,
     bool localOnly = false,
   });
-  Future<String> uploadPdfToS3(
+  Future<String> uploadReceiptPdf(
     Uint8List pdfData,
     String fileName, {
     required String transactionId,

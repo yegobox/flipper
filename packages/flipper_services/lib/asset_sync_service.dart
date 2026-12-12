@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:talker_flutter/talker_flutter.dart';
 import 'package:flipper_services/proxy.dart';
@@ -35,8 +36,9 @@ class AssetSyncService {
     talker.info('AssetSyncService: Initializing');
 
     // Start listening for connectivity changes
-    _connectivitySubscription =
-        Connectivity().onConnectivityChanged.listen(_handleConnectivityChange);
+    _connectivitySubscription = Connectivity().onConnectivityChanged.listen(
+      _handleConnectivityChange,
+    );
 
     // Check initial connectivity
     Connectivity().checkConnectivity().then((results) {
@@ -52,12 +54,14 @@ class AssetSyncService {
   /// Handle connectivity changes
   void _handleConnectivityChange(List<ConnectivityResult> results) {
     // Check if we have any active connection
-    final hasConnection =
-        results.any((result) => result != ConnectivityResult.none);
+    final hasConnection = results.any(
+      (result) => result != ConnectivityResult.none,
+    );
 
     if (hasConnection) {
       talker.info(
-          'AssetSyncService: Connectivity restored, checking for pending uploads');
+        'AssetSyncService: Connectivity restored, checking for pending uploads',
+      );
       _checkAndSyncAssets();
     }
   }
@@ -89,21 +93,24 @@ class AssetSyncService {
       }
 
       talker.info(
-          'AssetSyncService: Processing ${pendingDeletions.length} pending deletions');
+        'AssetSyncService: Processing ${pendingDeletions.length} pending deletions',
+      );
 
       final failedDeletions = <String>[];
 
       for (final fileName in pendingDeletions) {
         try {
           // Attempt to delete from S3
-          final success =
-              await ProxyService.strategy.removeS3File(fileName: fileName);
+          final success = await ProxyService.strategy.removeStoredFile(
+            fileName: fileName,
+          );
 
           if (!success) {
             failedDeletions.add(fileName);
           } else {
             talker.info(
-                'AssetSyncService: Successfully deleted $fileName from S3');
+              'AssetSyncService: Successfully deleted $fileName from S3',
+            );
           }
         } catch (e) {
           talker.error('AssetSyncService: Error deleting $fileName: $e');
@@ -116,10 +123,12 @@ class AssetSyncService {
 
       if (failedDeletions.isEmpty) {
         talker.info(
-            'AssetSyncService: All pending deletions processed successfully');
+          'AssetSyncService: All pending deletions processed successfully',
+        );
       } else {
         talker.warning(
-            'AssetSyncService: ${failedDeletions.length} deletions failed and will be retried later');
+          'AssetSyncService: ${failedDeletions.length} deletions failed and will be retried later',
+        );
       }
     } catch (e) {
       talker.error('AssetSyncService: Error processing pending deletions: $e');
@@ -139,8 +148,9 @@ class AssetSyncService {
 
       // Check for internet connectivity
       final connectivityResults = await Connectivity().checkConnectivity();
-      final hasConnection = connectivityResults
-          .any((result) => result != ConnectivityResult.none);
+      final hasConnection = connectivityResults.any(
+        (result) => result != ConnectivityResult.none,
+      );
 
       if (!hasConnection) {
         _isSyncing = false;
@@ -159,32 +169,39 @@ class AssetSyncService {
       }
 
       // Notify listeners that sync is starting
-      _syncStatusController.add(SyncStatus(
-        status: SyncState.inProgress,
-        message: 'Syncing offline assets...',
-      ));
+      _syncStatusController.add(
+        SyncStatus(
+          status: SyncState.inProgress,
+          message: 'Syncing offline assets...',
+        ),
+      );
 
       // Sync offline assets
       final uploadedAssets = await ProxyService.strategy.syncOfflineAssets();
 
       // Notify listeners that sync is complete
-      _syncStatusController.add(SyncStatus(
-        status: SyncState.completed,
-        message: 'Synced ${uploadedAssets.length} assets',
-        count: uploadedAssets.length,
-      ));
+      _syncStatusController.add(
+        SyncStatus(
+          status: SyncState.completed,
+          message: 'Synced ${uploadedAssets.length} assets',
+          count: uploadedAssets.length,
+        ),
+      );
 
       talker.info(
-          'AssetSyncService: Successfully synced ${uploadedAssets.length} assets');
+        'AssetSyncService: Successfully synced ${uploadedAssets.length} assets',
+      );
     } catch (e, s) {
       talker.error('AssetSyncService: Error syncing assets: $e');
       talker.error(s);
 
       // Notify listeners of error
-      _syncStatusController.add(SyncStatus(
-        status: SyncState.error,
-        message: 'Error syncing assets: $e',
-      ));
+      _syncStatusController.add(
+        SyncStatus(
+          status: SyncState.error,
+          message: 'Error syncing assets: $e',
+        ),
+      );
     } finally {
       _isSyncing = false;
     }
@@ -205,12 +222,7 @@ class AssetSyncService {
 }
 
 /// Enum representing the current state of sync
-enum SyncState {
-  idle,
-  inProgress,
-  completed,
-  error,
-}
+enum SyncState { idle, inProgress, completed, error }
 
 /// Class representing the current status of sync
 class SyncStatus {
@@ -218,9 +230,5 @@ class SyncStatus {
   final String message;
   final int count;
 
-  SyncStatus({
-    required this.status,
-    required this.message,
-    this.count = 0,
-  });
+  SyncStatus({required this.status, required this.message, this.count = 0});
 }
