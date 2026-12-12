@@ -22,6 +22,7 @@ import 'package:flipper_services/digital_receipt_service.dart';
 import 'package:flipper_services/keypad_service.dart';
 import 'package:flipper_services/locator.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:mocktail/mocktail.dart';
@@ -691,12 +692,16 @@ void main() {
       expect(state.signed, [null]);
     });
 
-    testWidgets('a tap outside keeps the dialog: the sale never leaves '
-        'unsigned', (tester) async {
+    testWidgets('a tap outside, back or Esc keeps the dialog: the sale '
+        'never leaves unsigned', (tester) async {
       branchRequiresCode(true);
       final (state, _) = await pay(tester);
 
       await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
 
       expect(_dialog, findsOneWidget);

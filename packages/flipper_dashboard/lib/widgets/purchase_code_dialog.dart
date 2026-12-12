@@ -31,6 +31,7 @@ class PurchaseCodeDialog extends StatefulWidget {
     this.onChanged,
     this.busy = false,
     this.errorText,
+    this.dismissible = true,
   });
 
   final Future<void> Function(String code)? onSubmit;
@@ -43,6 +44,10 @@ class PurchaseCodeDialog extends StatefulWidget {
   /// The caller's error, shown under the field.
   final String? errorText;
 
+  /// False: back and Esc do nothing, so only Submit or Cancel close it. A
+  /// caller that must run [onSubmit] or [onSkip] (to sign a sale) sets this.
+  final bool dismissible;
+
   static Future<String?> show(
     BuildContext context, {
     Future<void> Function(String code)? onSubmit,
@@ -52,7 +57,12 @@ class PurchaseCodeDialog extends StatefulWidget {
     return showDialog<String>(
       context: context,
       barrierDismissible: barrierDismissible,
-      builder: (_) => PurchaseCodeDialog(onSubmit: onSubmit, onSkip: onSkip),
+      // Not dismissible by the barrier: not by back or Esc either.
+      builder: (_) => PurchaseCodeDialog(
+        onSubmit: onSubmit,
+        onSkip: onSkip,
+        dismissible: barrierDismissible,
+      ),
     );
   }
 
@@ -126,7 +136,7 @@ class _PurchaseCodeDialogState extends State<PurchaseCodeDialog> {
     final canSubmit = _code.text.trim().isNotEmpty && !busy;
     final canCancel = !busy;
     return PopScope(
-      canPop: !busy,
+      canPop: !busy && widget.dismissible,
       child: Dialog(
         backgroundColor: PosTokens.surface,
         surfaceTintColor: Colors.transparent,

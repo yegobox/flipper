@@ -630,8 +630,8 @@ class PaymentsState extends ConsumerState<Payments> {
         // Still sign, without the customer information: the standard for a
         // receipt with no customer attached.
         onSkip: () => handleReceiptGeneration(),
-        // A tap outside would close it without Submit or Cancel, and the sale
-        // would leave unsigned.
+        // A tap outside, back or Esc would close it without Submit or Cancel,
+        // and the sale would leave unsigned.
         barrierDismissible: false,
       );
     } else {
