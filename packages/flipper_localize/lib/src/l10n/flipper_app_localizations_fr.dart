@@ -26618,7 +26618,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get webBillingBannerSettling =>
-      'Un paiement est en cours. Ce message disparaît dès que Mobile Money le confirme.';
+      'Un paiement est en cours. Ce message disparaît dès que le paiement est confirmé.';
 
   @override
   String get webBillingBannerEnded =>
