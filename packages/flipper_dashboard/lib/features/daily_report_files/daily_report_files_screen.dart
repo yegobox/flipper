@@ -13,6 +13,7 @@ import 'package:flipper_services/proxy.dart';
 import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flipper_dashboard/pos_layout_breakpoints.dart';
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,7 +32,9 @@ const Color _kBlueSoft = Color(0xFFE6F9FD);
 const Color _kBlueSoftBorder = Color(0xFFB3EBF7);
 const Color _kGreen = Color(0xFF1BAF7A);
 const Color _kTextPrimary = FlipperColors.onSurface;
-const Color _kTextMuted = FlipperColors.mediumGrey;
+// Darker than FlipperColors.mediumGrey (3.6:1 on white): normal-size text
+// needs at least 4.5:1 on white and on _kBg.
+const Color _kTextMuted = Color(0xFF6B6B6B);
 const Color _kBorder = FlipperColors.border;
 const Color _kSelectedRow = _kBlueSoft;
 const Color _kGreenSoft = Color(0xFFE8F7F1);
@@ -1528,6 +1531,19 @@ class _WeekDay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.flipperL10n;
+    // One label for the whole cell: the date and whether it has a report.
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label:
+          '${DateFormat.yMMMMEEEEd().format(date)}, '
+          '${hasReport ? l10n.dailyReportFilesDayHasReport : l10n.dailyReportFilesDayNoReport}',
+      child: _cell(),
+    );
+  }
+
+  Widget _cell() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
@@ -2736,8 +2752,9 @@ class _PreviewDownloadButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Brand blue with a white label (5.2:1); white on the teal was 2.1:1.
     return Material(
-      color: _kBlue,
+      color: PosTokens.blue,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),

@@ -12785,6 +12785,8 @@
     "dailyReportFilesFlatList": "Flat list",
     "dailyReportFilesUnknownDate": "Unknown date",
     "dailyReportFilesNoReportDay": "No report day",
+    "dailyReportFilesDayHasReport": "Report available",
+    "dailyReportFilesDayNoReport": "No report",
     "dailyReportFilesPreview": "Preview",
     "dailyReportFilesDownload": "Download",
     "dailyReportFilesMoreActions": "More actions",

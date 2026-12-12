@@ -11369,7 +11369,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Skipped $count tickets that cannot be deleted (partial payments or reviewed)',
-      one: 'Skipped 1 ticket that cannot be deleted (partial payments or reviewed)',
+      one:
+          'Skipped 1 ticket that cannot be deleted (partial payments or reviewed)',
     );
     return '$_temp0';
   }
@@ -14739,6 +14740,12 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get dailyReportFilesNoReportDay => 'No report day';
 
   @override
+  String get dailyReportFilesDayHasReport => 'Report available';
+
+  @override
+  String get dailyReportFilesDayNoReport => 'No report';
+
+  @override
   String get dailyReportFilesPreview => 'Preview';
 
   @override
@@ -15132,7 +15139,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count items need a supply and retail price, or a link to one of your products',
-      one: '1 item needs a supply and retail price, or a link to one of your products',
+      one:
+          '1 item needs a supply and retail price, or a link to one of your products',
     );
     return '$_temp0';
   }
@@ -19811,7 +19819,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count people report to them, so they will approve that leave whichever role you pick. The roster and everyone else\'s pay is what the manager role adds.',
-      one: '1 person reports to them, so they will approve that leave whichever role you pick. The roster and everyone else\'s pay is what the manager role adds.',
+      one:
+          '1 person reports to them, so they will approve that leave whichever role you pick. The roster and everyone else\'s pay is what the manager role adds.',
     );
     return '$_temp0';
   }
@@ -26070,6 +26079,9 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get webAppsSell => 'Sell';
 
   @override
+  String get webAppsEverything => 'Everything in your business';
+
+  @override
   String get launcherTourTitle => 'Switch apps here';
 
   @override
@@ -26081,9 +26093,6 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get launcherTourSkip => 'Skip';
-
-  @override
-  String get webAppsEverything => 'Everything in your business';
 
   @override
   String webAppsComingSoon(String app) {
@@ -28840,7 +28849,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count records will be permanently deleted from every branch, together with their ledger entries. This cannot be undone.',
-      one: '1 record will be permanently deleted from every branch, together with its ledger entries. This cannot be undone.',
+      one:
+          '1 record will be permanently deleted from every branch, together with its ledger entries. This cannot be undone.',
     );
     return '$_temp0';
   }

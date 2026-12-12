@@ -5681,6 +5681,8 @@
   "dailyReportFilesFlatList": "Orodha ya kawaida",
   "dailyReportFilesUnknownDate": "Tarehe haijulikani",
   "dailyReportFilesNoReportDay": "Hakuna siku ya ripoti",
+  "dailyReportFilesDayHasReport": "Ripoti inapatikana",
+  "dailyReportFilesDayNoReport": "Hakuna ripoti",
   "dailyReportFilesPreview": "Hakiki",
   "dailyReportFilesDownload": "Pakua",
   "dailyReportFilesMoreActions": "Vitendo zaidi",
