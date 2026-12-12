@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/daily_report_download_client.dart';
 import 'package:flipper_models/models/daily_report_file.dart';
@@ -21,15 +22,20 @@ import 'package:intl/intl.dart';
 import 'package:flipper_dashboard/widgets/dashboard_quick_access_svgs.dart';
 
 // Aligned with shift history / embedded dashboard screens.
-const Color _kBg = Color(0xFFF9FAFB);
-const Color _kBlue = Color(0xFF3B82F6);
-const Color _kGreen = Color(0xFF22C55E);
-const Color _kTextPrimary = Color(0xFF111827);
-const Color _kTextMuted = Color(0xFF6B7280);
-const Color _kBorder = Color(0xFFE5E7EB);
-const Color _kSelectedRow = Color(0xFFEFF6FF);
-const Color _kGreenSoft = Color(0xFFECFDF5);
-const Color _kSurfaceAlt = Color(0xFFF3F4F6);
+// Brand tokens come from flipper_design_system; the soft tints are derived
+// from the brand teal so the page matches the rest of the app (no black).
+const Color _kBg = Color(0xFFFAFAFB);
+const Color _kBlue = FlipperColors.primary;
+const Color _kBlueInk = Color(0xFF007E99);
+const Color _kBlueSoft = Color(0xFFE6F9FD);
+const Color _kBlueSoftBorder = Color(0xFFB3EBF7);
+const Color _kGreen = Color(0xFF1BAF7A);
+const Color _kTextPrimary = FlipperColors.onSurface;
+const Color _kTextMuted = FlipperColors.mediumGrey;
+const Color _kBorder = FlipperColors.border;
+const Color _kSelectedRow = _kBlueSoft;
+const Color _kGreenSoft = Color(0xFFE8F7F1);
+const Color _kSurfaceAlt = Color(0xFFF6F6F7);
 
 enum _DateRangeFilter {
   allTime,
@@ -188,9 +194,8 @@ class _DailyReportFilesScreenState
     final run = () async {
       setState(() => _refreshing = true);
       try {
-        await ProxyService.getStrategy(
-          Strategy.capella,
-        ).refreshDailyReportFilesFromCloud(branchId: branchId);
+        await ProxyService.getStrategy(Strategy.capella)
+            .refreshDailyReportFilesFromCloud(branchId: branchId);
         ref.invalidate(dailyReportFilesProvider(branchId));
         await ref.read(dailyReportFilesProvider(branchId).future);
       } finally {
@@ -661,9 +666,8 @@ class _DailyReportFilesScreenState
       _batchAction = 'archive';
     });
     try {
-      final count = await ProxyService.getStrategy(
-        Strategy.capella,
-      ).archiveDailyReportFiles(branchId: branchId, files: pending);
+      final count = await ProxyService.getStrategy(Strategy.capella)
+          .archiveDailyReportFiles(branchId: branchId, files: pending);
       if (!mounted) return;
       if (count == 0) {
         showCustomSnackBarUtil(
@@ -1129,9 +1133,11 @@ class _Shell extends StatelessWidget {
                       dateRangeLabel: dateRangeLabel,
                       onDateRangeTap: onDateRangeTap,
                     ),
-                    const SizedBox(height: 28),
-                    _KpiStrip(files: visibleFiles),
                     const SizedBox(height: 20),
+                    _KpiStrip(files: visibleFiles),
+                    const SizedBox(height: 12),
+                    _WeekStrip(files: files),
+                    const SizedBox(height: 16),
                     _ListFrame(
                       files: visibleFiles,
                       allFiles: files,
@@ -1204,12 +1210,12 @@ class _HeroHeader extends StatelessWidget {
           context.flipperL10n.dailyReports,
           style: GoogleFonts.outfit(
             color: _kTextPrimary,
-            fontSize: 34,
-            height: 1.05,
-            fontWeight: FontWeight.w800,
+            fontSize: 28,
+            height: 1.1,
+            fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 620),
           child: Text.rich(
@@ -1224,7 +1230,10 @@ class _HeroHeader extends StatelessWidget {
                   if (i > 0)
                     TextSpan(
                       text: branchName,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: _kTextPrimary,
+                      ),
                     ),
                   if (part.isNotEmpty) TextSpan(text: part),
                 ],
@@ -1232,7 +1241,7 @@ class _HeroHeader extends StatelessWidget {
             ),
             style: GoogleFonts.outfit(
               color: _kTextMuted,
-              fontSize: 16,
+              fontSize: 14,
               height: 1.42,
               fontWeight: FontWeight.w400,
             ),
@@ -1242,7 +1251,7 @@ class _HeroHeader extends StatelessWidget {
     );
 
     return Padding(
-      padding: const EdgeInsets.only(top: 26),
+      padding: const EdgeInsets.only(top: 24),
       child: Flex(
         direction: compact ? Axis.vertical : Axis.horizontal,
         crossAxisAlignment: compact
@@ -1285,18 +1294,11 @@ class _HeaderButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         onTap: () => onTap(context),
         child: Container(
-          height: 42,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          height: 38,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: _kBorder),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: .04),
-                blurRadius: 8,
-                offset: const Offset(0, 3),
-              ),
-            ],
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -1304,7 +1306,7 @@ class _HeaderButton extends StatelessWidget {
               DashboardQuickAccessSvgs.assetIcon(
                 icon,
                 size: 18,
-                color: _kTextPrimary,
+                color: _kTextMuted,
               ),
               const SizedBox(width: 9),
               Text(
@@ -1312,7 +1314,7 @@ class _HeaderButton extends StatelessWidget {
                 style: GoogleFonts.outfit(
                   color: _kTextPrimary,
                   fontSize: 14,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
               if (trailing != null) ...[
@@ -1320,7 +1322,7 @@ class _HeaderButton extends StatelessWidget {
                 DashboardQuickAccessSvgs.assetIcon(
                   trailing!,
                   size: 18,
-                  color: _kTextPrimary,
+                  color: _kTextMuted,
                 ),
               ],
             ],
@@ -1354,59 +1356,40 @@ class _KpiStrip extends StatelessWidget {
         .length;
     final l10n = context.flipperL10n;
 
-    return Container(
-      height: 140,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _kBorder),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: .04),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
+    final cells = <Widget>[
+      _KpiCell(
+        label: l10n.dailyReportFilesKpiFiles,
+        value: NumberFormat.decimalPattern().format(files.length),
+        caption: files.isEmpty
+            ? l10n.dailyReportFilesKpiNoneYet
+            : l10n.dailyReportFilesKpiAvailable,
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _KpiCell(
-              label: l10n.dailyReportFilesKpiFiles.toUpperCase(),
-              value: NumberFormat.decimalPattern().format(files.length),
-              caption: files.isEmpty
-                  ? l10n.dailyReportFilesKpiNoneYet
-                  : l10n.dailyReportFilesKpiAvailable,
-            ),
-          ),
-          const _VerticalRule(),
-          Expanded(
-            child: _KpiCell(
-              label: l10n.dailyReportFilesKpiReportDays.toUpperCase(),
-              value: NumberFormat.decimalPattern().format(days),
-              caption: l10n.dailyReportFilesKpiDaysGrouped(days),
-            ),
-          ),
-          const _VerticalRule(),
-          Expanded(
-            child: _KpiCell(
-              label: l10n.dailyReportFilesKpiReadyFiles.toUpperCase(),
-              value: NumberFormat.decimalPattern().format(ready),
-              caption: l10n.dailyReportFilesKpiWithStorageKeys,
-            ),
-          ),
-          const _VerticalRule(),
-          Expanded(
-            child: _KpiCell(
-              label: l10n.dailyReportFilesKpiLastGenerated.toUpperCase(),
-              value: latest == null ? '--' : _time.format(latest.toLocal()),
-              caption: latest == null
-                  ? l10n.dailyReportFilesKpiNoExports
-                  : _relativeDay(l10n, latest),
-            ),
-          ),
-        ],
+      _KpiCell(
+        label: l10n.dailyReportFilesKpiReportDays,
+        value: NumberFormat.decimalPattern().format(days),
+        caption: l10n.dailyReportFilesKpiDaysGrouped(days),
       ),
+      _KpiCell(
+        label: l10n.dailyReportFilesKpiReadyFiles,
+        value: NumberFormat.decimalPattern().format(ready),
+        caption: l10n.dailyReportFilesKpiWithStorageKeys,
+      ),
+      _KpiCell(
+        label: l10n.dailyReportFilesKpiLastGenerated,
+        value: latest == null ? '--' : _time.format(latest.toLocal()),
+        caption: latest == null
+            ? l10n.dailyReportFilesKpiNoExports
+            : _relativeDay(l10n, latest),
+      ),
+    ];
+
+    return Row(
+      children: [
+        for (final (i, cell) in cells.indexed) ...[
+          if (i > 0) const SizedBox(width: 12),
+          Expanded(child: cell),
+        ],
+      ],
     );
   }
 
@@ -1435,39 +1418,46 @@ class _KpiCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _kBorder),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: GoogleFonts.outfit(
               color: _kTextMuted,
-              fontSize: 13,
-              letterSpacing: 3,
-              fontWeight: FontWeight.w600,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 4),
           Text(
             value,
             overflow: TextOverflow.ellipsis,
             style: GoogleFonts.outfit(
               color: _kTextPrimary,
-              fontSize: 30,
-              height: 1,
-              fontWeight: FontWeight.w800,
+              fontSize: 24,
+              height: 1.15,
+              fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 2),
           Text(
             caption,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: GoogleFonts.outfit(
               color: _kTextMuted,
-              fontSize: 14,
+              fontSize: 12,
               fontWeight: FontWeight.w400,
             ),
           ),
@@ -1477,14 +1467,117 @@ class _KpiCell extends StatelessWidget {
   }
 }
 
-class _VerticalRule extends StatelessWidget {
-  const _VerticalRule();
+/// Last 7 days at a glance: a tick when a report exists for that day.
+class _WeekStrip extends StatelessWidget {
+  const _WeekStrip({required this.files});
+
+  final List<DailyReportFile> files;
+
+  static String _key(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   @override
   Widget build(BuildContext context) {
-    return const SizedBox(
-      height: double.infinity,
-      child: VerticalDivider(width: 1, thickness: 1, color: _kBorder),
+    if (MediaQuery.sizeOf(context).width < 720) return const SizedBox.shrink();
+    final have = <String>{};
+    for (final f in files) {
+      final day = (f.day ?? '').trim();
+      if (day.isNotEmpty) {
+        final parsed = DateTime.tryParse(day);
+        if (parsed != null) have.add(_key(parsed));
+        continue;
+      }
+      final created = f.createdAt?.toLocal();
+      if (created != null) have.add(_key(created));
+    }
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final days = [
+      for (var i = 6; i >= 0; i--)
+        DateTime(today.year, today.month, today.day - i),
+    ];
+    return Row(
+      children: [
+        for (final (i, d) in days.indexed) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: _WeekDay(
+              date: d,
+              hasReport: have.contains(_key(d)),
+              isToday: d == today,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _WeekDay extends StatelessWidget {
+  const _WeekDay({
+    required this.date,
+    required this.hasReport,
+    required this.isToday,
+  });
+
+  final DateTime date;
+  final bool hasReport;
+  final bool isToday;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: hasReport ? Colors.white : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: isToday ? _kBlue : _kBorder),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  DateFormat.E().format(date).toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.outfit(
+                    color: _kTextMuted,
+                    fontSize: 11,
+                    letterSpacing: .6,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  '${date.day}',
+                  style: GoogleFonts.outfit(
+                    color: hasReport ? _kTextPrimary : _kTextMuted,
+                    fontSize: 18,
+                    height: 1.15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            width: 22,
+            height: 22,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: hasReport ? _kGreenSoft : _kSurfaceAlt,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              hasReport ? Icons.check_rounded : Icons.remove_rounded,
+              size: 14,
+              color: hasReport ? _kGreen : const Color(0xFFB5B5B8),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1547,7 +1640,7 @@ class _ListFrame extends StatelessWidget {
         child: Column(
           children: [
             Container(
-              height: 58,
+              height: 48,
               padding: const EdgeInsets.symmetric(horizontal: 18),
               decoration: const BoxDecoration(
                 border: Border(bottom: BorderSide(color: _kBorder)),
@@ -1584,8 +1677,8 @@ class _ListFrame extends StatelessWidget {
                           ),
                     style: GoogleFonts.outfit(
                       color: _kTextPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   const Spacer(),
@@ -1611,7 +1704,7 @@ class _ListFrame extends StatelessWidget {
                   const SizedBox(width: 18),
                   DashboardQuickAccessSvgs.assetIcon(
                     DashboardQuickAccessSvgs.clock,
-                    size: 17,
+                    size: 15,
                     color: _kTextMuted,
                   ),
                   const SizedBox(width: 6),
@@ -1619,7 +1712,7 @@ class _ListFrame extends StatelessWidget {
                     context.flipperL10n.dailyReportFilesAutoSync,
                     style: GoogleFonts.outfit(
                       color: _kTextMuted,
-                      fontSize: 14,
+                      fontSize: 12,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -1627,10 +1720,10 @@ class _ListFrame extends StatelessWidget {
               ),
             ),
             Container(
-              height: 68,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              height: 62,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
               decoration: const BoxDecoration(
-                color: _kSurfaceAlt,
+                color: Colors.white,
                 border: Border(bottom: BorderSide(color: _kBorder)),
               ),
               child: Row(
@@ -1694,10 +1787,11 @@ class _ListFrame extends StatelessWidget {
                                 ),
                               ),
                         filled: true,
-                        fillColor: Colors.white,
+                        fillColor: _kBg,
+                        isDense: true,
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 12,
-                          vertical: 12,
+                          vertical: 10,
                         ),
                         border: _outline(),
                         enabledBorder: _outline(),
@@ -1752,7 +1846,7 @@ class _ListFrame extends StatelessWidget {
                                   )
                                 : DashboardQuickAccessSvgs.assetIcon(
                                     DashboardQuickAccessSvgs.refresh,
-                                    color: _kTextPrimary,
+                                    color: _kTextMuted,
                                   ),
                           ),
                         ],
@@ -1795,52 +1889,52 @@ class _ToolChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: filled ? _kBlue : Colors.white,
+      color: filled ? _kBlueSoft : Colors.white,
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
         onTap: () => onTap(context),
         borderRadius: BorderRadius.circular(8),
         child: Container(
-          height: 42,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          height: 38,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: filled ? _kBlue : _kBorder),
+            border: Border.all(color: filled ? _kBlueSoftBorder : _kBorder),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               DashboardQuickAccessSvgs.assetIcon(
                 icon,
-                size: 18,
-                color: filled ? Colors.white : _kTextPrimary,
+                size: 17,
+                color: filled ? _kBlueInk : _kTextMuted,
               ),
               if (label.isNotEmpty) ...[
                 const SizedBox(width: 8),
                 Text(
                   label,
                   style: GoogleFonts.outfit(
-                    color: filled ? Colors.white70 : _kTextMuted,
+                    color: _kTextMuted,
                     fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
               ],
-              const SizedBox(width: 5),
+              const SizedBox(width: 6),
               Text(
                 value,
                 style: GoogleFonts.outfit(
-                  color: filled ? Colors.white : _kTextPrimary,
+                  color: filled ? _kBlueInk : _kTextPrimary,
                   fontSize: 14,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               if (!filled) ...[
-                const SizedBox(width: 5),
+                const SizedBox(width: 4),
                 DashboardQuickAccessSvgs.assetIcon(
                   DashboardQuickAccessSvgs.chevronDown,
-                  size: 18,
-                  color: _kTextPrimary,
+                  size: 17,
+                  color: _kTextMuted,
                 ),
               ],
             ],
@@ -1972,10 +2066,10 @@ class _GroupHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 58,
+      height: 40,
       padding: const EdgeInsets.symmetric(horizontal: 18),
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: _kBg,
         border: Border(bottom: BorderSide(color: _kBorder)),
       ),
       child: Row(
@@ -1984,19 +2078,19 @@ class _GroupHeader extends StatelessWidget {
             title,
             style: GoogleFonts.outfit(
               color: _kTextMuted,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.4,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 1.0,
             ),
           ),
           if (isToday) ...[
             const SizedBox(width: 12),
             Container(
-              height: 26,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+              height: 22,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: _kSurfaceAlt,
+                color: Colors.white,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: _kBorder),
               ),
@@ -2004,7 +2098,7 @@ class _GroupHeader extends StatelessWidget {
                 context.flipperL10n.dailyReportFilesToday,
                 style: GoogleFonts.outfit(
                   color: _kTextMuted,
-                  fontSize: 13,
+                  fontSize: 11,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -2015,8 +2109,8 @@ class _GroupHeader extends StatelessWidget {
             context.flipperL10n.dailyReportFilesFileCount(count),
             style: GoogleFonts.outfit(
               color: _kTextMuted,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ],
@@ -2058,8 +2152,9 @@ class _FileRow extends StatelessWidget {
       color: selected ? _kSelectedRow : Colors.white,
       child: InkWell(
         onTap: busy ? null : onPreview,
+        hoverColor: _kBlueSoft.withValues(alpha: .5),
         child: Container(
-          height: 104,
+          height: 72,
           decoration: BoxDecoration(
             border: selected
                 ? const Border(
@@ -2081,20 +2176,20 @@ class _FileRow extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Container(
-                width: 44,
-                height: 44,
+                width: 40,
+                height: 40,
                 padding: const EdgeInsets.all(5),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: _kBorder),
                 ),
                 child: DashboardQuickAccessSvgs.assetIcon(
                   DashboardQuickAccessSvgs.fileExcel,
-                  size: 34,
+                  size: 28,
                 ),
               ),
-              const SizedBox(width: 20),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -2109,8 +2204,8 @@ class _FileRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.outfit(
                               color: _kTextPrimary,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
@@ -2127,7 +2222,7 @@ class _FileRow extends StatelessWidget {
                         if (_isNew(file)) const _NewPill(compact: true),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 3),
                     Row(
                       children: [
                         Text(
@@ -2171,7 +2266,7 @@ class _FileRow extends StatelessWidget {
                 icon: DashboardQuickAccessSvgs.assetIcon(
                   DashboardQuickAccessSvgs.eye,
                   size: 20,
-                  color: _kTextPrimary,
+                  color: _kTextMuted,
                 ),
               ),
               IconButton(
@@ -2186,7 +2281,7 @@ class _FileRow extends StatelessWidget {
                     : DashboardQuickAccessSvgs.assetIcon(
                         DashboardQuickAccessSvgs.download,
                         size: 21,
-                        color: _kGreen,
+                        color: _kBlueInk,
                       ),
               ),
               PopupMenuButton<String>(
@@ -2219,7 +2314,7 @@ class _FileRow extends StatelessWidget {
                 icon: DashboardQuickAccessSvgs.assetIcon(
                   DashboardQuickAccessSvgs.more,
                   size: 22,
-                  color: _kTextPrimary,
+                  color: _kTextMuted,
                 ),
               ),
             ],
@@ -2287,9 +2382,10 @@ class _FileRow extends StatelessWidget {
       RegExp(r'\.xlsx$', caseSensitive: false),
       '',
     );
-    final dates = RegExp(
-      r'\d{4}-\d{2}-\d{2}',
-    ).allMatches(withoutExtension).map((m) => m.group(0)!).toList();
+    final dates = RegExp(r'\d{4}-\d{2}-\d{2}')
+        .allMatches(withoutExtension)
+        .map((m) => m.group(0)!)
+        .toList();
     if (dates.length >= 2) {
       return FlipperL10n.current.dailyReportFilesMergedRange(
         dates.first,
@@ -2332,8 +2428,8 @@ class _FileRow extends StatelessWidget {
   static TextStyle _metaStyle(BuildContext context, {bool strong = false}) {
     return GoogleFonts.outfit(
       color: _kTextMuted,
-      fontSize: 14,
-      fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
+      fontSize: 13,
+      fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
     );
   }
 }
@@ -2372,7 +2468,7 @@ class _NewPill extends StatelessWidget {
         style: GoogleFonts.outfit(
           color: Colors.white,
           fontSize: compact ? 11 : 12,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
           letterSpacing: 1,
         ),
       ),
@@ -2389,11 +2485,11 @@ class _StatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = ready ? _kGreen : _kTextMuted;
     return Container(
-      height: 30,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      height: 26,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: ready ? _kGreenSoft : _kSurfaceAlt,
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(13),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -2410,8 +2506,8 @@ class _StatusPill extends StatelessWidget {
                 : context.flipperL10n.dailyReportFilesPending,
             style: GoogleFonts.outfit(
               color: color,
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
@@ -2540,7 +2636,7 @@ class _PreviewPanel extends StatelessWidget {
                         style: GoogleFonts.outfit(
                           color: _kTextPrimary,
                           fontSize: 23,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           height: 1.05,
                         ),
                       ),
@@ -2640,13 +2736,13 @@ class _PreviewDownloadButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: _kTextPrimary,
+      color: _kBlue,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: Container(
-          height: 52,
+          height: 44,
           padding: const EdgeInsets.symmetric(horizontal: 18),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -2661,8 +2757,8 @@ class _PreviewDownloadButton extends StatelessWidget {
                 context.flipperL10n.dailyReportFilesDownload,
                 style: GoogleFonts.outfit(
                   color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -2843,7 +2939,7 @@ class _PreviewStatsGrid extends StatelessWidget {
                     color: _kTextPrimary,
                     fontSize: 17,
                     height: 1,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
@@ -2913,7 +3009,7 @@ class _SpreadsheetPreview extends StatelessWidget {
                         style: GoogleFonts.outfit(
                           color: _kTextPrimary,
                           fontSize: 16,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
@@ -3022,7 +3118,7 @@ class _SheetRow extends StatelessWidget {
                 style: GoogleFonts.outfit(
                   color: isLetterRow ? _kTextMuted : _kTextPrimary,
                   fontSize: isLetterRow ? 12 : 15,
-                  fontWeight: isHeader ? FontWeight.w800 : FontWeight.w500,
+                  fontWeight: isHeader ? FontWeight.w700 : FontWeight.w500,
                 ),
               ),
             ),
@@ -3130,7 +3226,7 @@ class _SelectionBar extends StatelessWidget {
                           color: _kTextPrimary,
                           fontSize: 24,
                           height: 1,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -3370,7 +3466,7 @@ class _EmptyState extends StatelessWidget {
                 title,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.outfit(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   fontSize: 20,
                   color: _kTextPrimary,
                 ),
