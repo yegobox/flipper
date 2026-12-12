@@ -26353,7 +26353,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get webBillingBannerSettling =>
-      'Malipo yako njiani. Ujumbe huu utaondoka mara Mobile Money itakapoyathibitisha.';
+      'Malipo yako njiani. Ujumbe huu utaondoka mara malipo yatakapothibitishwa.';
 
   @override
   String get webBillingBannerEnded =>

@@ -43704,7 +43704,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @webBillingBannerSettling.
   ///
   /// In en, this message translates to:
-  /// **'A payment is on its way. This notice clears as soon as Mobile Money confirms it.'**
+  /// **'A payment is on its way. This notice clears as soon as the payment is confirmed.'**
   String get webBillingBannerSettling;
 
   /// No description provided for @webBillingBannerEnded.

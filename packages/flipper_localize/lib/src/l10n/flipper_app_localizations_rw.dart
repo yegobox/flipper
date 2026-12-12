@@ -26456,7 +26456,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get webBillingBannerSettling =>
-      'Hari ubwishyu buri mu nzira. Ubu butumwa buravaho Mobile Money ikimara kubwemeza.';
+      'Hari ubwishyu buri mu nzira. Ubu butumwa buravaho ubwishyu bukimara kwemezwa.';
 
   @override
   String get webBillingBannerEnded =>
