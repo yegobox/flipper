@@ -137,8 +137,8 @@ void main() {
       expect(find.byKey(const Key('books-content')), findsOneWidget);
       expect(
         find.text(
-          'A payment is on its way. This notice clears as soon as Mobile '
-          'Money confirms it.',
+          'A payment is on its way. This notice clears as soon as the '
+          'payment is confirmed.',
         ),
         findsOneWidget,
       );
