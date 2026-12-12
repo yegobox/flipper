@@ -80,6 +80,36 @@ void main() {
     );
   });
 
+  test('upload declares the type and exact size the connector signs', () async {
+    final h = _Harness();
+    final f = File('${dir.path}/pic.PNG')..writeAsBytesSync(List.filled(7, 1));
+    await h.service().uploadFile(
+      kind: 'branch',
+      branchId: 'b1',
+      name: 'pic.PNG',
+      file: f,
+    );
+    expect(h.presignBodies.single['contentType'], 'image/png');
+    expect(h.presignBodies.single['contentLength'], 7);
+    final h2 = _Harness();
+    await h2.service().uploadBytes(
+      kind: 'invoices',
+      branchId: 'b1',
+      name: 'R.pdf',
+      bytes: Uint8List(3),
+    );
+    expect(h2.presignBodies.single['contentType'], 'application/pdf');
+    expect(h2.presignBodies.single['contentLength'], 3);
+  });
+
+  test('contentTypeFor only yields types the connector allows', () {
+    expect(R2StorageService.contentTypeFor('branch', 'a.jpg'), 'image/jpeg');
+    expect(R2StorageService.contentTypeFor('branch', 'a.bmp'), 'image/jpeg');
+    expect(R2StorageService.contentTypeFor('branch', 'noext'), 'image/jpeg');
+    expect(R2StorageService.contentTypeFor('branch', 'a.HEIC'), 'image/heic');
+    expect(R2StorageService.contentTypeFor('invoices', 'x'), 'application/pdf');
+  });
+
   test('presign sends op, kind, branch, name, contentType', () async {
     final h = _Harness();
     final p = await h.service().presign(

@@ -75,6 +75,23 @@ class R2StorageService {
   final Duration presignTimeout;
   final Duration stallTimeout;
 
+  /// The type the connector will accept for [kind] and [name]. The connector
+  /// signs the type into the upload URL, so it must be one of its allowed ones
+  /// (images for `branch`, PDF for `invoices`).
+  static String contentTypeFor(String kind, String name) {
+    if (kind == 'invoices') return 'application/pdf';
+    final dot = name.lastIndexOf('.');
+    final ext = dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
+    return switch (ext) {
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      'gif' => 'image/gif',
+      'heic' => 'image/heic',
+      'heif' => 'image/heif',
+      _ => 'image/jpeg',
+    };
+  }
+
   /// `public/<kind>-<branchId>/<name>`, the same key the connector builds.
   static String objectKey(String kind, String branchId, String name) =>
       'public/$kind-$branchId/$name';
@@ -90,6 +107,7 @@ class R2StorageService {
     required String branchId,
     required String name,
     String? contentType,
+    int? contentLength,
   }) async {
     _guard();
     try {
@@ -107,6 +125,7 @@ class R2StorageService {
                 'branchId': branchId,
                 'name': name,
                 if (contentType != null) 'contentType': contentType,
+                if (contentLength != null) 'contentLength': contentLength,
               }),
             )
             .timeout(presignTimeout);
@@ -198,7 +217,8 @@ class R2StorageService {
         kind: kind,
         branchId: branchId,
         name: name,
-        contentType: contentType,
+        contentType: contentType ?? contentTypeFor(kind, name),
+        contentLength: length,
       );
       var sent = 0;
       final body = stream().map((chunk) {

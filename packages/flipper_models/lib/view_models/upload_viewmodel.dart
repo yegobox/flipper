@@ -142,7 +142,6 @@ class UploadViewModel extends ProductViewModel {
           branchId: branchId,
           name: uniqueFileName,
           file: File(pickedPath),
-          contentType: 'image/$effectiveExt',
           onProgress: (f) {
             if (ref != null) {
               ref!.read(uploadProgressProvider.notifier).setProgress(f);
@@ -263,7 +262,6 @@ class UploadViewModel extends ProductViewModel {
           branchId: branchId,
           name: uniqueFileName,
           file: File(pickedPath),
-          contentType: 'image/$effectiveExt',
           onProgress: (f) {
             if (ref != null) {
               ref!.read(uploadProgressProvider.notifier).setProgress(f);
