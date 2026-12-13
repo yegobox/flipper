@@ -26228,6 +26228,27 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get webAppsEverything => 'Kila kitu katika biashara yako';
 
   @override
+  String get appsFabLabel => 'Pata programu';
+
+  @override
+  String get appsFabTitle => 'Flipper kwenye kila kifaa';
+
+  @override
+  String get appsFabComputer => 'Programu ya kompyuta';
+
+  @override
+  String get appsFabAndroid => 'Programu ya Android';
+
+  @override
+  String get appsFabIphone => 'Programu ya iPhone';
+
+  @override
+  String get appsFabAll => 'Tazama vipakuliwa vyote';
+
+  @override
+  String get appsFabHide => 'Ficha kwa sasa';
+
+  @override
   String get launcherTourTitle => 'Badilisha programu hapa';
 
   @override

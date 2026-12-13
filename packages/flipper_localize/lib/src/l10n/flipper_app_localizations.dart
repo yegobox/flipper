@@ -43503,6 +43503,48 @@ abstract class FlipperAppLocalizations {
   /// **'Everything in your business'**
   String get webAppsEverything;
 
+  /// No description provided for @appsFabLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Get the apps'**
+  String get appsFabLabel;
+
+  /// No description provided for @appsFabTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Flipper on every device'**
+  String get appsFabTitle;
+
+  /// No description provided for @appsFabComputer.
+  ///
+  /// In en, this message translates to:
+  /// **'Computer app'**
+  String get appsFabComputer;
+
+  /// No description provided for @appsFabAndroid.
+  ///
+  /// In en, this message translates to:
+  /// **'Android app'**
+  String get appsFabAndroid;
+
+  /// No description provided for @appsFabIphone.
+  ///
+  /// In en, this message translates to:
+  /// **'iPhone app'**
+  String get appsFabIphone;
+
+  /// No description provided for @appsFabAll.
+  ///
+  /// In en, this message translates to:
+  /// **'See all downloads'**
+  String get appsFabAll;
+
+  /// No description provided for @appsFabHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide for now'**
+  String get appsFabHide;
+
   /// No description provided for @launcherTourTitle.
   ///
   /// In en, this message translates to:

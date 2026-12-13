@@ -26326,6 +26326,27 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get webAppsEverything => 'Ibintu byose by\'ubucuruzi bwawe';
 
   @override
+  String get appsFabLabel => 'Kuramo porogaramu';
+
+  @override
+  String get appsFabTitle => 'Flipper kuri buri gikoresho';
+
+  @override
+  String get appsFabComputer => 'Porogaramu ya mudasobwa';
+
+  @override
+  String get appsFabAndroid => 'Porogaramu ya Android';
+
+  @override
+  String get appsFabIphone => 'Porogaramu ya iPhone';
+
+  @override
+  String get appsFabAll => 'Reba ibyo wakuramo byose';
+
+  @override
+  String get appsFabHide => 'Hisha by\'agateganyo';
+
+  @override
   String get launcherTourTitle => 'Hindura porogaramu hano';
 
   @override

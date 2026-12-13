@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flipper_web/core/routing/app_entry_route.dart';
+import 'package:flipper_web/features/apps/app_downloads_fab.dart';
 import 'package:flipper_web/features/apps/apps_screen.dart';
 import 'package:flipper_web/features/login/auth_providers.dart' as login_auth;
 import 'package:flipper_web/features/login/auth_wrapper.dart';
@@ -61,8 +62,9 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/accounting',
         name: 'accounting',
-        builder: (context, state) =>
-            const BooksBillingGate(child: AccountingModuleScreen()),
+        builder: (context, state) => const AppDownloadsFab(
+          child: BooksBillingGate(child: AccountingModuleScreen()),
+        ),
       ),
       // The POS, opened from Books' app launcher. Same notice as Books: it
       // always opens, with the payment banner until the business has paid.
