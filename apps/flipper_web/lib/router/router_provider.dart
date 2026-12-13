@@ -74,9 +74,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => const NoTransitionPage(
           // NoTransitionPage: the POS mounts the Stacked navigator, whose
           // global key must never be in the tree twice mid-transition.
-          child: AppDownloadsFab(
-            child: BooksBillingGate(child: PosRoutePage()),
-          ),
+          child: BooksBillingGate(child: PosRoutePage()),
         ),
       ),
       // The paywall itself — auth-protected, never billing-gated. `planId` is

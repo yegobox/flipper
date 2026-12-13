@@ -1,4 +1,5 @@
 import 'package:flipper_localize/flipper_localize.dart';
+import 'package:flipper_payments/flipper_payments.dart';
 import 'package:flipper_web/features/apps/app_store_links.dart';
 import 'package:flipper_web/features/apps/atlas_downloads.dart';
 import 'package:flipper_web/features/login/signin_styles.dart';
@@ -95,26 +96,38 @@ class _AppDownloadsFabState extends State<AppDownloadsFab> {
     final narrow =
         MediaQuery.sizeOf(context).width < SITokens.desktopBreakpoint;
 
-    return Stack(
-      children: [
-        Positioned.fill(child: widget.child),
-        if (show)
-          Positioned(
-            right: 16,
-            // Phones carry a bottom bar; sit above it.
-            bottom: narrow ? 88 : 16,
-            child: _open ? _panel(context) : _pill(context),
-          ),
-      ],
+    // Phones carry a bottom bar; sit above it.
+    final bottom = narrow ? 88.0 : 16.0;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // The card never grows past the space above the offset, keeping the
+        // same 16 px clear at the top; on a short window it scrolls instead.
+        final room = (constraints.maxHeight - bottom - 16).clamp(
+          0.0,
+          double.infinity,
+        );
+        return Stack(
+          children: [
+            Positioned.fill(child: widget.child),
+            if (show)
+              Positioned(
+                right: 16,
+                bottom: bottom,
+                child: _open ? _panel(context, room) : _pill(context),
+              ),
+          ],
+        );
+      },
     );
   }
 
   Widget _pill(BuildContext context) {
     return Material(
       key: const Key('app-downloads-fab'),
-      color: const Color(0xFF2563EB),
+      color: PaymentTokens.blue,
       elevation: 6,
-      shadowColor: const Color(0xFF2563EB).withValues(alpha: 0.4),
+      shadowColor: PaymentTokens.blue.withValues(alpha: 0.4),
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
@@ -141,7 +154,7 @@ class _AppDownloadsFabState extends State<AppDownloadsFab> {
     );
   }
 
-  Widget _panel(BuildContext context) {
+  Widget _panel(BuildContext context, double maxHeight) {
     final l10n = context.flipperL10n;
     final atlas = AtlasPlatform.of(widget.platform ?? defaultTargetPlatform);
 
@@ -150,14 +163,18 @@ class _AppDownloadsFabState extends State<AppDownloadsFab> {
       color: Colors.white,
       elevation: 12,
       borderRadius: BorderRadius.circular(18),
-      child: SizedBox(
-        width: 300,
+      child: ConstrainedBox(
+        constraints: BoxConstraints.tightFor(
+          width: 300,
+        ).copyWith(maxHeight: maxHeight),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // The header stays put so close is always in reach; the rest
+              // scrolls when the window is short.
               Row(
                 children: [
                   Expanded(
@@ -182,54 +199,65 @@ class _AppDownloadsFabState extends State<AppDownloadsFab> {
                   ),
                 ],
               ),
-              _Row(
-                key: const Key('app-downloads-computer'),
-                icon: Icons.desktop_windows_outlined,
-                title: l10n.appsFabComputer,
-                subtitle: atlas?.label ?? 'Windows · macOS · Linux',
-                onTap: () =>
-                    atlas != null ? _openUrl(atlas.url) : context.go('/apps'),
-              ),
-              _Row(
-                key: const Key('app-downloads-android'),
-                icon: Icons.android_rounded,
-                title: l10n.appsFabAndroid,
-                subtitle: 'Google Play',
-                onTap: () => _openUrl(AppStoreLinks.googlePlay),
-              ),
-              _Row(
-                key: const Key('app-downloads-iphone'),
-                icon: Icons.phone_iphone_rounded,
-                title: l10n.appsFabIphone,
-                subtitle: 'App Store',
-                onTap: () => _openUrl(AppStoreLinks.appStore),
-              ),
-              // A Wrap, not a Row: longer translations ("Voir tous les
-              // téléchargements") put the two buttons on two lines instead of
-              // overflowing the card.
-              SizedBox(
-                width: double.infinity,
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    TextButton(
-                      key: const Key('app-downloads-all'),
-                      onPressed: () => context.go('/apps'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: const Color(0xFF2563EB),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _Row(
+                        key: const Key('app-downloads-computer'),
+                        icon: Icons.desktop_windows_outlined,
+                        title: l10n.appsFabComputer,
+                        subtitle: atlas?.label ?? 'Windows · macOS · Linux',
+                        onTap: () => atlas != null
+                            ? _openUrl(atlas.url)
+                            : context.go('/apps'),
                       ),
-                      child: Text(l10n.appsFabAll),
-                    ),
-                    TextButton(
-                      key: const Key('app-downloads-hide'),
-                      onPressed: _hideForNow,
-                      style: TextButton.styleFrom(
-                        foregroundColor: const Color(0xFF7E8AA0),
+                      _Row(
+                        key: const Key('app-downloads-android'),
+                        icon: Icons.android_rounded,
+                        title: l10n.appsFabAndroid,
+                        subtitle: 'Google Play',
+                        onTap: () => _openUrl(AppStoreLinks.googlePlay),
                       ),
-                      child: Text(l10n.appsFabHide),
-                    ),
-                  ],
+                      _Row(
+                        key: const Key('app-downloads-iphone'),
+                        icon: Icons.phone_iphone_rounded,
+                        title: l10n.appsFabIphone,
+                        subtitle: 'App Store',
+                        onTap: () => _openUrl(AppStoreLinks.appStore),
+                      ),
+                      // A Wrap, not a Row: longer translations ("Voir tous les
+                      // téléchargements") put the two buttons on two lines instead of
+                      // overflowing the card.
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            TextButton(
+                              key: const Key('app-downloads-all'),
+                              onPressed: () => context.go('/apps'),
+                              style: TextButton.styleFrom(
+                                foregroundColor: PaymentTokens.blue,
+                              ),
+                              child: Text(l10n.appsFabAll),
+                            ),
+                            TextButton(
+                              key: const Key('app-downloads-hide'),
+                              onPressed: _hideForNow,
+                              style: TextButton.styleFrom(
+                                foregroundColor: const Color(0xFF7E8AA0),
+                              ),
+                              child: Text(l10n.appsFabHide),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -267,10 +295,10 @@ class _Row extends StatelessWidget {
               width: 38,
               height: 38,
               decoration: BoxDecoration(
-                color: const Color(0xFFEAF1FE),
+                color: PaymentTokens.blueTint,
                 borderRadius: BorderRadius.circular(11),
               ),
-              child: Icon(icon, size: 20, color: const Color(0xFF2563EB)),
+              child: Icon(icon, size: 20, color: PaymentTokens.blue),
             ),
             const SizedBox(width: 12),
             Expanded(
