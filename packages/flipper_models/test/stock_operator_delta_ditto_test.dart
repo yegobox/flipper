@@ -296,5 +296,37 @@ void main() {
         expect((await read()).register, 11);
       },
     );
+
+    test(
+      'oversell on a stale read: deduct stops at what is on hand, never '
+      'negative, and keeps the other till\'s sale',
+      skip: skip,
+      () async {
+        await seed(5);
+        await setRegisterPair(5, stamp: 5000);
+        // Another till sold 3 meanwhile (2 left); this till still reads 5.
+        await ditto.store.execute(
+          stockIncrementMilliDql(),
+          arguments: {'delta': -3000, 'stockId': 's1'},
+        );
+
+        // The sale sells 4 with "allow selling below stock": 2 are really there.
+        await sync.batchDeductStocks({'s1': 4});
+
+        final s = await read();
+        expect(s.counter, 0, reason: 'clamped at what was on hand');
+        expect(s.register, 0);
+      },
+    );
+
+    test('oversell at zero stock stays at zero', skip: skip, () async {
+      await seed(0);
+
+      await sync.batchDeductStocks({'s1': 3});
+
+      final s = await read();
+      expect(s.counter, 0);
+      expect(s.register, 0);
+    });
   });
 }
