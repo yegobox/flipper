@@ -50,6 +50,7 @@ import 'package:flipper_models/sync/capella/mixins/getter_operations_mixin.dart'
 import 'package:flipper_models/sync/capella/mixins/product_mixin.dart';
 import 'package:flipper_models/sync/capella/mixins/purchase_mixin.dart';
 import 'package:flipper_models/sync/capella/mixins/receipt_mixin.dart';
+import 'package:flipper_models/sync/capella/mixins/sale_line_claim_mixin.dart';
 import 'package:flipper_models/sync/capella/mixins/stock_mixin.dart';
 import 'package:flipper_models/sync/capella/mixins/stock_request_watch_mixin.dart';
 import 'package:flipper_models/sync/capella/mixins/storage_mixin.dart';
@@ -121,6 +122,7 @@ class CapellaSync extends AiStrategyImpl
         CapellaVariantMixin,
         CapellaShiftMixin,
         CapellaStockMixin,
+        CapellaSaleLineClaimMixin,
         CapellaStockRequestWatchMixin,
         CategoryMixin,
         CapellaCategoryDittoMixin,

@@ -151,7 +151,7 @@ Future<Map<String, double>> applyDeferredSaleStockDeduction({
     }
   });
 
-  final itemsNeedingDeduction = candidateItems.where((item) {
+  final unshippedItems = candidateItems.where((item) {
     return !saleLineAlreadyStockDeducted(
       item: item,
       variantsByVariantId: variantsMap,
@@ -159,6 +159,27 @@ Future<Map<String, double>> applyDeferredSaleStockDeduction({
       preSaleStockByStockId: preSaleSnapshot,
     );
   }).toList();
+
+  // `quantityShipped` is written after the deduct, so a retry, an Orders
+  // re-sync or a bar-tab handover landing in that gap used to take the stock
+  // out a second time. Claim each stored line first (a combo's components
+  // share their combo line); only lines this attempt claimed are deducted.
+  final saleLinesById = {for (final line in transactionItems) line.id: line};
+  String ownerOf(TransactionItem item) {
+    final comboId = comboLineIdOf(item.id);
+    return comboId != null && saleLinesById.containsKey(comboId)
+        ? comboId
+        : item.id;
+  }
+
+  final claimed = unshippedItems.isEmpty
+      ? <String>{}
+      : await capella.claimSaleLineStockDeduction(
+          unshippedItems.map(ownerOf).toSet().toList(),
+        );
+  final itemsNeedingDeduction = unshippedItems
+      .where((item) => claimed.contains(ownerOf(item)))
+      .toList();
 
   if (itemsNeedingDeduction.isEmpty) {
     logSaleCompletionStage(
@@ -201,20 +222,25 @@ Future<Map<String, double>> applyDeferredSaleStockDeduction({
   }
 
   if (deductByStockId.isEmpty) {
+    await capella.releaseSaleLineStockDeduction(claimed);
     talker.warning(
       'Deferred stock deduction: no stock rows updated for $transactionId '
       '(lines=${itemsNeedingDeduction.length})',
     );
   } else {
-    if (deductByStockId.isNotEmpty) {
+    try {
       await capella.batchDeductStocks(deductByStockId);
+    } catch (_) {
+      // Nothing was taken out: let the retry have the lines back.
+      await capella.releaseSaleLineStockDeduction(claimed);
+      rethrow;
     }
     await _deferMarkItemsQuantityShipped(
       capella: capella,
       items: itemsNeedingDeduction,
       deductedStockIds: deductedStockIds,
       variantsMap: variantsMap,
-      saleLinesById: {for (final line in transactionItems) line.id: line},
+      saleLinesById: saleLinesById,
     );
   }
 

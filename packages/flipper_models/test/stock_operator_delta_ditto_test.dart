@@ -11,6 +11,7 @@
 import 'dart:io';
 
 import 'package:ditto_live/ditto_live.dart';
+import 'package:flipper_models/sync/capella/mixins/sale_line_claim_mixin.dart';
 import 'package:flipper_models/sync/capella/mixins/stock_mixin.dart';
 import 'package:flipper_models/sync/utils/stock_qty_milli.dart';
 import 'package:flipper_web/services/ditto_service.dart';
@@ -40,7 +41,7 @@ class _FakeDittoService extends Fake implements DittoService {
   Ditto? get dittoInstance => ditto;
 }
 
-class _StockSync with CapellaStockMixin {
+class _StockSync with CapellaStockMixin, CapellaSaleLineClaimMixin {
   _StockSync(this._service);
   final DittoService _service;
 
@@ -327,6 +328,56 @@ void main() {
       final s = await read();
       expect(s.counter, 0);
       expect(s.register, 0);
+    });
+  });
+
+  group('sale line claims (real Ditto)', () {
+    Future<void> line(String id, {Map<String, dynamic> extra = const {}}) =>
+        ditto.store.execute(
+          'INSERT INTO transaction_items DOCUMENTS (:doc) '
+          'ON ID CONFLICT DO UPDATE',
+          arguments: {
+            'doc': {'_id': id, 'id': id, 'qty': 1, ...extra},
+          },
+        );
+
+    test('only the first claim wins', skip: skip, () async {
+      await line('l1');
+      await line('l2');
+
+      expect(await sync.claimSaleLineStockDeduction(['l1', 'l2']), {
+        'l1',
+        'l2',
+      });
+      expect(await sync.claimSaleLineStockDeduction(['l1', 'l2']), isEmpty);
+    });
+
+    test(
+      'concurrent attempts split nothing: one gets the line',
+      skip: skip,
+      () async {
+        await line('l1');
+
+        final results = await Future.wait([
+          sync.claimSaleLineStockDeduction(['l1']),
+          sync.claimSaleLineStockDeduction(['l1']),
+          sync.claimSaleLineStockDeduction(['l1']),
+        ]);
+
+        expect(results.expand((r) => r).length, 1);
+      },
+    );
+
+    test('a released claim can be taken again', skip: skip, () async {
+      await line('l1');
+      await sync.claimSaleLineStockDeduction(['l1']);
+      await sync.releaseSaleLineStockDeduction(['l1']);
+
+      expect(await sync.claimSaleLineStockDeduction(['l1']), {'l1'});
+    });
+
+    test('a line that is not stored is not claimed', skip: skip, () async {
+      expect(await sync.claimSaleLineStockDeduction(['ghost']), isEmpty);
     });
   });
 }

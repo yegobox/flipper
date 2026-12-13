@@ -39,6 +39,20 @@ abstract class StockInterface {
   /// to absolute updates on non-Capella strategies.
   Future<void> batchDeductStocks(Map<String, double> deltaByStockId);
 
+  /// Claims the stock deduction of stored sale lines, atomically on this
+  /// device: returns the ids that were NOT claimed before. A line that comes
+  /// back is the caller's to deduct; one that does not was already deducted
+  /// (or is being deducted) by an earlier attempt, a retry or a handover.
+  ///
+  /// The claim is written *before* the deduct, unlike `quantityShipped`,
+  /// which trails it and so let a retry in that gap deduct twice. Strategies
+  /// without Ditto claim every id (the old marker stays the guard).
+  Future<Set<String>> claimSaleLineStockDeduction(List<String> lineIds);
+
+  /// Gives back claims taken by [claimSaleLineStockDeduction] when the deduct
+  /// that followed them failed, so the retry can run.
+  Future<void> releaseSaleLineStockDeduction(Iterable<String> lineIds);
+
   Future<List<InventoryRequest>> requests({required String requestId});
   Future<Stock> saveStock({
     Variant? variant,

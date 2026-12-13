@@ -85,6 +85,7 @@ TransactionItem _saleLine({
 void main() {
   late _MockCapella mockCapella;
   late _InMemoryBox box;
+  late Set<String> claimedLines;
   late MockSyncStrategy mockStrategy;
   late MockTaxApi mockTaxApi;
 
@@ -139,6 +140,22 @@ void main() {
 
     when(() => mockCapella.batchDeductStocks(any())).thenAnswer((_) async {});
     when(() => mockCapella.batchUpdateStocks(any())).thenAnswer((_) async {});
+    // Claims behave like the Ditto compare-and-set: first caller wins.
+    claimedLines = <String>{};
+    when(() => mockCapella.claimSaleLineStockDeduction(any())).thenAnswer((
+      inv,
+    ) async {
+      final ids = inv.positionalArguments.first as List<String>;
+      return {
+        for (final id in ids)
+          if (claimedLines.add(id)) id,
+      };
+    });
+    when(() => mockCapella.releaseSaleLineStockDeduction(any())).thenAnswer((
+      inv,
+    ) async {
+      claimedLines.removeAll(inv.positionalArguments.first as Iterable<String>);
+    });
 
     when(
       () => mockCapella.updateTransactionItem(
@@ -205,6 +222,48 @@ void main() {
         verifyNever(() => mockCapella.batchUpdateStocks(any()));
       },
     );
+
+    test(
+      'a retry before quantityShipped lands does not deduct a second time',
+      () async {
+        await _stubStock(10);
+        // quantityShipped is still 0: the first attempt's marker has not
+        // arrived, the exact gap that double-deducted.
+        final item = _saleLine(id: 'line-1', variantId: variantId);
+        Future<void> run() => applyDeferredSaleStockDeduction(
+          transactionItems: [item],
+          allowSellingBelowStock: false,
+          isProformaOrTraining: false,
+          transactionId: _transactionId,
+        );
+
+        await run();
+        await run();
+
+        verify(() => mockCapella.batchDeductStocks(any())).called(1);
+      },
+    );
+
+    test('a failed deduct gives the claim back so the retry runs', () async {
+      await _stubStock(10);
+      final item = _saleLine(id: 'line-1', variantId: variantId);
+      var calls = 0;
+      when(() => mockCapella.batchDeductStocks(any())).thenAnswer((_) async {
+        if (++calls == 1) throw StateError('ditto down');
+      });
+      Future<void> run() => applyDeferredSaleStockDeduction(
+        transactionItems: [item],
+        allowSellingBelowStock: false,
+        isProformaOrTraining: false,
+        transactionId: _transactionId,
+      );
+
+      await expectLater(run(), throwsStateError);
+      await run();
+
+      expect(calls, 2);
+      expect(claimedLines, {'line-1'});
+    });
 
     test('skips deduct when stock already reflects post-sale qty', () async {
       await _stubStock(10);
