@@ -238,11 +238,29 @@ void main() {
         );
 
         await run();
+        // Keep the marker at 0 so only the claim can block the retry.
+        item.quantityShipped = 0;
         await run();
 
         verify(() => mockCapella.batchDeductStocks(any())).called(1);
+        verify(() => mockCapella.claimSaleLineStockDeduction(any())).called(2);
       },
     );
+
+    test('a line whose stock is not here stays unclaimed', () async {
+      await _stubStock(10);
+      final ready = _saleLine(id: 'line-1', variantId: variantId);
+      final orphan = _saleLine(id: 'line-2', variantId: 'no-stock-variant');
+
+      await applyDeferredSaleStockDeduction(
+        transactionItems: [ready, orphan],
+        allowSellingBelowStock: false,
+        isProformaOrTraining: false,
+        transactionId: _transactionId,
+      );
+
+      expect(claimedLines, {'line-1'});
+    });
 
     test('a failed deduct gives the claim back so the retry runs', () async {
       await _stubStock(10);

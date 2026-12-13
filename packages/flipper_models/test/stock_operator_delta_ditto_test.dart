@@ -376,8 +376,14 @@ void main() {
       expect(await sync.claimSaleLineStockDeduction(['l1']), {'l1'});
     });
 
-    test('a line that is not stored is not claimed', skip: skip, () async {
-      expect(await sync.claimSaleLineStockDeduction(['ghost']), isEmpty);
-    });
+    test(
+      'a line that is not stored has nothing to guard',
+      skip: skip,
+      () async {
+        // Empty mutation here means "no such document", not "already claimed":
+        // the caller still deducts it, as before the claim existed.
+        expect(await sync.claimSaleLineStockDeduction(['ghost']), {'ghost'});
+      },
+    );
   });
 }

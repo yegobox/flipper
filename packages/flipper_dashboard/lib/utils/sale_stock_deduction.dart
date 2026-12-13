@@ -172,12 +172,23 @@ Future<Map<String, double>> applyDeferredSaleStockDeduction({
         : item.id;
   }
 
-  final claimed = unshippedItems.isEmpty
+  // Only lines whose stock row is here are worth a claim: a line skipped
+  // below (stock not synced yet) must stay unclaimed so a later retry can
+  // still deduct it.
+  bool stockReady(TransactionItem item) {
+    final stock = stocksMap[variantsMap[item.variantId!]?.stockId];
+    return stock != null &&
+        stock.branchId.isNotEmpty &&
+        stock.currentStock != null;
+  }
+
+  final readyItems = unshippedItems.where(stockReady).toList();
+  final claimed = readyItems.isEmpty
       ? <String>{}
       : await capella.claimSaleLineStockDeduction(
-          unshippedItems.map(ownerOf).toSet().toList(),
+          readyItems.map(ownerOf).toSet().toList(),
         );
-  final itemsNeedingDeduction = unshippedItems
+  final itemsNeedingDeduction = readyItems
       .where((item) => claimed.contains(ownerOf(item)))
       .toList();
 
