@@ -21,6 +21,11 @@ class PurchaseCodeFormBloc extends FormBloc<String, String>
   final TextEditingController countryCodeController;
   final GlobalKey<FormState> formKey;
   Function onComplete;
+
+  /// Runs once each signing has settled, success or failure, even when the
+  /// dialog (and with it this bloc) closed meanwhile. The POS cart stops
+  /// `isProcessingProvider` here (#1057).
+  VoidCallback? onSettled;
   final bool skipTransactionPersist;
   final Future<bool>? sendDigitalReceiptFuture;
   final Customer? customer;
@@ -68,6 +73,8 @@ class PurchaseCodeFormBloc extends FormBloc<String, String>
         customer: customer,
         creditTenderAmount: creditTenderAmount,
       );
+      // Closed meanwhile: nothing is listening, and emitting would throw.
+      if (isClosed) return;
 
       if (response.resultCd == "000") {
         emitSuccess();
@@ -76,6 +83,7 @@ class PurchaseCodeFormBloc extends FormBloc<String, String>
         emitFailure();
       }
     } catch (e) {
+      if (isClosed) return;
       // Extract only the specific part of the error message
       // Remove "Exception:" from the beginning of the error message if it exists
       final errorMessage = e.toString().replaceFirst(
@@ -102,6 +110,8 @@ class PurchaseCodeFormBloc extends FormBloc<String, String>
       emitFailure(
         failureResponse: FlipperL10n.current.purchaseCodeErrorTryAgain,
       );
+    } finally {
+      onSettled?.call();
     }
   }
 }

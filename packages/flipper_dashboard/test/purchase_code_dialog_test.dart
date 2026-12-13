@@ -402,14 +402,23 @@ void main() {
       await tester.pump();
       expect(bloc.codes, ['123456']);
 
-      // Cancel stays available while signing, as before.
+      // #1057: while signing, Cancel, back and the barrier do nothing.
+      // Closing would close the bloc under a sale that still completes.
+      expect(_cancelButton(tester).onPressed, isNull);
+      await tester.tap(_cancel, warnIfMissed: false);
+      await tester.binding.handlePopRoute();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pump();
+      expect(cancels, isEmpty);
+      expect(find.byType(PurchaseCodeDialog), findsOneWidget);
+
+      // Settled: Cancel is back.
+      rra.complete('Invalid purchase code');
+      await tester.pumpAndSettle();
       expect(_cancelButton(tester).onPressed, isNotNull);
       await tester.tap(_cancel);
       await tester.pump();
       expect(cancels, ['cancel']);
-
-      rra.complete('Invalid purchase code');
-      await tester.pumpAndSettle();
       await bloc.close();
     });
 
