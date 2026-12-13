@@ -1,0 +1,210 @@
+// An operator-set quantity (product editor, stock recount) must be applied as
+// the change from what the operator SAW, not as an absolute overwrite, so sales
+// made on another till in the meantime survive. Runs the real
+// `CapellaStockMixin.updateStock` / `batchDeductStocks` against a real local
+// Ditto store in DQL_STRICT_MODE; skips unless LIBDITTOFFI_PATH points at the
+// native library:
+//
+//   LIBDITTOFFI_PATH=<app>/macos/Pods/DittoFlutter/DittoCore.xcframework/\
+//     macos-arm64_x86_64/DittoCore.framework/DittoCore \
+//     flutter test test/stock_operator_delta_ditto_test.dart
+import 'dart:io';
+
+import 'package:ditto_live/ditto_live.dart';
+import 'package:flipper_models/sync/capella/mixins/stock_mixin.dart';
+import 'package:flipper_models/sync/utils/stock_qty_milli.dart';
+import 'package:flipper_web/services/ditto_service.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:supabase_models/brick/repository.dart';
+import 'package:talker/talker.dart';
+
+class _FakePaths extends Fake
+    with MockPlatformInterfaceMixin
+    implements PathProviderPlatform {
+  _FakePaths(this.dir);
+  final String dir;
+  @override
+  Future<String?> getApplicationDocumentsPath() async => dir;
+  @override
+  Future<String?> getApplicationSupportPath() async => dir;
+  @override
+  Future<String?> getTemporaryPath() async => dir;
+}
+
+class _FakeDittoService extends Fake implements DittoService {
+  _FakeDittoService(this.ditto);
+  final Ditto ditto;
+  @override
+  Ditto? get dittoInstance => ditto;
+}
+
+class _StockSync with CapellaStockMixin {
+  _StockSync(this._service);
+  final DittoService _service;
+
+  @override
+  DittoService get dittoService => _service;
+
+  @override
+  Repository get repository => throw UnimplementedError();
+
+  @override
+  final Talker talker = Talker();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  final hasDitto = Platform.environment['LIBDITTOFFI_PATH'] != null;
+  final skip = hasDitto
+      ? false
+      : 'set LIBDITTOFFI_PATH to run against a real Ditto store';
+
+  late Directory dir;
+  late Ditto ditto;
+  late _StockSync sync;
+
+  Future<void> seed(double qty) async {
+    await ditto.store.execute(
+      'INSERT INTO stocks DOCUMENTS (:doc) ON ID CONFLICT DO UPDATE',
+      arguments: {
+        'doc': {
+          '_id': 's1',
+          'id': 's1',
+          'branchId': 'b1',
+          'currentStock': qty,
+          'rsdQty': qty,
+        },
+      },
+    );
+    await seedStockMilliIfAbsentOnStore(ditto.store, stockId: 's1', qty: qty);
+  }
+
+  Future<({double counter, double register, double rsd})> read() async {
+    final r = await ditto.store.execute(
+      stockSelectWithMilliDql(whereClause: '_id = :id'),
+      arguments: {'id': 's1'},
+    );
+    final doc = Map<String, dynamic>.from(r.items.single.value);
+    return (
+      counter: fromMilli(parseStockMilli(doc[stockCurrentStockMilliField])!),
+      register: (doc['currentStock'] as num).toDouble(),
+      rsd: (doc['rsdQty'] as num).toDouble(),
+    );
+  }
+
+  setUp(() async {
+    if (!hasDitto) return;
+    TestWidgetsFlutterBinding.ensureInitialized();
+    dir = await Directory.systemTemp.createTemp('ditto_stock_operator_delta');
+    PathProviderPlatform.instance = _FakePaths(dir.path);
+    await Ditto.init();
+    ditto = await Ditto.open(
+      DittoConfig(
+        databaseID: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeef0',
+        connect: const DittoConfigConnectSmallPeersOnly(),
+        persistenceDirectory: dir.path,
+      ),
+    );
+    await ditto.store.execute('ALTER SYSTEM SET DQL_STRICT_MODE = true');
+    sync = _StockSync(_FakeDittoService(ditto));
+  });
+
+  tearDown(() async {
+    if (!hasDitto) return;
+    await ditto.close();
+    await dir.delete(recursive: true);
+  });
+
+  test(
+    'editor set 10 -> 12 after the site sold 3 lands on 9, not 12',
+    skip: skip,
+    () async {
+      await seed(10);
+      // The site sells 3 while the editor (opened at 10) is still open.
+      await sync.batchDeductStocks({'s1': 3});
+
+      await sync.updateStock(
+        stockId: 's1',
+        currentStock: 12,
+        rsdQty: 12,
+        observedQty: 10,
+      );
+
+      final s = await read();
+      expect(s.counter, 9, reason: '7 on hand + the operator’s +2');
+      expect(s.register, 9);
+      expect(s.rsd, 9);
+    },
+  );
+
+  test(
+    'without observedQty the set stays absolute (new items)',
+    skip: skip,
+    () async {
+      await seed(10);
+      await sync.batchDeductStocks({'s1': 3});
+
+      await sync.updateStock(stockId: 's1', currentStock: 12, rsdQty: 12);
+
+      final s = await read();
+      expect(s.counter, 12);
+      expect(s.register, 12);
+    },
+  );
+
+  test(
+    'recount that matches what the system showed changes nothing',
+    skip: skip,
+    () async {
+      await seed(10);
+      await sync.batchDeductStocks({'s1': 3});
+
+      // Counted 10 when the system showed 10: no variance, so the sale stays.
+      await sync.updateStock(
+        stockId: 's1',
+        currentStock: 10,
+        observedQty: 10,
+        ebmSynced: false,
+      );
+
+      final s = await read();
+      expect(s.counter, 7);
+      expect(s.register, 7);
+    },
+  );
+
+  test(
+    'a shortage larger than what is left clamps at zero, never negative',
+    skip: skip,
+    () async {
+      await seed(10);
+      await sync.batchDeductStocks({'s1': 8});
+
+      // Counted 0 when the system showed 10, but only 2 are left now.
+      await sync.updateStock(stockId: 's1', currentStock: 0, observedQty: 10);
+
+      final s = await read();
+      expect(s.counter, 0);
+      expect(s.register, 0);
+    },
+  );
+
+  test(
+    'two operator edits in a row each apply their own change',
+    skip: skip,
+    () async {
+      await seed(10);
+      await sync.updateStock(stockId: 's1', currentStock: 15, observedQty: 10);
+      await sync.batchDeductStocks({'s1': 5});
+      // Second save in the same editor session observes the first save (15).
+      await sync.updateStock(stockId: 's1', currentStock: 20, observedQty: 15);
+
+      final s = await read();
+      expect(s.counter, 15, reason: '10 +5 −5 sold +5');
+    },
+  );
+}

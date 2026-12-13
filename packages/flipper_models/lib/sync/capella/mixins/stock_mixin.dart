@@ -564,6 +564,7 @@ mixin CapellaStockMixin implements StockInterface {
     double? value,
     bool appending = false,
     DateTime? lastTouched,
+    double? observedQty,
   }) async {
     try {
       final ditto = dittoService.dittoInstance;
@@ -572,12 +573,31 @@ mixin CapellaStockMixin implements StockInterface {
         throw StateError('Ditto not initialized: updateStock');
       }
 
+      final existingRow = await _selectStockRaw(stockId);
       final existingData =
-          await _selectStockRaw(stockId) ??
-          await _healMissingStockDocument(stockId);
+          existingRow ?? await _healMissingStockDocument(stockId);
       if (existingData == null) {
         talker.error('Stock with ID $stockId not found');
         throw StateError('Stock with ID $stockId not found');
+      }
+
+      // An operator-set quantity is a movement, not an overwrite (see
+      // [operatorSetDeltaMilli]): sales that synced after the operator looked
+      // must survive, so everything below takes the atomic INCREMENT path.
+      // Only for a row that already existed: a row healed just now has no
+      // history to preserve, and a delta onto it would double-apply.
+      if (observedQty != null &&
+          currentStock != null &&
+          !appending &&
+          existingRow != null) {
+        currentStock = fromMilli(
+          operatorSetDeltaMilli(
+            observedQty: observedQty,
+            targetQty: currentStock,
+          ),
+        );
+        rsdQty = null;
+        appending = true;
       }
 
       final meta = <String, dynamic>{};

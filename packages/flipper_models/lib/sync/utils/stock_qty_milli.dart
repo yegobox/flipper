@@ -18,7 +18,8 @@ int? parseStockMilli(dynamic value) {
   if (value == null) return null;
   if (value is int) return value;
   if (value is num) return value.round();
-  if (value is String) return int.tryParse(value) ?? double.tryParse(value)?.round();
+  if (value is String)
+    return int.tryParse(value) ?? double.tryParse(value)?.round();
   // Some SDKs surface counters as `{ value: N }` / nested maps.
   if (value is Map) {
     final inner = value['value'] ?? value['counter'] ?? value['amount'];
@@ -51,11 +52,21 @@ StockMilliPrepAction stockMilliPrepAction({
 }
 
 /// Effective on-hand milli after prep (always equals register milli under coexistence).
-int stockMilliAfterPrep({
-  required int? milli,
-  required double registerQty,
-}) =>
+int stockMilliAfterPrep({required int? milli, required double registerQty}) =>
     toMilli(registerQty);
+
+/// An operator-set quantity as a movement: the change that takes the quantity
+/// the operator **saw** ([observedQty]) to the one they **chose** ([targetQty]).
+///
+/// Applying this as an INCREMENT (never a RESTART to [targetQty]) keeps every
+/// sale, purchase or transfer that landed after the operator looked: an absolute
+/// set discards them, which is how a remote edit or recount left tills too high
+/// or too low. A shop that sold 3 while Kigali recounted 10 → 12 ends on
+/// on-hand + 2, not on 12.
+int operatorSetDeltaMilli({
+  required double observedQty,
+  required double targetQty,
+}) => toMilli(targetQty) - toMilli(observedQty);
 
 /// Clamp a positive deduct so on-hand does not go below zero.
 int clampDeductMilli({required int availableMilli, required int deductMilli}) {
@@ -119,10 +130,6 @@ Future<void> seedStockMilliIfAbsentOnStore(
   if (parseStockMilli(data[stockCurrentStockMilliField]) == null) {
     final register = data['currentStock'];
     final seedQty = register is num ? register.toDouble() : qty;
-    await applyStockMilliRestartOnStore(
-      store,
-      stockId: stockId,
-      qty: seedQty,
-    );
+    await applyStockMilliRestartOnStore(store, stockId: stockId, qty: seedQty);
   }
 }

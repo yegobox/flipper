@@ -329,7 +329,12 @@ LIMIT 1
       final existing = _stockRecountItemFromMap(
         Map<String, dynamic>.from(existingResult.items.first.value),
       );
+      // A re-count is a fresh observation: the system quantity it was made
+      // against is the one on hand now. The old code kept the first
+      // `previousQuantity` but computed `difference` from the new one, so the
+      // two disagreed and submit had no single baseline.
       item = existing.copyWith(
+        previousQuantity: previousQuantity,
         countedQuantity: countedQuantity,
         difference: countedQuantity - previousQuantity,
         notes: notes,
@@ -423,9 +428,12 @@ LIMIT 1
     for (final item in items) {
       final existingStock = await _stockFromDitto(item.stockId);
 
-      final Stock stock;
+      // Fresh on-hand after this item, for the RRA master below.
+      double onHandAfter = item.countedQuantity;
       if (existingStock == null) {
-        stock = Stock(
+        // No stock row yet: nothing sold or received to preserve, so the
+        // counted quantity is the whole truth.
+        final stock = Stock(
           id: item.stockId,
           branchId: recount.branchId,
           currentStock: item.countedQuantity,
@@ -433,24 +441,34 @@ LIMIT 1
           lastTouched: DateTime.now().toUtc(),
           ebmSynced: false,
         );
-      } else {
-        stock = existingStock.copyWith(
-          currentStock: item.countedQuantity,
-          lastTouched: DateTime.now().toUtc(),
-          ebmSynced: false,
+        await ditto.store.execute(
+          "INSERT INTO stocks DOCUMENTS (:doc) ON ID CONFLICT DO UPDATE",
+          arguments: {'doc': stock.toJson()},
         );
+        await applyStockMilliRestartOnStore(
+          ditto.store,
+          stockId: stock.id,
+          qty: item.countedQuantity,
+        );
+        await repository.upsert<Stock>(stock);
+      } else {
+        // The count is a movement: `counted - what the system showed when it
+        // was counted`. Overwriting with `counted` erased every sale made
+        // between counting and Submit (the site keeps selling while head
+        // office recounts) and left tills too high or too low.
+        await (this as DatabaseSyncInterface).updateStock(
+          stockId: item.stockId,
+          currentStock: item.countedQuantity,
+          observedQty: item.previousQuantity,
+          ebmSynced: false,
+          lastTouched: DateTime.now().toUtc(),
+        );
+        final fresh = await _stockFromDitto(item.stockId);
+        if (fresh != null) {
+          onHandAfter = fresh.currentStock?.toDouble() ?? onHandAfter;
+          await repository.upsert<Stock>(fresh);
+        }
       }
-
-      await ditto.store.execute(
-        "INSERT INTO stocks DOCUMENTS (:doc) ON ID CONFLICT DO UPDATE",
-        arguments: {'doc': stock.toJson()},
-      );
-      await applyStockMilliRestartOnStore(
-        ditto.store,
-        stockId: stock.id,
-        qty: stock.currentStock ?? item.countedQuantity,
-      );
-      await repository.upsert<Stock>(stock);
 
       final variant = await _variantFromDitto(item.variantId);
       if (variant == null) {
@@ -522,7 +540,7 @@ LIMIT 1
           () => ProxyService.tax.saveStockMaster(
             variant: variant,
             URI: taxUrl,
-            stockMasterQty: item.countedQuantity,
+            stockMasterQty: onHandAfter,
           ),
           variantName: variant.name,
         );

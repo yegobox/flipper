@@ -601,6 +601,10 @@ class ScannViewModel extends ProductViewModel with RRADEFAULTS {
       rsdQty: quantity,
       value: quantity * (variant.retailPrice ?? 0.0),
       lastTouched: DateTime.now().toUtc(),
+      // Apply "on hand is N" as the change from what the operator saw, so a
+      // sale made on another till while this editor was open is not erased.
+      // Null (a variant created in this editor) is a genuine absolute set.
+      observedQty: _stockOnRecord[variant.id],
     );
     // Saved: this is now the stock on record (zero included).
     _stockOnRecord[variant.id] = quantity;

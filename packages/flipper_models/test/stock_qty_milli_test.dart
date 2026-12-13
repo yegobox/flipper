@@ -45,18 +45,9 @@ void main() {
     });
 
     test('clampDeductMilli never exceeds on-hand', () {
-      expect(
-        clampDeductMilli(availableMilli: 500, deductMilli: 800),
-        500,
-      );
-      expect(
-        clampDeductMilli(availableMilli: 500, deductMilli: 200),
-        200,
-      );
-      expect(
-        clampDeductMilli(availableMilli: 0, deductMilli: 100),
-        0,
-      );
+      expect(clampDeductMilli(availableMilli: 500, deductMilli: 800), 500);
+      expect(clampDeductMilli(availableMilli: 500, deductMilli: 200), 200);
+      expect(clampDeductMilli(availableMilli: 0, deductMilli: 100), 0);
     });
 
     test('DQL builders declare COUNTER field', () {
@@ -66,7 +57,10 @@ void main() {
       );
       expect(stockRestartMilliDql(), contains('RESTART WITH :milli'));
       expect(stockIncrementMilliDql(), contains('INCREMENT BY :delta'));
-      expect(stockDualWriteRegistersDql(), contains('currentStock = :currentStock'));
+      expect(
+        stockDualWriteRegistersDql(),
+        contains('currentStock = :currentStock'),
+      );
       expect(stockIncrementMilliDql(), isNot(contains('currentStock -')));
     });
 
@@ -95,16 +89,33 @@ void main() {
         onExecute: (query, args) async {
           calls.add(query.contains('SELECT') ? 'select' : 'restart');
           return _FakeResult([
-            {
-              '_id': 's1',
-              'currentStock': 11.0,
-              'currentStockMilli': 11000,
-            },
+            {'_id': 's1', 'currentStock': 11.0, 'currentStockMilli': 11000},
           ]);
         },
       );
       await seedStockMilliIfAbsentOnStore(storePresent, stockId: 's1', qty: 11);
       expect(calls, ['select']);
+    });
+
+    group('operatorSetDeltaMilli', () {
+      test('is the change from what the operator saw to what they chose', () {
+        expect(operatorSetDeltaMilli(observedQty: 10, targetQty: 12), 2000);
+        expect(operatorSetDeltaMilli(observedQty: 10, targetQty: 4), -6000);
+        expect(operatorSetDeltaMilli(observedQty: 10, targetQty: 10), 0);
+      });
+
+      test('keeps fractional quantities exact in milli units', () {
+        expect(operatorSetDeltaMilli(observedQty: 2.5, targetQty: 3.75), 1250);
+        // 0.1 + 0.2 style float noise must not leak into the counter.
+        expect(operatorSetDeltaMilli(observedQty: 0.3, targetQty: 0.6), 300);
+      });
+
+      test('applied as an INCREMENT it keeps sales made since the look', () {
+        const onHandNowMilli = 7000; // saw 10, the site has since sold 3
+        final delta = operatorSetDeltaMilli(observedQty: 10, targetQty: 12);
+        expect(onHandNowMilli + delta, 9000);
+        // The old absolute set landed on 12 and erased the 3 sold.
+      });
     });
   });
 }
@@ -124,11 +135,10 @@ class _FakeItem {
 class _FakeStore {
   _FakeStore({required this.onExecute});
   final Future<_FakeResult> Function(String query, Map<String, dynamic>? args)
-      onExecute;
+  onExecute;
 
   Future<_FakeResult> execute(
     String query, {
     Map<String, dynamic>? arguments,
-  }) =>
-      onExecute(query, arguments);
+  }) => onExecute(query, arguments);
 }

@@ -140,6 +140,7 @@ void main() {
           rsdQty: any(named: 'rsdQty'),
           value: any(named: 'value'),
           lastTouched: any(named: 'lastTouched'),
+          observedQty: any(named: 'observedQty'),
         ),
       ).thenAnswer((_) async {});
       model.setScannedVariants([variant]);
@@ -157,6 +158,9 @@ void main() {
           rsdQty: 0,
           value: any(named: 'value'),
           lastTouched: any(named: 'lastTouched'),
+          // The quantity the editor loaded (5): the save is a change from it,
+          // so a sale made on another till meanwhile is not erased.
+          observedQty: 5,
         ),
       ).called(1);
     });

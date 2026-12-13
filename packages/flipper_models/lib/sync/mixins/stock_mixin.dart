@@ -110,10 +110,10 @@ mixin StockMixin implements StockInterface {
     double? value,
     bool appending = false,
     DateTime? lastTouched,
+    double? observedQty,
   }) async {
-    Stock? stock =
-        await getStockById(id: stockId) ??
-        await _healMissingStockDocument(stockId);
+    final existingStock = await getStockById(id: stockId);
+    Stock? stock = existingStock ?? await _healMissingStockDocument(stockId);
     if (stock == null) {
       talker.error('updateStock: stock $stockId not found');
       throw StateError('Stock with ID $stockId not found');
@@ -121,6 +121,17 @@ mixin StockMixin implements StockInterface {
     Variant? variant = await ProxyService.legacyStrategy.getVariant(
       stockId: stock.id,
     );
+
+    // An operator-set quantity is a movement from what they saw (see
+    // [StockInterface.updateStock]); not for a row healed just now.
+    if (observedQty != null &&
+        currentStock != null &&
+        !appending &&
+        existingStock != null) {
+      currentStock = currentStock - observedQty;
+      rsdQty = null;
+      appending = true;
+    }
 
     // If appending, add to existing values; otherwise, replace.
     if (currentStock != null) {
