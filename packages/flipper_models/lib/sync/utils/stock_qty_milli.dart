@@ -14,6 +14,10 @@ const String stockCurrentStockMilliField = 'currentStockMilli';
 /// [stockMilliPrepAction].
 const String stockQtyStampField = 'qtyStampMilli';
 
+/// Field on a stored sale line, set (before the deduct) by the attempt that
+/// takes its stock out.
+const String saleLineStockClaimField = 'stockDeductClaimedAt';
+
 /// `qty * 1000`, rounded to nearest int (3 decimal places of stock qty).
 int toMilli(num qty) => (qty.toDouble() * stockQtyMilliScale).round();
 

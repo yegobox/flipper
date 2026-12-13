@@ -210,6 +210,13 @@ mixin StockMixin implements StockInterface {
   }
 
   @override
+  Future<Set<String>> claimSaleLineStockDeduction(List<String> lineIds) async =>
+      lineIds.toSet();
+
+  @override
+  Future<void> releaseSaleLineStockDeduction(Iterable<String> lineIds) async {}
+
+  @override
   Future<void> batchDeductStocks(Map<String, double> deltaByStockId) async {
     for (final e in deltaByStockId.entries) {
       final delta = e.value;
