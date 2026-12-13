@@ -198,7 +198,7 @@ class R2StorageService {
     name: name,
     contentType: contentType,
     length: bytes.length,
-    stream: () => Stream.value(bytes),
+    stream: () => _chunks(bytes),
     onProgress: onProgress,
   );
 
@@ -221,24 +221,21 @@ class R2StorageService {
         contentLength: length,
       );
       var sent = 0;
-      final body = stream().map((chunk) {
-        sent += chunk.length;
-        if (length > 0) onProgress?.call((sent / length).clamp(0.0, 1.0));
-        return chunk;
-      });
-      final req = http.StreamedRequest('PUT', p.url)
-        ..contentLength = length
-        ..headers.addAll(p.headers);
-      final done = _send(req);
-      unawaited(
-        req.sink.addStream(body).then((_) => req.sink.close()).catchError((
-          Object _,
-        ) {
-          req.sink.close();
+      final res = await _sendPut(
+        p.url,
+        p.headers,
+        length,
+        stream().map((chunk) {
+          sent += chunk.length;
+          if (length > 0) onProgress?.call((sent / length).clamp(0.0, 1.0));
+          return chunk;
         }),
       );
-      final res = await done;
-      await res.stream.drain<void>();
+      try {
+        await res.stream.drain<void>().timeout(stallTimeout);
+      } on TimeoutException {
+        throw R2NetworkException('storage timed out');
+      }
       if (res.statusCode >= 200 && res.statusCode < 300) {
         onProgress?.call(1.0);
         return;
@@ -356,6 +353,77 @@ class R2StorageService {
     _throwFor(res.statusCode, 'delete');
   }
 
+  /// Splits [bytes] into [_chunkSize] pieces so a stall is noticed per chunk
+  /// (one chunk for the whole body would only ever show "all or nothing").
+  static Stream<List<int>> _chunks(Uint8List bytes) async* {
+    for (var i = 0; i < bytes.length; i += _chunkSize) {
+      final end = i + _chunkSize < bytes.length ? i + _chunkSize : bytes.length;
+      yield Uint8List.sublistView(bytes, i, end);
+    }
+  }
+
+  static const _chunkSize = 64 * 1024;
+
+  /// PUTs [body] and returns the response, giving up only when the transfer
+  /// makes no progress for [stallTimeout].
+  ///
+  /// A deadline on the whole request would turn every slow-but-working upload
+  /// (a 3 MB photo at 80 KB/s takes ~40 s) into "offline" and retry it
+  /// forever. Instead a timer is re-armed each time the client takes a chunk;
+  /// after the last chunk it also covers the wait for response headers. When
+  /// it fires the request is aborted and the failure is an
+  /// [R2NetworkException].
+  Future<http.StreamedResponse> _sendPut(
+    Uri url,
+    Map<String, String> headers,
+    int length,
+    Stream<List<int>> body,
+  ) async {
+    final stalled = Completer<void>();
+    Timer? timer;
+    void arm() {
+      timer?.cancel();
+      timer = Timer(stallTimeout, () {
+        if (!stalled.isCompleted) stalled.complete();
+      });
+    }
+
+    final req =
+        http.AbortableStreamedRequest('PUT', url, abortTrigger: stalled.future)
+          ..contentLength = length
+          ..headers.addAll(headers);
+    arm();
+    final sending = _transferClient.send(req);
+    unawaited(
+      req.sink
+          .addStream(
+            body.map((chunk) {
+              arm();
+              return chunk;
+            }),
+          )
+          // A failing source reaches the request as a stream error (the
+          // client then fails the send); the sink still has to be closed.
+          .then((_) => req.sink.close()),
+    );
+    try {
+      return await Future.any([
+        sending,
+        stalled.future.then<http.StreamedResponse>(
+          (_) => throw R2NetworkException('storage stalled'),
+        ),
+      ]);
+    } on SocketException catch (e) {
+      throw R2NetworkException(e.message);
+    } on http.ClientException catch (e) {
+      throw R2NetworkException(e.message);
+    } finally {
+      timer?.cancel();
+      // If the stall won, the aborted send completes with an error later.
+      sending.ignore();
+    }
+  }
+
   Future<http.StreamedResponse> _send(http.BaseRequest req) async {
     try {
       return await _transferClient.send(req).timeout(stallTimeout);
@@ -431,17 +499,13 @@ Future<void> r2FetchToFile(
       await sink.close();
     }
     await tmp.rename(destPath);
-  } on TimeoutException {
+  } catch (e) {
     if (await tmp.exists()) await tmp.delete();
-    throw R2NetworkException('download stalled');
-  } on SocketException catch (e) {
-    if (await tmp.exists()) await tmp.delete();
-    throw R2NetworkException('download: ${e.message}');
-  } on http.ClientException catch (e) {
-    if (await tmp.exists()) await tmp.delete();
-    throw R2NetworkException('download: ${e.message}');
-  } catch (_) {
-    if (await tmp.exists()) await tmp.delete();
+    if (e is TimeoutException) throw R2NetworkException('download stalled');
+    // `http.Client` reports socket and protocol failures as ClientException.
+    if (e is SocketException || e is http.ClientException) {
+      throw R2NetworkException('download: $e');
+    }
     rethrow;
   } finally {
     client.close();

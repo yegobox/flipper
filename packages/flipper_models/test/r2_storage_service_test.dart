@@ -41,10 +41,11 @@ class _Harness {
   R2StorageService service({
     bool disabled = false,
     Duration stall = const Duration(milliseconds: 200),
+    http.Client? transferClient,
   }) => R2StorageService(
     baseUrl: () async => 'https://connector.test/',
     connectorClient: connector,
-    transferClient: transfer,
+    transferClient: transferClient ?? transfer,
     presignTimeout: const Duration(milliseconds: 200),
     stallTimeout: stall,
     isDisabled: () => disabled,
@@ -63,6 +64,24 @@ class _FakeTransfer extends http.BaseClient {
     if (h.storage != null) return h.storage!(request);
     return http.StreamedResponse(Stream.value(const []), 200);
   }
+}
+
+/// Reports a size, then fails when read.
+class _UnreadableFile implements File {
+  @override
+  Future<int> length() async => 4;
+  @override
+  Stream<List<int>> openRead([int? start, int? end]) =>
+      Stream<List<int>>.error(const FileSystemException('gone'));
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FnTransfer extends http.BaseClient {
+  _FnTransfer(this.f);
+  final Future<http.StreamedResponse> Function(http.BaseRequest) f;
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) => f(request);
 }
 
 http.StreamedResponse _resp(int code, [List<int> body = const []]) =>
@@ -483,5 +502,332 @@ void main() {
         );
       },
     );
+  });
+
+  group('upload stall detection', () {
+    Future<void> put(R2StorageService svc, Uint8List bytes) => svc.uploadBytes(
+      kind: 'branch',
+      branchId: 'b1',
+      name: 'a.jpg',
+      bytes: bytes,
+    );
+
+    test('bytes go out in 64 KB chunks', () async {
+      final sizes = <int>[];
+      final h = _Harness();
+      await put(
+        h.service(
+          transferClient: _FnTransfer((req) async {
+            await for (final c in (req as http.StreamedRequest).finalize()) {
+              sizes.add(c.length);
+            }
+            return _resp(200);
+          }),
+        ),
+        Uint8List(64 * 1024 * 2 + 10),
+      );
+      expect(sizes, [64 * 1024, 64 * 1024, 10]);
+    });
+
+    test('a slow upload that keeps moving is not a stall', () async {
+      final h = _Harness();
+      // 5 chunks x 80 ms = 400 ms, twice the 200 ms stall window.
+      await put(
+        h.service(
+          transferClient: _FnTransfer((req) async {
+            await for (final _ in (req as http.StreamedRequest).finalize()) {
+              await Future<void>.delayed(const Duration(milliseconds: 80));
+            }
+            return _resp(200);
+          }),
+        ),
+        Uint8List(64 * 1024 * 5),
+      );
+    });
+
+    test('no progress mid-body aborts the request as offline', () async {
+      final h = _Harness();
+      Future<void>? abort;
+      await expectLater(
+        put(
+          h.service(
+            transferClient: _FnTransfer((req) async {
+              abort = (req as http.Abortable).abortTrigger;
+              final it = StreamIterator(req.finalize());
+              await it.moveNext(); // takes one chunk, then goes silent
+              return Completer<http.StreamedResponse>().future;
+            }),
+          ),
+          Uint8List(64 * 1024 * 3),
+        ),
+        throwsA(isA<R2NetworkException>()),
+      );
+      expect(abort, isNotNull);
+      await abort!.timeout(const Duration(seconds: 1));
+    });
+
+    test('a response body that never ends is offline, not a hang', () async {
+      final h = _Harness();
+      await expectLater(
+        put(
+          h.service(
+            transferClient: _FnTransfer((req) async {
+              await (req as http.StreamedRequest).finalize().drain<void>();
+              return http.StreamedResponse(
+                StreamController<List<int>>().stream,
+                200,
+              );
+            }),
+          ),
+          Uint8List(3),
+        ),
+        throwsA(isA<R2NetworkException>()),
+      );
+    });
+
+    test('socket and client errors on the PUT are offline', () async {
+      for (final err in <Object>[
+        const SocketException('Failed host lookup'),
+        http.ClientException('connection closed'),
+      ]) {
+        await expectLater(
+          put(
+            _Harness().service(
+              transferClient: _FnTransfer((req) async => throw err),
+            ),
+            Uint8List(3),
+          ),
+          throwsA(isA<R2NetworkException>()),
+        );
+      }
+    });
+  });
+
+  group('error mapping', () {
+    Future<void> download(R2StorageService s) => s.downloadToFile(
+      kind: 'branch',
+      branchId: 'b1',
+      name: 'a.jpg',
+      dest: File('${dir.path}/a.jpg'),
+    );
+
+    test('a connector that errors or sends junk reads as offline', () async {
+      for (final h in [
+        _Harness(presign: (_) async => throw http.ClientException('closed')),
+        _Harness(presign: (_) async => http.Response('not json', 200)),
+      ]) {
+        await expectLater(
+          h.service().getUrl(kind: 'branch', branchId: 'b1', name: 'a.jpg'),
+          throwsA(isA<R2NetworkException>()),
+        );
+      }
+    });
+
+    test(
+      'a bare presign reply gets the method and key from the request',
+      () async {
+        final h = _Harness(
+          presign: (_) async =>
+              http.Response(jsonEncode({'url': 'https://x.test/o'}), 200),
+        );
+        for (final op in R2Op.values) {
+          final p = await h.service().presign(
+            op,
+            kind: 'branch',
+            branchId: 'b1',
+            name: 'a.jpg',
+          );
+          expect(
+            p.method,
+            {'put': 'PUT', 'get': 'GET', 'delete': 'DELETE'}[op.name],
+          );
+          expect(p.key, 'public/branch-b1/a.jpg');
+          expect(p.headers, isEmpty);
+          expect(p.expiresInSecs, 0);
+        }
+      },
+    );
+
+    test(
+      'a refusal shows the connector error, or a trimmed raw body',
+      () async {
+        Future<R2RejectedException> refused(String body) async {
+          final h = _Harness(presign: (_) async => http.Response(body, 400));
+          try {
+            await h.service().getUrl(kind: 'branch', branchId: 'b1', name: 'a');
+          } on R2RejectedException catch (e) {
+            return e;
+          }
+          fail('expected a rejection');
+        }
+
+        expect((await refused('{"error":"bad name"}')).message, 'bad name');
+        expect((await refused('x' * 300)).message, 'x' * 200);
+        expect((await refused('short')).message, 'short');
+      },
+    );
+
+    test('download send errors and stalls are offline', () async {
+      for (final fail in <Future<http.StreamedResponse> Function()>[
+        () async => throw const SocketException('down'),
+        () async => throw http.ClientException('closed'),
+        () => Completer<http.StreamedResponse>().future,
+      ]) {
+        await expectLater(
+          download(
+            _Harness().service(transferClient: _FnTransfer((_) => fail())),
+          ),
+          throwsA(isA<R2NetworkException>()),
+        );
+      }
+    });
+
+    test('a download that dies or stalls mid-body leaves no file', () async {
+      for (final body in <Stream<List<int>>>[
+        Stream<List<int>>.multi((c) {
+          c.add([1, 2]);
+          c.addError(const SocketException('reset'));
+        }),
+        Stream<List<int>>.multi((c) {
+          c.add([1, 2]);
+          c.addError(http.ClientException('closed'));
+        }),
+        StreamController<List<int>>().stream,
+      ]) {
+        await expectLater(
+          download(
+            _Harness().service(
+              transferClient: _FnTransfer(
+                (_) async => http.StreamedResponse(body, 200, contentLength: 4),
+              ),
+            ),
+          ),
+          throwsA(isA<R2NetworkException>()),
+        );
+        expect(File('${dir.path}/a.jpg').existsSync(), isFalse);
+        expect(File('${dir.path}/a.jpg.part').existsSync(), isFalse);
+      }
+    });
+
+    test('a download answered 5xx is offline; 4xx is a rejection', () async {
+      await expectLater(
+        download(_Harness(storage: (_) async => _resp(503)).service()),
+        throwsA(isA<R2NetworkException>()),
+      );
+      await expectLater(
+        download(_Harness(storage: (_) async => _resp(403)).service()),
+        throwsA(isA<R2RejectedException>()),
+      );
+    });
+
+    test(
+      'a file that cannot be read fails the upload, never hangs it',
+      () async {
+        // The size is known up front, then the read fails. That is a local
+        // problem, not "offline": it surfaces as is and the request ends.
+        await expectLater(
+          _Harness().service().uploadFile(
+            kind: 'branch',
+            branchId: 'b1',
+            name: 'a.jpg',
+            file: _UnreadableFile(),
+          ),
+          throwsA(isA<FileSystemException>()),
+        );
+      },
+    );
+  });
+
+  group('r2FetchToFile (the background isolate body)', () {
+    late HttpServer server;
+    late String base;
+    setUp(() async {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      base = 'http://${server.address.host}:${server.port}';
+    });
+    tearDown(() => server.close(force: true));
+
+    Future<void> serve(void Function(HttpRequest) on) async {
+      server.listen(on);
+    }
+
+    Future<void> fetch(String path, {int stallMs = 300}) => r2FetchToFile(
+      '$base/$path',
+      const {'X-Test': '1'},
+      '${dir.path}/out.bin',
+      Duration(milliseconds: stallMs),
+    );
+
+    test('writes the file and sends the presigned headers', () async {
+      String? header;
+      await serve((r) {
+        header = r.headers.value('X-Test');
+        r.response
+          ..add([1, 2, 3])
+          ..close();
+      });
+      await fetch('ok');
+      expect(File('${dir.path}/out.bin').readAsBytesSync(), [1, 2, 3]);
+      expect(File('${dir.path}/out.bin.part').existsSync(), isFalse);
+      expect(header, '1');
+    });
+
+    test('5xx, 408 and 429 are offline; other 4xx is a rejection', () async {
+      await serve((r) {
+        r.response
+          ..statusCode = int.parse(r.uri.pathSegments.first)
+          ..close();
+      });
+      for (final code in [500, 503, 408, 429]) {
+        await expectLater(fetch('$code'), throwsA(isA<R2NetworkException>()));
+      }
+      await expectLater(fetch('404'), throwsA(isA<R2RejectedException>()));
+    });
+
+    test('a server that never answers or stalls mid-body is offline', () async {
+      await serve((r) {
+        if (r.uri.path == '/silent') return; // no response at all
+        r.response.add([1]); // starts the body, then goes quiet
+        r.response.flush();
+      });
+      await expectLater(fetch('silent'), throwsA(isA<R2NetworkException>()));
+      await expectLater(fetch('half'), throwsA(isA<R2NetworkException>()));
+      expect(File('${dir.path}/out.bin.part').existsSync(), isFalse);
+    });
+
+    test('a connection that drops is offline', () async {
+      await serve((r) => r.response.detachSocket().then((s) => s.destroy()));
+      await expectLater(fetch('x'), throwsA(isA<R2NetworkException>()));
+    });
+
+    test('an unrelated failure cleans up and is rethrown as is', () async {
+      await serve((r) {
+        r.response
+          ..add([1])
+          ..close();
+      });
+      // The destination is a directory, so the final rename fails.
+      Directory('${dir.path}/out.bin').createSync();
+      await expectLater(fetch('ok'), throwsA(isA<FileSystemException>()));
+      expect(File('${dir.path}/out.bin.part').existsSync(), isFalse);
+    });
+  });
+
+  test('exceptions read well in logs', () {
+    expect(R2NetworkException('x').toString(), 'R2NetworkException: x');
+    expect(
+      R2RejectedException(400, 'y').toString(),
+      'R2RejectedException(400): y',
+    );
+  });
+
+  test('the defaults need no setup: real client, Local mode off', () async {
+    final h = _Harness();
+    final svc = R2StorageService(
+      baseUrl: () async => 'https://connector.test/',
+      connectorClient: h.connector,
+    );
+    final u = await svc.getUrl(kind: 'branch', branchId: 'b1', name: 'a.jpg');
+    expect(u.host, 'acct.r2.test');
   });
 }

@@ -3,19 +3,19 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flipper_models/helperModels/random.dart';
-import 'package:flipper_models/services/r2_storage_service.dart';
+import 'package:flipper_models/helpers/local_first_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_services/abstractions/upload.dart';
+import 'package:flipper_services/asset_sync_service.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_services/locator.dart' as loc;
 import 'package:flipper_services/app_service.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:talker_flutter/talker_flutter.dart';
-import 'package:flipper_models/providers/upload_providers.dart';
 
 class UploadViewModel extends ProductViewModel {
   final appService = loc.getIt<AppService>();
@@ -67,10 +67,12 @@ class UploadViewModel extends ProductViewModel {
 
   /// Uploads an image and returns the asset filename.
   ///
-  /// When [updateProductImage] is false, this will still:
-  /// - upload to S3
-  /// - persist an `Assets` row linked to [id] (as productId)
-  /// But will NOT update the product's `imageUrl`.
+  /// Local first: the image is saved on the device as an `Assets` row linked
+  /// to [id] (isUploaded=false) and the asset sync uploads it to R2 in the
+  /// background, so this never waits on the network. [persistAssetRecord] is
+  /// kept for callers; the row is always written because it is the upload
+  /// queue. When [updateProductImage] is false the product's `imageUrl` is
+  /// left alone.
   Future<String> uploadAssetName({
     required String id,
     required URLTYPE urlType,
@@ -129,82 +131,18 @@ class UploadViewModel extends ProductViewModel {
     final uniqueFileName = '$uuid.$effectiveExt';
 
     try {
-      talker.warning('Saving picked file locally...');
-      await savePickedFilePathLocally(pickedPath, uniqueFileName);
-
-      // Local first: the picked file is already on disk. Upload through
-      // data-connector-presigned R2; offline or slow means "defer", never fail.
-      var storedName = uniqueFileName;
-      var deferred = false;
-      try {
-        await R2StorageService().uploadFile(
-          kind: 'branch',
-          branchId: branchId,
-          name: uniqueFileName,
-          file: File(pickedPath),
-          onProgress: (f) {
-            if (ref != null) {
-              ref!.read(uploadProgressProvider.notifier).setProgress(f);
-            }
-          },
-        );
-      } catch (e) {
-        if (!R2StorageService.isRetryable(e)) rethrow;
-        talker.warning('Image upload deferred (offline): $e');
-        // Records the asset as isUploaded=false with its local path;
-        // syncOfflineAssets uploads it when the network is back.
-        final deferredAsset = await ProxyService.strategy.saveImageLocally(
-          imageFile: File(pickedPath),
-          productId: id,
-          branchId: branchId,
-          businessId: ProxyService.box.getBusinessId()!,
-          variantId: variantId,
-        );
-        storedName = deferredAsset.assetName ?? uniqueFileName;
-        deferred = true;
-      }
-
-      if (persistAssetRecord && !deferred) {
-        talker.warning('Saving asset and updating database...');
-
-        Product? product = await ProxyService.strategy.getProduct(
-          id: id,
-          branchId: branchId,
-          businessId: ProxyService.box.getBusinessId()!,
-        );
-        try {
-          final Assets? asset = variantId != null
-              ? await ProxyService.strategy.getAsset(
-                  productId: product!.id,
-                  variantId: variantId,
-                )
-              : await ProxyService.strategy.getAsset(productId: product!.id);
-
-          if (asset != null) {
-            await ProxyService.strategy.updateAsset(
-              assetId: asset.id,
-              assetName: storedName,
-            );
-          } else {
-            await saveAsset(
-              assetName: storedName,
-              productId: id,
-              variantId: variantId,
-            );
-          }
-        } catch (e) {
-          await saveAsset(
-            assetName: storedName,
-            productId: id,
-            variantId: variantId,
-          );
-        }
-      }
-
-      // Save the original file to local storage
-      final appSupportDir = await getApplicationSupportDirectory();
-      final localFilePath = '${appSupportDir.path}/$uniqueFileName';
-      if (!deferred) await File(pickedPath).copy(localFilePath);
+      // Local first: nothing here waits on the network. The image is saved
+      // as isUploaded=false and the asset sync uploads it in the background.
+      final storedName = await saveImageLocalFirst(
+        file: File(pickedPath),
+        productId: id,
+        branchId: branchId,
+        businessId: ProxyService.box.getBusinessId()!,
+        variantId: variantId,
+        fallbackName: uniqueFileName,
+        saveLocally: ProxyService.strategy.saveImageLocally,
+        scheduleSync: AssetSyncService().syncNow,
+      );
 
       if (updateProductImage) {
         await ProxyService.strategy.updateProduct(
@@ -249,78 +187,18 @@ class UploadViewModel extends ProductViewModel {
     final uniqueFileName = '$uuid.$effectiveExt';
 
     try {
-      talker.warning('Saving picked file locally...');
-      await savePickedFilePathLocally(pickedPath, uniqueFileName);
-
-      // Local first: the picked file is already on disk. Upload through
-      // data-connector-presigned R2; offline or slow means "defer", never fail.
-      var storedName = uniqueFileName;
-      var deferred = false;
-      try {
-        await R2StorageService().uploadFile(
-          kind: 'branch',
-          branchId: branchId,
-          name: uniqueFileName,
-          file: File(pickedPath),
-          onProgress: (f) {
-            if (ref != null) {
-              ref!.read(uploadProgressProvider.notifier).setProgress(f);
-            }
-          },
-        );
-      } catch (e) {
-        if (!R2StorageService.isRetryable(e)) rethrow;
-        talker.warning('Image upload deferred (offline): $e');
-        // Records the asset as isUploaded=false with its local path;
-        // syncOfflineAssets uploads it when the network is back.
-        final deferredAsset = await ProxyService.strategy.saveImageLocally(
-          imageFile: File(pickedPath),
-          productId: id,
-          branchId: branchId,
-          businessId: ProxyService.box.getBusinessId()!,
-          variantId: variantId,
-        );
-        storedName = deferredAsset.assetName ?? uniqueFileName;
-        deferred = true;
-      }
-
-      if (persistAssetRecord && !deferred) {
-        Product? product = await ProxyService.strategy.getProduct(
-          id: id,
-          branchId: branchId,
-          businessId: ProxyService.box.getBusinessId()!,
-        );
-        try {
-          final Assets? asset = variantId != null
-              ? await ProxyService.strategy.getAsset(
-                  productId: product!.id,
-                  variantId: variantId,
-                )
-              : await ProxyService.strategy.getAsset(productId: product!.id);
-          if (asset != null) {
-            await ProxyService.strategy.updateAsset(
-              assetId: asset.id,
-              assetName: storedName,
-            );
-          } else {
-            await saveAsset(
-              assetName: storedName,
-              productId: id,
-              variantId: variantId,
-            );
-          }
-        } catch (_) {
-          await saveAsset(
-            assetName: storedName,
-            productId: id,
-            variantId: variantId,
-          );
-        }
-      }
-
-      final appSupportDir = await getApplicationSupportDirectory();
-      final localFilePath = '${appSupportDir.path}/$uniqueFileName';
-      if (!deferred) await File(pickedPath).copy(localFilePath);
+      // Local first: nothing here waits on the network. The image is saved
+      // as isUploaded=false and the asset sync uploads it in the background.
+      final storedName = await saveImageLocalFirst(
+        file: File(pickedPath),
+        productId: id,
+        branchId: branchId,
+        businessId: ProxyService.box.getBusinessId()!,
+        variantId: variantId,
+        fallbackName: uniqueFileName,
+        saveLocally: ProxyService.strategy.saveImageLocally,
+        scheduleSync: AssetSyncService().syncNow,
+      );
 
       if (updateProductImage) {
         await ProxyService.strategy.updateProduct(
