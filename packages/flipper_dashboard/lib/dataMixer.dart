@@ -85,8 +85,9 @@ mixin Datamixer<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   Future<void> deleteFunc(String? variantId, ProductViewModel model) async {
     if (variantId == null) return;
     try {
-      final Variant? variant = await ProxyService.getStrategy(Strategy.capella)
-          .getVariant(id: variantId);
+      final Variant? variant = await ProxyService.getStrategy(
+        Strategy.capella,
+      ).getVariant(id: variantId);
 
       // Only owned (not shared) variants can be deleted.
       if (variant == null || variant.isShared != false) {

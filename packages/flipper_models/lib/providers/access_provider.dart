@@ -4,7 +4,9 @@ import 'package:flipper_models/helpers/agent_session_helper.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:flutter/foundation.dart' hide Category; // visibleForTesting; kDebugMode for the commented-out bypass in featureAccess
+import 'package:flutter/foundation.dart'
+    hide
+        Category; // visibleForTesting; kDebugMode for the commented-out bypass in featureAccess
 part 'access_provider.g.dart';
 
 @riverpod
@@ -96,8 +98,8 @@ bool featureAccess(
     final granted = accesses.any(
       (access) =>
           access.featureName == featureName &&
-          (access.accessLevel?.capitalized == "Write" ||
-              access.accessLevel?.capitalized == "Admin") &&
+          (_capitalize(access.accessLevel) == "Write" ||
+              _capitalize(access.accessLevel) == "Admin") &&
           access.status == 'active' &&
           (access.expiresAt == null || access.expiresAt!.isAfter(now)),
     );
@@ -262,4 +264,11 @@ bool featureAccessLevel(
     talker.error(e, s);
     return false; // Ensure fail-safe denial
   }
+}
+
+/// "write" -> "Write". Was Amplify's `String.capitalized`; kept so the access
+/// level comparison above reads the same after Amplify's removal.
+String? _capitalize(String? value) {
+  if (value == null || value.isEmpty) return value;
+  return value[0].toUpperCase() + value.substring(1).toLowerCase();
 }

@@ -91,7 +91,7 @@ class UploadViewModel extends ProductViewModel {
     if (!kIsWeb && source != null && (Platform.isAndroid || Platform.isIOS)) {
       final XFile? image = await _imagePicker.pickImage(source: source);
       if (image == null) {
-        safePrint('No image selected');
+        debugPrint('No image selected');
         throw Exception('No file selected');
       }
       pickedPath = image.path;
@@ -109,7 +109,7 @@ class UploadViewModel extends ProductViewModel {
       );
 
       if (result == null) {
-        safePrint('No file selected');
+        debugPrint('No file selected');
         throw Exception('No file selected');
       }
       final platformFile = result.files.single;
@@ -122,7 +122,7 @@ class UploadViewModel extends ProductViewModel {
     }
 
     if (pickedPath.isEmpty) {
-      safePrint('No file selected');
+      debugPrint('No file selected');
       throw Exception('No file selected');
     }
     final effectiveExt = pickedExtension.isEmpty ? 'jpg' : pickedExtension;

@@ -431,7 +431,9 @@ class _RowItemState extends ConsumerState<RowItem>
     final deviceType = DeviceType.getDeviceType(context);
     final bool useListView =
         deviceType == 'Phone' ||
-        (widget.forceListView && deviceType != 'Desktop'); // Use list view on phones or when forced (except on desktop)
+        (widget.forceListView &&
+            deviceType !=
+                'Desktop'); // Use list view on phones or when forced (except on desktop)
 
     final bool isCompactPosList =
         widget.forceListView &&

@@ -224,24 +224,28 @@ void main() {
   });
 
   group('upload', () {
-    test('PUTs the bytes to the presigned URL with its headers and reports progress', () async {
-      final h = _Harness();
-      final f = File('${dir.path}/a.jpg')..writeAsBytesSync(List.filled(10, 7));
-      final seen = <double>[];
-      await h.service().uploadFile(
-        kind: 'branch',
-        branchId: 'b1',
-        name: 'a.jpg',
-        file: f,
-        contentType: 'image/jpeg',
-        onProgress: seen.add,
-      );
-      final req = h.storageCalls.single;
-      expect(req.method, 'PUT');
-      expect(req.url.host, 'acct.r2.test');
-      expect(req.headers['Content-Type'], 'image/jpeg');
-      expect(seen.last, 1.0);
-    });
+    test(
+      'PUTs the bytes to the presigned URL with its headers and reports progress',
+      () async {
+        final h = _Harness();
+        final f = File('${dir.path}/a.jpg')
+          ..writeAsBytesSync(List.filled(10, 7));
+        final seen = <double>[];
+        await h.service().uploadFile(
+          kind: 'branch',
+          branchId: 'b1',
+          name: 'a.jpg',
+          file: f,
+          contentType: 'image/jpeg',
+          onProgress: seen.add,
+        );
+        final req = h.storageCalls.single;
+        expect(req.method, 'PUT');
+        expect(req.url.host, 'acct.r2.test');
+        expect(req.headers['Content-Type'], 'image/jpeg');
+        expect(seen.last, 1.0);
+      },
+    );
 
     test('uploadBytes works for a receipt PDF', () async {
       final h = _Harness();

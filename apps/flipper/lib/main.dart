@@ -93,12 +93,12 @@ Future<void> _initializeFirebase() async {
     debugPrint('📱 [Firebase] Calling Firebase.initializeApp...');
     await initializeDefaultFirebaseApp(DefaultFirebaseOptions.currentPlatform)
         .timeout(
-          const Duration(seconds: 20),
-          onTimeout: () {
-            debugPrint('⚠️ [Firebase] Firebase.initializeApp timed out');
-            throw TimeoutException('Firebase.initializeApp timed out');
-          },
-        );
+      const Duration(seconds: 20),
+      onTimeout: () {
+        debugPrint('⚠️ [Firebase] Firebase.initializeApp timed out');
+        throw TimeoutException('Firebase.initializeApp timed out');
+      },
+    );
     // talker.info('Firebase initialized successfully');
   } catch (e, stackTrace) {
     GlobalErrorHandler.report(e, stackTrace, type: 'firebase_init_error');
@@ -326,12 +326,12 @@ Future<void> _runInitStep(_InitStep step) async {
   final watch = Stopwatch()..start();
   try {
     await step.run().timeout(
-      step.budget,
-      onTimeout: () => throw TimeoutException(
-        '${step.label} timed out after ${step.budget.inSeconds}s',
-        step.budget,
-      ),
-    );
+          step.budget,
+          onTimeout: () => throw TimeoutException(
+            '${step.label} timed out after ${step.budget.inSeconds}s',
+            step.budget,
+          ),
+        );
     _finishedInitSteps.add(step.id);
     debugPrint('✅ [init] ${step.id} in ${watch.elapsedMilliseconds}ms');
   } catch (error, stackTrace) {
@@ -400,107 +400,108 @@ Future<void> _initializeAnalytics() async {
 }
 
 List<_InitStep> _buildInitSteps() => <_InitStep>[
-  // Before anything opens SharedPreferences: a NUL-filled prefs file on a
-  // Windows till otherwise throws on every getInstance() (Books dead-ends).
-  const _InitStep(
-    id: 'prefs-repair',
-    label: 'Checking settings',
-    budget: Duration(seconds: 5),
-    run: repairCorruptSharedPreferencesFile,
-  ),
-  // Firebase already swallows its own errors; the budget only bounds a hang.
-  const _InitStep(
-    id: 'firebase',
-    label: 'Connecting services',
-    budget: Duration(seconds: 25),
-    run: _initializeFirebase,
-  ),
-  // Nothing can resolve a service without this.
-  _InitStep(
-    id: 'locator',
-    label: 'Preparing app',
-    isCritical: true,
-    budget: const Duration(seconds: 15),
-    run: () async {
-      loc.setupLocator(stackedRouter: stackedRouter);
-      setupDialogUi();
-      setupBottomSheetUi();
-    },
-  ),
-  const _InitStep(
-    id: 'platform',
-    label: 'Setting up device',
-    budget: Duration(seconds: 30),
-    run: initializeDependencies,
-  ),
-  _InitStep(
-    id: 'error-handler',
-    label: 'Setting up diagnostics',
-    budget: const Duration(seconds: 5),
-    run: () async => GlobalErrorHandler.initialize(),
-  ),
-  // The local Brick store (sqflite on phones, Turso on desktop) and the
-  // Supabase client created with it. Repository falls back from a broken
-  // file to a fresh one to an in-memory DB, so this can only fail if even
-  // that cannot open. The budget covers every fallback tier timing out.
-  const _InitStep(
-    id: 'database',
-    label: 'Opening local database',
-    isCritical: true,
-    budget: Duration(seconds: 120),
-    run: _initializeSupabase,
-  ),
-  // ProxyService.box and every sync strategy come from here.
-  _InitStep(
-    id: 'dependencies',
-    label: 'Loading services',
-    isCritical: true,
-    budget: const Duration(seconds: 30),
-    run: () async {
-      await initDependencies();
-      // Hands flipper_payments this app's HTTP client, connector URL
-      // resolver and talker. Needs ProxyService.http, so it must run
-      // after the locator above is populated — calling it earlier (from
-      // the 'platform' step) threw and silently skipped the rest of that
-      // step on every platform.
-      registerFlipperPaymentsHost();
-      // Same reason and the same ordering constraint: the data-connector
-      // token source reads the preference box, so it needs the locator.
-      registerDataConnectorAuthHost();
-      // Before any login: a local-mode business whose data is on another
-      // device is explained instead of paywalled.
-      PaymentVerificationNavigator.entryGate = LocalModeAccessGate.blocksEntry;
-    },
-  ),
-  const _InitStep(
-    id: 'analytics',
-    label: 'Starting analytics',
-    budget: Duration(seconds: 12),
-    run: _initializeAnalytics,
-  ),
-  const _InitStep(
-    id: 'ditto-registry',
-    label: 'Preparing sync',
-    budget: Duration(seconds: 20),
-    run: DittoSyncRegistry.registerDefaults,
-  ),
-  _InitStep(
-    id: 'background',
-    label: 'Finishing up',
-    budget: const Duration(seconds: 5),
-    run: () async {
-      unawaited(PersonalGoalNotificationService.instance.initialize());
-      unawaited(
-        startUiStallMonitoring().catchError(
-          (Object e) => debugPrint('UI stall monitoring off: $e'),
-        ),
-      );
-      // Register the on-device AI engine (no-op on Android/web → cloud only).
-      // Flo is unavailable in local mode.
-      if (!LocalMode.isOn) initLocalAi();
-    },
-  ),
-];
+      // Before anything opens SharedPreferences: a NUL-filled prefs file on a
+      // Windows till otherwise throws on every getInstance() (Books dead-ends).
+      const _InitStep(
+        id: 'prefs-repair',
+        label: 'Checking settings',
+        budget: Duration(seconds: 5),
+        run: repairCorruptSharedPreferencesFile,
+      ),
+      // Firebase already swallows its own errors; the budget only bounds a hang.
+      const _InitStep(
+        id: 'firebase',
+        label: 'Connecting services',
+        budget: Duration(seconds: 25),
+        run: _initializeFirebase,
+      ),
+      // Nothing can resolve a service without this.
+      _InitStep(
+        id: 'locator',
+        label: 'Preparing app',
+        isCritical: true,
+        budget: const Duration(seconds: 15),
+        run: () async {
+          loc.setupLocator(stackedRouter: stackedRouter);
+          setupDialogUi();
+          setupBottomSheetUi();
+        },
+      ),
+      const _InitStep(
+        id: 'platform',
+        label: 'Setting up device',
+        budget: Duration(seconds: 30),
+        run: initializeDependencies,
+      ),
+      _InitStep(
+        id: 'error-handler',
+        label: 'Setting up diagnostics',
+        budget: const Duration(seconds: 5),
+        run: () async => GlobalErrorHandler.initialize(),
+      ),
+      // The local Brick store (sqflite on phones, Turso on desktop) and the
+      // Supabase client created with it. Repository falls back from a broken
+      // file to a fresh one to an in-memory DB, so this can only fail if even
+      // that cannot open. The budget covers every fallback tier timing out.
+      const _InitStep(
+        id: 'database',
+        label: 'Opening local database',
+        isCritical: true,
+        budget: Duration(seconds: 120),
+        run: _initializeSupabase,
+      ),
+      // ProxyService.box and every sync strategy come from here.
+      _InitStep(
+        id: 'dependencies',
+        label: 'Loading services',
+        isCritical: true,
+        budget: const Duration(seconds: 30),
+        run: () async {
+          await initDependencies();
+          // Hands flipper_payments this app's HTTP client, connector URL
+          // resolver and talker. Needs ProxyService.http, so it must run
+          // after the locator above is populated — calling it earlier (from
+          // the 'platform' step) threw and silently skipped the rest of that
+          // step on every platform.
+          registerFlipperPaymentsHost();
+          // Same reason and the same ordering constraint: the data-connector
+          // token source reads the preference box, so it needs the locator.
+          registerDataConnectorAuthHost();
+          // Before any login: a local-mode business whose data is on another
+          // device is explained instead of paywalled.
+          PaymentVerificationNavigator.entryGate =
+              LocalModeAccessGate.blocksEntry;
+        },
+      ),
+      const _InitStep(
+        id: 'analytics',
+        label: 'Starting analytics',
+        budget: Duration(seconds: 12),
+        run: _initializeAnalytics,
+      ),
+      const _InitStep(
+        id: 'ditto-registry',
+        label: 'Preparing sync',
+        budget: Duration(seconds: 20),
+        run: DittoSyncRegistry.registerDefaults,
+      ),
+      _InitStep(
+        id: 'background',
+        label: 'Finishing up',
+        budget: const Duration(seconds: 5),
+        run: () async {
+          unawaited(PersonalGoalNotificationService.instance.initialize());
+          unawaited(
+            startUiStallMonitoring().catchError(
+              (Object e) => debugPrint('UI stall monitoring off: $e'),
+            ),
+          );
+          // Register the on-device AI engine (no-op on Android/web → cloud only).
+          // Flo is unavailable in local mode.
+          if (!LocalMode.isOn) initLocalAi();
+        },
+      ),
+    ];
 
 /// Runs every startup step in order, resuming from wherever a previous attempt
 /// stopped. Throws [AppInitException] only when a critical step fails.
@@ -602,9 +603,8 @@ class _AppBootstrapState extends State<AppBootstrap> {
           debugPrint('❌ App initialization error: $error');
           debugPrint('Stack trace: $stackTrace');
 
-          final stepLabel = error is AppInitException
-              ? error.stepLabel
-              : 'Startup';
+          final stepLabel =
+              error is AppInitException ? error.stepLabel : 'Startup';
 
           return _StartupFailure(
             stepId: error is AppInitException ? error.stepId : null,
@@ -893,8 +893,7 @@ class _FlipperAppState extends State<FlipperApp> {
           // fall through to DevicePreview (debug) and then the device language.
           // DevicePreview's locale must be captured during [build], not inside a
           // post-frame setState (DevicePreview.locale uses Provider.of listen:true).
-          locale:
-              chosenLocale ??
+          locale: chosenLocale ??
               devicePreviewLocale ??
               Locale(resolveDeviceLanguageCode()),
           themeMode: ThemeMode.system,
@@ -1030,9 +1029,8 @@ class FlipperCountryLocalizationsDelegate
   Future<CountryLocalizations> load(Locale locale) async {
     // country_code_picker has no `rw`/`sw` bundle, so keep Flipper's locale
     // active while falling country names back to English.
-    final effectiveLocale = locale.languageCode == 'fr'
-        ? const Locale('fr')
-        : const Locale('en');
+    final effectiveLocale =
+        locale.languageCode == 'fr' ? const Locale('fr') : const Locale('en');
     final localizations = CountryLocalizations(effectiveLocale);
     await localizations.load();
     return localizations;

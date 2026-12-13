@@ -436,6 +436,15 @@ abstract class DatabaseSyncInterface extends AiStrategy
     String fileName, {
     required String transactionId,
   });
+
+  /// Old name of [uploadReceiptPdf], still called by the pinned `receipt`
+  /// submodule (`SaveFile.dart`). Remove once that submodule is bumped.
+  @Deprecated('Use uploadReceiptPdf')
+  Future<String> uploadPdfToS3(
+    Uint8List pdfData,
+    String fileName, {
+    required String transactionId,
+  }) => uploadReceiptPdf(pdfData, fileName, transactionId: transactionId);
   DatabaseSyncInterface instance();
   Stream<List<Report>> reports({required String branchId});
   Stream<List<DailyReportFile>> dailyReportFilesStream({
