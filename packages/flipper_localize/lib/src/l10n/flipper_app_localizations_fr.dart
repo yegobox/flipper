@@ -26487,6 +26487,27 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get webAppsEverything => 'Tout votre commerce';
 
   @override
+  String get appsFabLabel => 'Get the apps';
+
+  @override
+  String get appsFabTitle => 'Flipper on every device';
+
+  @override
+  String get appsFabComputer => 'Computer app';
+
+  @override
+  String get appsFabAndroid => 'Android app';
+
+  @override
+  String get appsFabIphone => 'iPhone app';
+
+  @override
+  String get appsFabAll => 'See all downloads';
+
+  @override
+  String get appsFabHide => 'Hide for now';
+
+  @override
   String get launcherTourTitle => 'Changez d\'application ici';
 
   @override
