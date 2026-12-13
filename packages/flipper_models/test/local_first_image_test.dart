@@ -109,4 +109,51 @@ void main() {
       await Future<void>.delayed(Duration.zero);
     },
   );
+
+  test('without a catalog row it uploads now, within a budget', () async {
+    var saved = 0;
+    var uploaded = 0;
+    Future<Assets> save({
+      required File imageFile,
+      required String productId,
+      required String branchId,
+      required String businessId,
+      String? variantId,
+    }) async {
+      saved++;
+      return Assets(assetName: 'a.jpg', isUploaded: false);
+    }
+
+    final name = await saveImageLocalFirst(
+      file: file,
+      productId: 'p',
+      branchId: 'b',
+      businessId: 'x',
+      fallbackName: 'picked.jpg',
+      saveLocally: save,
+      scheduleSync: () async {},
+      persistAssetRecord: false,
+      uploadNow: () async => uploaded++,
+    );
+    expect(name, 'picked.jpg');
+    expect(saved, 0, reason: 'no product-level Assets row for a new variant');
+    expect(uploaded, 1);
+
+    // A link that never answers fails the attach instead of hanging it.
+    await expectLater(
+      saveImageLocalFirst(
+        file: file,
+        productId: 'p',
+        branchId: 'b',
+        businessId: 'x',
+        fallbackName: 'picked.jpg',
+        saveLocally: save,
+        scheduleSync: () async {},
+        persistAssetRecord: false,
+        uploadNow: () => Completer<void>().future,
+        uploadBudget: const Duration(milliseconds: 50),
+      ),
+      throwsA(isA<TimeoutException>()),
+    );
+  });
 }

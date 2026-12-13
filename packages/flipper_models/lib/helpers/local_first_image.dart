@@ -25,6 +25,13 @@ typedef SaveImageLocally =
 /// uploader is `syncOfflineAssets`, which runs once at a time and flips
 /// `isUploaded` when the PUT succeeds.
 ///
+/// When [persistAssetRecord] is false the caller owns the catalog row (a new
+/// variant has no id yet), so no `Assets` row may be created: a product-level
+/// one would show this image on sibling variants. There is then nothing to
+/// queue, so [uploadNow] runs instead, capped at [uploadBudget]; a miss
+/// throws so the caller can tell the user and let them retry. This path is
+/// the explicit "attach a variant image" sheet, not a sale or product save.
+///
 /// Returns the name the product should reference (the stored asset name).
 Future<String> saveImageLocalFirst({
   required File file,
@@ -35,7 +42,14 @@ Future<String> saveImageLocalFirst({
   required SaveImageLocally saveLocally,
   required Future<void> Function() scheduleSync,
   String? variantId,
+  bool persistAssetRecord = true,
+  Future<void> Function()? uploadNow,
+  Duration uploadBudget = const Duration(seconds: 15),
 }) async {
+  if (!persistAssetRecord) {
+    await uploadNow!().timeout(uploadBudget);
+    return fallbackName;
+  }
   final asset = await saveLocally(
     imageFile: file,
     productId: productId,

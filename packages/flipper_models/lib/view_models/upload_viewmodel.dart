@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flipper_models/helperModels/random.dart';
 import 'package:flipper_models/helpers/local_first_image.dart';
+import 'package:flipper_models/services/r2_storage_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -69,10 +70,11 @@ class UploadViewModel extends ProductViewModel {
   ///
   /// Local first: the image is saved on the device as an `Assets` row linked
   /// to [id] (isUploaded=false) and the asset sync uploads it to R2 in the
-  /// background, so this never waits on the network. [persistAssetRecord] is
-  /// kept for callers; the row is always written because it is the upload
-  /// queue. When [updateProductImage] is false the product's `imageUrl` is
-  /// left alone.
+  /// background, so this never waits on the network. With
+  /// [persistAssetRecord] false (a new variant, whose row the caller owns) no
+  /// row is written, so the image is uploaded right away instead, capped at
+  /// 15 s. When [updateProductImage] is false the product's `imageUrl` is left
+  /// alone.
   Future<String> uploadAssetName({
     required String id,
     required URLTYPE urlType,
@@ -142,6 +144,16 @@ class UploadViewModel extends ProductViewModel {
         fallbackName: uniqueFileName,
         saveLocally: ProxyService.strategy.saveImageLocally,
         scheduleSync: AssetSyncService().syncNow,
+        persistAssetRecord: persistAssetRecord,
+        uploadNow: () async {
+          await savePickedFilePathLocally(pickedPath, uniqueFileName);
+          await R2StorageService().uploadFile(
+            kind: 'branch',
+            branchId: branchId,
+            name: uniqueFileName,
+            file: File(pickedPath),
+          );
+        },
       );
 
       if (updateProductImage) {
@@ -198,6 +210,16 @@ class UploadViewModel extends ProductViewModel {
         fallbackName: uniqueFileName,
         saveLocally: ProxyService.strategy.saveImageLocally,
         scheduleSync: AssetSyncService().syncNow,
+        persistAssetRecord: persistAssetRecord,
+        uploadNow: () async {
+          await savePickedFilePathLocally(pickedPath, uniqueFileName);
+          await R2StorageService().uploadFile(
+            kind: 'branch',
+            branchId: branchId,
+            name: uniqueFileName,
+            file: File(pickedPath),
+          );
+        },
       );
 
       if (updateProductImage) {

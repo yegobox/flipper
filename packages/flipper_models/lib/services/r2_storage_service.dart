@@ -118,7 +118,9 @@ class R2StorageService {
         final res = await client
             .post(
               Uri.parse('${base}api/files/presign'),
-              headers: await dataConnectorJsonHeaders(baseUrl: base),
+              headers: await dataConnectorJsonHeaders(
+                baseUrl: base,
+              ).timeout(presignTimeout),
               body: jsonEncode({
                 'op': op.name,
                 'kind': kind,
@@ -231,11 +233,7 @@ class R2StorageService {
           return chunk;
         }),
       );
-      try {
-        await res.stream.drain<void>().timeout(stallTimeout);
-      } on TimeoutException {
-        throw R2NetworkException('storage timed out');
-      }
+      await _drain(res);
       if (res.statusCode >= 200 && res.statusCode < 300) {
         onProgress?.call(1.0);
         return;
@@ -265,7 +263,7 @@ class R2StorageService {
       http.Request('GET', p.url)..headers.addAll(p.headers),
     );
     if (res.statusCode != 200) {
-      await res.stream.drain<void>();
+      await _drain(res);
       _throwFor(res.statusCode, 'download');
     }
     final total = res.contentLength ?? 0;
@@ -277,7 +275,7 @@ class R2StorageService {
       await for (final chunk in res.stream.timeout(stallTimeout)) {
         sink.add(chunk);
         received += chunk.length;
-        if (total > 0) onProgress?.call((received / total).clamp(0.0, 1.0));
+        if (total > 0) onProgress?.call((received / total).clamp(0.0, 0.99));
       }
       await sink.close();
     } on TimeoutException {
@@ -345,7 +343,7 @@ class R2StorageService {
     final res = await _send(
       http.Request('DELETE', p.url)..headers.addAll(p.headers),
     );
-    await res.stream.drain<void>();
+    await _drain(res);
     if (res.statusCode == 404 ||
         (res.statusCode >= 200 && res.statusCode < 300)) {
       return;
@@ -424,6 +422,16 @@ class R2StorageService {
     }
   }
 
+  /// Reads and discards a response body, giving up when it stalls: a server
+  /// that sends headers and then goes quiet must not hold a sync forever.
+  Future<void> _drain(http.StreamedResponse res) async {
+    try {
+      await res.stream.drain<void>().timeout(stallTimeout);
+    } on TimeoutException {
+      throw R2NetworkException('storage timed out');
+    }
+  }
+
   Future<http.StreamedResponse> _send(http.BaseRequest req) async {
     try {
       return await _transferClient.send(req).timeout(stallTimeout);
@@ -479,7 +487,7 @@ Future<void> r2FetchToFile(
     final req = http.Request('GET', Uri.parse(url))..headers.addAll(headers);
     final res = await client.send(req).timeout(stall);
     if (res.statusCode != 200) {
-      await res.stream.drain<void>();
+      await res.stream.drain<void>().timeout(stall);
       if (res.statusCode >= 500 ||
           res.statusCode == 408 ||
           res.statusCode == 429) {
