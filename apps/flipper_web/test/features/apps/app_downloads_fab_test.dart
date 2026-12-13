@@ -1,4 +1,5 @@
 import 'package:flipper_localize/flipper_localize.dart';
+import 'package:flipper_payments/flipper_payments.dart';
 import 'package:flipper_web/features/apps/app_downloads_fab.dart';
 import 'package:flipper_web/features/apps/app_store_links.dart';
 import 'package:flipper_web/features/apps/atlas_downloads.dart';
@@ -135,10 +136,41 @@ void main() {
     expect(find.text("Masquer pour l'instant"), findsOneWidget);
   });
 
+  testWidgets('on a short window the card scrolls and close stays in reach', (
+    tester,
+  ) async {
+    // Narrow, so the 88 px offset applies: 280 - 88 - 16 leaves 176 px.
+    await pumpFab(tester, size: const Size(568, 280));
+    await openPanel(tester);
+
+    expect(tester.takeException(), isNull);
+    final panel = tester.getRect(find.byKey(_panel));
+    expect(panel.top, greaterThanOrEqualTo(16));
+    expect(panel.bottom, 280 - 88);
+
+    final close = find.byKey(const Key('app-downloads-close'));
+    expect(close.hitTestable(), findsOneWidget);
+    expect(
+      const Rect.fromLTWH(0, 0, 568, 280).contains(tester.getCenter(close)),
+      isTrue,
+    );
+
+    // The rows below scroll into view.
+    final hide = find.byKey(const Key('app-downloads-hide'));
+    await tester.ensureVisible(hide);
+    await tester.pumpAndSettle();
+    expect(hide.hitTestable(), findsOneWidget);
+
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(find.byKey(_panel), findsNothing);
+    expect(find.byKey(_pill), findsOneWidget);
+  });
+
   testWidgets('the brand action colour is blue, never green', (tester) async {
     await pumpFab(tester);
     final pill = tester.widget<Material>(find.byKey(_pill));
-    expect(pill.color, const Color(0xFF2563EB));
+    expect(pill.color, PaymentTokens.blue);
   });
 
   testWidgets('each download opens the right link', (tester) async {
