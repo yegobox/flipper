@@ -122,8 +122,9 @@ void main() {
       instanceName: 'strategy',
     );
 
-    when(() => mockStrategy.getStrategy(Strategy.capella))
-        .thenReturn(mockCapella);
+    when(
+      () => mockStrategy.getStrategy(Strategy.capella),
+    ).thenReturn(mockCapella);
 
     when(() => mockCapella.batchGetVariantsByIds(any())).thenAnswer(
       (_) async => {
@@ -195,9 +196,9 @@ void main() {
         );
 
         final captured =
-            verify(() => mockCapella.batchDeductStocks(captureAny()))
-                    .captured
-                    .single
+            verify(
+                  () => mockCapella.batchDeductStocks(captureAny()),
+                ).captured.single
                 as Map<String, double>;
 
         expect(captured[stockId], 1);
@@ -246,9 +247,9 @@ void main() {
       );
 
       final captured =
-          verify(() => mockCapella.batchDeductStocks(captureAny()))
-                  .captured
-                  .single
+          verify(
+                () => mockCapella.batchDeductStocks(captureAny()),
+              ).captured.single
               as Map<String, double>;
       expect(captured[stockId], 3, reason: 'clamped on a fresh read, inside');
       verifyNever(() => mockCapella.batchUpdateStocks(any()));
@@ -266,9 +267,9 @@ void main() {
       );
 
       final captured =
-          verify(() => mockCapella.batchDeductStocks(captureAny()))
-                  .captured
-                  .single
+          verify(
+                () => mockCapella.batchDeductStocks(captureAny()),
+              ).captured.single
               as Map<String, double>;
       expect(captured[stockId], 2);
       verifyNever(() => mockCapella.batchUpdateStocks(any()));
@@ -510,23 +511,26 @@ void main() {
           isComposite: true,
         ),
       );
-      when(() => mockCapella.composites(productId: 'combo-p', localOnly: true))
-          .thenAnswer(
-            (_) async => [
-              Composite(productId: 'combo-p', variantId: 'soda', qty: 2),
-              Composite(productId: 'combo-p', variantId: 'bread'),
-            ],
-          );
+      when(
+        () => mockCapella.composites(productId: 'combo-p', localOnly: true),
+      ).thenAnswer(
+        (_) async => [
+          Composite(productId: 'combo-p', variantId: 'soda', qty: 2),
+          Composite(productId: 'combo-p', variantId: 'bread'),
+        ],
+      );
       when(() => mockCapella.batchGetVariantsByIds(any())).thenAnswer(
         (_) async => {
           'soda': component('soda', 300),
           'bread': component('bread', breadCost),
         },
       );
-      when(() => mockCapella.batchGetStocksByIds(any()))
-          .thenAnswer((_) async => {});
-      when(() => mockCapella.getStockById(id: any(named: 'id')))
-          .thenAnswer((_) async => null);
+      when(
+        () => mockCapella.batchGetStocksByIds(any()),
+      ).thenAnswer((_) async => {});
+      when(
+        () => mockCapella.getStockById(id: any(named: 'id')),
+      ).thenAnswer((_) async => null);
     }
 
     setUp(() {
@@ -586,8 +590,9 @@ void main() {
       );
 
       // The components' stock still moves.
-      verify(() => mockCapella.batchGetStocksByIds(any()))
-          .called(greaterThan(0));
+      verify(
+        () => mockCapella.batchGetStocksByIds(any()),
+      ).called(greaterThan(0));
     });
   });
 }
