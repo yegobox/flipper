@@ -110,7 +110,31 @@ mixin StockMixin implements StockInterface {
     double? value,
     bool appending = false,
     DateTime? lastTouched,
+    double? observedQty,
   }) async {
+    // An operator-set quantity is a movement from what they saw (see
+    // [StockInterface.updateStock]). The movement is applied by Capella, where
+    // sales merge as COUNTER increments; mirroring a computed absolute from
+    // here would restart that counter and erase them. Brick then takes the
+    // result Capella holds.
+    final capella = ProxyService.getStrategy(Strategy.capella);
+    if (observedQty != null && currentStock != null && !appending) {
+      await capella.updateStock(
+        stockId: stockId,
+        qty: qty,
+        rsdQty: rsdQty,
+        initialStock: initialStock,
+        ebmSynced: ebmSynced,
+        currentStock: currentStock,
+        value: value,
+        lastTouched: lastTouched,
+        observedQty: observedQty,
+      );
+      final merged = await capella.getStockById(id: stockId);
+      if (merged != null) await repository.upsert(merged);
+      return;
+    }
+
     Stock? stock =
         await getStockById(id: stockId) ??
         await _healMissingStockDocument(stockId);
@@ -137,7 +161,10 @@ mixin StockMixin implements StockInterface {
           : initialStock;
     }
     if (value != null) {
-      stock.value = appending ? (variant!.retailPrice! * currentStock!) : value;
+      final price = variant?.retailPrice;
+      stock.value = appending && price != null && currentStock != null
+          ? price * ((stock.currentStock ?? 0))
+          : value;
     }
 
     // These fields should always be replaced, not appended
@@ -153,7 +180,7 @@ mixin StockMixin implements StockInterface {
     // Keep Capella/Ditto in sync — POS tiles and transfers read stock there.
     // Brick-only upsert previously left Capella ahead/behind and caused false OOS.
     try {
-      await ProxyService.getStrategy(Strategy.capella).updateStock(
+      await capella.updateStock(
         stockId: stockId,
         qty: qty,
         rsdQty: stock.rsdQty,

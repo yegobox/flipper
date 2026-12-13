@@ -5,6 +5,12 @@ import 'package:flipper_services/constants.dart';
 abstract class StockInterface {
   Future<Stock?> getStockById({required String id});
 
+  // [updateStock]'s [observedQty]: the quantity the operator saw when they chose
+  // an absolute [currentStock] (product editor, recount). When set, the write
+  // is applied as the movement `currentStock - observedQty` instead of
+  // overwriting, so sales and receipts made since are kept. Leave it null only
+  // for a genuine "the stock is exactly N" (a brand-new item).
+
   /// Loads many stocks in as few round-trips as possible (Capella: single Ditto query).
   Future<Map<String, Stock>> batchGetStocksByIds(List<String> ids);
 
@@ -18,6 +24,7 @@ abstract class StockInterface {
     double? value,
     bool appending = false,
     DateTime? lastTouched,
+    double? observedQty,
   });
 
   /// Replaces [currentStock] and [rsdQty] for many stocks (non-appending), in fewer

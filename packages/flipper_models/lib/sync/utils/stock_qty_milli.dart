@@ -7,6 +7,13 @@ const int stockQtyMilliScale = 1000;
 /// Ditto field name for the settable COUNTER (new clients only).
 const String stockCurrentStockMilliField = 'currentStockMilli';
 
+/// Ditto register written beside `currentStock` by every client that keeps the
+/// COUNTER and the registers in step: `toMilli(currentStock)` at the moment it
+/// wrote them. A register whose stamp does not match it was written by someone
+/// else (an older till, or an untyped document upsert), see
+/// [stockMilliPrepAction].
+const String stockQtyStampField = 'qtyStampMilli';
+
 /// `qty * 1000`, rounded to nearest int (3 decimal places of stock qty).
 int toMilli(num qty) => (qty.toDouble() * stockQtyMilliScale).round();
 
@@ -18,7 +25,8 @@ int? parseStockMilli(dynamic value) {
   if (value == null) return null;
   if (value is int) return value;
   if (value is num) return value.round();
-  if (value is String) return int.tryParse(value) ?? double.tryParse(value)?.round();
+  if (value is String)
+    return int.tryParse(value) ?? double.tryParse(value)?.round();
   // Some SDKs surface counters as `{ value: N }` / nested maps.
   if (value is Map) {
     final inner = value['value'] ?? value['counter'] ?? value['amount'];
@@ -35,27 +43,78 @@ enum StockMilliPrepAction {
   /// Field missing — seed with [APPLY … RESTART WITH registerMilli].
   seed,
 
-  /// Mixed fleet: register diverged — restart counter from register (register wins).
+  /// The register was written by someone who does not maintain the COUNTER
+  /// (an older till, an untyped upsert): restart the counter from it.
   reconcileFromRegister,
+
+  /// The register is only a lagging copy of an earlier COUNTER value, written
+  /// by a client that stamps it: the COUNTER is right (it merges every till's
+  /// increments), the register is stale. Leave the COUNTER alone.
+  counterWins,
 }
 
 /// Coexistence prep: old tills only SET registers; new tills seed/reconcile then op.
+///
+/// [registerStampMilli] is the register's [stockQtyStampField]. Registers merge
+/// last-writer-wins while the COUNTER merges increments, so with several tills
+/// selling the register routinely trails the COUNTER. Restarting the COUNTER
+/// from such a register (the old behaviour) dropped other tills' sales or head
+/// office's additions, which is how stock drifted both up and down. A stamp
+/// equal to the register means a counter-aware client wrote it, so the
+/// disagreement is lag and the COUNTER wins. Without a stamp, or with one that
+/// differs, someone else changed the register and it still wins, exactly as
+/// before.
 StockMilliPrepAction stockMilliPrepAction({
   required int? milli,
   required double registerQty,
+  int? registerStampMilli,
 }) {
   final registerMilli = toMilli(registerQty);
   if (milli == null) return StockMilliPrepAction.seed;
-  if (milli != registerMilli) return StockMilliPrepAction.reconcileFromRegister;
-  return StockMilliPrepAction.none;
+  if (milli == registerMilli) return StockMilliPrepAction.none;
+  if (registerStampMilli != null && registerStampMilli == registerMilli) {
+    return StockMilliPrepAction.counterWins;
+  }
+  return StockMilliPrepAction.reconcileFromRegister;
 }
 
-/// Effective on-hand milli after prep (always equals register milli under coexistence).
+/// Effective on-hand milli after prep: the COUNTER when it wins, otherwise the
+/// register (a seed or a restart from it).
 int stockMilliAfterPrep({
   required int? milli,
   required double registerQty,
-}) =>
-    toMilli(registerQty);
+  int? registerStampMilli,
+}) {
+  final action = stockMilliPrepAction(
+    milli: milli,
+    registerQty: registerQty,
+    registerStampMilli: registerStampMilli,
+  );
+  if (action == StockMilliPrepAction.counterWins) return milli!;
+  return toMilli(registerQty);
+}
+
+/// The register write that keeps old readers and the stamp in step with
+/// [milli]. Always pass these three together, in one statement, so the stamp
+/// and the register cannot come from different writers.
+Map<String, dynamic> stockRegisterWriteArgs(int milli) => {
+  'currentStock': fromMilli(milli),
+  'rsdQty': fromMilli(milli),
+  stockQtyStampField: milli,
+};
+
+/// An operator-set quantity as a movement: the change that takes the quantity
+/// the operator **saw** ([observedQty]) to the one they **chose** ([targetQty]).
+///
+/// Applying this as an INCREMENT (never a RESTART to [targetQty]) keeps every
+/// sale, purchase or transfer that landed after the operator looked: an absolute
+/// set discards them, which is how a remote edit or recount left tills too high
+/// or too low. A shop that sold 3 while Kigali recounted 10 → 12 ends on
+/// on-hand + 2, not on 12.
+int operatorSetDeltaMilli({
+  required double observedQty,
+  required double targetQty,
+}) => toMilli(targetQty) - toMilli(observedQty);
 
 /// Clamp a positive deduct so on-hand does not go below zero.
 int clampDeductMilli({required int availableMilli, required int deductMilli}) {
@@ -80,8 +139,10 @@ String stockIncrementMilliDql() =>
     'APPLY $stockCurrentStockMilliField INCREMENT BY :delta '
     'WHERE _id = :stockId OR id = :stockId';
 
+/// Arguments: `stockId` plus [stockRegisterWriteArgs].
 String stockDualWriteRegistersDql() =>
-    'UPDATE stocks SET currentStock = :currentStock, rsdQty = :rsdQty '
+    'UPDATE stocks SET currentStock = :currentStock, rsdQty = :rsdQty, '
+    '$stockQtyStampField = :$stockQtyStampField '
     'WHERE _id = :stockId OR id = :stockId';
 
 /// Seed or absolute-set the milli COUNTER after a register-only DOCUMENTS insert.
@@ -119,10 +180,6 @@ Future<void> seedStockMilliIfAbsentOnStore(
   if (parseStockMilli(data[stockCurrentStockMilliField]) == null) {
     final register = data['currentStock'];
     final seedQty = register is num ? register.toDouble() : qty;
-    await applyStockMilliRestartOnStore(
-      store,
-      stockId: stockId,
-      qty: seedQty,
-    );
+    await applyStockMilliRestartOnStore(store, stockId: stockId, qty: seedQty);
   }
 }

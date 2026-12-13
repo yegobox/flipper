@@ -329,7 +329,12 @@ LIMIT 1
       final existing = _stockRecountItemFromMap(
         Map<String, dynamic>.from(existingResult.items.first.value),
       );
+      // A re-count is a fresh observation: the system quantity it was made
+      // against is the one on hand now. The old code kept the first
+      // `previousQuantity` but computed `difference` from the new one, so the
+      // two disagreed and submit had no single baseline.
       item = existing.copyWith(
+        previousQuantity: previousQuantity,
         countedQuantity: countedQuantity,
         difference: countedQuantity - previousQuantity,
         notes: notes,
@@ -353,6 +358,23 @@ LIMIT 1
     }
 
     await _upsertRecountItemDitto(item, recount.branchId);
+    if (existingResult.items.isNotEmpty) {
+      final before = _stockRecountItemFromMap(
+        Map<String, dynamic>.from(existingResult.items.first.value),
+      );
+      if (before.countedQuantity != countedQuantity) {
+        // A changed count is a new observation, against the quantity on hand
+        // now (`previousQuantity` above is re-read). If an earlier submit
+        // already applied or posted the old count, let the next submit apply
+        // this one instead of skipping it as done.
+        await ditto.store.execute(
+          'UPDATE stock_recount_items '
+          'SET stockAppliedAt = null, rraAppliedAt = null '
+          'WHERE _id = :id OR id = :id',
+          arguments: {'id': item.id},
+        );
+      }
+    }
     await _refreshRecountItemCount(recountId);
     return item;
   }
@@ -384,6 +406,51 @@ LIMIT 1
 
     if (recountId != null && recountId.isNotEmpty) {
       await _refreshRecountItemCount(recountId);
+    }
+  }
+
+  /// Which of [recountId]'s items an earlier (interrupted) submit already got
+  /// through: `stock` = the stock change landed, `rra` = RRA accepted the
+  /// adjustment. Both stamps live only on the Ditto doc.
+  Future<({Set<String> stock, Set<String> rra})> _appliedRecountItems(
+    String recountId,
+  ) async {
+    final ditto = _dittoOrThrow();
+    final result = await ditto.store.execute(
+      'SELECT * FROM stock_recount_items WHERE recountId = :rid',
+      arguments: {'rid': recountId},
+    );
+    final stock = <String>{};
+    final rra = <String>{};
+    for (final row in result.items) {
+      final doc = Map<String, dynamic>.from(row.value);
+      final id = (doc['_id'] ?? doc['id']).toString();
+      if (doc['stockAppliedAt'] != null) stock.add(id);
+      if (doc['rraAppliedAt'] != null) rra.add(id);
+    }
+    return (stock: stock, rra: rra);
+  }
+
+  Future<void> _stampRecountItem(String itemId, String field) async {
+    await _dittoOrThrow().store.execute(
+      'UPDATE stock_recount_items SET $field = :now '
+      'WHERE _id = :id OR id = :id',
+      arguments: {
+        'now': DateTime.now().toUtc().toIso8601String(),
+        'id': itemId,
+      },
+    );
+  }
+
+  /// The Brick copy of a stock row is a legacy mirror. By the time it is
+  /// written the Ditto stock (the truth) and the item's stamp are already
+  /// done, so a failure here must not abort the submit and make a retry apply
+  /// the change again.
+  Future<void> _mirrorStockToBrick(Stock stock) async {
+    try {
+      await repository.upsert<Stock>(stock);
+    } catch (e) {
+      talker.warning('Recount Brick stock mirror failed for ${stock.id}: $e');
     }
   }
 
@@ -420,37 +487,65 @@ LIMIT 1
 
     final ditto = _dittoOrThrow();
 
+    // Submit is resumable: a failure part-way (or a second device submitting
+    // the same draft) must not apply a count's change twice. Each item's stock
+    // write stamps `stockAppliedAt` on its Ditto doc right after it lands, and
+    // an item already stamped is not written again. Its RRA leg below still
+    // runs, so an item whose RRA call failed is retried without touching stock.
+    final applied = await _appliedRecountItems(recountId);
+
     for (final item in items) {
       final existingStock = await _stockFromDitto(item.stockId);
 
-      final Stock stock;
-      if (existingStock == null) {
-        stock = Stock(
-          id: item.stockId,
-          branchId: recount.branchId,
-          currentStock: item.countedQuantity,
-          initialStock: item.countedQuantity,
-          lastTouched: DateTime.now().toUtc(),
-          ebmSynced: false,
-        );
+      // Fresh on-hand after this item, for the RRA master below.
+      double onHandAfter = item.countedQuantity;
+      if (applied.stock.contains(item.id)) {
+        onHandAfter = existingStock?.currentStock?.toDouble() ?? onHandAfter;
       } else {
-        stock = existingStock.copyWith(
-          currentStock: item.countedQuantity,
-          lastTouched: DateTime.now().toUtc(),
-          ebmSynced: false,
-        );
+        if (existingStock == null) {
+          // No stock row yet: nothing sold or received to preserve, so the
+          // counted quantity is the whole truth.
+          final stock = Stock(
+            id: item.stockId,
+            branchId: recount.branchId,
+            currentStock: item.countedQuantity,
+            initialStock: item.countedQuantity,
+            lastTouched: DateTime.now().toUtc(),
+            ebmSynced: false,
+          );
+          await ditto.store.execute(
+            "INSERT INTO stocks DOCUMENTS (:doc) ON ID CONFLICT DO UPDATE",
+            arguments: {'doc': stock.toJson()},
+          );
+          await applyStockMilliRestartOnStore(
+            ditto.store,
+            stockId: stock.id,
+            qty: item.countedQuantity,
+          );
+          // Stamp straight after the Ditto write: a retry must see this row as
+          // done (it would otherwise find it with baseline 0 and double it).
+          await _stampRecountItem(item.id, 'stockAppliedAt');
+          await _mirrorStockToBrick(stock);
+        } else {
+          // The count is a movement: `counted - what the system showed when it
+          // was counted`. Overwriting with `counted` erased every sale made
+          // between counting and Submit (the site keeps selling while head
+          // office recounts) and left tills too high or too low.
+          await (this as DatabaseSyncInterface).updateStock(
+            stockId: item.stockId,
+            currentStock: item.countedQuantity,
+            observedQty: item.previousQuantity,
+            ebmSynced: false,
+            lastTouched: DateTime.now().toUtc(),
+          );
+          await _stampRecountItem(item.id, 'stockAppliedAt');
+          final fresh = await _stockFromDitto(item.stockId);
+          if (fresh != null) {
+            onHandAfter = fresh.currentStock?.toDouble() ?? onHandAfter;
+            await _mirrorStockToBrick(fresh);
+          }
+        }
       }
-
-      await ditto.store.execute(
-        "INSERT INTO stocks DOCUMENTS (:doc) ON ID CONFLICT DO UPDATE",
-        arguments: {'doc': stock.toJson()},
-      );
-      await applyStockMilliRestartOnStore(
-        ditto.store,
-        stockId: stock.id,
-        qty: stock.currentStock ?? item.countedQuantity,
-      );
-      await repository.upsert<Stock>(stock);
 
       final variant = await _variantFromDitto(item.variantId);
       if (variant == null) {
@@ -464,6 +559,10 @@ LIMIT 1
       if (kReleaseMode) {
         continue;
       }
+
+      // RRA already accepted this item's adjustment in an earlier attempt:
+      // posting again would record it twice under a new sarNo.
+      if (applied.rra.contains(item.id)) continue;
 
       final rraBlockReason = missingRraIdentifiersMessageForStockRecountIo(
         variant,
@@ -518,11 +617,12 @@ LIMIT 1
         }
         // RRA has accepted the stock I/O above: do not throw from here (a
         // retry would post the adjustment twice). See [recountMasterStep].
+        await _stampRecountItem(item.id, 'rraAppliedAt');
         await recountMasterStep(
           () => ProxyService.tax.saveStockMaster(
             variant: variant,
             URI: taxUrl,
-            stockMasterQty: item.countedQuantity,
+            stockMasterQty: onHandAfter,
           ),
           variantName: variant.name,
         );

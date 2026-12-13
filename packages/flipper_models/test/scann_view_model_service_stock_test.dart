@@ -125,6 +125,53 @@ void main() {
       expect(model.stockOnRecord(legacy), 4);
     });
 
+    test(
+      'stock that was never loaded is saved as an absolute, not a delta',
+      () async {
+        final strategy = _MockSyncStrategy();
+        final db = _MockDatabaseSync();
+        services_locator.getIt.registerSingleton<SyncStrategy>(
+          strategy,
+          instanceName: 'strategy',
+        );
+        when(() => strategy.current).thenReturn(db);
+        when(
+          () => db.updateStock(
+            stockId: any(named: 'stockId'),
+            currentStock: any(named: 'currentStock'),
+            rsdQty: any(named: 'rsdQty'),
+            value: any(named: 'value'),
+            lastTouched: any(named: 'lastTouched'),
+            observedQty: any(named: 'observedQty'),
+          ),
+        ).thenAnswer((_) async {});
+        // The variant arrived without its stock row (not hydrated yet); only qty
+        // is known. Guessing a baseline from qty (or 0) would turn a real 10,
+        // typed 12, into +12.
+        final unhydrated = Variant(name: 'Beer', branchId: 'b1', qty: 10);
+        unhydrated.stockId = 'stock-1';
+        model.setScannedVariants([unhydrated]);
+
+        await model.updateVariantQuantity(
+          unhydrated.id,
+          12,
+          persistToBackend: false,
+        );
+        await model.flushPendingStockQuantities();
+
+        verify(
+          () => db.updateStock(
+            stockId: 'stock-1',
+            currentStock: 12,
+            rsdQty: 12,
+            value: any(named: 'value'),
+            lastTouched: any(named: 'lastTouched'),
+            observedQty: null,
+          ),
+        ).called(1);
+      },
+    );
+
     test('a saved quantity becomes the stock on record', () async {
       final strategy = _MockSyncStrategy();
       final db = _MockDatabaseSync();
@@ -140,6 +187,7 @@ void main() {
           rsdQty: any(named: 'rsdQty'),
           value: any(named: 'value'),
           lastTouched: any(named: 'lastTouched'),
+          observedQty: any(named: 'observedQty'),
         ),
       ).thenAnswer((_) async {});
       model.setScannedVariants([variant]);
@@ -157,6 +205,9 @@ void main() {
           rsdQty: 0,
           value: any(named: 'value'),
           lastTouched: any(named: 'lastTouched'),
+          // The quantity the editor loaded (5): the save is a change from it,
+          // so a sale made on another till meanwhile is not erased.
+          observedQty: 5,
         ),
       ).called(1);
     });

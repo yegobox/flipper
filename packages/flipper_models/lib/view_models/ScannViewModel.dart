@@ -315,8 +315,22 @@ class ScannViewModel extends ProductViewModel with RRADEFAULTS {
           (v) => MapEntry(v.id, v.stock?.currentStock ?? v.qty ?? 0),
         ),
       );
+    // The baseline for a delta write is only ever a stock row that was really
+    // loaded. `qty` or 0 is a guess (the stock may simply not have hydrated):
+    // a real 10, typed 12 against a guessed 0 would add 12 and land on 22.
+    _observedStock
+      ..clear()
+      ..addEntries(
+        variants
+            .where((v) => v.stock?.currentStock != null)
+            .map((v) => MapEntry(v.id, v.stock!.currentStock!)),
+      );
     notifyListeners();
   }
+
+  /// What the operator saw on screen for each variant whose stock row was
+  /// loaded: the baseline of the change they then type. See [_persistStockQuantity].
+  final Map<String, double> _observedStock = {};
 
   /// Stock each loaded variant held when the editor opened it, by id. The
   /// editor zeroes a service's quantity in memory, so a guard that must
@@ -581,29 +595,59 @@ class ScannViewModel extends ProductViewModel with RRADEFAULTS {
   /// id — deferred until **Save product** (see [flushPendingStockQuantities]).
   final Map<String, double> _pendingStockQty = {};
 
-  /// Persists an operator-set absolute quantity through [updateStock].
+  /// Persists an operator-set quantity through [updateStock] and returns the
+  /// on-hand quantity that resulted.
   ///
   /// A plain variant/stock document upsert only writes the `currentStock`
   /// register, while readers (POS tiles, product rows, the editor itself) prefer
   /// the Capella `currentStockMilli` COUNTER — so a register-only write leaves
-  /// every list showing the old number. [updateStock] does the COUNTER RESTART
-  /// plus the register dual-write, and the Brick strategy mirrors it into Capella.
-  Future<void> _persistStockQuantity(Variant variant, double quantity) async {
+  /// every list showing the old number.
+  ///
+  /// With a loaded baseline the write is the change from what the operator saw,
+  /// so a sale made on another till while this editor was open is kept and the
+  /// result can differ from [quantity]. Callers that tell RRA or compute a value
+  /// must use the returned quantity, not the typed one. Without a loaded
+  /// baseline the write is absolute and the result is [quantity].
+  Future<double> _persistStockQuantity(Variant variant, double quantity) async {
     final stockId = variant.stockId;
     if (stockId == null ||
         stockId.isEmpty ||
         isServiceItemType(variant.itemTyCd)) {
-      return;
+      return quantity;
     }
-    await ProxyService.strategy.updateStock(
+    final observed = _observedStock[variant.id];
+    final price = variant.retailPrice ?? 0.0;
+    final strategy = ProxyService.strategy;
+    await strategy.updateStock(
       stockId: stockId,
       currentStock: quantity,
       rsdQty: quantity,
-      value: quantity * (variant.retailPrice ?? 0.0),
+      value: quantity * price,
       lastTouched: DateTime.now().toUtc(),
+      observedQty: observed,
     );
-    // Saved: this is now the stock on record (zero included).
-    _stockOnRecord[variant.id] = quantity;
+    var resulting = quantity;
+    if (observed != null) {
+      try {
+        final fresh = await strategy.getStockById(id: stockId);
+        final onHand = fresh?.currentStock;
+        if (onHand != null && (onHand - quantity).abs() > 1e-9) {
+          resulting = onHand;
+          // The value written above was priced at the typed quantity.
+          await strategy.updateStock(
+            stockId: stockId,
+            value: resulting * price,
+          );
+        }
+      } catch (e) {
+        talker.warning('Stock re-read after save failed for $stockId: $e');
+      }
+    }
+    // Saved: the operator now sees this quantity (zero included), so a later
+    // save in this session is a change from it.
+    _observedStock[variant.id] = quantity;
+    _stockOnRecord[variant.id] = resulting;
+    return resulting;
   }
 
   /// Writes quantities captured with `persistToBackend: false` (Add/Edit variant
@@ -686,22 +730,29 @@ class ScannViewModel extends ProductViewModel with RRADEFAULTS {
 
         if (persistToBackend) {
           try {
-            // Only sync master for items already registered with RRA (saveItems).
-            // New variants get the full saveItems → saveStockItems → saveStockMaster
-            // sequence from addVariant; calling saveStockMaster alone breaks RRA order.
-            if (scannedVariant.ebmSynced == true) {
-              await StockIOUtil.saveStockMaster(
-                variant: scannedVariant,
-                stockMasterQty: scannedVariant.stock?.currentStock ?? 0,
-              );
-            }
+            // Local stock first: the quantity RRA's master must carry is the
+            // on-hand that resulted (a delta write keeps sales made meanwhile),
+            // not the number that was typed.
+            var resultingQty = newQuantity;
             if (scannedVariant.stockId != null) {
               await ProxyService.strategy.updateVariant(
                 updatables: [scannedVariant],
               );
               // Register-only writes leave the milli COUNTER (what the lists read)
               // on the old value — set the quantity through updateStock as well.
-              await _persistStockQuantity(scannedVariant, newQuantity);
+              resultingQty = await _persistStockQuantity(
+                scannedVariant,
+                newQuantity,
+              );
+            }
+            // Only sync master for items already registered with RRA (saveItems).
+            // New variants get the full saveItems → saveStockItems → saveStockMaster
+            // sequence from addVariant; calling saveStockMaster alone breaks RRA order.
+            if (scannedVariant.ebmSynced == true) {
+              await StockIOUtil.saveStockMaster(
+                variant: scannedVariant,
+                stockMasterQty: resultingQty,
+              );
             }
           } catch (e) {
             talker.warning(
