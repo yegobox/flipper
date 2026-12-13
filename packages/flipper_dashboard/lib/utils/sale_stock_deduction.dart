@@ -1,4 +1,5 @@
 import 'package:flipper_models/helpers/sale_completion_trace.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -178,7 +179,6 @@ Future<Map<String, double>> applyDeferredSaleStockDeduction({
 
   final deductByStockId = <String, double>{};
   final deductedStockIds = <String>{};
-  final clampToZeroStockIds = <String>{};
   for (final e in qtyDeltaPerStock.entries) {
     final sid = e.key;
     final delta = e.value;
@@ -190,18 +190,17 @@ Future<Map<String, double>> applyDeferredSaleStockDeduction({
     originalStockQuantities[sid] = current;
     deductedStockIds.add(sid);
 
-    var applyDelta = delta;
-    if (allowSellingBelowStock && current - delta < 0) {
-      // Clamp at zero: deduct only what is on hand, then force absolute 0.
-      applyDelta = current > 0 ? current : 0;
-      clampToZeroStockIds.add(sid);
-    }
-    if (applyDelta > 0) {
-      deductByStockId[sid] = applyDelta;
+    // Deduct the whole line. `batchDeductStocks` stops at what is on hand on a
+    // fresh read of the COUNTER inside the write, so selling below stock never
+    // goes negative. The absolute `0` this used to set from the earlier read
+    // restarted the counter, which discarded any sale another till made in
+    // between (and, at zero stock, is exactly when several tills race).
+    if (delta > 0) {
+      deductByStockId[sid] = delta;
     }
   }
 
-  if (deductByStockId.isEmpty && clampToZeroStockIds.isEmpty) {
+  if (deductByStockId.isEmpty) {
     talker.warning(
       'Deferred stock deduction: no stock rows updated for $transactionId '
       '(lines=${itemsNeedingDeduction.length})',
@@ -209,12 +208,6 @@ Future<Map<String, double>> applyDeferredSaleStockDeduction({
   } else {
     if (deductByStockId.isNotEmpty) {
       await capella.batchDeductStocks(deductByStockId);
-    }
-    if (clampToZeroStockIds.isNotEmpty) {
-      await capella.batchUpdateStocks({
-        for (final sid in clampToZeroStockIds)
-          sid: (currentStock: 0.0, rsdQty: 0.0),
-      });
     }
     await _deferMarkItemsQuantityShipped(
       capella: capella,

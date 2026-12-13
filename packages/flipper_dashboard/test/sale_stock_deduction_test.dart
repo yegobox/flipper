@@ -230,6 +230,80 @@ void main() {
     });
   });
 
+  group('selling below stock never restarts the counter', () {
+    // The sale used to clamp by setting an absolute 0 (a counter RESTART) from
+    // an earlier read of stock, which discarded any sale another till made in
+    // between. It now deducts the whole line and lets batchDeductStocks stop at
+    // what is on hand inside the write.
+    test('oversell: deducts the full line, no absolute write', () async {
+      await _stubStock(1);
+      final item = _saleLine(id: 'line-1', variantId: variantId, qty: 3);
+
+      await applyDeferredSaleStockDeduction(
+        transactionItems: [item],
+        allowSellingBelowStock: true,
+        isProformaOrTraining: false,
+        transactionId: _transactionId,
+      );
+
+      final captured =
+          verify(
+                () => mockCapella.batchDeductStocks(captureAny()),
+              ).captured.single
+              as Map<String, double>;
+      expect(captured[stockId], 3, reason: 'clamped on a fresh read, inside');
+      verifyNever(() => mockCapella.batchUpdateStocks(any()));
+    });
+
+    test('already at zero: still deducts, no absolute write', () async {
+      await _stubStock(0);
+      final item = _saleLine(id: 'line-1', variantId: variantId, qty: 2);
+
+      await applyDeferredSaleStockDeduction(
+        transactionItems: [item],
+        allowSellingBelowStock: true,
+        isProformaOrTraining: false,
+        transactionId: _transactionId,
+      );
+
+      final captured =
+          verify(
+                () => mockCapella.batchDeductStocks(captureAny()),
+              ).captured.single
+              as Map<String, double>;
+      expect(captured[stockId], 2);
+      verifyNever(() => mockCapella.batchUpdateStocks(any()));
+      verify(
+        () => mockCapella.updateTransactionItem(
+          transactionItemId: 'line-1',
+          quantityShipped: any(named: 'quantityShipped'),
+          ignoreForReport: any(named: 'ignoreForReport'),
+          skipParentSaleSubtotalRecalc: any(
+            named: 'skipParentSaleSubtotalRecalc',
+          ),
+        ),
+      ).called(greaterThanOrEqualTo(1));
+    });
+
+    test(
+      'not allowed below stock behaves the same: full line, no absolute',
+      () async {
+        await _stubStock(1);
+        final item = _saleLine(id: 'line-1', variantId: variantId, qty: 3);
+
+        await applyDeferredSaleStockDeduction(
+          transactionItems: [item],
+          allowSellingBelowStock: false,
+          isProformaOrTraining: false,
+          transactionId: _transactionId,
+        );
+
+        verify(() => mockCapella.batchDeductStocks(any())).called(1);
+        verifyNever(() => mockCapella.batchUpdateStocks(any()));
+      },
+    );
+  });
+
   group('service lines keep no stock', () {
     test('a service is never deducted, even with padded itemTyCd', () async {
       // Same predicate as the POS tile (isServiceItemType): a tile that sold
