@@ -5673,6 +5673,8 @@
   "dailyReportFilesFlatList": "Urutonde rusanzwe",
   "dailyReportFilesUnknownDate": "Itariki itazwi",
   "dailyReportFilesNoReportDay": "Nta munsi wa raporo",
+  "dailyReportFilesDayHasReport": "Raporo irahari",
+  "dailyReportFilesDayNoReport": "Nta raporo",
   "dailyReportFilesPreview": "Igaragaza",
   "dailyReportFilesDownload": "Kuramo",
   "dailyReportFilesMoreActions": "Ibindi bikorwa",

@@ -4088,6 +4088,8 @@
     "dailyReportFilesFlatList": "Liste simple",
     "dailyReportFilesUnknownDate": "Date inconnue",
     "dailyReportFilesNoReportDay": "Aucun jour de rapport",
+    "dailyReportFilesDayHasReport": "Rapport disponible",
+    "dailyReportFilesDayNoReport": "Aucun rapport",
     "dailyReportFilesPreview": "Aperçu",
     "dailyReportFilesDownload": "Télécharger",
     "dailyReportFilesMoreActions": "Plus d'actions",

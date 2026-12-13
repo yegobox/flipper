@@ -11419,7 +11419,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Tiketi $count zisizoweza kufutwa zimerukwa (malipo ya sehemu au zimekaguliwa)',
-      one: 'Tiketi 1 isiyoweza kufutwa imerukwa (malipo ya sehemu au imekaguliwa)',
+      one:
+          'Tiketi 1 isiyoweza kufutwa imerukwa (malipo ya sehemu au imekaguliwa)',
     );
     return '$_temp0';
   }
@@ -14813,6 +14814,12 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get dailyReportFilesNoReportDay => 'Hakuna siku ya ripoti';
 
   @override
+  String get dailyReportFilesDayHasReport => 'Ripoti inapatikana';
+
+  @override
+  String get dailyReportFilesDayNoReport => 'Hakuna ripoti';
+
+  @override
   String get dailyReportFilesPreview => 'Hakiki';
 
   @override
@@ -15205,7 +15212,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Bidhaa $count zinahitaji bei ya kununua na ya kuuza, au kuunganishwa na mojawapo ya bidhaa zako',
-      one: 'Bidhaa 1 inahitaji bei ya kununua na ya kuuza, au kuunganishwa na mojawapo ya bidhaa zako',
+      one:
+          'Bidhaa 1 inahitaji bei ya kununua na ya kuuza, au kuunganishwa na mojawapo ya bidhaa zako',
     );
     return '$_temp0';
   }
@@ -19914,7 +19922,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Watu $count wanaripoti kwake, hivyo ataidhinisha likizo zao kwa jukumu lolote utakalochagua. Jukumu la meneja linaongeza orodha na mishahara ya wote.',
-      one: 'Mtu 1 anaripoti kwake, hivyo ataidhinisha likizo yake kwa jukumu lolote utakalochagua. Jukumu la meneja linaongeza orodha na mishahara ya wote.',
+      one:
+          'Mtu 1 anaripoti kwake, hivyo ataidhinisha likizo yake kwa jukumu lolote utakalochagua. Jukumu la meneja linaongeza orodha na mishahara ya wote.',
     );
     return '$_temp0';
   }
@@ -26216,6 +26225,9 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get webAppsSell => 'Kuuza';
 
   @override
+  String get webAppsEverything => 'Kila kitu katika biashara yako';
+
+  @override
   String get launcherTourTitle => 'Badilisha programu hapa';
 
   @override
@@ -26227,9 +26239,6 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get launcherTourSkip => 'Ruka';
-
-  @override
-  String get webAppsEverything => 'Kila kitu katika biashara yako';
 
   @override
   String webAppsComingSoon(String app) {

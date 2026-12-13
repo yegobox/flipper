@@ -24481,6 +24481,18 @@ abstract class FlipperAppLocalizations {
   /// **'No report day'**
   String get dailyReportFilesNoReportDay;
 
+  /// No description provided for @dailyReportFilesDayHasReport.
+  ///
+  /// In en, this message translates to:
+  /// **'Report available'**
+  String get dailyReportFilesDayHasReport;
+
+  /// No description provided for @dailyReportFilesDayNoReport.
+  ///
+  /// In en, this message translates to:
+  /// **'No report'**
+  String get dailyReportFilesDayNoReport;
+
   /// No description provided for @dailyReportFilesPreview.
   ///
   /// In en, this message translates to:
