@@ -543,6 +543,12 @@ class PaymentsState extends ConsumerState<Payments> {
   }
 
   Future<void> handleReceiptGeneration([String? purchaseCode]) async {
+    // RRA has signed this sale already: signing again would make a second
+    // fiscal sale with a new invoice number. Close as on success.
+    if (widget.transaction.receiptNumber != null) {
+      Navigator.of(context).pop();
+      return;
+    }
     try {
       if (ProxyService.box.isProformaMode()) {
         await TaxController(
@@ -565,6 +571,12 @@ class PaymentsState extends ConsumerState<Payments> {
         textColor: Colors.white,
         backgroundColor: Colors.red,
       );
+      // Signed at RRA, then a later step (receipt PDF, saving) failed: the
+      // sale is fiscal, so leave rather than offer a retry that signs again.
+      // An RRA failure before signing keeps the dialog open for a retry.
+      if (widget.transaction.receiptNumber != null) {
+        Navigator.of(context).pop();
+      }
     }
   }
 

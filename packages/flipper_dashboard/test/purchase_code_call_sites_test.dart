@@ -677,6 +677,62 @@ void main() {
       },
     );
 
+    // RRA signed the sale (TaxController writes receiptNumber onto the same
+    // object), then a later step threw. A retry would sign it again: a
+    // second fiscal sale with a new invoice number.
+    testWidgets('a failure after RRA signed closes the dialog and leaves '
+        'the page: the sale is never signed twice', (tester) async {
+      branchRequiresCode(true);
+      final (state, paid) = await pay(tester);
+      var left = false;
+      unawaited(paid.then((_) => left = true));
+      state.realSigning = true;
+      when(() => box.customerName()).thenAnswer((_) {
+        state.widget.transaction.receiptNumber = 42;
+        throw Exception('Receipt PDF failed');
+      });
+
+      await tester.enterText(_field, '123456');
+      await tester.pump();
+      await tester.tap(_submit);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text('Receipt PDF failed'),
+        ),
+        findsOneWidget,
+      );
+      expect(_dialog, findsNothing);
+      expect(left, isTrue);
+      expect(state.signed, ['123456']);
+      verify(() => box.customerName()).called(1);
+      verify(() => router().back()).called(1);
+    });
+
+    testWidgets('Submit on a sale RRA already signed closes without '
+        'signing again', (tester) async {
+      branchRequiresCode(true);
+      final (state, paid) = await pay(tester);
+      var left = false;
+      unawaited(paid.then((_) => left = true));
+      state.realSigning = true;
+      state.widget.transaction.receiptNumber = 42;
+      when(() => box.customerName()).thenThrow(Exception('signed again'));
+
+      await tester.enterText(_field, '123456');
+      await tester.pump();
+      await tester.tap(_submit);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SnackBar), findsNothing);
+      expect(_dialog, findsNothing);
+      expect(left, isTrue);
+      verifyNever(() => box.customerName());
+      verify(() => router().back()).called(1);
+    });
+
     testWidgets('Cancel signs once, without the code', (tester) async {
       branchRequiresCode(true);
       final (state, _) = await pay(tester);
