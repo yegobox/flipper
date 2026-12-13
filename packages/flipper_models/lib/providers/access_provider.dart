@@ -1,4 +1,3 @@
-import 'package:amplify_flutter/amplify_flutter.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/helpers/agent_session_helper.dart';
@@ -99,8 +98,8 @@ bool featureAccess(
     final granted = accesses.any(
       (access) =>
           access.featureName == featureName &&
-          (access.accessLevel?.capitalized == "Write" ||
-              access.accessLevel?.capitalized == "Admin") &&
+          (_capitalize(access.accessLevel) == "Write" ||
+              _capitalize(access.accessLevel) == "Admin") &&
           access.status == 'active' &&
           (access.expiresAt == null || access.expiresAt!.isAfter(now)),
     );
@@ -265,4 +264,11 @@ bool featureAccessLevel(
     talker.error(e, s);
     return false; // Ensure fail-safe denial
   }
+}
+
+/// "write" -> "Write". Was Amplify's `String.capitalized`; kept so the access
+/// level comparison above reads the same after Amplify's removal.
+String? _capitalize(String? value) {
+  if (value == null || value.isEmpty) return value;
+  return value[0].toUpperCase() + value.substring(1).toLowerCase();
 }

@@ -4,13 +4,10 @@ import 'dart:collection';
 
 import 'dart:async';
 import 'dart:io';
+
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
-import 'SessionManager.dart';
-
-import 'package:amplify_flutter/amplify_flutter.dart' as amplify;
-
-final sessionManager = SessionManager();
+import 'package:flipper_models/services/r2_storage_service.dart';
 
 class DownloadQueue {
   final Queue<DownloadParams> _queue = Queue();
@@ -51,15 +48,6 @@ class DownloadQueue {
 
 Future<void> downloadAssetTask(DownloadParams params) async {
   try {
-    // Authenticate before starting the download
-    if (!await sessionManager.isAuthenticated()) {
-      await sessionManager.signIn("yegobox@gmail.com");
-      if (!await sessionManager.isAuthenticated()) {
-        throw Exception('Failed to authenticate');
-      }
-    }
-
-    // Continue with download if authentication is successful
     Directory directoryPath;
     if (Platform.isAndroid) {
       directoryPath = await getApplicationCacheDirectory();
@@ -77,20 +65,14 @@ Future<void> downloadAssetTask(DownloadParams params) async {
 
     talker.warning("filePathIsolate: $filePath");
 
-    final storagePath = amplify.StoragePath.fromString(
-        'public/${params.subPath}-${params.branchId}/${params.assetName}');
-
-    final operation = amplify.Amplify.Storage.downloadFile(
-      path: storagePath,
-      localFile: amplify.AWSFile.fromPath(filePath),
-      onProgress: (progress) {
-        final percentageCompleted = (progress.fractionCompleted * 100).toInt();
-        talker.debug(
-            'Download progress for ${params.assetName}: $percentageCompleted%');
-      },
+    // Performance: the transfer and the disk write run in a background
+    // isolate (never on the UI isolate); only the tiny presign stays here.
+    await R2StorageService().downloadToFileInBackground(
+      kind: params.subPath,
+      branchId: params.branchId,
+      name: params.assetName,
+      dest: file,
     );
-
-    await operation.result;
   } catch (error) {
     talker.error('Error in downloadAssetTask: $error');
     rethrow;

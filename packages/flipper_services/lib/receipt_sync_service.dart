@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flipper_models/services/r2_storage_service.dart';
 import 'package:flipper_services/digital_receipt_service.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,9 +24,12 @@ class ReceiptSyncService {
   Timer? _syncTimer;
   bool _isSyncing = false;
 
-  /// True for Amplify [NetworkException], [SocketException], and DNS failures.
+  /// True for [R2NetworkException] (offline, timeout, 5xx, Local mode),
+  /// [SocketException], and DNS failures: anything worth retrying later.
   static bool isUploadNetworkError(Object error) {
-    if (error is SocketException) return true;
+    if (error is SocketException || R2StorageService.isRetryable(error)) {
+      return true;
+    }
     final message = error.toString();
     return message.contains('NetworkException') ||
         message.contains('SocketException') ||
@@ -36,8 +40,9 @@ class ReceiptSyncService {
   void initialize() {
     talker.info('ReceiptSyncService: Initializing');
 
-    _connectivitySubscription =
-        Connectivity().onConnectivityChanged.listen(_handleConnectivityChange);
+    _connectivitySubscription = Connectivity().onConnectivityChanged.listen(
+      _handleConnectivityChange,
+    );
 
     Connectivity().checkConnectivity().then(_handleConnectivityChange);
 
@@ -49,8 +54,9 @@ class ReceiptSyncService {
   }
 
   void _handleConnectivityChange(List<ConnectivityResult> results) {
-    final hasConnection =
-        results.any((result) => result != ConnectivityResult.none);
+    final hasConnection = results.any(
+      (result) => result != ConnectivityResult.none,
+    );
     if (hasConnection) {
       talker.info(
         'ReceiptSyncService: Connectivity restored, checking pending uploads',
@@ -113,8 +119,9 @@ class ReceiptSyncService {
     _isSyncing = true;
     try {
       final connectivityResults = await Connectivity().checkConnectivity();
-      final hasConnection = connectivityResults
-          .any((result) => result != ConnectivityResult.none);
+      final hasConnection = connectivityResults.any(
+        (result) => result != ConnectivityResult.none,
+      );
       if (!hasConnection) return;
 
       final prefs = await SharedPreferences.getInstance();
@@ -168,7 +175,7 @@ class ReceiptSyncService {
       }
 
       final pdfData = await file.readAsBytes();
-      await ProxyService.strategy.uploadPdfToS3(
+      await ProxyService.strategy.uploadReceiptPdf(
         pdfData,
         entry.fileName,
         transactionId: entry.transactionId,
@@ -240,11 +247,11 @@ class PendingReceiptUpload {
   final bool sendSmsAfterUpload;
 
   Map<String, dynamic> toJson() => {
-        'transactionId': transactionId,
-        'fileName': fileName,
-        'localPath': localPath,
-        'sendSmsAfterUpload': sendSmsAfterUpload,
-      };
+    'transactionId': transactionId,
+    'fileName': fileName,
+    'localPath': localPath,
+    'sendSmsAfterUpload': sendSmsAfterUpload,
+  };
 
   factory PendingReceiptUpload.fromJson(Map<String, dynamic> json) {
     return PendingReceiptUpload(

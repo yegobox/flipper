@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flipper_analytics/flipper_analytics.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter/foundation.dart';
@@ -10,7 +11,6 @@ import 'package:flipper_models/secrets.dart';
 import 'package:flipper_rw/desktop_window.dart';
 import 'package:flipper_rw/dependency_initializer.dart';
 import 'package:flipper_rw/state_observer.dart';
-import 'package:flipper_models/amplify_config_helper.dart';
 import 'package:flipper_models/providers/provider_perf_observer.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_dashboard/dashboard_quick_apps_navigation.dart';
@@ -45,12 +45,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 // ignore: depend_on_referenced_packages
 import 'package:device_preview_plus/device_preview_plus.dart';
+
 import 'firebase_init.dart';
 import 'firebase_options.dart';
 import 'keyboard_pan.dart';
 import 'prefs_file_repair.dart';
 import 'touch_keyboard.dart';
 import 'ui_stall_monitoring.dart';
+
 import 'package:flipper_models/power_sync/supabase.dart';
 import 'package:flipper_services/GlobalLogError.dart';
 import 'package:flipper_services/FirebaseCrashlyticService.dart';
@@ -89,9 +91,8 @@ Future<void> _initializeFirebase() async {
     }
     // Don't use microtask for Firebase as critical services depend on it
     debugPrint('📱 [Firebase] Calling Firebase.initializeApp...');
-    await initializeDefaultFirebaseApp(
-      DefaultFirebaseOptions.currentPlatform,
-    ).timeout(
+    await initializeDefaultFirebaseApp(DefaultFirebaseOptions.currentPlatform)
+        .timeout(
       const Duration(seconds: 20),
       onTimeout: () {
         debugPrint('⚠️ [Firebase] Firebase.initializeApp timed out');
@@ -271,8 +272,6 @@ String _initStepDisplayLabel(FlipperAppLocalizations l10n, String? stepId) {
       return l10n.appInitStepServices;
     case 'analytics':
       return l10n.appInitStepAnalytics;
-    case 'amplify':
-      return l10n.appInitStepCloudStorage;
     case 'ditto-registry':
       return l10n.appInitStepSync;
     case 'background':
@@ -479,14 +478,6 @@ List<_InitStep> _buildInitSteps() => <_InitStep>[
         label: 'Starting analytics',
         budget: Duration(seconds: 12),
         run: _initializeAnalytics,
-      ),
-      // Cognito/S3. Product images and remote auth degrade without it; the POS
-      // does not. AmplifyConfigHelper keeps retrying in the background.
-      _InitStep(
-        id: 'amplify',
-        label: 'Connecting cloud storage',
-        budget: const Duration(seconds: 20),
-        run: () => AmplifyConfigHelper.configureAmplify(),
       ),
       const _InitStep(
         id: 'ditto-registry',
@@ -911,9 +902,8 @@ class _FlipperAppState extends State<FlipperApp> {
           builder: (context, child) {
             final app = DevicePreview.appBuilder(context, child);
             return MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: TextScaler.noScaling),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.noScaling),
               // Windows touch keyboard: slide the focused field into view
               // instead of letting the window shrink. [TouchInputDetector]
               // grows controls to finger size while a touchscreen is in use.

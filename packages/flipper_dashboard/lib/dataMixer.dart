@@ -151,7 +151,7 @@ mixin Datamixer<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       );
       if (stillExists != null) return;
       try {
-        await ProxyService.strategy.removeS3File(fileName: imageUrl);
+        await ProxyService.strategy.removeStoredFile(fileName: imageUrl);
         final Assets? asset = await ProxyService.strategy.getAsset(
           assetName: imageUrl,
         );

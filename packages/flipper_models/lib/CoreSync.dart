@@ -5,7 +5,7 @@ import 'dart:math';
 import 'dart:isolate';
 import 'dart:ui';
 
-import 'package:amplify_flutter/amplify_flutter.dart' as amplify;
+import 'package:flipper_models/services/r2_storage_service.dart';
 import 'package:flipper_models/account_mode/account_mode_store.dart';
 import 'package:flipper_models/sku/sku_service.dart';
 import 'package:flipper_models/sync/utils/local_store_retention.dart';
@@ -238,13 +238,6 @@ class CoreSync extends AiStrategyImpl
     } catch (e) {
       rethrow;
     }
-  }
-
-  @override
-  Future<void> amplifyLogout() async {
-    try {
-      await amplify.Amplify.Auth.signOut();
-    } catch (e) {}
   }
 
   @override
@@ -1436,22 +1429,22 @@ class CoreSync extends AiStrategyImpl
   }
 
   @override
-  Future<bool> removeS3File({required String fileName}) async {
-    await syncUserWithAwsIncognito(identifier: "yegobox@gmail.com");
-    String branchId = ProxyService.box.getBranchId()!;
+  Future<bool> removeStoredFile({required String fileName}) async {
+    final branchId = ProxyService.box.getBranchId();
+    if (branchId == null) return false;
     try {
-      final result = await amplify.Amplify.Storage
-          .remove(
-            path: amplify.StoragePath.fromString(
-              'public/branch-$branchId/$fileName',
-            ),
-          )
-          .result;
-      talker.warning('Removed file: ${result.removedItem.path}');
-      return true; // Return true if the file is successfully removed
-    } on amplify.StorageException catch (e) {
-      talker.warning(e.message);
-      return false; // Return false if an exception occurs during the removal process
+      await R2StorageService().delete(
+        kind: 'branch',
+        branchId: branchId,
+        name: fileName,
+      );
+      talker.warning('Removed file: $fileName');
+      return true;
+    } catch (e) {
+      // false keeps it on the pending-deletions list (AssetSyncService),
+      // which retries when the network is back.
+      talker.warning('removeStoredFile($fileName) deferred: $e');
+      return false;
     }
   }
 
@@ -2023,27 +2016,6 @@ class CoreSync extends AiStrategyImpl
   }
 
   @override
-  Future<void> syncUserWithAwsIncognito({required String identifier}) async {
-    try {
-      final result = await amplify.Amplify.Auth.fetchAuthSession();
-      if (!result.isSignedIn) {
-        final signInResult = await amplify.Amplify.Auth.signIn(
-          username: identifier,
-          password: identifier,
-        );
-        if (signInResult.isSignedIn) {
-          talker.warning('User logged in successfully');
-        } else {
-          talker.warning('Login not complete. Additional steps required.');
-        }
-      }
-    } catch (e) {
-      talker.error('Unexpected error: $e');
-      // rethrow;
-    }
-  }
-
-  @override
   Future<double> totalStock({String? productId, String? variantId}) async {
     double totalStock = 0.0;
     if (productId != null) {
@@ -2094,30 +2066,39 @@ class CoreSync extends AiStrategyImpl
     );
   }
 
+  /// Old name of [uploadReceiptPdf] (see [DatabaseSyncInterface]); a class
+  /// that `implements` the interface does not inherit its body.
   @override
+  @Deprecated('Use uploadReceiptPdf')
   Future<String> uploadPdfToS3(
+    Uint8List pdfData,
+    String fileName, {
+    required String transactionId,
+  }) => uploadReceiptPdf(pdfData, fileName, transactionId: transactionId);
+
+  @override
+  Future<String> uploadReceiptPdf(
     Uint8List pdfData,
     String fileName, {
     required String transactionId,
   }) async {
     try {
       String branchId = ProxyService.box.getBranchId()!;
-      final filePath = 'public/invoices-${branchId}/$fileName.pdf';
+      final filePath = R2StorageService.objectKey(
+        'invoices',
+        branchId,
+        '$fileName.pdf',
+      );
 
-      final result = await amplify.Amplify.Storage
-          .uploadFile(
-            localFile: amplify.AWSFile.fromStream(
-              Stream.value(pdfData),
-              size: pdfData.length,
-            ),
-            path: amplify.StoragePath.fromString(filePath),
-            onProgress: (progress) {
-              talker.warning(
-                'Fraction completed: ${progress.fractionCompleted}',
-              );
-            },
-          )
-          .result;
+      // Offline or slow: this throws R2NetworkException and the caller
+      // (ReceiptSyncService) keeps the PDF queued and retries later.
+      await R2StorageService().uploadBytes(
+        kind: 'invoices',
+        branchId: branchId,
+        name: '$fileName.pdf',
+        bytes: pdfData,
+        contentType: 'application/pdf',
+      );
       // update thi transacton
       ITransaction? iTransaction =
           await ProxyService.getStrategy(Strategy.capella).getTransaction(
@@ -2166,9 +2147,9 @@ class CoreSync extends AiStrategyImpl
           ),
         );
       }
-      return result.uploadedItem.path;
+      return filePath;
     } catch (e) {
-      talker.error("Error uploading file to S3: $e");
+      talker.error("Error uploading receipt PDF to R2: $e");
       if (ReceiptSyncService.isUploadNetworkError(e)) {
         talker.warning(
           'Receipt upload deferred — will retry when internet is available',

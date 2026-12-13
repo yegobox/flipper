@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flex_color_picker/flex_color_picker.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -296,7 +297,7 @@ class _BrowsephotosState extends ConsumerState<Browsephotos> {
           if (existingAsset != null) {
             // If we're online, try to delete from S3 immediately
             if (!isOfflineMode) {
-              await ProxyService.strategy.removeS3File(
+              await ProxyService.strategy.removeStoredFile(
                 fileName: productRef.imageUrl!,
               );
             } else {

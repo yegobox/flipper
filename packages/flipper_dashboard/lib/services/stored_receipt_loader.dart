@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:amplify_flutter/amplify_flutter.dart';
+import 'package:flipper_models/services/r2_storage_service.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,10 +10,7 @@ import 'package:supabase_models/brick/models/transaction.model.dart';
 
 /// Resolved receipt PDF bytes from local disk or S3 (no new RRA request).
 class StoredReceipt {
-  const StoredReceipt({
-    required this.bytes,
-    this.localPath,
-  });
+  const StoredReceipt({required this.bytes, this.localPath});
 
   final Uint8List bytes;
   final String? localPath;
@@ -41,7 +38,7 @@ class StoredReceiptLoader {
     final branchId = transaction.branchId ?? ProxyService.box.getBranchId();
     if (branchId == null || branchId.isEmpty) return null;
 
-    return _downloadFromS3(
+    return _downloadFromR2(
       branchId: branchId,
       receiptFileName: receiptFileName,
     );
@@ -110,22 +107,22 @@ class StoredReceiptLoader {
     return null;
   }
 
-  Future<StoredReceipt?> _downloadFromS3({
+  Future<StoredReceipt?> _downloadFromR2({
     required String branchId,
     required String receiptFileName,
   }) async {
     try {
-      final storagePath = StoragePath.fromString(
-        'public/invoices-$branchId/$receiptFileName',
-      );
       final tempDir = await getTemporaryDirectory();
       final localPath = '${tempDir.path}/$receiptFileName';
-      final localFile = AWSFile.fromPath(localPath);
 
-      await Amplify.Storage.downloadFile(
-        path: storagePath,
-        localFile: localFile,
-      ).result;
+      // Offline or missing: R2StorageService throws quickly and we return
+      // null, so the caller falls back to "receipt not available offline".
+      await R2StorageService().downloadToFile(
+        kind: 'invoices',
+        branchId: branchId,
+        name: receiptFileName,
+        dest: File(localPath),
+      );
 
       final file = File(localPath);
       if (!await file.exists()) return null;

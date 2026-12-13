@@ -1,21 +1,22 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:amplify_flutter/amplify_flutter.dart';
-import 'package:amplify_storage_s3/amplify_storage_s3.dart';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flipper_models/helperModels/random.dart';
+import 'package:flipper_models/helpers/local_first_image.dart';
+import 'package:flipper_models/services/r2_storage_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_services/abstractions/upload.dart';
+import 'package:flipper_services/asset_sync_service.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_services/locator.dart' as loc;
 import 'package:flipper_services/app_service.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:talker_flutter/talker_flutter.dart';
-import 'package:flipper_models/providers/upload_providers.dart';
 
 class UploadViewModel extends ProductViewModel {
   final appService = loc.getIt<AppService>();
@@ -59,18 +60,21 @@ class UploadViewModel extends ProductViewModel {
     );
     final branchId = ProxyService.box.getBranchId()!;
     return (await ProxyService.strategy.getProduct(
-          id: id,
-          branchId: branchId,
-          businessId: ProxyService.box.getBusinessId()!,
-        ))!;
+      id: id,
+      branchId: branchId,
+      businessId: ProxyService.box.getBusinessId()!,
+    ))!;
   }
 
   /// Uploads an image and returns the asset filename.
   ///
-  /// When [updateProductImage] is false, this will still:
-  /// - upload to S3
-  /// - persist an `Assets` row linked to [id] (as productId)
-  /// But will NOT update the product's `imageUrl`.
+  /// Local first: the image is saved on the device as an `Assets` row linked
+  /// to [id] (isUploaded=false) and the asset sync uploads it to R2 in the
+  /// background, so this never waits on the network. With
+  /// [persistAssetRecord] false (a new variant, whose row the caller owns) no
+  /// row is written, so the image is uploaded right away instead, capped at
+  /// 15 s. When [updateProductImage] is false the product's `imageUrl` is left
+  /// alone.
   Future<String> uploadAssetName({
     required String id,
     required URLTYPE urlType,
@@ -88,17 +92,18 @@ class UploadViewModel extends ProductViewModel {
     String pickedExtension = '';
 
     // On mobile we can allow camera/gallery via ImagePicker, while desktop keeps FilePicker.
-    if (!kIsWeb &&
-        source != null &&
-        (Platform.isAndroid || Platform.isIOS)) {
+    if (!kIsWeb && source != null && (Platform.isAndroid || Platform.isIOS)) {
       final XFile? image = await _imagePicker.pickImage(source: source);
       if (image == null) {
-        safePrint('No image selected');
+        debugPrint('No image selected');
         throw Exception('No file selected');
       }
       pickedPath = image.path;
-      pickedExtension =
-          p.extension(image.path).replaceFirst('.', '').toLowerCase().trim();
+      pickedExtension = p
+          .extension(image.path)
+          .replaceFirst('.', '')
+          .toLowerCase()
+          .trim();
     } else {
       final FilePickerResult? result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
@@ -108,109 +113,60 @@ class UploadViewModel extends ProductViewModel {
       );
 
       if (result == null) {
-        safePrint('No file selected');
+        debugPrint('No file selected');
         throw Exception('No file selected');
       }
       final platformFile = result.files.single;
       pickedPath = platformFile.path ?? '';
-      final ext =
-          (platformFile.extension ?? p.extension(platformFile.name))
-              .replaceFirst('.', '')
-              .toLowerCase()
-              .trim();
+      final ext = (platformFile.extension ?? p.extension(platformFile.name))
+          .replaceFirst('.', '')
+          .toLowerCase()
+          .trim();
       pickedExtension = ext;
     }
 
     if (pickedPath.isEmpty) {
-      safePrint('No file selected');
+      debugPrint('No file selected');
       throw Exception('No file selected');
     }
     final effectiveExt = pickedExtension.isEmpty ? 'jpg' : pickedExtension;
     final uniqueFileName = '$uuid.$effectiveExt';
 
     try {
-      talker.warning('Authenticating user with AWS Cognito...');
-      await ProxyService.strategy
-          .syncUserWithAwsIncognito(identifier: "yegobox@gmail.com");
-
-      talker.warning('Saving picked file locally...');
-      await savePickedFilePathLocally(pickedPath, uniqueFileName);
-
-      final filePath = 'public/branch-$branchId/$uniqueFileName';
-      talker.warning('Uploading file to S3 at path: $filePath');
-
-      await Amplify.Storage.uploadFile(
-        localFile: AWSFile.fromPath(pickedPath),
-        path: StoragePath.fromString(filePath),
-        options: StorageUploadFileOptions(
-          metadata: {"contentType": 'image/$effectiveExt'},
-          pluginOptions: S3UploadFilePluginOptions(getProperties: true),
-        ),
-        onProgress: (progress) {
-          talker.warning('Fraction completed: ${progress.fractionCompleted}');
-          if (ref != null) {
-            ref!.read(uploadProgressProvider.notifier).setProgress(
-                  progress.fractionCompleted,
-                );
-          }
-        },
-      ).result;
-
-      if (persistAssetRecord) {
-        talker.warning('Saving asset and updating database...');
-
-        Product? product = await ProxyService.strategy.getProduct(
-            id: id,
+      // Local first: nothing here waits on the network. The image is saved
+      // as isUploaded=false and the asset sync uploads it in the background.
+      final storedName = await saveImageLocalFirst(
+        file: File(pickedPath),
+        productId: id,
+        branchId: branchId,
+        businessId: ProxyService.box.getBusinessId()!,
+        variantId: variantId,
+        fallbackName: uniqueFileName,
+        saveLocally: ProxyService.strategy.saveImageLocally,
+        scheduleSync: AssetSyncService().syncNow,
+        persistAssetRecord: persistAssetRecord,
+        uploadNow: () async {
+          await savePickedFilePathLocally(pickedPath, uniqueFileName);
+          await R2StorageService().uploadFile(
+            kind: 'branch',
             branchId: branchId,
-            businessId: ProxyService.box.getBusinessId()!);
-        try {
-          final Assets? asset = variantId != null
-              ? await ProxyService.strategy.getAsset(
-                  productId: product!.id,
-                  variantId: variantId,
-                )
-              : await ProxyService.strategy.getAsset(productId: product!.id);
-
-          if (asset != null) {
-            await ProxyService.strategy.updateAsset(
-              assetId: asset.id,
-              assetName: uniqueFileName,
-            );
-          } else {
-            await saveAsset(
-              assetName: uniqueFileName,
-              productId: id,
-              variantId: variantId,
-            );
-          }
-        } catch (e) {
-          await saveAsset(
-            assetName: uniqueFileName,
-            productId: id,
-            variantId: variantId,
+            name: uniqueFileName,
+            file: File(pickedPath),
           );
-        }
-      }
-
-      // Save the original file to local storage
-      final appSupportDir = await getApplicationSupportDirectory();
-      final localFilePath = '${appSupportDir.path}/$uniqueFileName';
-      await File(pickedPath).copy(localFilePath);
+        },
+      );
 
       if (updateProductImage) {
         await ProxyService.strategy.updateProduct(
           productId: id,
-          imageUrl: uniqueFileName,
+          imageUrl: storedName,
           branchId: ProxyService.box.getBranchId()!,
           businessId: ProxyService.box.getBusinessId()!,
         );
       }
 
       talker.warning('File uploaded and database updated successfully.');
-      return uniqueFileName;
-    } on StorageException catch (e) {
-      talker.warning('StorageException: ${e.message}');
-      rethrow;
+      return storedName;
     } catch (e, s) {
       talker.warning('General Exception: $e');
       talker.error(s);
@@ -234,89 +190,48 @@ class UploadViewModel extends ProductViewModel {
     final branchId = ProxyService.box.getBranchId()!;
     final uuid = randomNumber().toString();
 
-    final pickedExtension =
-        p.extension(pickedPath).replaceFirst('.', '').toLowerCase().trim();
+    final pickedExtension = p
+        .extension(pickedPath)
+        .replaceFirst('.', '')
+        .toLowerCase()
+        .trim();
     final effectiveExt = pickedExtension.isEmpty ? 'jpg' : pickedExtension;
     final uniqueFileName = '$uuid.$effectiveExt';
 
     try {
-      talker.warning('Authenticating user with AWS Cognito...');
-      await ProxyService.strategy
-          .syncUserWithAwsIncognito(identifier: "yegobox@gmail.com");
-
-      talker.warning('Saving picked file locally...');
-      await savePickedFilePathLocally(pickedPath, uniqueFileName);
-
-      final filePath = 'public/branch-$branchId/$uniqueFileName';
-      talker.warning('Uploading file to S3 at path: $filePath');
-
-      await Amplify.Storage.uploadFile(
-        localFile: AWSFile.fromPath(pickedPath),
-        path: StoragePath.fromString(filePath),
-        options: StorageUploadFileOptions(
-          metadata: {"contentType": 'image/$effectiveExt'},
-          pluginOptions: S3UploadFilePluginOptions(getProperties: true),
-        ),
-        onProgress: (progress) {
-          if (ref != null) {
-            ref!.read(uploadProgressProvider.notifier).setProgress(
-                  progress.fractionCompleted,
-                );
-          }
-        },
-      ).result;
-
-      if (persistAssetRecord) {
-        Product? product = await ProxyService.strategy.getProduct(
-          id: id,
-          branchId: branchId,
-          businessId: ProxyService.box.getBusinessId()!,
-        );
-        try {
-          final Assets? asset = variantId != null
-              ? await ProxyService.strategy.getAsset(
-                  productId: product!.id,
-                  variantId: variantId,
-                )
-              : await ProxyService.strategy.getAsset(productId: product!.id);
-          if (asset != null) {
-            await ProxyService.strategy.updateAsset(
-              assetId: asset.id,
-              assetName: uniqueFileName,
-            );
-          } else {
-            await saveAsset(
-              assetName: uniqueFileName,
-              productId: id,
-              variantId: variantId,
-            );
-          }
-        } catch (_) {
-          await saveAsset(
-            assetName: uniqueFileName,
-            productId: id,
-            variantId: variantId,
+      // Local first: nothing here waits on the network. The image is saved
+      // as isUploaded=false and the asset sync uploads it in the background.
+      final storedName = await saveImageLocalFirst(
+        file: File(pickedPath),
+        productId: id,
+        branchId: branchId,
+        businessId: ProxyService.box.getBusinessId()!,
+        variantId: variantId,
+        fallbackName: uniqueFileName,
+        saveLocally: ProxyService.strategy.saveImageLocally,
+        scheduleSync: AssetSyncService().syncNow,
+        persistAssetRecord: persistAssetRecord,
+        uploadNow: () async {
+          await savePickedFilePathLocally(pickedPath, uniqueFileName);
+          await R2StorageService().uploadFile(
+            kind: 'branch',
+            branchId: branchId,
+            name: uniqueFileName,
+            file: File(pickedPath),
           );
-        }
-      }
-
-      final appSupportDir = await getApplicationSupportDirectory();
-      final localFilePath = '${appSupportDir.path}/$uniqueFileName';
-      await File(pickedPath).copy(localFilePath);
+        },
+      );
 
       if (updateProductImage) {
         await ProxyService.strategy.updateProduct(
           productId: id,
-          imageUrl: uniqueFileName,
+          imageUrl: storedName,
           branchId: ProxyService.box.getBranchId()!,
           businessId: ProxyService.box.getBusinessId()!,
         );
       }
 
-      return uniqueFileName;
-    } on StorageException catch (e) {
-      talker.warning('StorageException: ${e.message}');
-      rethrow;
+      return storedName;
     } catch (e, s) {
       talker.warning('General Exception: $e');
       talker.error(s);
@@ -325,7 +240,9 @@ class UploadViewModel extends ProductViewModel {
   }
 
   Future<void> savePickedFileLocally(
-      PlatformFile platformFile, String fileName) async {
+    PlatformFile platformFile,
+    String fileName,
+  ) async {
     final appSupportDir = await getApplicationSupportDirectory();
     final localFile = File('${appSupportDir.path}/$fileName');
 
