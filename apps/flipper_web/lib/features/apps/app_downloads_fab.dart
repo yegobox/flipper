@@ -204,23 +204,33 @@ class _AppDownloadsFabState extends State<AppDownloadsFab> {
                 subtitle: 'App Store',
                 onTap: () => _openUrl(AppStoreLinks.appStore),
               ),
-              Row(
-                children: [
-                  TextButton(
-                    key: const Key('app-downloads-all'),
-                    onPressed: () => context.go('/apps'),
-                    child: Text(l10n.appsFabAll),
-                  ),
-                  const Spacer(),
-                  TextButton(
-                    key: const Key('app-downloads-hide'),
-                    onPressed: _hideForNow,
-                    style: TextButton.styleFrom(
-                      foregroundColor: const Color(0xFF7E8AA0),
+              // A Wrap, not a Row: longer translations ("Voir tous les
+              // téléchargements") put the two buttons on two lines instead of
+              // overflowing the card.
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    TextButton(
+                      key: const Key('app-downloads-all'),
+                      onPressed: () => context.go('/apps'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xFF2563EB),
+                      ),
+                      child: Text(l10n.appsFabAll),
                     ),
-                    child: Text(l10n.appsFabHide),
-                  ),
-                ],
+                    TextButton(
+                      key: const Key('app-downloads-hide'),
+                      onPressed: _hideForNow,
+                      style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xFF7E8AA0),
+                      ),
+                      child: Text(l10n.appsFabHide),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
