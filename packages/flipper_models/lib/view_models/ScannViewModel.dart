@@ -617,7 +617,8 @@ class ScannViewModel extends ProductViewModel with RRADEFAULTS {
     }
     final observed = _observedStock[variant.id];
     final price = variant.retailPrice ?? 0.0;
-    await ProxyService.strategy.updateStock(
+    final strategy = ProxyService.strategy;
+    await strategy.updateStock(
       stockId: stockId,
       currentStock: quantity,
       rsdQty: quantity,
@@ -628,12 +629,12 @@ class ScannViewModel extends ProductViewModel with RRADEFAULTS {
     var resulting = quantity;
     if (observed != null) {
       try {
-        final fresh = await ProxyService.strategy.getStockById(id: stockId);
+        final fresh = await strategy.getStockById(id: stockId);
         final onHand = fresh?.currentStock;
         if (onHand != null && (onHand - quantity).abs() > 1e-9) {
           resulting = onHand;
           // The value written above was priced at the typed quantity.
-          await ProxyService.strategy.updateStock(
+          await strategy.updateStock(
             stockId: stockId,
             value: resulting * price,
           );

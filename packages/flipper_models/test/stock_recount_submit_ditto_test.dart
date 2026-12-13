@@ -21,6 +21,7 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:brick_offline_first_with_supabase/brick_offline_first_with_supabase.dart';
 import 'package:brick_offline_first/brick_offline_first.dart';
 import 'package:brick_core/query.dart';
+import 'package:supabase_models/brick/models/stock.model.dart';
 import 'package:supabase_models/brick/repository.dart';
 import 'package:talker/talker.dart';
 
@@ -45,13 +46,21 @@ class _FakeDittoService extends Fake implements DittoService {
 }
 
 class _FakeRepository extends Fake implements Repository {
+  /// Simulates the legacy Brick copy failing (db lock, disk full).
+  bool failStockUpserts = false;
+
   @override
   Future<TModel> upsert<TModel extends OfflineFirstWithSupabaseModel>(
     TModel instance, {
     OfflineFirstUpsertPolicy policy = OfflineFirstUpsertPolicy.optimisticLocal,
     Query? query,
     bool skipDittoSync = false,
-  }) async => instance;
+  }) async {
+    if (failStockUpserts && instance is Stock) {
+      throw StateError('brick locked');
+    }
+    return instance;
+  }
 }
 
 class _RecountSync
@@ -64,7 +73,7 @@ class _RecountSync
   DittoService get dittoService => _service;
 
   @override
-  final Repository repository = _FakeRepository();
+  final _FakeRepository repository = _FakeRepository();
 
   @override
   final Talker talker = Talker();
@@ -275,4 +284,103 @@ void main() {
     final doc = Map<String, dynamic>.from(r.items.single.value);
     expect(doc['stockAppliedAt'], isNotNull);
   });
+
+  test(
+    'a failing Brick mirror does not undo the stamp: the retry applies nothing',
+    skip: skip,
+    () async {
+      await seedStock('s1', 10);
+      await seedRecount(stockId: 's1', previous: 10, counted: 12);
+      sync.repository.failStockUpserts = true;
+
+      await sync.submitRecount(recountId: 'r1');
+
+      expect((await read('s1'))!.counter, 12);
+      final r = await ditto.store.execute(
+        'SELECT * FROM stock_recount_items WHERE _id = :id',
+        arguments: {'id': 'i1'},
+      );
+      expect(
+        Map<String, dynamic>.from(r.items.single.value)['stockAppliedAt'],
+        isNotNull,
+      );
+    },
+  );
+
+  test(
+    'a row the recount created is not doubled when the Brick mirror fails',
+    skip: skip,
+    () async {
+      await seedRecount(stockId: 'new-stock', previous: 0, counted: 6);
+      sync.repository.failStockUpserts = true;
+
+      await sync.submitRecount(recountId: 'r1');
+
+      expect((await read('new-stock'))!.counter, 6);
+    },
+  );
+
+  test(
+    'changing a count after an applied submit clears the stamps so the new '
+    'count is applied',
+    skip: skip,
+    () async {
+      await ditto.store.execute(
+        'INSERT INTO variants DOCUMENTS (:doc) ON ID CONFLICT DO UPDATE',
+        arguments: {
+          'doc': {
+            '_id': 'v1',
+            'id': 'v1',
+            'name': 'Beer',
+            'branchId': 'b1',
+            'stockId': 's1',
+            // Skips the RRA leg (debug builds run it), which needs identifiers.
+            'itemTyCd': '3',
+          },
+        },
+      );
+      await seedStock('s1', 10);
+      await seedRecount(stockId: 's1', previous: 10, counted: 12);
+      await ditto.store.execute(
+        'UPDATE stock_recount_items SET variantId = :v WHERE _id = :id',
+        arguments: {'v': 'v1', 'id': 'i1'},
+      );
+      // An earlier submit applied the old count (+2 -> 12) and stamped it.
+      await ditto.store.execute(
+        stockIncrementMilliDql(),
+        arguments: {'delta': 2000, 'stockId': 's1'},
+      );
+      await ditto.store.execute(
+        stockDualWriteRegistersDql(),
+        arguments: {'stockId': 's1', ...stockRegisterWriteArgs(12000)},
+      );
+      await ditto.store.execute(
+        'UPDATE stock_recount_items SET stockAppliedAt = :now, '
+        'rraAppliedAt = :now WHERE _id = :id',
+        arguments: {
+          'now': DateTime.now().toUtc().toIso8601String(),
+          'id': 'i1',
+        },
+      );
+
+      // The operator corrects the count to 9 while the system shows 12.
+      await sync.addOrUpdateRecountItem(
+        recountId: 'r1',
+        variantId: 'v1',
+        countedQuantity: 9,
+      );
+      var r = await ditto.store.execute(
+        'SELECT * FROM stock_recount_items WHERE _id = :id',
+        arguments: {'id': 'i1'},
+      );
+      var doc = Map<String, dynamic>.from(r.items.single.value);
+      expect(doc['stockAppliedAt'], isNull);
+      expect(doc['rraAppliedAt'], isNull);
+      expect(doc['previousQuantity'], 12, reason: 'baseline is on hand now');
+
+      await sync.submitRecount(recountId: 'r1');
+
+      expect((await read('s1'))!.counter, 9);
+    },
+  );
 }

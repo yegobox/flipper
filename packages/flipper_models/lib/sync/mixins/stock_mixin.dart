@@ -117,8 +117,8 @@ mixin StockMixin implements StockInterface {
     // sales merge as COUNTER increments; mirroring a computed absolute from
     // here would restart that counter and erase them. Brick then takes the
     // result Capella holds.
+    final capella = ProxyService.getStrategy(Strategy.capella);
     if (observedQty != null && currentStock != null && !appending) {
-      final capella = ProxyService.getStrategy(Strategy.capella);
       await capella.updateStock(
         stockId: stockId,
         qty: qty,
@@ -180,7 +180,7 @@ mixin StockMixin implements StockInterface {
     // Keep Capella/Ditto in sync — POS tiles and transfers read stock there.
     // Brick-only upsert previously left Capella ahead/behind and caused false OOS.
     try {
-      await ProxyService.getStrategy(Strategy.capella).updateStock(
+      await capella.updateStock(
         stockId: stockId,
         qty: qty,
         rsdQty: stock.rsdQty,
