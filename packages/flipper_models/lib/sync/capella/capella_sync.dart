@@ -2454,6 +2454,16 @@ class CapellaSync extends AiStrategyImpl
   }
 
   // TODO(ditto-migration): port `uploadReceiptPdf` to Ditto.
+  /// Old name of [uploadReceiptPdf] (see [DatabaseSyncInterface]); a class
+  /// that `implements` the interface does not inherit its body.
+  @override
+  @Deprecated('Use uploadReceiptPdf')
+  Future<String> uploadPdfToS3(
+    Uint8List pdfData,
+    String fileName, {
+    required String transactionId,
+  }) => uploadReceiptPdf(pdfData, fileName, transactionId: transactionId);
+
   @override
   Future<String> uploadReceiptPdf(
     Uint8List pdfData,
