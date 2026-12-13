@@ -498,8 +498,7 @@ abstract final class ManualPurchaseDitto {
         await txn.execute(
           stockDualWriteRegistersDql(),
           arguments: {
-            'currentStock': onHand,
-            'rsdQty': onHand,
+            ...stockRegisterWriteArgs(toMilli(onHand)),
             'stockId': stockId,
           },
         );

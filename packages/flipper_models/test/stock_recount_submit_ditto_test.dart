@@ -228,4 +228,51 @@ void main() {
       expect(s.register, 6);
     },
   );
+
+  test(
+    'resuming after a failure applies each item once: an item already applied '
+    'is not written again',
+    skip: skip,
+    () async {
+      await seedStock('s1', 10);
+      await seedRecount(stockId: 's1', previous: 10, counted: 12);
+      // An earlier submit applied this item (+2 -> 12) and stamped it, then the
+      // device died before the recount left draft.
+      await ditto.store.execute(
+        'UPDATE stocks SET currentStock = 12 WHERE _id = :id',
+        arguments: {'id': 's1'},
+      );
+      await ditto.store.execute(
+        stockIncrementMilliDql(),
+        arguments: {'delta': 2000, 'stockId': 's1'},
+      );
+      await ditto.store.execute(
+        'UPDATE stock_recount_items SET stockAppliedAt = :now WHERE _id = :id',
+        arguments: {
+          'now': DateTime.now().toUtc().toIso8601String(),
+          'id': 'i1',
+        },
+      );
+      await sync.batchDeductStocks({'s1': 1}); // a sale since: 11
+
+      final submitted = await sync.submitRecount(recountId: 'r1');
+
+      expect(submitted.status, 'submitted');
+      expect((await read('s1'))!.counter, 11, reason: 'no second +2');
+    },
+  );
+
+  test('a normal submit stamps the item as applied', skip: skip, () async {
+    await seedStock('s1', 10);
+    await seedRecount(stockId: 's1', previous: 10, counted: 12);
+
+    await sync.submitRecount(recountId: 'r1');
+
+    final r = await ditto.store.execute(
+      'SELECT * FROM stock_recount_items WHERE _id = :id',
+      arguments: {'id': 'i1'},
+    );
+    final doc = Map<String, dynamic>.from(r.items.single.value);
+    expect(doc['stockAppliedAt'], isNotNull);
+  });
 }

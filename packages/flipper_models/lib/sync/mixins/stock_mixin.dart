@@ -112,8 +112,32 @@ mixin StockMixin implements StockInterface {
     DateTime? lastTouched,
     double? observedQty,
   }) async {
-    final existingStock = await getStockById(id: stockId);
-    Stock? stock = existingStock ?? await _healMissingStockDocument(stockId);
+    // An operator-set quantity is a movement from what they saw (see
+    // [StockInterface.updateStock]). The movement is applied by Capella, where
+    // sales merge as COUNTER increments; mirroring a computed absolute from
+    // here would restart that counter and erase them. Brick then takes the
+    // result Capella holds.
+    if (observedQty != null && currentStock != null && !appending) {
+      final capella = ProxyService.getStrategy(Strategy.capella);
+      await capella.updateStock(
+        stockId: stockId,
+        qty: qty,
+        rsdQty: rsdQty,
+        initialStock: initialStock,
+        ebmSynced: ebmSynced,
+        currentStock: currentStock,
+        value: value,
+        lastTouched: lastTouched,
+        observedQty: observedQty,
+      );
+      final merged = await capella.getStockById(id: stockId);
+      if (merged != null) await repository.upsert(merged);
+      return;
+    }
+
+    Stock? stock =
+        await getStockById(id: stockId) ??
+        await _healMissingStockDocument(stockId);
     if (stock == null) {
       talker.error('updateStock: stock $stockId not found');
       throw StateError('Stock with ID $stockId not found');
@@ -121,17 +145,6 @@ mixin StockMixin implements StockInterface {
     Variant? variant = await ProxyService.legacyStrategy.getVariant(
       stockId: stock.id,
     );
-
-    // An operator-set quantity is a movement from what they saw (see
-    // [StockInterface.updateStock]); not for a row healed just now.
-    if (observedQty != null &&
-        currentStock != null &&
-        !appending &&
-        existingStock != null) {
-      currentStock = currentStock - observedQty;
-      rsdQty = null;
-      appending = true;
-    }
 
     // If appending, add to existing values; otherwise, replace.
     if (currentStock != null) {
@@ -148,7 +161,10 @@ mixin StockMixin implements StockInterface {
           : initialStock;
     }
     if (value != null) {
-      stock.value = appending ? (variant!.retailPrice! * currentStock!) : value;
+      final price = variant?.retailPrice;
+      stock.value = appending && price != null && currentStock != null
+          ? price * ((stock.currentStock ?? 0))
+          : value;
     }
 
     // These fields should always be replaced, not appended

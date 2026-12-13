@@ -117,6 +117,74 @@ void main() {
         // The old absolute set landed on 12 and erased the 3 sold.
       });
     });
+
+    group('counter vs stamped register', () {
+      test('a stamped register that merely lags the counter: counter wins', () {
+        // Till B sold (counter 7000) but this till's register pair is still 10.
+        expect(
+          stockMilliPrepAction(
+            milli: 7000,
+            registerQty: 10,
+            registerStampMilli: 10000,
+          ),
+          StockMilliPrepAction.counterWins,
+        );
+        expect(
+          stockMilliAfterPrep(
+            milli: 7000,
+            registerQty: 10,
+            registerStampMilli: 10000,
+          ),
+          7000,
+        );
+      });
+
+      test(
+        'an older till moved the register (stamp now differs): register wins',
+        () {
+          expect(
+            stockMilliPrepAction(
+              milli: 7000,
+              registerQty: 5,
+              registerStampMilli: 10000,
+            ),
+            StockMilliPrepAction.reconcileFromRegister,
+          );
+          expect(
+            stockMilliAfterPrep(
+              milli: 7000,
+              registerQty: 5,
+              registerStampMilli: 10000,
+            ),
+            5000,
+          );
+        },
+      );
+
+      test('no stamp (legacy doc): behaves exactly as before', () {
+        expect(
+          stockMilliPrepAction(milli: 7000, registerQty: 10),
+          StockMilliPrepAction.reconcileFromRegister,
+        );
+        expect(
+          stockMilliPrepAction(milli: null, registerQty: 10),
+          StockMilliPrepAction.seed,
+        );
+        expect(
+          stockMilliPrepAction(milli: 10000, registerQty: 10),
+          StockMilliPrepAction.none,
+        );
+      });
+
+      test('register writes carry the stamp, in one statement', () {
+        expect(stockRegisterWriteArgs(7500), {
+          'currentStock': 7.5,
+          'rsdQty': 7.5,
+          stockQtyStampField: 7500,
+        });
+        expect(stockDualWriteRegistersDql(), contains(':$stockQtyStampField'));
+      });
+    });
   });
 }
 

@@ -413,12 +413,21 @@ mixin CapellaStockMixin implements StockInterface {
     }
     final registerQty = parseLooseDouble(data['currentStock']) ?? 0.0;
     final milli = parseStockMilli(data[stockCurrentStockMilliField]);
-    final action = stockMilliPrepAction(milli: milli, registerQty: registerQty);
+    final stamp = parseStockMilli(data[stockQtyStampField]);
+    final action = stockMilliPrepAction(
+      milli: milli,
+      registerQty: registerQty,
+      registerStampMilli: stamp,
+    );
     final targetMilli = stockMilliAfterPrep(
       milli: milli,
       registerQty: registerQty,
+      registerStampMilli: stamp,
     );
-    if (action != StockMilliPrepAction.none) {
+    // `none` and `counterWins` write nothing: the COUNTER is already the truth
+    // and the register is refreshed from it by the operation that follows.
+    if (action == StockMilliPrepAction.seed ||
+        action == StockMilliPrepAction.reconcileFromRegister) {
       await ditto.store.execute(
         stockRestartMilliDql(),
         arguments: {'stockId': stockId, 'milli': targetMilli},
@@ -465,10 +474,9 @@ mixin CapellaStockMixin implements StockInterface {
     if (ditto == null) {
       throw StateError('Ditto not initialized: dual-write registers');
     }
-    final qty = fromMilli(milli);
     await ditto.store.execute(
       stockDualWriteRegistersDql(),
-      arguments: {'stockId': stockId, 'currentStock': qty, 'rsdQty': qty},
+      arguments: {'stockId': stockId, ...stockRegisterWriteArgs(milli)},
     );
   }
 
@@ -493,6 +501,7 @@ mixin CapellaStockMixin implements StockInterface {
     final updateData = <String, dynamic>{
       'currentStock': qty,
       'rsdQty': rsdOut,
+      stockQtyStampField: milli,
       ...?extraRegisterFields,
     };
     await ditto.store.execute(
@@ -648,6 +657,7 @@ mixin CapellaStockMixin implements StockInterface {
         final updateData = <String, dynamic>{
           'currentStock': qty,
           'rsdQty': qty,
+          stockQtyStampField: nextMilli,
           ...meta,
         };
         await ditto.store.execute(

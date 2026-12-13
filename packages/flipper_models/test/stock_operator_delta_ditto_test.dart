@@ -207,4 +207,94 @@ void main() {
       expect(s.counter, 15, reason: '10 +5 −5 sold +5');
     },
   );
+
+  group('counter is the truth when the register only lags', () {
+    Future<void> setRegisterPair(double qty, {int? stamp}) async {
+      await ditto.store.execute(
+        'UPDATE stocks SET currentStock = :q, rsdQty = :q'
+        '${stamp == null ? '' : ', $stockQtyStampField = :stamp'} '
+        'WHERE _id = :id',
+        arguments: {'q': qty, 'id': 's1', if (stamp != null) 'stamp': stamp},
+      );
+    }
+
+    test(
+      'another till sold 3 (counter synced, register still 10): the next sale '
+      'lands on 6, not 9',
+      skip: skip,
+      () async {
+        await seed(10);
+        // This till's last write: register pair 10 / stamp 10000.
+        await setRegisterPair(10, stamp: 10000);
+        // Till B's sale reached the counter but not this register.
+        await ditto.store.execute(
+          stockIncrementMilliDql(),
+          arguments: {'delta': -3000, 'stockId': 's1'},
+        );
+
+        await sync.batchDeductStocks({'s1': 1});
+
+        final s = await read();
+        expect(s.counter, 6, reason: '10 - 3 (till B) - 1');
+        expect(s.register, 6);
+      },
+    );
+
+    test(
+      'head office added 5 (counter synced, register still 10): the next sale '
+      'keeps the 5',
+      skip: skip,
+      () async {
+        await seed(10);
+        await setRegisterPair(10, stamp: 10000);
+        await ditto.store.execute(
+          stockIncrementMilliDql(),
+          arguments: {'delta': 5000, 'stockId': 's1'},
+        );
+
+        await sync.batchDeductStocks({'s1': 1});
+
+        expect((await read()).counter, 14);
+      },
+    );
+
+    test(
+      'an older till moved the register: that change still wins',
+      skip: skip,
+      () async {
+        await seed(10);
+        await setRegisterPair(10, stamp: 10000);
+        // Older till: sets the register only, so the stamp no longer matches.
+        await setRegisterPair(5);
+
+        await sync.batchDeductStocks({'s1': 1});
+
+        expect((await read()).counter, 4);
+      },
+    );
+
+    test(
+      'every write leaves the register and its stamp in step',
+      skip: skip,
+      () async {
+        await seed(10);
+        await sync.batchDeductStocks({'s1': 2});
+        var r = await ditto.store.execute(
+          'SELECT * FROM stocks WHERE _id = :id',
+          arguments: {'id': 's1'},
+        );
+        var doc = Map<String, dynamic>.from(r.items.single.value);
+        expect(doc[stockQtyStampField], 8000);
+
+        await sync.updateStock(stockId: 's1', currentStock: 11, observedQty: 8);
+        r = await ditto.store.execute(
+          'SELECT * FROM stocks WHERE _id = :id',
+          arguments: {'id': 's1'},
+        );
+        doc = Map<String, dynamic>.from(r.items.single.value);
+        expect(doc[stockQtyStampField], 11000);
+        expect((await read()).register, 11);
+      },
+    );
+  });
 }
