@@ -24481,6 +24481,18 @@ abstract class FlipperAppLocalizations {
   /// **'No report day'**
   String get dailyReportFilesNoReportDay;
 
+  /// No description provided for @dailyReportFilesDayHasReport.
+  ///
+  /// In en, this message translates to:
+  /// **'Report available'**
+  String get dailyReportFilesDayHasReport;
+
+  /// No description provided for @dailyReportFilesDayNoReport.
+  ///
+  /// In en, this message translates to:
+  /// **'No report'**
+  String get dailyReportFilesDayNoReport;
+
   /// No description provided for @dailyReportFilesPreview.
   ///
   /// In en, this message translates to:
@@ -43701,11 +43713,11 @@ abstract class FlipperAppLocalizations {
   /// **'One subscription covers this business on the web, the phone and the desktop app. Pay once and Flipper opens everywhere you use it.'**
   String get webBillingNeedsBody;
 
-  /// No description provided for @webBillingAwaitingSettlement.
+  /// No description provided for @webBillingBannerSettling.
   ///
   /// In en, this message translates to:
-  /// **'A payment is already on its way. If you approved it on your phone, this unlocks as soon as Mobile Money confirms it.'**
-  String get webBillingAwaitingSettlement;
+  /// **'A payment is on its way. This notice clears as soon as the payment is confirmed.'**
+  String get webBillingBannerSettling;
 
   /// No description provided for @webBillingBannerEnded.
   ///

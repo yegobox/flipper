@@ -103,15 +103,21 @@ class PaymentConfirmationState extends ConsumerState<PaymentConfirmation> {
     );
   }
 
+  /// Signs [transaction] at RRA. Tests answer instead.
+  @visibleForTesting
+  TaxController<ITransaction> taxControllerFor(ITransaction transaction) =>
+      TaxController(object: transaction);
+
   Future<void> handleReceiptGeneration({
     String? purchaseCode,
     required FilterType filterType,
     bool closeDialog = true,
   }) async {
     try {
-      await TaxController(
-        object: widget.transaction,
-      ).handleReceipt(filterType: filterType);
+      // The typed code, or none: never the one the box kept from a refund.
+      await taxControllerFor(
+        widget.transaction,
+      ).handleReceipt(filterType: filterType, purchaseCode: purchaseCode);
       if (closeDialog && mounted) Navigator.of(context).pop();
     } catch (e) {
       showSnackBar(

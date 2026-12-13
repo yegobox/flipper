@@ -1852,10 +1852,15 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
         ebm,
         receiptType: receiptType,
       );
-      // Off: no code at all, not even one a refund left in the box.
-      final code = purchaseCodeRequired
-          ? purchaseCode ?? ProxyService.box.purchaseCode()
-          : null;
+      // Off: no code at all, not even one a refund left in the box. A sale
+      // sends only the code typed for it: the box holds the last refund's or
+      // copy's code, so a sale signed without one (Cancel) would go to RRA
+      // with another buyer's old code (#1055).
+      final code = !purchaseCodeRequired
+          ? null
+          : _saleReceiptTypes.contains(receiptType)
+          ? purchaseCode
+          : purchaseCode ?? ProxyService.box.purchaseCode();
       if (_saleReceiptTypes.contains(receiptType)) {
         recordPurchaseCodeShape(
           transaction,

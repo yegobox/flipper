@@ -2,7 +2,6 @@ import 'package:flipper_dashboard/utils/ebm_receipt_gate.dart';
 import 'package:flipper_dashboard/widgets/purchase_code_dialog.dart';
 // ignore_for_file: unused_result
 
-import 'dart:async';
 import 'dart:developer';
 import 'package:flipper_localize/flipper_localize.dart';
 
@@ -544,6 +543,12 @@ class PaymentsState extends ConsumerState<Payments> {
   }
 
   Future<void> handleReceiptGeneration([String? purchaseCode]) async {
+    // RRA has signed this sale already: signing again would make a second
+    // fiscal sale with a new invoice number. Close as on success.
+    if (widget.transaction.receiptNumber != null) {
+      Navigator.of(context).pop();
+      return;
+    }
     try {
       if (ProxyService.box.isProformaMode()) {
         await TaxController(
@@ -566,6 +571,12 @@ class PaymentsState extends ConsumerState<Payments> {
         textColor: Colors.white,
         backgroundColor: Colors.red,
       );
+      // Signed at RRA, then a later step (receipt PDF, saving) failed: the
+      // sale is fiscal, so leave rather than offer a retry that signs again.
+      // An RRA failure before signing keeps the dialog open for a retry.
+      if (widget.transaction.receiptNumber != null) {
+        Navigator.of(context).pop();
+      }
     }
   }
 
@@ -620,18 +631,20 @@ class PaymentsState extends ConsumerState<Payments> {
         await branchRequiresPurchaseCode();
     if (!mounted) return;
     if (askPurchaseCode) {
-      // Not awaited, as before: the flow below runs while the dialog is up.
-      unawaited(
-        PurchaseCodeDialog.show(
-          context,
-          onSubmit: (code) async {
-            log("received purchase code: $code");
-            await handleReceiptGeneration(code);
-          },
-          // Still sign, without the customer information: the standard for a
-          // receipt with no customer attached.
-          onSkip: () => handleReceiptGeneration(),
-        ),
+      // Awaited: the page leaves once, after Submit or Cancel has signed and
+      // closed the dialog, never from under it (#1056).
+      await PurchaseCodeDialog.show(
+        context,
+        onSubmit: (code) async {
+          log("received purchase code: $code");
+          await handleReceiptGeneration(code);
+        },
+        // Still sign, without the customer information: the standard for a
+        // receipt with no customer attached.
+        onSkip: () => handleReceiptGeneration(),
+        // A tap outside, back or Esc would close it without Submit or Cancel,
+        // and the sale would leave unsigned.
+        barrierDismissible: false,
       );
     } else {
       await handleReceiptGeneration();

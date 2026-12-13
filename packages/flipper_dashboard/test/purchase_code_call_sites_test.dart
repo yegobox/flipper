@@ -10,6 +10,8 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/helperModels/RwApiResponse.dart';
+import 'package:flipper_models/mixins/TaxController.dart';
 import 'package:flipper_models/providers/transactions_provider.dart';
 import 'package:flipper_models/view_models/mixins/_transaction.dart';
 import 'package:flipper_models/view_models/mixins/riverpod_states.dart';
@@ -20,6 +22,7 @@ import 'package:flipper_services/digital_receipt_service.dart';
 import 'package:flipper_services/keypad_service.dart';
 import 'package:flipper_services/locator.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:mocktail/mocktail.dart';
@@ -132,8 +135,8 @@ class _CartHostState extends ConsumerState<_CartHost>
 }
 
 /// Answers like `finalizePayment`: on RRA success it completes the sale
-/// (calls onComplete) and the bloc emits success; else it emits failure with
-/// RRA's message on the field.
+/// (calls onComplete); else it returns RRA's error. A throwing [answer] is a
+/// signing that failed. The bloc's own `onSubmitting` does the rest.
 class _RraBloc extends PurchaseCodeFormBloc {
   _RraBloc({
     required this.answer,
@@ -154,16 +157,32 @@ class _RraBloc extends PurchaseCodeFormBloc {
   final List<String> codes;
 
   @override
-  void onSubmitting() async {
-    codes.add(purchaseCode.value);
-    final error = await answer(purchaseCode.value);
-    if (error == null) {
-      onComplete();
-      emitSuccess();
-    } else {
-      purchaseCode.addFieldError(error);
-      emitFailure();
-    }
+  Future<RwApiResponse> finalizePayment({
+    String? purchaseCode,
+    required String paymentType,
+    required ITransaction transaction,
+    String? categoryId,
+    required String transactionType,
+    required double amount,
+    required BuildContext context,
+    required GlobalKey<FormState> formKey,
+    required TextEditingController customerNameController,
+    required Function onComplete,
+    required TextEditingController countryCodeController,
+    void Function()? onSuccess,
+    required double discount,
+    List<TransactionItem>? preloadedLineItemsForCollectPayment,
+    bool skipTransactionPersist = false,
+    bool deferPersistTaxReceiptFields = false,
+    bool sendDigitalReceipt = false,
+    Customer? customer,
+    double creditTenderAmount = 0.0,
+  }) async {
+    codes.add(purchaseCode!);
+    final error = await answer(purchaseCode);
+    if (error != null) return RwApiResponse(resultCd: '910', resultMsg: error);
+    onComplete();
+    return RwApiResponse(resultCd: '000', resultMsg: 'Signed');
   }
 }
 
@@ -197,6 +216,8 @@ class _TestPaymentsState extends PaymentsState {
     signed.add(purchaseCode);
     if (realSigning) return super.handleReceiptGeneration(purchaseCode);
     await signing?.future;
+    // Signed: closes the purchase-code dialog, as the real one does.
+    if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
   }
 }
 
@@ -212,8 +233,14 @@ class _TestConfirmation extends PaymentConfirmation {
 class _TestConfirmationState extends PaymentConfirmationState {
   final signed = <({String? code, FilterType type, bool closeDialog})>[];
 
-  /// Runs the real signing, which fails in tests at the first box read.
+  /// Runs the real signing, which fails in tests at the first box read
+  /// unless [tax] answers for RRA.
   bool realSigning = false;
+  _RecordingTax? tax;
+
+  @override
+  TaxController<ITransaction> taxControllerFor(ITransaction transaction) =>
+      tax ?? super.taxControllerFor(transaction);
 
   @override
   Widget build(BuildContext context) => const SizedBox.shrink();
@@ -237,6 +264,36 @@ class _TestConfirmationState extends PaymentConfirmationState {
       );
     }
     if (closeDialog && mounted) Navigator.of(context).pop();
+  }
+}
+
+/// Stands in for RRA: records what `handleReceipt` was asked to sign.
+class _RecordingTax extends Fake implements TaxController<ITransaction> {
+  final signed = <({String? code, FilterType type})>[];
+
+  @override
+  Future<ReceiptHandleResult> handleReceipt({
+    bool skiGenerateRRAReceiptSignature = false,
+    String? purchaseCode,
+    void Function()? onSuccess,
+    required FilterType filterType,
+    bool persistReceiptTransactionFields = true,
+    bool skipPresentation = false,
+    bool deferPresentation = false,
+    bool signOnly = false,
+    bool presentationOnly = false,
+    RwApiResponse? signedResponse,
+    List<TransactionItem>? transactionItems,
+    Receipt? presentationReceiptForPdf,
+    Customer? customer,
+  }) async {
+    signed.add((code: purchaseCode, type: filterType));
+    return (
+      response: RwApiResponse(resultCd: '000', resultMsg: 'Signed'),
+      bytes: null,
+      presentationReceipt: null,
+      deferredPersist: null,
+    );
   }
 }
 
@@ -436,6 +493,79 @@ void main() {
       expect(await result, isFalse);
     });
 
+    // #1057: Cancel during signing closed the bloc while the sale kept
+    // signing, so isProcessing never stopped.
+    testWidgets('while signing, Cancel and back do nothing; the sale settles '
+        'and frees the till', (tester) async {
+      final rra = Completer<String?>();
+      final result = await ask(
+        tester,
+        _sale('txn-cart-busy'),
+        rra: (_) => rra.future,
+      );
+
+      await tester.enterText(_field, '123456');
+      await tester.pump();
+      await tester.tap(_submit);
+      await tester.pump();
+      expect(container.read(isProcessingProvider), isTrue);
+
+      expect(tester.widget<OutlinedButton>(_cancel).onPressed, isNull);
+      await tester.tap(_cancel, warnIfMissed: false);
+      await tester.binding.handlePopRoute();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pump();
+      expect(_dialog, findsOneWidget);
+      expect(container.read(isProcessingProvider), isTrue);
+
+      rra.complete(null);
+      await tester.pumpAndSettle();
+
+      expect(await result, isTrue);
+      expect(completed, 1);
+      expect(container.read(isProcessingProvider), isFalse);
+      expect(_dialog, findsNothing);
+    });
+
+    for (final outcome in ['signed', 'rejected', 'failed']) {
+      testWidgets('processing stops when signing settles ($outcome) after '
+          'the dialog is gone', (tester) async {
+        final rra = Completer<String?>();
+        final result = await ask(
+          tester,
+          _sale('txn-cart-gone-$outcome'),
+          rra: (_) => rra.future,
+        );
+
+        await tester.enterText(_field, '123456');
+        await tester.pump();
+        await tester.tap(_submit);
+        await tester.pump();
+        expect(container.read(isProcessingProvider), isTrue);
+
+        // Something else closes the dialog (and the bloc) mid-sign.
+        Navigator.of(tester.element(_dialog)).pop(false);
+        await tester.pumpAndSettle();
+        expect(await result, isFalse);
+        expect(_dialog, findsNothing);
+        expect(container.read(isProcessingProvider), isTrue);
+
+        switch (outcome) {
+          case 'signed':
+            rra.complete(null);
+          case 'rejected':
+            rra.complete('Invalid purchase code');
+          default:
+            rra.completeError(Exception('VSDC offline'));
+        }
+        await tester.pumpAndSettle();
+
+        expect(container.read(isProcessingProvider), isFalse);
+        expect(completed, outcome == 'signed' ? 1 : 0);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('a sale without a TIN never asks', (tester) async {
       final result = await ask(
         tester,
@@ -467,36 +597,43 @@ void main() {
       ).thenAnswer((_) async => _sale('txn-pay'));
     });
 
-    Future<_TestPaymentsState> pay(WidgetTester tester) async {
+    /// Starts Confirm Payment. The returned future ends when the page has
+    /// left (or would have).
+    Future<(_TestPaymentsState, Future<void>)> pay(WidgetTester tester) async {
       registerFallbackValue(_sale('fallback'));
       await tester.pumpWidget(app(_TestPayments(_sale('txn-pay'))));
       final state = tester.state<_TestPaymentsState>(
         find.byType(_TestPayments),
       );
       state.paymentType = 'CASH';
-      await state.confirmPayment(
+      final paid = state.confirmPayment(
         model: _FakeModel(),
         isIncome: true,
         transactionType: 'sale',
         categoryId: 'cat-1',
       );
       await tester.pumpAndSettle();
-      return state;
+      return (state, paid);
     }
+
+    _MockRouterService router() =>
+        locator<RouterService>() as _MockRouterService;
 
     testWidgets('a branch that needs no code signs at once, without one', (
       tester,
     ) async {
       branchRequiresCode(false);
-      final state = await pay(tester);
+      final (state, paid) = await pay(tester);
+      await paid;
 
       expect(_dialog, findsNothing);
       expect(state.signed, [null]);
+      verify(() => router().back()).called(1);
     });
 
     testWidgets('Submit signs once with the code', (tester) async {
       branchRequiresCode(true);
-      final state = await pay(tester);
+      final (state, _) = await pay(tester);
       expect(_dialog, findsOneWidget);
       expect(state.signed, isEmpty);
 
@@ -520,7 +657,7 @@ void main() {
       (tester) async {
         branchRequiresCode(true);
         when(() => box.customerName()).thenThrow(Exception('RRA said no'));
-        final state = await pay(tester);
+        final (state, _) = await pay(tester);
         state.realSigning = true;
 
         await tester.enterText(_field, '123456');
@@ -540,9 +677,65 @@ void main() {
       },
     );
 
+    // RRA signed the sale (TaxController writes receiptNumber onto the same
+    // object), then a later step threw. A retry would sign it again: a
+    // second fiscal sale with a new invoice number.
+    testWidgets('a failure after RRA signed closes the dialog and leaves '
+        'the page: the sale is never signed twice', (tester) async {
+      branchRequiresCode(true);
+      final (state, paid) = await pay(tester);
+      var left = false;
+      unawaited(paid.then((_) => left = true));
+      state.realSigning = true;
+      when(() => box.customerName()).thenAnswer((_) {
+        state.widget.transaction.receiptNumber = 42;
+        throw Exception('Receipt PDF failed');
+      });
+
+      await tester.enterText(_field, '123456');
+      await tester.pump();
+      await tester.tap(_submit);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text('Receipt PDF failed'),
+        ),
+        findsOneWidget,
+      );
+      expect(_dialog, findsNothing);
+      expect(left, isTrue);
+      expect(state.signed, ['123456']);
+      verify(() => box.customerName()).called(1);
+      verify(() => router().back()).called(1);
+    });
+
+    testWidgets('Submit on a sale RRA already signed closes without '
+        'signing again', (tester) async {
+      branchRequiresCode(true);
+      final (state, paid) = await pay(tester);
+      var left = false;
+      unawaited(paid.then((_) => left = true));
+      state.realSigning = true;
+      state.widget.transaction.receiptNumber = 42;
+      when(() => box.customerName()).thenThrow(Exception('signed again'));
+
+      await tester.enterText(_field, '123456');
+      await tester.pump();
+      await tester.tap(_submit);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SnackBar), findsNothing);
+      expect(_dialog, findsNothing);
+      expect(left, isTrue);
+      verifyNever(() => box.customerName());
+      verify(() => router().back()).called(1);
+    });
+
     testWidgets('Cancel signs once, without the code', (tester) async {
       branchRequiresCode(true);
-      final state = await pay(tester);
+      final (state, _) = await pay(tester);
 
       state.signing = Completer<void>();
       await tester.tap(_cancel);
@@ -554,6 +747,59 @@ void main() {
 
       expect(state.signed, [null]);
     });
+
+    testWidgets('a tap outside, back or Esc keeps the dialog: the sale '
+        'never leaves unsigned', (tester) async {
+      branchRequiresCode(true);
+      final (state, _) = await pay(tester);
+
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+
+      expect(_dialog, findsOneWidget);
+      expect(state.signed, isEmpty);
+      verifyNever(() => router().back());
+    });
+
+    // #1056: the page used to leave at once, under the open dialog.
+    for (final submit in [true, false]) {
+      testWidgets('leaves the page once, after '
+          '${submit ? 'Submit' : 'Cancel'} has signed', (tester) async {
+        branchRequiresCode(true);
+        final (state, paid) = await pay(tester);
+        var left = false;
+        unawaited(paid.then((_) => left = true));
+
+        expect(_dialog, findsOneWidget);
+        verifyNever(() => router().back());
+
+        state.signing = Completer<void>();
+        if (submit) {
+          await tester.enterText(_field, '123456');
+          await tester.pump();
+          await tester.tap(_submit);
+        } else {
+          await tester.tap(_cancel);
+        }
+        await tester.pump();
+        // Still signing: the page stays, under the dialog.
+        expect(_dialog, findsOneWidget);
+        verifyNever(() => router().back());
+        expect(left, isFalse);
+
+        state.signing!.complete();
+        await tester.pumpAndSettle();
+
+        expect(_dialog, findsNothing);
+        expect(left, isTrue);
+        expect(state.signed, [submit ? '123456' : null]);
+        verify(() => router().back()).called(1);
+      });
+    }
   });
 
   group('Payment confirmation', () {
@@ -583,13 +829,12 @@ void main() {
       ]);
     });
 
-    // Pins only the dialog's hand-off: the typed code reaches
-    // handleReceiptGeneration, which is stubbed here. The real one does not
-    // pass it on to TaxController.handleReceipt yet (#1055, as on main).
-    testWidgets('Submit queues the SMS and hands the code to '
-        'handleReceiptGeneration once', (tester) async {
+    testWidgets('Submit queues the SMS and signs once with the typed code '
+        '(#1055)', (tester) async {
       branchRequiresCode(true);
       final (state, shown) = await confirm(tester, _sale('txn-conf-code'));
+      final tax = state.tax = _RecordingTax();
+      state.realSigning = true;
       expect(_dialog, findsOneWidget);
 
       await tester.enterText(_field, '123456');
@@ -602,12 +847,16 @@ void main() {
       expect(state.signed, [
         (code: '123456', type: FilterType.NS, closeDialog: true),
       ]);
+      // The code reaches RRA's signing, not only handleReceiptGeneration.
+      expect(tax.signed, [(code: '123456', type: FilterType.NS)]);
       expect(_dialog, findsNothing);
     });
 
     testWidgets('Cancel signs once, without the code', (tester) async {
       branchRequiresCode(true);
       final (state, shown) = await confirm(tester, _sale('txn-conf-skip'));
+      final tax = state.tax = _RecordingTax();
+      state.realSigning = true;
 
       await tester.tap(_cancel);
       await tester.pumpAndSettle();
@@ -616,6 +865,8 @@ void main() {
       expect(state.signed, [
         (code: null, type: FilterType.NS, closeDialog: true),
       ]);
+      // No code at all: RWTax never falls back to the box for a sale.
+      expect(tax.signed, [(code: null, type: FilterType.NS)]);
       expect(DigitalReceiptService.isQueuedForSms('txn-conf-skip'), isFalse);
       expect(_dialog, findsNothing);
     });

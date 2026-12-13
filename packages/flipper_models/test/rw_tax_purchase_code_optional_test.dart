@@ -1,11 +1,20 @@
+import 'package:flipper_models/DatabaseSyncInterface.dart';
+import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/rw_tax.dart';
 import 'package:flipper_services/keypad_service.dart';
 import 'package:flipper_services/locator.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:supabase_models/brick/repository/storage.dart';
 
 class _MockKeyPad extends Mock implements KeyPadService {}
+
+class _MockBox extends Mock implements LocalStorage {}
+
+class _MockCapella extends Mock implements DatabaseSyncInterface {}
+
+class _MockSyncStrategy extends Mock implements SyncStrategy {}
 
 // flutter test test/rw_tax_purchase_code_optional_test.dart
 //
@@ -304,5 +313,85 @@ void main() {
       expect(json['custNm'], 'Walk-in');
       expect(json['receipt'].containsKey('custTin'), isFalse);
     }
+  });
+
+  // #1055: the box keeps the code the last refund or copy stored. A sale
+  // signed without a code (Cancel on the confirmation page or Payments) must
+  // not send that other buyer's code to RRA.
+  group('buildRequestData: the code a receipt sends', () {
+    setUp(() {
+      registerFallbackValue(Strategy.capella);
+      final box = _MockBox();
+      final capella = _MockCapella();
+      final strategy = _MockSyncStrategy();
+      getIt.registerSingleton<LocalStorage>(box);
+      getIt.registerSingleton<SyncStrategy>(strategy, instanceName: 'strategy');
+      when(() => strategy.getStrategy(any())).thenReturn(capella);
+      when(
+        () => capella.getByTaxType(taxtype: any(named: 'taxtype')),
+      ).thenAnswer((i) async {
+        final type = i.namedArguments[#taxtype] as String;
+        return Configurations(taxType: type, taxPercentage: 0);
+      });
+      when(() => box.getBranchId()).thenReturn('b1');
+      when(() => box.readString(key: any(named: 'key'))).thenReturn(null);
+      when(() => box.pmtTyCd()).thenReturn('01');
+      when(() => box.getRefundReason()).thenReturn(null);
+      // An earlier refund's code, still in the box.
+      when(() => box.purchaseCode()).thenReturn('654321');
+    });
+
+    Future<Map<String, dynamic>> build(
+      String receiptType, {
+      String? purchaseCode,
+      bool? purchaseCodeRequired = true,
+    }) => tax.buildRequestData(
+      business: null,
+      ebm: _ebm(purchaseCodeRequired: purchaseCodeRequired),
+      highestInvcNo: 1,
+      transaction: _sale(),
+      date: '20261211120000',
+      totalTaxable: 3000,
+      taxTotals: const {'B': 3000},
+      receiptCodes: const {'salesTyCd': 'N', 'rcptTyCd': 'S'},
+      itemsList: const [],
+      purchaseCode: purchaseCode,
+      receiptType: receiptType,
+      timeToUse: DateTime.utc(2026, 12, 11, 12),
+      bhFId: '00',
+      salesSttsCd: '02',
+      customerName: 'ACME Ltd',
+    );
+
+    test('a sale without a code sends none, not the box\'s old one', () async {
+      for (final type in ['NS', 'TS', 'PS']) {
+        final json = await build(type);
+        expect(json.containsKey('prcOrdCd'), isFalse, reason: type);
+        expect(json.containsKey('custTin'), isFalse, reason: type);
+      }
+    });
+
+    test('a sale sends the code typed for it', () async {
+      final json = await build('NS', purchaseCode: '123456');
+      expect(json['prcOrdCd'], '123456');
+      expect(json['custTin'], '999941411');
+    });
+
+    test('a refund or copy still reads the code its dialog stored', () async {
+      for (final type in ['NR', 'CS']) {
+        final json = await build(type);
+        expect(json['prcOrdCd'], '654321', reason: type);
+      }
+    });
+
+    test('not required: no code, typed or stored', () async {
+      final json = await build(
+        'NS',
+        purchaseCode: '123456',
+        purchaseCodeRequired: false,
+      );
+      expect(json['prcOrdCd'], isNull);
+      expect(json['receipt']['custTin'], '999941411');
+    });
   });
 }

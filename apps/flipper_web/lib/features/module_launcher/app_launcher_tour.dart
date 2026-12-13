@@ -146,7 +146,12 @@ class _TourOverlay extends StatefulWidget {
 
 class _TourOverlayState extends State<_TourOverlay>
     with TickerProviderStateMixin {
-  bool _measured = false;
+  /// The launcher button's rect in this overlay, read after layout. Build
+  /// runs before layout, when render boxes still hold the last frame's
+  /// positions, so measuring there would leave the spotlight behind after a
+  /// resize, a rotation or a desktop/mobile layout switch.
+  Rect? _rect;
+  bool _remeasureScheduled = false;
 
   late final AnimationController _pulse = AnimationController(
     vsync: this,
@@ -195,21 +200,29 @@ class _TourOverlayState extends State<_TourOverlay>
     return (topLeft & box.size).inflate(6);
   }
 
+  /// Measures once this frame is laid out and rebuilds only if the button
+  /// moved, so a settled tour costs one comparison per build.
+  void _scheduleRemeasure() {
+    if (_remeasureScheduled) return;
+    _remeasureScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _remeasureScheduled = false;
+      if (!mounted) return;
+      final rect = _targetRect();
+      if (rect != _rect) setState(() => _rect = rect);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.flipperL10n;
+    // Depending on the size rebuilds this on a resize or rotation; the
+    // measure after that frame's layout then follows the button.
     final size = MediaQuery.sizeOf(context);
-    final rect = _targetRect();
-    if (rect == null) {
-      // Our own render box does not exist until the first frame is built.
-      if (!_measured) {
-        _measured = true;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) setState(() {});
-        });
-      }
-      return const SizedBox.shrink();
-    }
+    _scheduleRemeasure();
+    final rect = _rect;
+    // Nothing measured yet: our own render box exists only after a frame.
+    if (rect == null) return const SizedBox.shrink();
 
     // 300 wide, narrower on a small phone, so the clamp below never gets a
     // reversed range.
