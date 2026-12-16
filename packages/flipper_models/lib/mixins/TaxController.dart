@@ -450,6 +450,9 @@ class TaxController<OBJ> {
     /// When false, always sign/print locally (used when fulfilling a delegated job).
     bool allowDelegationFallback = true,
   }) async {
+    // Before RRA is asked for anything (see checkSignOnlyReceiptType).
+    if (signOnly) checkSignOnlyReceiptType(receiptType);
+
     // Use provided items or fetch transaction items
     List<TransactionItem> lineItems = transactionItems ?? items ?? [];
 
@@ -628,11 +631,15 @@ class TaxController<OBJ> {
     final ebm = await ProxyService.getStrategy(
       Strategy.capella,
     ).ebm(branchId: ProxyService.box.getBranchId()!);
+    // A copy or refund prints the receipt signed for its own row. Looked up by
+    // [transaction] (the sale) it would print the sale's signature as a copy.
     final receipt =
         presentationReceipt ??
-        await ProxyService.getStrategy(
-          Strategy.capella,
-        ).getReceipt(transactionId: transaction.id);
+        (printFailureFollowsSigning(receiptType)
+            ? null
+            : await ProxyService.getStrategy(
+                Strategy.capella,
+              ).getReceipt(transactionId: transaction.id));
     if (receipt == null) {
       throw Exception(
         'Receipt not found for transaction ${transaction.id}. '
@@ -737,6 +744,9 @@ class TaxController<OBJ> {
       currencySymbol: "RW",
       originalInvoiceNumber: originalInvoiceNumber,
       transaction: transaction,
+      // The PDF belongs to the row its receipt was signed for: a copy's must
+      // not replace the sale's stored receipt.
+      storageTransactionId: receipt.transactionId ?? transaction.id,
       totalTax: totalTax,
       items: transactionItems,
       cash: transaction.subTotal!,
@@ -1156,6 +1166,16 @@ class TaxController<OBJ> {
       // a copy or refund. A copy saved under the sale replaced the sale's own
       // receipt (number, signature, QR) with the copy's.
       ITransaction receiptRow = transaction;
+      // What RRA signed, in memory, for the row it belongs to.
+      Receipt signedReceipt() => buildPresentationReceipt(
+        receiptSignature: receiptSignature,
+        transaction: receiptRow,
+        qrCode: qrCode,
+        highestInvcNo: usedInvcNo,
+        receiptNumber: receiptNumber,
+        whenCreated: now,
+        receiptType: receiptType,
+      );
       try {
         /// update transaction with receipt number and total receipt number
         if (receiptType == "NR" && transaction.exchangeId != null) {
@@ -1259,15 +1279,7 @@ class TaxController<OBJ> {
           transaction.receiptNumber = transaction.receiptNumber ?? usedInvcNo;
           transaction.totalReceiptNumber =
               transaction.totalReceiptNumber ?? usedInvcNo;
-          presentationReceipt = buildPresentationReceipt(
-            receiptSignature: receiptSignature,
-            transaction: transaction,
-            qrCode: qrCode,
-            highestInvcNo: usedInvcNo,
-            receiptNumber: receiptNumber,
-            whenCreated: now,
-            receiptType: receiptType,
-          );
+          presentationReceipt = signedReceipt();
           deferredPersist = DeferredSaleReceiptPersist(
             receiptSignature: receiptSignature,
             transaction: transaction,
@@ -1290,10 +1302,9 @@ class TaxController<OBJ> {
               whenCreated: now,
               invoiceNumber: usedInvcNo,
             );
-            // A copy prints its own signature, not the sale's (which is what a
-            // lookup by the sale's id now finds).
-            if (!identical(receiptRow, transaction))
-              presentationReceipt = saved;
+            // A copy or refund (an exchange return too) prints the receipt
+            // signed for its own row, never one looked up by the sale's id.
+            if (signedRow) presentationReceipt = saved ?? signedReceipt();
           });
 
           /// Ensure all counters of the same branch are synchronized
@@ -1317,17 +1328,7 @@ class TaxController<OBJ> {
           cause: savingError,
           response: receiptSignature,
           // What Print again prints: the receipt may not be stored.
-          receipt:
-              presentationReceipt ??
-              buildPresentationReceipt(
-                receiptSignature: receiptSignature,
-                transaction: receiptRow,
-                qrCode: qrCode,
-                highestInvcNo: usedInvcNo,
-                receiptNumber: receiptNumber,
-                whenCreated: now,
-                receiptType: receiptType,
-              ),
+          receipt: presentationReceipt ?? signedReceipt(),
         );
       }
       return (
