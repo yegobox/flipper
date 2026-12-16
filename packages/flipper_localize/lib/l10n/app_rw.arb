@@ -9710,5 +9710,15 @@
   "localModeSyncOnElsewhereBody": "Guhuza na cloud byafunguwe kuri ubu bucuruzi bivuye ku kindi gikoresho. Ongera winjire kugira ngo wohereze amakuru y'iki gikoresho urangize.",
   "tenantMgmtNoAccountToEdit": "{name} nta konti yo kwinjira afite yo guhindura. Mwongere nk'umukoresha mushya kugira ngo ayibone.",
   "tenantMgmtNoLongerStaff": "{name} ntakiri mu bakozi b'ubu bucuruzi.",
-  "tenantMgmtPinOnly": "PIN gusa"
+  "tenantMgmtPinOnly": "PIN gusa",
+  "saleItemsShowAll": "Erekana ibicuruzwa byose ({count})",
+  "@saleItemsShowAll": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "saleItemsShowLess": "Erekana bike",
+  "saleNoLineItems": "Nta bicuruzwa byanditswe kuri uku kugurisha."
 }

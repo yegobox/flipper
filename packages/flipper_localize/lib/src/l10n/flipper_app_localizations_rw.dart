@@ -29257,4 +29257,15 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get tenantMgmtPinOnly => 'PIN gusa';
+
+  @override
+  String saleItemsShowAll(String count) {
+    return 'Erekana ibicuruzwa byose ($count)';
+  }
+
+  @override
+  String get saleItemsShowLess => 'Erekana bike';
+
+  @override
+  String get saleNoLineItems => 'Nta bicuruzwa byanditswe kuri uku kugurisha.';
 }
