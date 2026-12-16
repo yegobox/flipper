@@ -154,6 +154,107 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: packages/flipper_dashboard/coverage/lcov.info,apps/flipper_web/coverage/lcov.info
+
+  # flipper_models in its own job, beside Unit Testing rather than inside
+  # test:ci. With coverage the suite takes about as long as Unit Testing
+  # already does, so chaining it there would double that job. It is also
+  # kept out of test:ci because that script masks every failure but its last
+  # line (see quality.yml, package-tests).
+  #
+  # The excluded test files, and why, are listed in
+  # scripts/ci/flipper_models_tests.sh. quality.yml runs the same suite
+  # without coverage on every pull request.
+  flipper-models-tests:
+    name: flipper_models tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      FLUTTER_TEST_CI: true
+    steps:
+      - uses: actions/checkout@c85c95e3d7251135ab7dc9ce3241c5835cc595a9 # v3.5.3
+        with:
+          submodules: recursive
+          persist-credentials: false  # submodules are public; nothing after checkout needs a credential
+
+      - name: Force submodule update
+        run: git submodule update --init --force --recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "zulu"
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: "stable"
+
+      - name: Setup melos
+        run: dart pub global activate melos 7.3.0
+
+      - name: Add pub cache to PATH
+        run: echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
+
+      # The non-secret stand-ins quality.yml uses. The tests need none of the
+      # real values, so no live credential is written into this job.
+      - name: Install CI fixtures for gitignored sources
+        run: |
+          cp .github/ci-fixtures/models_secrets.dart packages/flipper_models/lib/secrets.dart
+          cp .github/ci-fixtures/web_secrets.dart apps/flipper_web/lib/core/secrets.dart
+          cp .github/ci-fixtures/flipper_firebase_options.dart apps/flipper/lib/firebase_options.dart
+          cp .github/ci-fixtures/flipper_amplifyconfiguration.dart apps/flipper/lib/amplifyconfiguration.dart
+
+      - name: Bootstrap melos
+        run: dart run melos bootstrap
+
+      # The real-Ditto tests (*_ditto_test.dart and a few others) skip without
+      # a native library. Same download as Unit Testing, at the ditto_live
+      # version flipper_models resolved.
+      - name: Resolve ditto_live version
+        id: ditto
+        shell: bash
+        run: |
+          version=$(grep -A7 '^  ditto_live:' packages/flipper_models/pubspec.lock | sed -n 's/^ *version: "\(.*\)"/\1/p')
+          if [ -z "$version" ]; then
+            echo "::error::ditto_live not found in packages/flipper_models/pubspec.lock"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "dir=$RUNNER_TEMP/dittoffi" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Ditto native library
+        id: ditto-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.ditto.outputs.dir }}
+          key: libdittoffi-linux-x86_64-${{ steps.ditto.outputs.version }}
+
+      - name: Download the Ditto native library
+        if: steps.ditto-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          mkdir -p "${{ steps.ditto.outputs.dir }}"
+          curl -fsSL --retry 3 -o "${{ steps.ditto.outputs.dir }}/libdittoffi.so" \
+            "https://software.ditto.live/flutter/ditto/${{ steps.ditto.outputs.version }}/linux/x86_64/libdittoffi.so"
+
+      - name: Run tests with coverage
+        env:
+          LIBDITTOFFI_PATH: ${{ steps.ditto.outputs.dir }}/libdittoffi.so
+        run: |
+          # Fail rather than let the store tests skip and drop coverage.
+          test -s "$LIBDITTOFFI_PATH" || { echo "::error::missing $LIBDITTOFFI_PATH"; exit 1; }
+          dart run melos run test:flipper_models:coverage
+
+      # Paths in this lcov are package-relative (SF:lib/...). Codecov resolves
+      # them from the report's location to packages/flipper_models/lib/...,
+      # as it already does for supabase_models' report.
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: packages/flipper_models/coverage/lcov.info
+          disable_search: true
+
   build_web_deploy_firebase:
     runs-on: ubuntu-latest
     # One deploy per branch at a time. Two pushes in quick succession used to

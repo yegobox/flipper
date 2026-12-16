@@ -114,6 +114,16 @@ scripts:
     packageFilters:
       scope: "supabase_models"
     description: Run only stock recount tests in supabase_models
+  # The excluded files, and why, are listed in the script. quality.yml runs
+  # this one; release.yml's "flipper_models tests" job runs the coverage one
+  # and uploads it to Codecov. Coverage makes this suite about 2.5x slower
+  # (13 min against 5 on a 12-core Mac), so the pull-request gate skips it.
+  test:flipper_models:
+    run: ./scripts/ci/flipper_models_tests.sh
+    description: Run flipper_models tests (CI exclusions in scripts/ci/flipper_models_tests.sh)
+  test:flipper_models:coverage:
+    run: ./scripts/ci/flipper_models_tests.sh --coverage
+    description: Run flipper_models tests with coverage (packages/flipper_models/coverage/lcov.info)
   test:specific:
     exec: flutter test --coverage  --dart-define=FLUTTER_TEST_ENV=true 
     packageFilters:
