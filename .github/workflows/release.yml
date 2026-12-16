@@ -170,6 +170,12 @@ jobs:
     timeout-minutes: 60
     env:
       FLUTTER_TEST_CI: true
+      # Blank the workflow-level deploy credentials for this job. The tests
+      # need none of them, and they would otherwise reach every test process
+      # and native library it loads.
+      URL: ""
+      PASSWORD: ""
+      SHOREBIRD_TOKEN: ""
     steps:
       - uses: actions/checkout@c85c95e3d7251135ab7dc9ce3241c5835cc595a9 # v3.5.3
         with:

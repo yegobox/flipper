@@ -37,24 +37,31 @@ EXCLUDED=(
   # LocalStorage in GetIt (the assignment is commented out), so it always
   # fails with "LocalStorage is not registered".
   test/ebm_helper_test.dart
-  # Wall-clock budget: every one of 200 taps under 3000us. Fails on a loaded
-  # machine (7391us locally while the rest of the suite ran beside it).
+  # Wall-clock budget: every one of 200 taps under 3000us. Flaky even alone
+  # (failed 1 of 3 runs on a 12-core Mac, 3 of 3 beside the rest of the
+  # suite). Follow-up: https://github.com/yegobox/flipper/issues/1076
   test/pos_cart_tap_sync_perf_test.dart
-  # Wall-clock budget: "connection refused" must save in under 100ms. Passes
-  # alone, fails under coverage instrumentation (301ms locally).
+)
+
+# Files with a wall-clock budget that hold only when nothing else runs beside
+# them and coverage is off. They run on their own after the main batch, and
+# not at all in a --coverage run.
+ALONE=(
+  # "connection refused" must save as SKU pending in under 100ms. Green alone
+  # (3 of 3), but 301ms once under coverage instrumentation.
   test/sku/sku_service_test.dart
 )
 
-for f in "${EXCLUDED[@]}"; do
+for f in "${EXCLUDED[@]}" "${ALONE[@]}"; do
   if [[ ! -f "$f" ]]; then
-    echo "::error::$f is excluded in $0 but no longer exists; drop its entry."
+    echo "::error::$f is listed in $0 but no longer exists; drop its entry."
     exit 1
   fi
 done
 
-is_excluded() {
+is_listed() {
   local f
-  for f in "${EXCLUDED[@]}"; do
+  for f in "${EXCLUDED[@]}" "${ALONE[@]}"; do
     [[ "$f" == "$1" ]] && return 0
   done
   return 1
@@ -62,8 +69,26 @@ is_excluded() {
 
 files=()
 while IFS= read -r f; do
-  is_excluded "$f" || files+=("$f")
+  is_listed "$f" || files+=("$f")
 done < <(find test -name '*_test.dart' -type f | LC_ALL=C sort)
 
-echo "flipper_models: running ${#files[@]} test files, ${#EXCLUDED[@]} excluded."
-exec flutter test --dart-define=FLUTTER_TEST_ENV=true "$@" "${files[@]}"
+coverage=0
+for arg in "$@"; do
+  case "$arg" in
+    --coverage | --branch-coverage | --merge-coverage) coverage=1 ;;
+  esac
+done
+
+echo "flipper_models: running ${#files[@]} test files," \
+  "${#EXCLUDED[@]} excluded, ${#ALONE[@]} run alone."
+status=0
+flutter test --dart-define=FLUTTER_TEST_ENV=true "$@" "${files[@]}" || status=$?
+
+if [[ "$coverage" == 1 ]]; then
+  echo "flipper_models: coverage run, skipping ${ALONE[*]}."
+else
+  echo "flipper_models: running ${ALONE[*]} on their own."
+  flutter test --dart-define=FLUTTER_TEST_ENV=true --concurrency=1 "$@" \
+    "${ALONE[@]}" || status=$?
+fi
+exit "$status"
