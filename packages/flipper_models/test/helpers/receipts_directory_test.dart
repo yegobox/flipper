@@ -109,8 +109,9 @@ void main() {
 
       expect(await moveLegacyReceiptsOnce(documents: () async => docs), 1);
       expect(
-        File(p.join(receiptsPathIn(docs.path), '20250301_101500.pdf'))
-            .existsSync(),
+        File(
+          p.join(receiptsPathIn(docs.path), '20250301_101500.pdf'),
+        ).existsSync(),
         isTrue,
       );
       expect((await SharedPreferences.getInstance()).getBool(flag), isTrue);
