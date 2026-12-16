@@ -128,11 +128,13 @@ List<TransactionItem> exportPluItemsSalesOnly(
 /// The Transaction Report summary footer: every row of the page, expenses
 /// counted negative. Hotel booking advances keep their rows but stay out of
 /// the total, as they stay out of the Total Sales card: money owed to a guest
-/// is not a sale, and the stay is counted once, at checkout. Open (parked,
-/// unpaid) tickets are listed but not totalled, like the Total Sales card.
+/// is not a sale, and the stay is counted once, at checkout. Rows follow
+/// [reportTotalsSign], like the Total Sales card: open tickets, copies,
+/// training and proforma are listed but not totalled; refunds count negative.
 double reportSummaryFooterTotal(Iterable<ITransaction> transactions) {
   return transactions.fold<double>(0.0, (sum, t) {
-    if (isOpenTicketForReportTotals(t)) return sum;
+    final sign = reportTotalsSign(t);
+    if (sign == 0) return sum;
     if (isBookingAdvanceMovement(
       transactionType: t.transactionType,
       receiptType: t.receiptType,
@@ -141,6 +143,7 @@ double reportSummaryFooterTotal(Iterable<ITransaction> transactions) {
       return sum;
     }
     final st = t.subTotal ?? 0.0;
-    return sum + (t.isExpense == true ? -st.abs() : st);
+    if (t.isExpense == true || sign < 0) return sum - st.abs();
+    return sum + st;
   });
 }

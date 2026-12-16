@@ -3,7 +3,12 @@ import 'package:flipper_models/providers/transactions_provider.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-ITransaction _txn({required String status, bool? isLoan}) => ITransaction(
+ITransaction _txn({
+  required String status,
+  bool? isLoan,
+  String? receiptType,
+  String? exchangeId,
+}) => ITransaction(
   branchId: 'b1',
   status: status,
   transactionType: 'sale',
@@ -15,6 +20,8 @@ ITransaction _txn({required String status, bool? isLoan}) => ITransaction(
   isIncome: true,
   isExpense: false,
   isLoan: isLoan,
+  receiptType: receiptType,
+  exchangeId: exchangeId,
   agentId: 'c1',
 );
 
@@ -45,6 +52,33 @@ void main() {
         _txn(status: PARKED),
       ]);
       expect(rows, hasLength(2));
+    });
+  });
+
+  group('reportTotalsSign', () {
+    int sign(String type, {String status = COMPLETE, String? exchangeId}) =>
+        reportTotalsSign(
+          _txn(status: status, receiptType: type, exchangeId: exchangeId),
+        );
+
+    test('a sale counts', () {
+      expect(sign('NS'), 1);
+      expect(reportTotalsSign(_txn(status: COMPLETE)), 1);
+    });
+
+    test('a refund and an exchange return count negative', () {
+      expect(sign('NR'), -1);
+      expect(sign('NR', exchangeId: 'x1'), -1);
+    });
+
+    test('copies, training and proforma are not money', () {
+      for (final t in ['CS', 'CR', 'TS', 'TR', 'PS']) {
+        expect(sign(t), 0, reason: t);
+      }
+    });
+
+    test('an open ticket is not money whatever its type', () {
+      expect(sign('NS', status: PARKED), 0);
     });
   });
 }

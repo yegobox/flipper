@@ -28,7 +28,7 @@ import 'package:supabase_models/sync/shared_sync_subscriptions.dart';
 export 'package:flipper_models/helpers/transaction_report_plu_filters.dart'
     show transactionReportLineMatchesSale;
 export 'package:flipper_models/helpers/transaction_report_payment_totals.dart'
-    show isOpenTicketForReportTotals;
+    show isOpenTicketForReportTotals, reportTotalsSign;
 
 part 'transactions_provider.g.dart';
 
@@ -436,8 +436,8 @@ Future<TransactionReportKpiTotals> transactionReportKpiTotals(Ref ref) async {
 
   // --- Pass 1: the report-scope transactions, paged like the grid. ---
   final saleIds = <String>{};
-  // Item-exchange returns: money and units that went back (see
-  // `isExchangeReturn`). Plain refunds are read as they always were.
+  // Refunds and item-exchange returns: money and units that went back
+  // (`reportTotalsSign` < 0).
   final exchangeReturnIds = <String>{};
   var periodByHand = 0.0;
   var periodCredit = 0.0;
@@ -470,13 +470,15 @@ Future<TransactionReportKpiTotals> transactionReportKpiTotals(Ref ref) async {
       // Hotel booking advances move money owed to a guest: not a sale, an
       // expense or Cash In profit. The stay is counted once, at checkout.
       if (isBookingAdvanceTransaction(tx)) continue;
-      // Open tickets (from every till on the branch) are not sales yet.
-      if (isOpenTicketForReportTotals(tx)) continue;
+      // Open tickets, receipt copies, training and proforma are listed, not
+      // totalled; refunds and exchange returns count negative.
+      final sign = reportTotalsSign(tx);
+      if (sign == 0) continue;
       if (tx.isExpense == true) {
         periodExpense += tx.subTotal ?? 0.0;
         continue;
       }
-      if (isExchangeReturn(tx)) {
+      if (sign < 0) {
         final back = tx.subTotal ?? 0.0;
         periodSubtotal -= back;
         periodByHand -= back;
@@ -844,6 +846,8 @@ List<ITransaction> dashboardGaugeSales(List<ITransaction> all) => all
       (tx) =>
           tx.isExpense != true &&
           tx.status == COMPLETE &&
+          // Copies, training, proforma and refunds are not revenue.
+          reportTotalsSign(tx) > 0 &&
           !isBookingAdvanceTransaction(tx),
     )
     .toList();

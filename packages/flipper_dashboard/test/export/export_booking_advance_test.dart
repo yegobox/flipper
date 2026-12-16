@@ -81,4 +81,17 @@ void main() {
     // The open ticket is not sold yet; a parked credit sale is.
     expect(reportSummaryFooterTotal(rows), 14000);
   });
+
+  test('the summary footer does not count copies, and refunds go back', () {
+    final rows = [
+      _tx('sale', 'Sale', 'NS', subTotal: 64000),
+      for (var i = 0; i < 6; i++) _tx('copy$i', 'CS', 'CS', subTotal: 64000),
+      _tx('training', 'Sale', 'TS', subTotal: 5000),
+      _tx('proforma', 'Sale', 'PS', subTotal: 7000),
+      _tx('refunded', 'Sale', 'NS', subTotal: 80000),
+      _tx('refund', 'NR', 'NR', subTotal: 80000),
+    ];
+    // One 64,000 sale; the refunded 80,000 sale nets to nothing.
+    expect(reportSummaryFooterTotal(rows), 64000);
+  });
 }

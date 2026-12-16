@@ -83,8 +83,8 @@ double _reportBalanceDue(ITransaction tx) {
 /// Display amount: expenses (cash out, etc.) show as negative in Transaction Reports.
 double _signedReportMoney(double raw, ITransaction tx) {
   if (tx.isExpense == true) return -raw.abs();
-  // Item-exchange return: money that went back to the customer.
-  if (isExchangeReturn(tx)) return -raw.abs();
+  // Refund or item-exchange return: money that went back to the customer.
+  if (reportTotalsSign(tx) < 0) return -raw.abs();
   return raw;
 }
 
