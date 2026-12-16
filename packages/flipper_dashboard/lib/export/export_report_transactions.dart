@@ -24,6 +24,34 @@ List<ITransaction> exportSalesTransactionsOnly(
   return reportTransactions.where(transactionIsReportExportSale).toList();
 }
 
+/// Sales rows whose lines and amounts count toward exported totals
+/// ([reportTotalsSign] > 0). Open tickets, receipt copies, training,
+/// proforma and refunds stay listed on the sales sheet but add no lines to
+/// Total Sales Lines or to the profit built from them.
+List<ITransaction> exportSalesCountedForTotals(List<ITransaction> exportSales) {
+  return exportSales.where((t) => reportTotalsSign(t) > 0).toList();
+}
+
+/// Total sales of exported rows, the same figure as the Total Sales card:
+/// sales add, refunds and exchange returns take off, and expenses, hotel
+/// booking advances, open tickets, copies, training and proforma add nothing.
+double reportSalesTotal(Iterable<ITransaction> transactions) {
+  return transactions.fold<double>(0.0, (sum, t) {
+    if (t.isExpense == true) return sum;
+    if (isBookingAdvanceMovement(
+      transactionType: t.transactionType,
+      receiptType: t.receiptType,
+      categoryId: t.categoryId,
+    )) {
+      return sum;
+    }
+    final sign = reportTotalsSign(t);
+    if (sign == 0) return sum;
+    final st = t.subTotal ?? 0.0;
+    return sign < 0 ? sum - st.abs() : sum + st;
+  });
+}
+
 /// Cash Book money-in rows of the report, for the export's Cash In sheet.
 /// The same rows the Net Profit card adds (`periodCashIn`), so the exported
 /// Final Net Profit and the screen agree. Hotel booking advances are left
