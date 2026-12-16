@@ -198,7 +198,6 @@ class _RefundState extends ConsumerState<Refund> {
               const SizedBox(height: 20),
               SaleLineItems(
                 transactionId: widget.transactionId,
-                branchId: tx?.branchId,
                 fallbackTransactionId: saleLinesFallbackId(tx),
                 currency: _currency,
               ),

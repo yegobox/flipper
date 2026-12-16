@@ -2,11 +2,22 @@ import 'dart:async';
 
 import 'package:flipper_dashboard/widgets/sale_line_items.dart';
 import 'package:flipper_localize/flipper_localize.dart';
+import 'package:flipper_models/DatabaseSyncInterface.dart';
+import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/helpers/sale_exchange.dart';
+import 'package:flipper_models/providers/transaction_items_provider.dart';
 import 'package:flipper_services/constants.dart';
+import 'package:flipper_services/locator.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:mocktail/mocktail.dart';
+
+import 'test_helpers/mocks.dart';
+
+class _MockCapella extends Mock implements DatabaseSyncInterface {}
 
 // flutter test test/refund_sale_line_items_test.dart
 //
@@ -22,12 +33,17 @@ TransactionItem _line(
   num price = 1000,
   int? at = 0,
   num? dcAmt,
+  num? dcRt,
   num? totAmt,
+  bool noBranch = false,
+  bool? doneWithTransaction,
 }) => TransactionItem(
   name: name,
   transactionId: 'sale',
   variantId: 'v-$name',
-  branchId: 'b1',
+  branchId: noBranch ? null : 'b1',
+  doneWithTransaction: doneWithTransaction,
+  dcRt: dcRt,
   qty: qty,
   price: price,
   discount: 0,
@@ -59,15 +75,19 @@ ITransaction _tx({
   exchangeId: exchangeId,
 );
 
-Widget _app(SaleLineItems child) => ProviderScope(
-  child: MaterialApp(
-    localizationsDelegates: FlipperAppLocalizations.localizationsDelegates,
-    supportedLocales: FlipperAppLocalizations.supportedLocales,
-    home: Scaffold(
-      body: SingleChildScrollView(child: SizedBox(width: 440, child: child)),
-    ),
-  ),
-);
+Widget _app(Widget child, {List<Override> overrides = const []}) =>
+    ProviderScope(
+      overrides: overrides,
+      child: MaterialApp(
+        localizationsDelegates: FlipperAppLocalizations.localizationsDelegates,
+        supportedLocales: FlipperAppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: SizedBox(width: 440, child: child),
+          ),
+        ),
+      ),
+    );
 
 Future<void> _pump(
   WidgetTester tester,
@@ -113,7 +133,7 @@ void main() {
       tester,
       (_) async => [
         _line('Bleach', qty: 2, price: 1500, dcAmt: 300, totAmt: 2700),
-        _line('Mop Head', qty: 1, price: 4000, dcAmt: 400),
+        _line('Mop Head', qty: 1, price: 4000, dcRt: 10),
       ],
     );
 
@@ -255,23 +275,138 @@ void main() {
     });
   });
 
-  group('saleLineTotal', () {
+  group('paidLineTotal (shared with item exchange)', () {
     test('uses the stored total after discount', () {
       expect(
-        saleLineTotal(
-          _line('x', qty: 2, price: 1500, dcAmt: 300, totAmt: 2700),
-        ),
+        paidLineTotal(_line('x', qty: 2, price: 1500, dcRt: 10, totAmt: 2700)),
         2700,
       );
     });
 
-    test('without a stored total, takes the discount off qty x price', () {
-      expect(saleLineTotal(_line('x', qty: 2, price: 1500, dcAmt: 300)), 2700);
-      expect(saleLineTotal(_line('x', qty: 2, price: 1500)), 3000);
+    test('without a stored total, takes the rate discount off', () {
+      expect(paidLineTotal(_line('x', qty: 2, price: 1500, dcRt: 10)), 2700);
+      expect(paidLineTotal(_line('x', qty: 2, price: 1500)), 3000);
+    });
+
+    test('a 100% discount with no dcAmt is free', () {
+      expect(paidLineTotal(_line('x', qty: 2, price: 1500, dcRt: 100)), 0);
     });
 
     test('a zero stored total (old copy rows) is not trusted', () {
-      expect(saleLineTotal(_line('x', qty: 2, price: 1500, totAmt: 0)), 3000);
+      expect(paidLineTotal(_line('x', qty: 2, price: 1500, totAmt: 0)), 3000);
+    });
+  });
+
+  group('read through transactionLinesProvider (no fetchLines)', () {
+    Future<void> pumpReal(WidgetTester tester, Override override) async {
+      await tester.pumpWidget(
+        _app(
+          const SaleLineItems(transactionId: 'ret', currency: 'RWF'),
+          overrides: [override],
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('shows done and branchless lines', (tester) async {
+      await pumpReal(
+        tester,
+        transactionLinesProvider.overrideWith(
+          (ref, id) async => [
+            _line('Returned $id', doneWithTransaction: true),
+            _line('No branch', noBranch: true, at: 1),
+          ],
+        ),
+      );
+      expect(find.text('Returned ret'), findsOneWidget);
+      expect(find.text('No branch'), findsOneWidget);
+    });
+
+    testWidgets('a provider error shows the empty state', (tester) async {
+      await pumpReal(
+        tester,
+        transactionLinesProvider.overrideWith(
+          (ref, id) async => throw StateError('ditto closed'),
+        ),
+      );
+      expect(find.text('No items recorded for this sale.'), findsOneWidget);
+    });
+
+    testWidgets('closing before the first value disposes the provider', (
+      tester,
+    ) async {
+      var disposed = false;
+      final never = Completer<List<TransactionItem>>();
+      final override = transactionLinesProvider.overrideWith((ref, id) {
+        ref.onDispose(() => disposed = true);
+        return never.future;
+      });
+
+      await tester.pumpWidget(
+        _app(
+          const SaleLineItems(transactionId: 'ret', currency: 'RWF'),
+          overrides: [override],
+        ),
+      );
+      await tester.pump();
+      expect(find.text('…'), findsWidgets);
+      expect(disposed, isFalse);
+
+      // Same ProviderScope, dialog closed.
+      await tester.pumpWidget(_app(const SizedBox(), overrides: [override]));
+      await tester.pump();
+      expect(disposed, isTrue);
+
+      // The abandoned read's 5 s timeout still fires once, into the empty
+      // catch; let it run out so no timer outlives the test.
+      await tester.pump(const Duration(seconds: 6));
+    });
+  });
+
+  group('transactionLinesProvider', () {
+    late _MockCapella capella;
+
+    setUp(() async {
+      await getIt.reset();
+      capella = _MockCapella();
+      final strategy = MockSyncStrategy();
+      getIt.registerSingleton<SyncStrategy>(strategy, instanceName: 'strategy');
+      when(() => strategy.getStrategy(Strategy.capella)).thenReturn(capella);
+      when(
+        () => capella.transactionItems(
+          transactionId: any(named: 'transactionId'),
+          active: any(named: 'active'),
+          doneWithTransaction: any(named: 'doneWithTransaction'),
+          branchId: any(named: 'branchId'),
+        ),
+      ).thenAnswer(
+        (_) async => [
+          _line('Returned', doneWithTransaction: true),
+          _line('No branch', noBranch: true),
+        ],
+      );
+    });
+
+    tearDown(() => getIt.reset());
+
+    test('reads by transaction only: no branch, no done filter', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.listen(transactionLinesProvider('ret'), (_, __) {});
+      final lines = await container.read(
+        transactionLinesProvider('ret').future,
+      );
+
+      expect(lines.map((l) => l.name), ['Returned', 'No branch']);
+      final captured = verify(
+        () => capella.transactionItems(
+          transactionId: 'ret',
+          active: true,
+          doneWithTransaction: captureAny(named: 'doneWithTransaction'),
+          branchId: captureAny(named: 'branchId'),
+        ),
+      ).captured;
+      expect(captured, [null, null]);
     });
   });
 

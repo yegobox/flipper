@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/helpers/sale_exchange.dart';
 import 'package:flipper_models/providers/transaction_items_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -66,15 +67,6 @@ Future<List<TransactionItem>> loadSaleLines({
   }
 }
 
-/// What the customer paid for [item]: its stored total after discount, else
-/// `qty x price` less the discount. A zero total is not trusted: copy rows
-/// store 0 when the sale line had none.
-num saleLineTotal(TransactionItem item) {
-  final stored = item.totAmt;
-  if (stored != null && stored > 0) return stored;
-  return item.qty * item.price - (item.dcAmt ?? 0);
-}
-
 /// `2` for whole quantities, `1.50` otherwise.
 String saleLineQtyLabel(num qty) =>
     qty % 1 == 0 ? qty.toStringAsFixed(0) : qty.toStringAsFixed(2);
@@ -95,15 +87,15 @@ String saleLineInitials(String name) {
 /// What was sold on a transaction, laid out like the parked-ticket review
 /// panel's items card: initials, name, `qty x price` and the line total.
 ///
-/// Reads the lines once through [transactionItemsProvider] (no live query), so
-/// opening the dialog adds no Ditto observer. Long sales show [collapsedCount]
+/// Reads the lines once through [transactionLinesProvider] (no live query, no
+/// branch or `doneWithTransaction` filter), so opening the dialog adds no Ditto
+/// observer and exchange returns still show their lines. Long sales show [collapsedCount]
 /// lines and a toggle for the rest.
 class SaleLineItems extends ConsumerStatefulWidget {
   const SaleLineItems({
     super.key,
     required this.transactionId,
     required this.currency,
-    this.branchId,
     this.fallbackTransactionId,
     this.fetchLines,
   });
@@ -111,13 +103,10 @@ class SaleLineItems extends ConsumerStatefulWidget {
   final String transactionId;
   final String currency;
 
-  /// Branch the lines were written under; null reads the session branch.
-  final String? branchId;
-
   /// See [saleLinesFallbackId].
   final String? fallbackTransactionId;
 
-  /// Tests pass a fake; the app reads [transactionItemsProvider].
+  /// Tests may pass a fake; null reads [transactionLinesProvider].
   final SaleLinesFetch? fetchLines;
 
   static const collapsedCount = 4;
@@ -141,8 +130,7 @@ class _SaleLineItemsState extends ConsumerState<SaleLineItems> {
   void didUpdateWidget(covariant SaleLineItems oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.transactionId != widget.transactionId ||
-        oldWidget.fallbackTransactionId != widget.fallbackTransactionId ||
-        oldWidget.branchId != widget.branchId) {
+        oldWidget.fallbackTransactionId != widget.fallbackTransactionId) {
       _closeReads();
       _expanded = false;
       _future = _load();
@@ -173,20 +161,16 @@ class _SaleLineItemsState extends ConsumerState<SaleLineItems> {
   Future<List<TransactionItem>> _readProvider(String id) {
     final done = Completer<List<TransactionItem>>();
     late final ProviderSubscription<AsyncValue<List<TransactionItem>>> sub;
-    sub = ref.listenManual(
-      transactionItemsProvider(transactionId: id, branchId: widget.branchId),
-      (_, next) {
-        if (done.isCompleted) return;
-        switch (next) {
-          case AsyncData(:final value):
-            done.complete(value);
-          case AsyncError(:final error, :final stackTrace):
-            done.completeError(error, stackTrace);
-          default:
-        }
-      },
-      fireImmediately: true,
-    );
+    sub = ref.listenManual(transactionLinesProvider(id), (_, next) {
+      if (done.isCompleted) return;
+      switch (next) {
+        case AsyncData(:final value):
+          done.complete(value);
+        case AsyncError(:final error, :final stackTrace):
+          done.completeError(error, stackTrace);
+        default:
+      }
+    }, fireImmediately: true);
     _openReads.add(sub);
     return done.future.whenComplete(() {
       if (_openReads.remove(sub)) sub.close();
@@ -363,7 +347,7 @@ class _SaleLineRow extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         Text(
-          '$currency ${money.format(saleLineTotal(item))}',
+          '$currency ${money.format(paidLineTotal(item))}',
           style: _figures(
             fontSize: 13.5,
             fontWeight: FontWeight.w700,
