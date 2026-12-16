@@ -7,6 +7,7 @@ import 'package:supabase_models/brick/repository.dart';
 import 'package:flipper_models/AppInitializer.dart';
 import 'package:flipper_models/helperModels/startup_route_log.dart';
 import 'package:flipper_models/helperModels/talker.dart';
+import 'package:flipper_models/helpers/receipts_directory.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/services/ebm_cache_refresh.dart';
 import 'package:flipper_models/services/payment_verification_navigator.dart';
@@ -167,6 +168,15 @@ class StartupViewModel extends FlipperBaseModel with CoreMiscellaneous {
         AssetSyncService().initialize();
         ReceiptSyncService().initialize();
       }
+
+      // Older builds saved receipts loose in Documents. Moving them is a
+      // one-off background-isolate job, kept well clear of startup.
+      unawaited(
+        Future<void>.delayed(
+          const Duration(seconds: 30),
+          moveLegacyReceiptsOnce,
+        ),
+      );
 
       ProxyService.strategy.cleanDuplicatePlans();
       debugPrint('🚀 [StartupViewModel] App components initialized');

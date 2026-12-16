@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flipper_models/helpers/receipts_directory.dart';
 import 'package:flipper_models/services/r2_storage_service.dart';
 import 'package:flipper_services/digital_receipt_service.dart';
 import 'package:flipper_services/proxy.dart';
@@ -159,7 +160,11 @@ class ReceiptSyncService {
 
   Future<bool> _uploadEntry(PendingReceiptUpload entry) async {
     try {
-      final file = File(entry.localPath);
+      var file = File(entry.localPath);
+      // Old receipts are moved from Documents into Documents/Flipper/Receipts
+      // (moveLegacyReceiptsOnce); a queued one may have moved since.
+      final moved = movedReceiptPath(entry.localPath);
+      if (!await file.exists() && moved != null) file = File(moved);
       if (!await file.exists()) {
         talker.warning(
           'ReceiptSyncService: Local file missing for ${entry.transactionId}: '

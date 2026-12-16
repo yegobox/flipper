@@ -35,6 +35,13 @@ enum PdfPresentationMode {
 /// Knows nothing about what the document *is*: callers hand it bytes, a
 /// filename, and a [label] for the wording.
 class PdfPresentationService {
+  /// [saveDirectory] is the folder phones save into before opening the PDF;
+  /// the Documents folder when null. Receipts pass `receiptsDirectory`.
+  PdfPresentationService({Future<Directory> Function()? saveDirectory})
+    : _saveDirectory = saveDirectory ?? getApplicationDocumentsDirectory;
+
+  final Future<Directory> Function() _saveDirectory;
+
   /// Guards against a second tap while a PDF is still being produced. Building
   /// one can take seconds, and two taps used to mean two dialogs.
   bool _busy = false;
@@ -251,8 +258,9 @@ class PdfPresentationService {
         await File(existingPath).exists()) {
       return existingPath;
     }
-    final dir = await getApplicationDocumentsDirectory();
-    final path = '${dir.path}/$filename';
+    final dir = await _saveDirectory();
+    await dir.create(recursive: true);
+    final path = '${dir.path}${Platform.pathSeparator}$filename';
     await File(path).writeAsBytes(bytes, flush: true);
     return path;
   }
