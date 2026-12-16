@@ -1219,13 +1219,13 @@ class DataViewState extends ConsumerState<DataView>
       return (manualData: preparedData, columnNames: columnNames);
     }
 
+    // Supplied lines are final, even when empty: the grid holds lines of
+    // rows that don't count as sales (training, copies).
     final List<TransactionItem>? pluItems =
-        (fullDetailTransactionItems != null &&
-            fullDetailTransactionItems.isNotEmpty)
-        ? fullDetailTransactionItems
-        : (_dataGridSource is TransactionItemDataSource
-              ? _dataGridSource.data.cast<TransactionItem>()
-              : null);
+        fullDetailTransactionItems ??
+        (_dataGridSource is TransactionItemDataSource
+            ? _dataGridSource.data.cast<TransactionItem>()
+            : null);
 
     if (pluItems != null && pluItems.isNotEmpty) {
       final items = stripCashMovementPluLines(pluItems);
@@ -1412,10 +1412,18 @@ class DataViewState extends ConsumerState<DataView>
 
       List<TransactionItem>? detailLines;
       if (widget.showDetailedReport) {
-        final lines = await loadTransactionReportPluLinesForFilteredSales(
-          filteredSales: exportSales,
+        // Lines only of rows that count as sales (copies, open tickets,
+        // training, proforma and refunds add none), like the Total Sales card.
+        detailLines = await countedSalesExportLines(
+          exportSales,
+          loadLines: (counted) => loadTransactionReportPluLinesForFilteredSales(
+            filteredSales: counted,
+          ),
         );
-        detailLines = exportPluItemsSalesOnly(lines, exportSales);
+        // None counts (only training sales, say): there is nothing to list.
+        // Exporting anyway would fall back to the grid's lines, which hold
+        // the rows that don't count.
+        if (detailLines.isEmpty) throw StateError(noLineItemsToExport);
 
         talker.info(
           'triggerExport: detailed mode, ${detailLines.length} line items '

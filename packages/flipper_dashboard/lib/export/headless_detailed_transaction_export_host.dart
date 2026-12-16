@@ -153,13 +153,14 @@ class DetailedTransactionReportExportHostState
 
     final exportSales = exportSalesTransactionsOnly(reportSnap.transactions);
 
-    var items = await loadTransactionReportPluLinesForFilteredSales(
-      filteredSales: exportSales,
+    // Lines only of rows that count as sales, like the Total Sales card. The
+    // fallback reloads those same rows' lines, never every sale's.
+    final items = await countedSalesExportLines(
+      exportSales,
+      loadLines: (counted) =>
+          loadTransactionReportPluLinesForFilteredSales(filteredSales: counted),
+      fallback: _loadLineItemsFromSaleIds,
     );
-    items = exportPluItemsSalesOnly(items, exportSales);
-    if (items.isEmpty && exportSales.isNotEmpty) {
-      items = await _loadLineItemsFromSaleIds(exportSales);
-    }
 
     final expenses = await Expense.fromTransactions(
       exportExpenseTransactionsOnly(expenseTransactions),
@@ -169,7 +170,7 @@ class DetailedTransactionReportExportHostState
       fullSnap.transactions,
     ).map(Expense.fromTransaction).toList();
     if (items.isEmpty) {
-      throw StateError('no_line_items');
+      throw StateError(noLineItemsToExport);
     }
 
     final (:manualData, :columnNames) = await buildPluManualExportRows(items);

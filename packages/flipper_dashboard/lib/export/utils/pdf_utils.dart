@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'package:flipper_dashboard/export/export_report_transactions.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/ebm_helper.dart';
 import 'package:flipper_localize/flipper_localize.dart';
@@ -201,9 +202,9 @@ class PdfUtils {
     );
 
     // Add values to the third and fourth cells
-    footerRow.cells[2].value = config.transactions
-        .fold<double>(0, (sum, trans) => sum + (trans.subTotal ?? 0))
-        .toStringAsFixed(2);
+    footerRow.cells[2].value = reportSalesTotal(
+      config.transactions,
+    ).toStringAsFixed(2);
     footerRow.cells[2].style = PdfGridCellStyle(
       borders: PdfBorders(
         left: PdfPen(PdfColor(211, 211, 211), width: 0.5),
