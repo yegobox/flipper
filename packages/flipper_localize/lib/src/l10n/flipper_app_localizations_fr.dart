@@ -2813,7 +2813,10 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get receiptSignedNotPrinted =>
-      'Signé auprès de la RRA, mais non imprimé. Réimprimez-le depuis les rapports de transactions ; n\'en créez pas un autre.';
+      'Signé auprès de la RRA, mais non imprimé. Touchez Imprimer à nouveau pour l\'imprimer ; n\'en créez pas un autre.';
+
+  @override
+  String get receiptPrintAgain => 'Imprimer à nouveau';
 
   @override
   String get refundTransactionTitle => 'Transaction';

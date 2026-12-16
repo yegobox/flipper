@@ -1,5 +1,6 @@
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_design_system/flipper_design_system.dart';
+import 'package:flipper_dashboard/widgets/receipt_signed_not_printed_dialog.dart';
 import 'package:flipper_dashboard/services/transaction_refund_helpers.dart';
 import 'package:flipper_dashboard/services/transaction_receipt_actions_service.dart';
 import 'package:flipper_dashboard/services/transaction_refund_service.dart';
@@ -301,14 +302,22 @@ class _TransactionRefundSheetState
             TransactionRefundService.showPurchaseCodeDialog(context),
       );
       if (!mounted) return;
-      // The refund is done; only its receipt failed to print.
-      if (!result.printed) toast(FlipperL10n.current.receiptSignedNotPrinted);
       setState(() {
         _step = _RefundStep.done;
         _completedAmount = result.refundAmount;
         _completedPartial = result.partial;
         _completedTransaction = result.transaction;
       });
+      // The refund is done; only its receipt failed to print. Print again
+      // prints the refund RRA signed, never a second one.
+      final notPrinted = result.notPrinted;
+      if (notPrinted != null) {
+        await showReceiptSignedNotPrintedDialog(
+          context,
+          printAgain: () =>
+              _service.printSignedReceiptAgain(widget.transaction, notPrinted),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       toast(e.toString());

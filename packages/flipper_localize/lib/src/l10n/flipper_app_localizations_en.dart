@@ -2768,7 +2768,10 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get receiptSignedNotPrinted =>
-      'Signed with RRA, but it did not print. Reprint it from Transaction Reports; don\'t make another.';
+      'Signed with RRA, but it did not print. Tap Print again to print it; don\'t make another.';
+
+  @override
+  String get receiptPrintAgain => 'Print again';
 
   @override
   String get refundTransactionTitle => 'Transaction';

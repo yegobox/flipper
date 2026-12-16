@@ -180,12 +180,12 @@ class StartupViewModel extends FlipperBaseModel with CoreMiscellaneous {
       );
 
       // Copies and refunds were saved at twice the sale until TaxController
-      // wrote their lines first; bring them back, once per branch, off startup.
+      // wrote their lines first; bring them back off startup (rerun later).
       // Counts only until the PostHog flag allows writing.
       unawaited(
         Future<void>.delayed(
           const Duration(seconds: 45),
-          repairDoubledReceiptCopiesOnce,
+          repairDoubledReceiptCopies,
         ),
       );
 

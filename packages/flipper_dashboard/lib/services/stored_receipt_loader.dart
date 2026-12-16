@@ -19,11 +19,12 @@ class StoredReceipt {
 }
 
 /// Fetches one stored receipt PDF from remote storage into [dest].
-typedef StoredReceiptDownload = Future<void> Function({
-  required String branchId,
-  required String name,
-  required File dest,
-});
+typedef StoredReceiptDownload =
+    Future<void> Function({
+      required String branchId,
+      required String name,
+      required File dest,
+    });
 
 /// Loads a receipt PDF already generated at sale time.
 class StoredReceiptLoader {
@@ -147,6 +148,11 @@ class StoredReceiptLoader {
     return null;
   }
 
+  /// Downloads still running, by the temp path they publish to. Shared by
+  /// every loader: Print and View build a new one per tap.
+  static final Map<String, Future<bool>> _inFlight = {};
+  static int _attempt = 0;
+
   Future<StoredReceipt?> _downloadFromR2({
     required String branchId,
     required String receiptFileName,
@@ -155,22 +161,70 @@ class StoredReceiptLoader {
       final tempDir = await _tempDir();
       final localPath = '${tempDir.path}/$receiptFileName';
 
+      // A download that finished after an earlier tap gave up serves this one.
+      final cached = await _readNonEmpty(localPath);
+      if (cached != null) return cached;
+
       // Offline, missing or slow: return null within [remoteBudget], so the
       // caller builds a copy on the device instead of leaving "Preparing…" up.
-      // A download still running past the budget only lands in the temp dir.
-      await _download(
-        branchId: branchId,
-        name: receiptFileName,
-        dest: File(localPath),
-      ).timeout(remoteBudget);
+      // `timeout` does not cancel the download, so a second tap joins the one
+      // still running instead of starting another writer.
+      var pending = _inFlight[localPath];
+      if (pending == null) {
+        final started = _fetchOnce(
+          branchId: branchId,
+          receiptFileName: receiptFileName,
+          localPath: localPath,
+        );
+        pending = _inFlight[localPath] = started;
+        unawaited(
+          started.whenComplete(() {
+            if (identical(_inFlight[localPath], started)) {
+              _inFlight.remove(localPath);
+            }
+          }),
+        );
+      }
+      if (!await pending.timeout(remoteBudget)) return null;
 
-      final file = File(localPath);
-      if (!await file.exists()) return null;
-      final bytes = await file.readAsBytes();
-      if (bytes.isEmpty) return null;
-      return StoredReceipt(bytes: bytes, localPath: localPath);
+      return _readNonEmpty(localPath);
     } catch (_) {
       return null;
     }
+  }
+
+  /// One download into a name of its own, then an atomic rename onto
+  /// [localPath], so no reader ever sees a half-written PDF. Never throws:
+  /// nobody may be listening once the budget has passed.
+  Future<bool> _fetchOnce({
+    required String branchId,
+    required String receiptFileName,
+    required String localPath,
+  }) async {
+    final attempt = File('$localPath.${++_attempt}.download');
+    try {
+      await _download(branchId: branchId, name: receiptFileName, dest: attempt);
+      if (!await attempt.exists() || await attempt.length() == 0) return false;
+      await attempt.rename(localPath);
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      // Whatever a failed attempt left behind, including the R2 client's own
+      // `.part` file.
+      for (final leftover in [attempt, File('${attempt.path}.part')]) {
+        try {
+          if (await leftover.exists()) await leftover.delete();
+        } catch (_) {}
+      }
+    }
+  }
+
+  Future<StoredReceipt?> _readNonEmpty(String path) async {
+    final file = File(path);
+    if (!await file.exists()) return null;
+    final bytes = await file.readAsBytes();
+    if (bytes.isEmpty) return null;
+    return StoredReceipt(bytes: bytes, localPath: path);
   }
 }
