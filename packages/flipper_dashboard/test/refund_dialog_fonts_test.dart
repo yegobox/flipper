@@ -13,6 +13,7 @@ void main() {
   const files = [
     'lib/Refund.dart',
     'lib/RefundReasonForm.dart',
+    'lib/widgets/sale_line_items.dart',
     'lib/services/transaction_refund_service.dart',
   ];
 
