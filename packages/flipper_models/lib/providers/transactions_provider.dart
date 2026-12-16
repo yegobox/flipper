@@ -27,6 +27,8 @@ import 'package:supabase_models/sync/shared_sync_subscriptions.dart';
 // scoping helpers; re-exported here for the existing importers.
 export 'package:flipper_models/helpers/transaction_report_plu_filters.dart'
     show transactionReportLineMatchesSale;
+export 'package:flipper_models/helpers/transaction_report_payment_totals.dart'
+    show isOpenTicketForReportTotals;
 
 part 'transactions_provider.g.dart';
 
@@ -468,6 +470,8 @@ Future<TransactionReportKpiTotals> transactionReportKpiTotals(Ref ref) async {
       // Hotel booking advances move money owed to a guest: not a sale, an
       // expense or Cash In profit. The stay is counted once, at checkout.
       if (isBookingAdvanceTransaction(tx)) continue;
+      // Open tickets (from every till on the branch) are not sales yet.
+      if (isOpenTicketForReportTotals(tx)) continue;
       if (tx.isExpense == true) {
         periodExpense += tx.subTotal ?? 0.0;
         continue;

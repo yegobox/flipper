@@ -10,11 +10,14 @@ ITransaction _tx(
   String receipt, {
   double subTotal = 1000,
   String? categoryId,
+  String status = 'completed',
+  bool? isLoan,
 }) => ITransaction(
   id: id,
   agentId: 'a',
   branchId: 'b',
-  status: 'completed',
+  status: status,
+  isLoan: isLoan,
   transactionType: type,
   receiptType: receipt,
   paymentType: 'Cash',
@@ -60,5 +63,22 @@ void main() {
     expect(reportSummaryFooterTotal(rows), 97000);
     // A page holding only an advance totals zero, as the Total Sales card.
     expect(reportSummaryFooterTotal([rows[1]]), 0);
+  });
+
+  test('the summary footer lists open tickets but does not total them', () {
+    final rows = [
+      _tx('sale', 'Sale', 'NS', subTotal: 10000),
+      _tx('ticket', 'Sale', 'NS', subTotal: 250000, status: 'parked'),
+      _tx(
+        'credit',
+        'Sale',
+        'NS',
+        subTotal: 4000,
+        status: 'parked',
+        isLoan: true,
+      ),
+    ];
+    // The open ticket is not sold yet; a parked credit sale is.
+    expect(reportSummaryFooterTotal(rows), 14000);
   });
 }

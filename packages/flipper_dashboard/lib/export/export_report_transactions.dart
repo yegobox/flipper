@@ -1,5 +1,6 @@
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/helpers/cash_movement_rules.dart';
+import 'package:flipper_models/helpers/transaction_report_payment_totals.dart';
 import 'package:flipper_services/constants.dart';
 
 /// Whether [tx] should drive **sales** Excel/PDF (summary + PLU), not the Expenses sheet.
@@ -127,9 +128,11 @@ List<TransactionItem> exportPluItemsSalesOnly(
 /// The Transaction Report summary footer: every row of the page, expenses
 /// counted negative. Hotel booking advances keep their rows but stay out of
 /// the total, as they stay out of the Total Sales card: money owed to a guest
-/// is not a sale, and the stay is counted once, at checkout.
+/// is not a sale, and the stay is counted once, at checkout. Open (parked,
+/// unpaid) tickets are listed but not totalled, like the Total Sales card.
 double reportSummaryFooterTotal(Iterable<ITransaction> transactions) {
   return transactions.fold<double>(0.0, (sum, t) {
+    if (isOpenTicketForReportTotals(t)) return sum;
     if (isBookingAdvanceMovement(
       transactionType: t.transactionType,
       receiptType: t.receiptType,
