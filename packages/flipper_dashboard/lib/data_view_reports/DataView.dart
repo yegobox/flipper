@@ -1412,10 +1412,13 @@ class DataViewState extends ConsumerState<DataView>
 
       List<TransactionItem>? detailLines;
       if (widget.showDetailedReport) {
+        // Lines only of rows that count as sales (copies, open tickets,
+        // training, proforma and refunds add none), like the Total Sales card.
+        final countedSales = exportSalesCountedForTotals(exportSales);
         final lines = await loadTransactionReportPluLinesForFilteredSales(
-          filteredSales: exportSales,
+          filteredSales: countedSales,
         );
-        detailLines = exportPluItemsSalesOnly(lines, exportSales);
+        detailLines = exportPluItemsSalesOnly(lines, countedSales);
 
         talker.info(
           'triggerExport: detailed mode, ${detailLines.length} line items '

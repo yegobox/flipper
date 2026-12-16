@@ -153,10 +153,12 @@ class DetailedTransactionReportExportHostState
 
     final exportSales = exportSalesTransactionsOnly(reportSnap.transactions);
 
+    // Lines only of rows that count as sales, like the Total Sales card.
+    final countedSales = exportSalesCountedForTotals(exportSales);
     var items = await loadTransactionReportPluLinesForFilteredSales(
-      filteredSales: exportSales,
+      filteredSales: countedSales,
     );
-    items = exportPluItemsSalesOnly(items, exportSales);
+    items = exportPluItemsSalesOnly(items, countedSales);
     if (items.isEmpty && exportSales.isNotEmpty) {
       items = await _loadLineItemsFromSaleIds(exportSales);
     }
