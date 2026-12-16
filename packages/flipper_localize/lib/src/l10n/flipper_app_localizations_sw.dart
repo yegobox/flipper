@@ -2785,6 +2785,13 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get refundNoCopyToPrint => 'Risiti hii haina nakala ya kuchapisha';
 
   @override
+  String get receiptSignedNotPrinted =>
+      'Imesainiwa na RRA, lakini haijachapishwa. Gusa Chapisha tena ili uichapishe; usitengeneze nyingine.';
+
+  @override
+  String get receiptPrintAgain => 'Chapisha tena';
+
+  @override
   String get refundTransactionTitle => 'Muamala';
 
   @override
@@ -29157,4 +29164,15 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get tenantMgmtPinOnly => 'PIN pekee';
+
+  @override
+  String saleItemsShowAll(String count) {
+    return 'Onyesha bidhaa zote ($count)';
+  }
+
+  @override
+  String get saleItemsShowLess => 'Onyesha chache';
+
+  @override
+  String get saleNoLineItems => 'Hakuna bidhaa zilizorekodiwa kwa mauzo haya.';
 }

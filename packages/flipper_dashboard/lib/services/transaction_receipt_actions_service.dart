@@ -2,9 +2,11 @@ import 'package:flipper_dashboard/services/pdf_presentation_service.dart';
 import 'package:flipper_dashboard/services/sale_receipt_pdf.dart';
 import 'package:flipper_dashboard/services/stored_receipt_loader.dart';
 import 'package:flipper_localize/flipper_localize.dart';
+import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/helpers/receipt_pdf_filename.dart';
+import 'package:flipper_models/helpers/receipts_directory.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -42,7 +44,9 @@ class TransactionReceiptActionsService {
   /// Every platform-specific path — the desktop save dialog, the print
   /// dialog, the share-sheet fallbacks — lives here, shared with the hotel
   /// quotation so the two documents behave identically.
-  final PdfPresentationService _presenter = PdfPresentationService();
+  final PdfPresentationService _presenter = PdfPresentationService(
+    saveDirectory: receiptsDirectory,
+  );
 
   Future<void> shareReceipt(
     BuildContext context,
@@ -215,6 +219,25 @@ class TransactionReceiptActionsService {
   }
 }
 
+/// The receipt RRA signed for [transaction]'s row.
+///
+/// A copy or refund saved before its receipt was stored under its own row
+/// has none: its receipt went under the sale, and stayed there only until
+/// the next copy replaced it. That receipt is used only when its invoice
+/// number is this row's, so a row never shows another receipt's signature.
+Future<Receipt?> signedReceiptForRow(
+  DatabaseSyncInterface strategy,
+  ITransaction transaction,
+) async {
+  final own = await strategy.getReceipt(transactionId: transaction.id);
+  if (own != null) return own;
+  final saleId = transaction.originalTransactionId;
+  final invoice = transaction.invoiceNumber;
+  if (saleId == null || saleId.isEmpty || invoice == null) return null;
+  final underSale = await strategy.getReceipt(transactionId: saleId);
+  return underSale?.invcNo == invoice ? underSale : null;
+}
+
 /// Default fallback: build the receipt from what this device already knows
 /// about the sale — no RRA call, no new signature.
 Future<Uint8List> buildLocalSaleReceiptPdf(
@@ -253,7 +276,7 @@ Future<Uint8List> buildLocalSaleReceiptPdf(
 
   Receipt? fiscalReceipt;
   try {
-    fiscalReceipt = await strategy.getReceipt(transactionId: transaction.id);
+    fiscalReceipt = await signedReceiptForRow(strategy, transaction);
   } catch (_) {}
 
   return SaleReceiptPdf.build(

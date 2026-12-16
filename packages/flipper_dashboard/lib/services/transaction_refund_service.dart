@@ -8,6 +8,7 @@ import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/domain/party/party_validation.dart';
 import 'package:flipper_models/sync/shift_sync.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/helpers/receipt_signed_not_printed.dart';
 import 'package:flipper_models/mixins/TaxController.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/proxy.dart';
@@ -36,12 +37,24 @@ class TransactionRefundResult {
     required this.transaction,
     required this.refundAmount,
     required this.partial,
+    this.notPrinted,
   });
 
   final ITransaction transaction;
   final double refundAmount;
   final bool partial;
+
+  /// Set when RRA signed the refund but its receipt did not print: the refund
+  /// is done, and [TransactionRefundService.printSignedReceiptAgain] prints
+  /// it without signing another.
+  final ReceiptSignedNotPrintedException? notPrinted;
+
+  bool get printed => notPrinted == null;
 }
+
+/// Stock a refund put back on one stock record, so it can be taken back when
+/// the refund itself does not happen.
+typedef RestoredStock = ({String stockId, double qty});
 
 class TransactionRefundException implements Exception {
   TransactionRefundException(this.message);
@@ -57,14 +70,63 @@ class TransactionRefundService {
     SaleExchangeService? exchange,
     Future<bool> Function()? purchaseCodeRequired,
     Future<bool> Function()? ebmWillSign,
+    Future<void> Function(ITransaction transaction, FilterType filterType)?
+    signReceipt,
+    Future<void> Function(
+      ITransaction transaction,
+      ReceiptSignedNotPrintedException signed,
+    )?
+    printSigned,
   }) : _talker = talker ?? TalkerFlutter.init(),
        _exchange = exchange,
+       _signAndPrint = signReceipt ?? _taxControllerSignAndPrint,
+       _printSigned = printSigned ?? _taxControllerPrintSigned,
        _purchaseCodeRequired =
            purchaseCodeRequired ?? branchRequiresPurchaseCode,
        _ebmWillSign = ebmWillSign ?? ebmWillSignReceipt;
 
   final Talker _talker;
   final SaleExchangeService? _exchange;
+
+  /// Signs a receipt with RRA and prints it (TaxController.handleReceipt).
+  final Future<void> Function(ITransaction transaction, FilterType filterType)
+  _signAndPrint;
+
+  static Future<void> _taxControllerSignAndPrint(
+    ITransaction transaction,
+    FilterType filterType,
+  ) async {
+    await TaxController(
+      object: transaction,
+    ).handleReceipt(filterType: filterType);
+  }
+
+  /// Prints a receipt RRA already signed (TaxController.handleReceipt with
+  /// presentationOnly), never calling RRA.
+  final Future<void> Function(
+    ITransaction transaction,
+    ReceiptSignedNotPrintedException signed,
+  )
+  _printSigned;
+
+  static Future<void> _taxControllerPrintSigned(
+    ITransaction transaction,
+    ReceiptSignedNotPrintedException signed,
+  ) async {
+    await TaxController(object: transaction).handleReceipt(
+      filterType: filterTypeForReceiptType(signed.receiptType),
+      presentationOnly: true,
+      signedResponse: signed.response,
+      presentationReceiptForPdf: signed.receipt,
+    );
+  }
+
+  /// Print again: prints the receipt RRA signed for [transaction] in
+  /// [signed]. It never signs another one.
+  Future<void> printSignedReceiptAgain(
+    ITransaction transaction,
+    ReceiptSignedNotPrintedException signed,
+  ) => _printSigned(transaction, signed);
 
   /// Server-owned `ebms.purchase_code_required`: off means a TIN refund is
   /// signed without asking for the buyer's purchase code.
@@ -152,7 +214,9 @@ class TransactionRefundService {
     }
   }
 
-  Future<void> restoreStock({
+  /// Puts the refunded lines' stock back and returns what it put back. If a
+  /// write fails part way, what was already put back is taken back first.
+  Future<List<RestoredStock>> restoreStock({
     required String transactionId,
     required double refundAmount,
     required double originalTotal,
@@ -174,7 +238,7 @@ class TransactionRefundService {
       if (stockId == null || stockId.isEmpty) continue;
       stockLines.add((item: item, stockId: stockId));
     }
-    if (stockLines.isEmpty) return;
+    if (stockLines.isEmpty) return const [];
 
     final restoreQtys = stockRestoreAmountsForLines(
       lineQtys: [for (final line in stockLines) line.item.qty],
@@ -183,15 +247,52 @@ class TransactionRefundService {
       originalTotal: originalTotal,
     );
 
-    for (var i = 0; i < stockLines.length; i++) {
-      final qty = restoreQtys[i];
-      if (qty <= 0) continue;
+    final restored = <RestoredStock>[];
+    try {
+      for (var i = 0; i < stockLines.length; i++) {
+        final qty = restoreQtys[i];
+        if (qty <= 0) continue;
 
-      await ProxyService.strategy.updateStock(
-        stockId: stockLines[i].stockId,
-        currentStock: qty,
-        appending: true,
-      );
+        await _addStock(stockLines[i].stockId, qty);
+        restored.add((stockId: stockLines[i].stockId, qty: qty));
+      }
+    } catch (_) {
+      await undoStockRestore(restored);
+      rethrow;
+    }
+    return restored;
+  }
+
+  Future<void> _addStock(String stockId, double qty) => ProxyService.strategy
+      .updateStock(stockId: stockId, currentStock: qty, appending: true);
+
+  /// Takes back stock [restoreStock] put back for a refund that did not
+  /// happen: RRA did not sign it, or the sale was not marked refunded. The
+  /// sale stays refundable, so leaving the stock would add it again on the
+  /// next try. Stock is restored before signing because RRA's stock report
+  /// sends the new quantity.
+  Future<void> undoStockRestore(List<RestoredStock> restored) async {
+    for (final line in restored.reversed) {
+      try {
+        await _addStock(line.stockId, -line.qty);
+      } catch (e) {
+        _talker.error('Could not take back restored stock ${line.stockId}: $e');
+      }
+    }
+  }
+
+  /// Runs [refund] after [restored] was put back; if it fails, the stock is
+  /// taken back before the error goes on. A refund RRA signed but did not
+  /// print is a refund, so its stock stays.
+  Future<T> _keepStockOnlyIfRefunded<T>(
+    List<RestoredStock> restored,
+    Future<T> Function() refund,
+  ) async {
+    try {
+      return await refund();
+    } catch (_) {
+      await undoStockRestore(restored);
+      rethrow;
     }
   }
 
@@ -271,19 +372,24 @@ class TransactionRefundService {
       );
     }
 
-    if (refundRestoresStock(transaction)) {
-      await restoreStock(
-        transactionId: transaction.id,
-        refundAmount: request.refundAmount,
-        originalTotal: originalTotal,
-      );
-    }
+    final restored = refundRestoresStock(transaction)
+        ? await restoreStock(
+            transactionId: transaction.id,
+            refundAmount: request.refundAmount,
+            originalTotal: originalTotal,
+          )
+        : const <RestoredStock>[];
 
-    final updated = await persistRefundMetadata(
-      transaction: transaction,
-      refundAmount: request.refundAmount,
-      reason: request.reason,
-      method: request.method,
+    // Without EBM nothing is signed: the refund is the sale marked refunded.
+    // If that fails the sale stays refundable, so its stock is taken back.
+    final updated = await _keepStockOnlyIfRefunded(
+      restored,
+      () => persistRefundMetadata(
+        transaction: transaction,
+        refundAmount: request.refundAmount,
+        reason: request.reason,
+        method: request.method,
+      ),
     );
 
     return TransactionRefundResult(
@@ -322,19 +428,24 @@ class TransactionRefundService {
     final originalTotal = transaction.subTotal ?? 0;
     final refundAmount = request.refundAmount;
 
-    if (receiptType == 'NR') {
-      await restoreStock(
-        transactionId: transaction.id,
-        refundAmount: refundAmount,
-        originalTotal: originalTotal,
-      );
-    }
+    final restored = receiptType == 'NR'
+        ? await restoreStock(
+            transactionId: transaction.id,
+            refundAmount: refundAmount,
+            originalTotal: originalTotal,
+          )
+        : const <RestoredStock>[];
 
-    final filterType = _filterTypeFromReceiptType(receiptType);
-    await TaxController(
-      object: transaction,
-    ).handleReceipt(filterType: filterType);
+    final filterType = filterTypeForReceiptType(receiptType);
+    // Not signed (refused, no tax server, timeout): the sale stays refundable,
+    // so the stock is taken back.
+    final notPrinted = await _keepStockOnlyIfRefunded(
+      restored,
+      () => _signReceipt(transaction, filterType),
+    );
 
+    // Recorded even when the receipt did not print: RRA has the refund, and
+    // a sale left refundable was refunded at RRA a second time.
     final updated = await persistRefundMetadata(
       transaction: transaction,
       refundAmount: refundAmount,
@@ -348,24 +459,31 @@ class TransactionRefundService {
       transaction: updated,
       refundAmount: refundAmount,
       partial: false,
+      notPrinted: notPrinted,
     );
   }
 
-  FilterType _filterTypeFromReceiptType(String receiptType) {
-    switch (receiptType) {
-      case 'NR':
-        return FilterType.NR;
-      case 'CR':
-        return FilterType.CR;
-      case 'TR':
-        return FilterType.TR;
-      default:
-        return FilterType.NR;
+  /// Signs [filterType] for [transaction] with RRA and prints it. Returns
+  /// null once printed, or what RRA signed when it did not print, which is
+  /// not a failure (see [ReceiptSignedNotPrintedException]): signing again
+  /// would make a second receipt at RRA.
+  Future<ReceiptSignedNotPrintedException?> _signReceipt(
+    ITransaction transaction,
+    FilterType filterType,
+  ) async {
+    try {
+      await _signAndPrint(transaction, filterType);
+      return null;
+    } on ReceiptSignedNotPrintedException catch (e) {
+      _talker.warning(e.toString());
+      return e;
     }
   }
 
-  /// Legacy full-refund path used by desktop [Refund] widget (always full amount).
-  Future<void> executeLegacyFullRefund({
+  /// Legacy full-refund path used by desktop [Refund] widget (always full
+  /// amount). Returns what RRA signed when the refund receipt did not print,
+  /// else null.
+  Future<ReceiptSignedNotPrintedException?> executeLegacyFullRefund({
     required ITransaction transaction,
     required double refundAmount,
     required String receiptType,
@@ -374,40 +492,52 @@ class TransactionRefundService {
     await rejectIfExchanged(transaction);
     final originalTotal = transaction.subTotal ?? 0;
 
-    if (receiptType == 'NR') {
-      await restoreStock(
-        transactionId: transaction.id,
-        refundAmount: refundAmount,
-        originalTotal: originalTotal,
-      );
-    }
+    final restored = receiptType == 'NR'
+        ? await restoreStock(
+            transactionId: transaction.id,
+            refundAmount: refundAmount,
+            originalTotal: originalTotal,
+          )
+        : const <RestoredStock>[];
 
-    final filterType = _filterTypeFromReceiptType(receiptType);
+    final filterType = filterTypeForReceiptType(receiptType);
+    final notPrinted = await _keepStockOnlyIfRefunded(
+      restored,
+      () => _signReceipt(transaction, filterType),
+    );
     if (filterType == FilterType.CR ||
         filterType == FilterType.NR ||
         filterType == FilterType.TR) {
-      await TaxController(
-        object: transaction,
-      ).handleReceipt(filterType: filterType);
+      // Recorded even when the receipt did not print (see _executeVatRefund).
       await persistRefundMetadata(
         transaction: transaction,
         refundAmount: refundAmount,
         reason: ProxyService.box.readString(key: 'getRefundReason') ?? '05',
         method: transaction.paymentType ?? 'cash',
       );
-    } else {
-      await TaxController(
-        object: transaction,
-      ).handleReceipt(filterType: filterType);
     }
+    return notPrinted;
   }
 
-  Future<void> handleReceiptCopy({
+  /// Signs and prints a receipt copy. Returns what RRA signed when the copy
+  /// did not print (the cashier prints it again, never signs another), else
+  /// null.
+  Future<ReceiptSignedNotPrintedException?> handleReceiptCopy({
     required ITransaction transaction,
     required FilterType filterType,
-  }) async {
-    await TaxController(
-      object: transaction,
-    ).handleReceipt(filterType: filterType);
+  }) => _signReceipt(transaction, filterType);
+}
+
+/// The [FilterType] that signs or prints a [receiptType] receipt.
+FilterType filterTypeForReceiptType(String receiptType) {
+  switch (receiptType.trim().toUpperCase()) {
+    case 'CS':
+      return FilterType.CS;
+    case 'CR':
+      return FilterType.CR;
+    case 'TR':
+      return FilterType.TR;
+    default:
+      return FilterType.NR;
   }
 }

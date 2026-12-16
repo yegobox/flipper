@@ -16,7 +16,10 @@ import 'package:flipper_services/setting_service.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/payment_methods.dart';
 import 'package:flipper_services/proxy.dart';
+import 'package:flipper_dashboard/widgets/receipt_signed_not_printed_dialog.dart';
 import 'package:flipper_dashboard/widgets/transaction_detail_svgs.dart';
+import 'package:flipper_dashboard/widgets/sale_line_items.dart';
+import 'package:flipper_models/helpers/receipt_signed_not_printed.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -194,6 +197,12 @@ class _RefundState extends ConsumerState<Refund> {
                 fallbackMethod: tx?.paymentType,
                 fallbackAmount: tx?.cashReceived ?? tx?.subTotal,
               ),
+              const SizedBox(height: 20),
+              SaleLineItems(
+                transactionId: widget.transactionId,
+                fallbackTransactionId: saleLinesFallbackId(tx),
+                currency: _currency,
+              ),
               const SizedBox(height: 24),
               RefundReasonForm(enabled: !_refundUnavailable),
               const SizedBox(height: 20),
@@ -228,7 +237,7 @@ class _RefundState extends ConsumerState<Refund> {
   }
 
   Future<void> _onRefundTap(BuildContext context) async {
-    if (_refundUnavailable) return;
+    if (_refundUnavailable || isRefundProcessing) return;
 
     setState(() => isRefundProcessing = true);
     try {
@@ -243,8 +252,9 @@ class _RefundState extends ConsumerState<Refund> {
         if (!ok) return;
       }
 
+      final ReceiptSignedNotPrintedException? notPrinted;
       if (tx.receiptType == 'TS') {
-        await _refundService.executeLegacyFullRefund(
+        notPrinted = await _refundService.executeLegacyFullRefund(
           transaction: tx,
           refundAmount: widget.refundAmount,
           receiptType: 'TR',
@@ -253,13 +263,13 @@ class _RefundState extends ConsumerState<Refund> {
         toast(FlipperL10n.current.refundProformaNotRefundable);
         return;
       } else if (tx.receiptType == 'NS') {
-        await _refundService.executeLegacyFullRefund(
+        notPrinted = await _refundService.executeLegacyFullRefund(
           transaction: tx,
           refundAmount: widget.refundAmount,
           receiptType: 'NR',
         );
       } else if (tx.receiptType == 'CS') {
-        await _refundService.executeLegacyFullRefund(
+        notPrinted = await _refundService.executeLegacyFullRefund(
           transaction: tx,
           refundAmount: widget.refundAmount,
           receiptType: 'CR',
@@ -270,6 +280,7 @@ class _RefundState extends ConsumerState<Refund> {
       }
 
       if (mounted) setState(() => _refundBlocked = true);
+      if (notPrinted != null) await _offerPrintAgain(context, tx, notPrinted);
     } catch (e, s) {
       toast(e.toString());
       talker.error(s);
@@ -279,37 +290,62 @@ class _RefundState extends ConsumerState<Refund> {
   }
 
   Future<void> _onPrintCopyTap(BuildContext context) async {
+    // Every copy is a new receipt signed at RRA: one tap, one copy. The button
+    // is busy from the first tap, before the purchase code lookup, which used
+    // to leave a window where a second tap signed a second copy.
+    if (isPrintingCopy) return;
     final tx = _transaction!;
     if (tx.receiptType == 'TS') {
       toast(context.flipperL10n.refundNoCopyToPrint);
       return;
     }
 
-    if (await _refundService.needsPurchaseCodeFor(tx)) {
-      if (!context.mounted) return;
-      final ok = await TransactionRefundService.showPurchaseCodeDialog(context);
-      if (!ok) return;
-    }
-
     setState(() => isPrintingCopy = true);
     try {
+      if (await _refundService.needsPurchaseCodeFor(tx)) {
+        if (!context.mounted) return;
+        final ok = await TransactionRefundService.showPurchaseCodeDialog(
+          context,
+        );
+        if (!ok) return;
+      }
+
+      final ReceiptSignedNotPrintedException? notPrinted;
       if (tx.receiptType == 'PS') {
-        await _refundService.handleReceiptCopy(
+        notPrinted = await _refundService.handleReceiptCopy(
           transaction: tx,
           filterType: isTransactionRefunded(tx) ? FilterType.PR : FilterType.CP,
         );
       } else {
-        await _refundService.handleReceiptCopy(
+        notPrinted = await _refundService.handleReceiptCopy(
           transaction: tx,
           filterType: isTransactionRefunded(tx) ? FilterType.CR : FilterType.CS,
         );
       }
+      if (notPrinted != null) await _offerPrintAgain(context, tx, notPrinted);
     } catch (e, s) {
       toast(e.toString());
       talker.error(s);
     } finally {
       if (mounted) setState(() => isPrintingCopy = false);
     }
+  }
+
+  /// RRA signed [signed] but it did not print: offer Print again, which
+  /// prints that receipt and never signs another.
+  Future<void> _offerPrintAgain(
+    BuildContext context,
+    ITransaction tx,
+    ReceiptSignedNotPrintedException signed,
+  ) async {
+    if (!context.mounted) {
+      toast(FlipperL10n.current.receiptSignedNotPrinted);
+      return;
+    }
+    await showReceiptSignedNotPrintedDialog(
+      context,
+      printAgain: () => _refundService.printSignedReceiptAgain(tx, signed),
+    );
   }
 }
 
