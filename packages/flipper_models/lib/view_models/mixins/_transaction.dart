@@ -1261,8 +1261,10 @@ mixin TransactionMixinOld {
         customerName: finalCustomerName,
         // A failed customer lookup must not wipe the TIN Pay already put on
         // the sale: the receipt prints transaction.customerTin.
-        customerTin:
-            nonEmpty(customer?.custTin) ?? nonEmpty(transaction.customerTin),
+        customerTin: keepSaleCustomerTin(
+          passedTin: customer?.custTin,
+          saleTin: transaction.customerTin,
+        ),
         cashReceived: amount,
         transaction: transaction,
         categoryId: transaction.categoryId,

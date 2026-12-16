@@ -381,3 +381,15 @@ String? _nonEmptyCustomerField(String? value) {
         _nonEmptyCustomerField(transactionSalePhone),
   );
 }
+
+/// The buyer TIN a sale carries after payment is collected.
+///
+/// A TIN passed in wins. With none (a customer lookup that came back empty),
+/// the sale keeps the TIN it already has: the fiscal receipt prints the sale's
+/// own TIN, so a failed lookup must never wipe it.
+String? keepSaleCustomerTin({String? passedTin, String? saleTin}) {
+  final passed = passedTin?.trim() ?? '';
+  if (passed.isNotEmpty) return passed;
+  final current = saleTin?.trim() ?? '';
+  return current.isEmpty ? null : current;
+}
