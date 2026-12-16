@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/helpers/desktop_pdf_open.dart';
 import 'package:flipper_models/helpers/receipts_directory.dart';
 import 'package:flutter/foundation.dart';
@@ -75,16 +76,39 @@ void main() {
       expect(tempFiles(), ['bill.pdf']);
     });
 
+    test('a failed open is logged without the customer in the path', () async {
+      final bytes = _pdf();
+      final saved = File(
+        p.join(root.path, 'Jean_Bosco-20261216_101500_3f2a9c1e.pdf'),
+      )..writeAsBytesSync(bytes);
+      rememberSavedReceipt(bytes, Future.value(saved.path));
+
+      final path = await openReceiptPdf(
+        bytes: bytes,
+        filename: 'Jean_Bosco-20261216_101500.pdf',
+        temporaryDirectory: () async => temp,
+        openFile: (path) async =>
+            throw FileSystemException('Cannot open', path),
+      );
+
+      expect(path, isNull);
+      final logged = talker.history.last.message ?? '';
+      expect(logged, contains('could not open the Documents copy'));
+      expect(logged, isNot(contains('Jean_Bosco')));
+    });
+
     test('a viewer that fails is logged, never thrown', () async {
       final path = await openReceiptPdf(
         bytes: _pdf(),
         filename: 'x.pdf',
         elapsed: Stopwatch()..start(),
         temporaryDirectory: () async => temp,
-        openFile: (_) async => throw StateError('no viewer'),
+        openFile: (_) async =>
+            throw StateError('no viewer for /tmp/Temp/x.pdf'),
       );
 
       expect(path, isNull);
+      expect(talker.history.last.message, isNot(contains('x.pdf')));
     });
   });
 

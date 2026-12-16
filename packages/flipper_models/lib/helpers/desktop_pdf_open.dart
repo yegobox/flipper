@@ -7,6 +7,7 @@ import 'package:flipper_services/shell_open/shell_open.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:universal_platform/universal_platform.dart';
 
@@ -77,8 +78,9 @@ Future<String?> openReceiptPdf({
 }) async {
   final clock = elapsed ?? (Stopwatch()..start());
   var from = 'Documents';
+  String? path;
   try {
-    var path = await savedReceiptPath(bytes);
+    path = await savedReceiptPath(bytes);
     if (path == null) {
       from = 'Temp';
       final safeName = filename.toLowerCase().endsWith('.pdf')
@@ -95,9 +97,13 @@ Future<String?> openReceiptPdf({
     );
     return path;
   } catch (e) {
+    final reason = receiptErrorForLog(
+      e,
+      names: [path, if (path != null) p.basename(path), filename],
+    );
     talker.warning(
       '[receipt_presentation] Save as PDF: could not open the $from copy '
-      '(${clock.elapsedMilliseconds} ms after the picker): $e',
+      '(${clock.elapsedMilliseconds} ms after the picker): $reason',
     );
     return null;
   }

@@ -86,6 +86,52 @@ void main() {
     });
   });
 
+  group('receiptErrorForLog', () {
+    const path =
+        '/docs/Flipper/Receipts/Jean_Bosco-20261216_101500_3f2a9c1e.pdf';
+
+    test('a file error keeps its message and OS error, not the path', () {
+      final text = receiptErrorForLog(
+        const FileSystemException(
+          'Cannot open file',
+          path,
+          OSError('Access is denied.', 5),
+        ),
+      );
+
+      expect(text, contains('Cannot open file'));
+      expect(text, contains('Access is denied.'));
+      expect(text, isNot(contains('Jean_Bosco')));
+    });
+
+    test('a file error without an OS error', () {
+      expect(
+        receiptErrorForLog(const FileSystemException('Gone', path)),
+        'FileSystemException: Gone',
+      );
+    });
+
+    test('a process error keeps its message and code, not the arguments', () {
+      final text = receiptErrorForLog(
+        ProcessException('open', ['-a', 'Adobe Acrobat', path], 'failed', 2),
+      );
+
+      expect(text, 'ProcessException: failed (code 2)');
+    });
+
+    test('any other error has every given name replaced', () {
+      final text = receiptErrorForLog(
+        Exception('upload failed for https://r2/invoices-b1/Jean_Bosco.pdf'),
+        names: [null, '', 'Jean_Bosco.pdf'],
+      );
+
+      expect(
+        text,
+        'Exception: upload failed for https://r2/invoices-b1/<receipt>',
+      );
+    });
+  });
+
   group('moveLegacyReceiptsIn', () {
     late Directory docs;
     late String receipts;
