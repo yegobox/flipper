@@ -160,12 +160,10 @@ class ReceiptSyncService {
 
   Future<bool> _uploadEntry(PendingReceiptUpload entry) async {
     try {
-      var file = File(entry.localPath);
       // Old receipts are moved from Documents into Documents/Flipper/Receipts
       // (moveLegacyReceiptsOnce); a queued one may have moved since.
-      final moved = movedReceiptPath(entry.localPath);
-      if (!await file.exists() && moved != null) file = File(moved);
-      if (!await file.exists()) {
+      final file = await findQueuedReceipt(entry.localPath);
+      if (file == null) {
         talker.warning(
           'ReceiptSyncService: Local file missing for ${entry.transactionId}: '
           '${entry.localPath}',
