@@ -10,9 +10,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// copied onto it: copies (CS, CR) and refunds (NR, TR).
 const receiptCopyRowTypes = ['CS', 'CR', 'NR', 'TR'];
 
-/// Copies, which are saved at their sale's own amount.
-const _copyRowTypes = {'CS', 'CR'};
-
 /// PostHog flag that lets [repairDoubledReceiptCopies] write. Without it
 /// the sweep only counts and reports, so the scale is known first.
 const repairDoubledReceiptCopiesFlag = 'repair-doubled-receipt-copies';
@@ -28,30 +25,41 @@ const repairDoubledReceiptCopiesFlag = 'repair-doubled-receipt-copies';
 /// A row already repaired (on this till or another) carries neither and is left
 /// alone, so the repair can run again and again on every till.
 ///
-/// A copy ([isCopy]) that already reads its sale's total is correct, even when
-/// only some of its lines have synced so far and they happen to add up to half
-/// of it.
+/// Nothing is repaired without its sale ([originalSubTotal]):
+/// - A correct copy or refund reads exactly its sale's total. Copies and full
+///   refunds copy every line, and EBM partial refunds are refused. Such a row
+///   is left alone, even when only some of its lines have synced so far and
+///   they happen to add up to half of it.
+/// - Without the sale on this till, a correct row with half its lines synced
+///   looks the same as a doubled one, so it is left alone too (the sweep
+///   counts it as unverified). A doubled row whose sale is here always
+///   matches: its sale's total plus its lines.
 double? fixedReceiptCopySubTotal({
   required double subTotal,
   required double linesTotal,
-  double? originalSubTotal,
-  bool isCopy = false,
+  required double? originalSubTotal,
 }) {
   if (linesTotal <= 0 || subTotal <= 0) return null;
-  const tolerance = 1.0;
-  final hasOriginal = originalSubTotal != null && originalSubTotal > 0;
-  if (isCopy &&
-      hasOriginal &&
-      (subTotal - originalSubTotal).abs() <= tolerance) {
-    return null;
-  }
+  if (originalSubTotal == null || originalSubTotal <= 0) return null;
+  if ((subTotal - originalSubTotal).abs() <= _tolerance) return null;
   final fixed = subTotal - linesTotal;
-  if ((subTotal - 2 * linesTotal).abs() <= tolerance) return fixed;
-  if (hasOriginal && (fixed - originalSubTotal).abs() <= tolerance) {
-    return fixed;
-  }
+  if ((subTotal - 2 * linesTotal).abs() <= _tolerance) return fixed;
+  if ((fixed - originalSubTotal).abs() <= _tolerance) return fixed;
   return null;
 }
+
+/// A few francs of rounding.
+const _tolerance = 1.0;
+
+/// Whether a row whose sale is not on this till looks doubled (twice its
+/// lines). Such a row is never written; the sweep reports it as unverified.
+bool _looksDoubledWithoutSale({
+  required double subTotal,
+  required double linesTotal,
+}) =>
+    linesTotal > 0 &&
+    subTotal > 0 &&
+    (subTotal - 2 * linesTotal).abs() <= _tolerance;
 
 /// One copy or refund row as the repair reads it.
 typedef ReceiptCopyRow = ({
@@ -95,6 +103,7 @@ typedef ReceiptCopyRepairResult = ({
   int doubled,
   int fixed,
   int unsettled,
+  int unverified,
 });
 
 /// How long candidates must stay unchanged before they are written: long
@@ -117,6 +126,8 @@ Future<void> _yieldToUi() =>
 /// - Before writing, waits for [settle] and reads the candidates again. A row whose
 ///   subTotal or lines changed meanwhile (still syncing) is left for the next
 ///   run and counted as `unsettled`.
+/// - A row whose sale is not readable on this till is never written: it is
+///   counted as `unverified` when it looks doubled.
 /// - Without [write] it only counts.
 Future<ReceiptCopyRepairResult> runReceiptCopyRepair(
   ReceiptCopyRepairStore store, {
@@ -127,6 +138,7 @@ Future<ReceiptCopyRepairResult> runReceiptCopyRepair(
   Future<void> Function() yieldToUi = _yieldToUi,
 }) async {
   var rows = 0;
+  var unverified = 0;
   final candidates =
       <
         ({
@@ -162,9 +174,17 @@ Future<ReceiptCopyRepairResult> runReceiptCopyRepair(
           subTotal: r.subTotal.toDouble(),
           linesTotal: linesTotal,
           originalSubTotal: originalSubTotal,
-          isCopy: _copyRowTypes.contains(r.receiptType),
         );
-        if (target == null) continue;
+        if (target == null) {
+          if (originalSubTotal == null &&
+              _looksDoubledWithoutSale(
+                subTotal: r.subTotal.toDouble(),
+                linesTotal: linesTotal,
+              )) {
+            unverified++;
+          }
+          continue;
+        }
         candidates.add((
           row: r,
           linesTotal: linesTotal,
@@ -228,6 +248,7 @@ Future<ReceiptCopyRepairResult> runReceiptCopyRepair(
     doubled: candidates.length,
     fixed: fixed,
     unsettled: unsettled,
+    unverified: unverified,
   );
 }
 
@@ -280,13 +301,15 @@ Future<void> repairDoubledReceiptCopies() async {
     talker.info(
       'repairDoubledReceiptCopies: ${result.rows} copy/refund rows, '
       '${result.doubled} doubled, ${result.fixed} fixed, '
-      '${result.unsettled} still syncing (write=$write) '
+      '${result.unsettled} still syncing, '
+      '${result.unverified} without their sale (write=$write) '
       'in ${watch.elapsedMilliseconds}ms',
     );
     // Reports again only when the counts change.
     final reportedKey = '${keyPrefix}_reported';
     final reported =
-        '${write ? 'write' : 'dry_run'}:${result.doubled}:${result.fixed}';
+        '${write ? 'write' : 'dry_run'}:${result.doubled}:${result.fixed}:'
+        '${result.unverified}';
     if (prefs.getString(reportedKey) == reported) return;
     await prefs.setString(reportedKey, reported);
     unawaited(
@@ -299,6 +322,7 @@ Future<void> repairDoubledReceiptCopies() async {
               'doubled': result.doubled,
               'fixed': result.fixed,
               'unsettled': result.unsettled,
+              'unverified': result.unverified,
               'ms': watch.elapsedMilliseconds,
             },
           )
