@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -9,7 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_models/brick/models/transaction.model.dart';
 
-/// Resolved receipt PDF bytes from local disk or S3 (no new RRA request).
+/// Resolved receipt PDF bytes from local disk or R2 (no new RRA request).
 class StoredReceipt {
   const StoredReceipt({required this.bytes, this.localPath});
 
@@ -17,9 +18,42 @@ class StoredReceipt {
   final String? localPath;
 }
 
+/// Fetches one stored receipt PDF from remote storage into [dest].
+typedef StoredReceiptDownload = Future<void> Function({
+  required String branchId,
+  required String name,
+  required File dest,
+});
+
 /// Loads a receipt PDF already generated at sale time.
 class StoredReceiptLoader {
+  StoredReceiptLoader({
+    StoredReceiptDownload? download,
+    Future<Directory> Function()? tempDir,
+    this.remoteBudget = const Duration(seconds: 6),
+  }) : _download = download ?? _downloadWithR2,
+       _tempDir = tempDir ?? getTemporaryDirectory;
+
   static const _pendingUploadsKey = 'pending_receipt_uploads';
+
+  /// How long Print / View waits for the signed PDF from R2 before it builds
+  /// a copy on the device instead. R2's own limits (8s presign, 30s stall)
+  /// suit background sync, not a person holding the Print button: receipts
+  /// from before the R2 move (#1061) are not in R2 at all.
+  final Duration remoteBudget;
+  final StoredReceiptDownload _download;
+  final Future<Directory> Function() _tempDir;
+
+  static Future<void> _downloadWithR2({
+    required String branchId,
+    required String name,
+    required File dest,
+  }) => R2StorageService().downloadToFile(
+    kind: 'invoices',
+    branchId: branchId,
+    name: name,
+    dest: dest,
+  );
 
   Future<StoredReceipt?> load(ITransaction transaction) async {
     final receiptFileName = transaction.receiptFileName?.trim();
@@ -118,17 +152,17 @@ class StoredReceiptLoader {
     required String receiptFileName,
   }) async {
     try {
-      final tempDir = await getTemporaryDirectory();
+      final tempDir = await _tempDir();
       final localPath = '${tempDir.path}/$receiptFileName';
 
-      // Offline or missing: R2StorageService throws quickly and we return
-      // null, so the caller falls back to "receipt not available offline".
-      await R2StorageService().downloadToFile(
-        kind: 'invoices',
+      // Offline, missing or slow: return null within [remoteBudget], so the
+      // caller builds a copy on the device instead of leaving "Preparing…" up.
+      // A download still running past the budget only lands in the temp dir.
+      await _download(
         branchId: branchId,
         name: receiptFileName,
         dest: File(localPath),
-      );
+      ).timeout(remoteBudget);
 
       final file = File(localPath);
       if (!await file.exists()) return null;
