@@ -745,9 +745,12 @@ mixin TransactionMixinOld {
 
       if (saveAsPdf) {
         if (!kIsWeb && UniversalPlatform.isDesktop) {
+          // Opens the copy already saved in Documents, after an "Opening
+          // receipt…" snackbar. Returns at once; nothing waits for the viewer.
           await openPdfBytesOnDesktop(
             bytes: bytes,
             filename: resolvedPdfFilename,
+            context: context,
           );
         } else {
           await Printing.sharePdf(bytes: bytes, filename: resolvedPdfFilename);

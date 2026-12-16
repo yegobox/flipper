@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flipper_models/helpers/receipts_directory.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +24,66 @@ void main() {
 
     expect(dir.path, receiptsPathIn(docs.path));
     expect(dir.existsSync(), isTrue);
+  });
+
+  group('savedReceiptPath', () {
+    late Directory dir;
+
+    setUp(() => dir = Directory.systemTemp.createTempSync('saved_receipt_'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    Uint8List pdf() => Uint8List.fromList('%PDF'.codeUnits);
+
+    test('is the file the PDF was saved to', () async {
+      final bytes = pdf();
+      final file = File(p.join(dir.path, 'a.pdf'))..writeAsBytesSync(bytes);
+      rememberSavedReceipt(bytes, Future.value(file.path));
+
+      expect(await savedReceiptPath(bytes), file.path);
+    });
+
+    test('waits for a save that is still writing', () async {
+      final bytes = pdf();
+      final file = File(p.join(dir.path, 'b.pdf'))..writeAsBytesSync(bytes);
+      final writing = Completer<String?>();
+      rememberSavedReceipt(bytes, writing.future);
+
+      final lookup = savedReceiptPath(bytes);
+      writing.complete(file.path);
+
+      expect(await lookup, file.path);
+    });
+
+    test('is null for the same bytes in another list', () async {
+      final file = File(p.join(dir.path, 'c.pdf'))..writeAsBytesSync(pdf());
+      rememberSavedReceipt(pdf(), Future.value(file.path));
+
+      expect(await savedReceiptPath(pdf()), isNull);
+    });
+
+    test('is null when the save failed', () async {
+      final bytes = pdf();
+      rememberSavedReceipt(bytes, Future.value(null));
+
+      expect(await savedReceiptPath(bytes), isNull);
+    });
+
+    test('is null when the saved file is gone', () async {
+      final bytes = pdf();
+      rememberSavedReceipt(bytes, Future.value(p.join(dir.path, 'gone.pdf')));
+
+      expect(await savedReceiptPath(bytes), isNull);
+    });
+
+    test('is null when the save takes longer than the wait', () async {
+      final bytes = pdf();
+      rememberSavedReceipt(bytes, Completer<String?>().future);
+
+      expect(
+        await savedReceiptPath(bytes, wait: const Duration(milliseconds: 10)),
+        isNull,
+      );
+    });
   });
 
   group('moveLegacyReceiptsIn', () {
