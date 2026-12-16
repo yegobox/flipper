@@ -2786,7 +2786,10 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get receiptSignedNotPrinted =>
-      'Imesainiwa na RRA, lakini haijachapishwa. Ichapishe tena kutoka Ripoti za Miamala; usitengeneze nyingine.';
+      'Imesainiwa na RRA, lakini haijachapishwa. Gusa Chapisha tena ili uichapishe; usitengeneze nyingine.';
+
+  @override
+  String get receiptPrintAgain => 'Chapisha tena';
 
   @override
   String get refundTransactionTitle => 'Muamala';

@@ -1,5 +1,4 @@
 import 'package:flipper_localize/flipper_localize.dart';
-
 import 'dart:async';
 
 import 'package:flipper_dashboard/RefundReasonForm.dart';
@@ -17,7 +16,9 @@ import 'package:flipper_services/setting_service.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/payment_methods.dart';
 import 'package:flipper_services/proxy.dart';
+import 'package:flipper_dashboard/widgets/receipt_signed_not_printed_dialog.dart';
 import 'package:flipper_dashboard/widgets/transaction_detail_svgs.dart';
+import 'package:flipper_models/helpers/receipt_signed_not_printed.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -244,9 +245,9 @@ class _RefundState extends ConsumerState<Refund> {
         if (!ok) return;
       }
 
-      final bool printed;
+      final ReceiptSignedNotPrintedException? notPrinted;
       if (tx.receiptType == 'TS') {
-        printed = await _refundService.executeLegacyFullRefund(
+        notPrinted = await _refundService.executeLegacyFullRefund(
           transaction: tx,
           refundAmount: widget.refundAmount,
           receiptType: 'TR',
@@ -255,13 +256,13 @@ class _RefundState extends ConsumerState<Refund> {
         toast(FlipperL10n.current.refundProformaNotRefundable);
         return;
       } else if (tx.receiptType == 'NS') {
-        printed = await _refundService.executeLegacyFullRefund(
+        notPrinted = await _refundService.executeLegacyFullRefund(
           transaction: tx,
           refundAmount: widget.refundAmount,
           receiptType: 'NR',
         );
       } else if (tx.receiptType == 'CS') {
-        printed = await _refundService.executeLegacyFullRefund(
+        notPrinted = await _refundService.executeLegacyFullRefund(
           transaction: tx,
           refundAmount: widget.refundAmount,
           receiptType: 'CR',
@@ -271,8 +272,8 @@ class _RefundState extends ConsumerState<Refund> {
         return;
       }
 
-      if (!printed) toast(FlipperL10n.current.receiptSignedNotPrinted);
       if (mounted) setState(() => _refundBlocked = true);
+      if (notPrinted != null) await _offerPrintAgain(context, tx, notPrinted);
     } catch (e, s) {
       toast(e.toString());
       talker.error(s);
@@ -302,25 +303,42 @@ class _RefundState extends ConsumerState<Refund> {
         if (!ok) return;
       }
 
-      final bool printed;
+      final ReceiptSignedNotPrintedException? notPrinted;
       if (tx.receiptType == 'PS') {
-        printed = await _refundService.handleReceiptCopy(
+        notPrinted = await _refundService.handleReceiptCopy(
           transaction: tx,
           filterType: isTransactionRefunded(tx) ? FilterType.PR : FilterType.CP,
         );
       } else {
-        printed = await _refundService.handleReceiptCopy(
+        notPrinted = await _refundService.handleReceiptCopy(
           transaction: tx,
           filterType: isTransactionRefunded(tx) ? FilterType.CR : FilterType.CS,
         );
       }
-      if (!printed) toast(FlipperL10n.current.receiptSignedNotPrinted);
+      if (notPrinted != null) await _offerPrintAgain(context, tx, notPrinted);
     } catch (e, s) {
       toast(e.toString());
       talker.error(s);
     } finally {
       if (mounted) setState(() => isPrintingCopy = false);
     }
+  }
+
+  /// RRA signed [signed] but it did not print: offer Print again, which
+  /// prints that receipt and never signs another.
+  Future<void> _offerPrintAgain(
+    BuildContext context,
+    ITransaction tx,
+    ReceiptSignedNotPrintedException signed,
+  ) async {
+    if (!context.mounted) {
+      toast(FlipperL10n.current.receiptSignedNotPrinted);
+      return;
+    }
+    await showReceiptSignedNotPrintedDialog(
+      context,
+      printAgain: () => _refundService.printSignedReceiptAgain(tx, signed),
+    );
   }
 }
 
@@ -626,8 +644,9 @@ class _PaymentBreakdownState extends State<_PaymentBreakdown> {
     try {
       // Capella explicitly: the default strategy is empty off-web in report
       // contexts, which would silently render an empty breakdown.
-      final records = await ProxyService.getStrategy(Strategy.capella)
-          .getPaymentType(transactionId: widget.transactionId);
+      final records = await ProxyService.getStrategy(
+        Strategy.capella,
+      ).getPaymentType(transactionId: widget.transactionId);
       return List<TransactionPaymentRecord>.from(records);
     } catch (_) {
       return const <TransactionPaymentRecord>[];

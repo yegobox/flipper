@@ -1,3 +1,4 @@
+import 'package:flipper_models/helperModels/RwApiResponse.dart';
 import 'package:flipper_models/helpers/receipt_signed_not_printed.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,6 +21,7 @@ void main() {
     final e = ReceiptSignedNotPrintedException(
       receiptType: 'CS',
       cause: Exception('PathNotFoundException'),
+      response: RwApiResponse(resultCd: '000', resultMsg: 'ok'),
     );
     expect(e.toString(), contains('CS'));
     expect(e.toString(), contains('PathNotFoundException'));
