@@ -54,9 +54,8 @@ Future<Customer?> resolveCustomerForReceipt({
   if (hasName && !needsTinFromCustomer) return null;
 
   try {
-    final resolved = await ProxyService.getStrategy(
-      Strategy.capella,
-    ).customerById(customerId);
+    final resolved = await ProxyService.getStrategy(Strategy.capella)
+        .customerById(customerId);
     talker.info('Resolved customer from id: ${resolved?.id}');
     return resolved;
   } catch (e) {
@@ -605,17 +604,14 @@ class TaxController<OBJ> {
     bool deferPresentation = false,
     Receipt? presentationReceipt,
   }) async {
-    Business? business = await ProxyService.getStrategy(
-      Strategy.capella,
-    ).getBusiness(businessId: ProxyService.box.getBusinessId()!);
-    final ebm = await ProxyService.getStrategy(
-      Strategy.capella,
-    ).ebm(branchId: ProxyService.box.getBranchId()!);
+    Business? business = await ProxyService.getStrategy(Strategy.capella)
+        .getBusiness(businessId: ProxyService.box.getBusinessId()!);
+    final ebm = await ProxyService.getStrategy(Strategy.capella)
+        .ebm(branchId: ProxyService.box.getBranchId()!);
     final receipt =
         presentationReceipt ??
-        await ProxyService.getStrategy(
-          Strategy.capella,
-        ).getReceipt(transactionId: transaction.id);
+        await ProxyService.getStrategy(Strategy.capella)
+            .getReceipt(transactionId: transaction.id);
     if (receipt == null) {
       throw Exception(
         'Receipt not found for transaction ${transaction.id}. '
@@ -651,26 +647,20 @@ class TaxController<OBJ> {
       }
     }
 
-    final taxConfigTaxB = await ProxyService.getStrategy(
-      Strategy.capella,
-    ).getByTaxType(taxtype: "B");
-    final taxConfigTaxA = await ProxyService.getStrategy(
-      Strategy.capella,
-    ).getByTaxType(taxtype: "A");
-    final taxConfigTaxC = await ProxyService.getStrategy(
-      Strategy.capella,
-    ).getByTaxType(taxtype: "C");
-    final taxConfigTaxD = await ProxyService.getStrategy(
-      Strategy.capella,
-    ).getByTaxType(taxtype: "D");
-    final taxConfigTaxTT = await ProxyService.getStrategy(
-      Strategy.capella,
-    ).getByTaxType(taxtype: "TT");
+    final taxConfigTaxB = await ProxyService.getStrategy(Strategy.capella)
+        .getByTaxType(taxtype: "B");
+    final taxConfigTaxA = await ProxyService.getStrategy(Strategy.capella)
+        .getByTaxType(taxtype: "A");
+    final taxConfigTaxC = await ProxyService.getStrategy(Strategy.capella)
+        .getByTaxType(taxtype: "C");
+    final taxConfigTaxD = await ProxyService.getStrategy(Strategy.capella)
+        .getByTaxType(taxtype: "D");
+    final taxConfigTaxTT = await ProxyService.getStrategy(Strategy.capella)
+        .getByTaxType(taxtype: "TT");
 
     Uint8List? bytes;
-    final paymentTypes = await ProxyService.getStrategy(
-      Strategy.capella,
-    ).getPaymentType(transactionId: transaction.id);
+    final paymentTypes = await ProxyService.getStrategy(Strategy.capella)
+        .getPaymentType(transactionId: transaction.id);
 
     var customerNameForPrint =
         transaction.customerName ?? ProxyService.box.customerName() ?? '';
@@ -819,14 +809,12 @@ class TaxController<OBJ> {
     final businessId = ProxyService.box.getBusinessId();
     if (businessId == null) return null;
 
-    final business = await ProxyService.getStrategy(
-      Strategy.capella,
-    ).getBusiness(businessId: businessId);
+    final business = await ProxyService.getStrategy(Strategy.capella)
+        .getBusiness(businessId: businessId);
     if (business == null) return null;
 
-    final paymentTypes = await ProxyService.getStrategy(
-      Strategy.capella,
-    ).getPaymentType(transactionId: transaction.id);
+    final paymentTypes = await ProxyService.getStrategy(Strategy.capella)
+        .getPaymentType(transactionId: transaction.id);
 
     var customerNameForPrint =
         transaction.customerName ?? ProxyService.box.customerName() ?? '';
@@ -933,9 +921,8 @@ class TaxController<OBJ> {
     );
 
     transaction.receiptPrinted = true;
-    await ProxyService.getStrategy(
-      Strategy.capella,
-    ).updateTransaction(transactionId: transaction.id, receiptPrinted: true);
+    await ProxyService.getStrategy(Strategy.capella)
+        .updateTransaction(transactionId: transaction.id, receiptPrinted: true);
     return bytes;
   }
 
@@ -1042,9 +1029,8 @@ class TaxController<OBJ> {
       // increment the counter before we pass it in
       // this is because if we don't then the EBM counter will give us the
 
-      Ebm? ebm = await ProxyService.getStrategy(
-        Strategy.capella,
-      ).ebm(branchId: ProxyService.box.getBranchId()!);
+      Ebm? ebm = await ProxyService.getStrategy(Strategy.capella)
+          .ebm(branchId: ProxyService.box.getBranchId()!);
       DateTime now = DateTime.now();
 
       String? serverUrl =
@@ -1167,44 +1153,55 @@ class TaxController<OBJ> {
             sarTyCd: transaction.sarTyCd,
             taxAmount: transaction.taxAmount,
           );
-          await ProxyService.getStrategy(
-            Strategy.capella,
-          ).addTransaction(transaction: newTransaction);
-          //query item and re-assign
-          final List<TransactionItem> items =
-              await ProxyService.getStrategy(Strategy.capella).transactionItems(
-                branchId: (await ProxyService.getStrategy(
+          // Lines first, then the row: adding a line to a row that already
+          // exists also adds its amount to the row's subTotal, which is the
+          // sale's full total here, so every copy and refund was saved at
+          // twice the sale (the exchange return writes lines first too).
+          // The row is written even if a line fails: RRA has already signed
+          // this receipt.
+          try {
+            //query item and re-assign
+            final List<TransactionItem> items =
+                await ProxyService.getStrategy(
                   Strategy.capella,
-                ).activeBranch(branchId: ProxyService.box.getBranchId()!)).id,
-                transactionId: transaction.id,
+                ).transactionItems(
+                  branchId: (await ProxyService.getStrategy(
+                    Strategy.capella,
+                  ).activeBranch(branchId: ProxyService.box.getBranchId()!)).id,
+                  transactionId: transaction.id,
+                );
+            // copy TransactionItem
+            for (TransactionItem item in items) {
+              final copy = item.copyWith(
+                id: const Uuid().v4(),
+                name: item.name,
+                transactionId: newTransaction.id, // Update transactionId
+                variantId: item.variantId,
               );
-          // copy TransactionItem
-          for (TransactionItem item in items) {
-            final copy = item.copyWith(
-              id: const Uuid().v4(),
-              name: item.name,
-              transactionId: newTransaction.id, // Update transactionId
-              variantId: item.variantId,
-            );
-            // get variant
-            Variant? variant = await ProxyService.getStrategy(
-              Strategy.capella,
-            ).getVariant(id: item.variantId);
+              // get variant
+              Variant? variant = await ProxyService.getStrategy(
+                Strategy.capella,
+              ).getVariant(id: item.variantId);
 
-            await ProxyService.getStrategy(Strategy.capella).addTransactionItem(
-              transaction: newTransaction,
-              item: copy,
-              ignoreForReport: true,
-              variation: variant,
-              partOfComposite: item.partOfComposite ?? false,
-              lastTouched: item.lastTouched ?? DateTime.now().toUtc(),
-              discount: item.discount.toDouble(),
-              compositePrice: item.compositePrice?.toDouble() ?? 0.0,
-              quantity: item.qty.toDouble(),
-              currentStock: item.remainingStock?.toDouble() ?? 0,
-              name: item.name,
-              amountTotal: item.totAmt?.toDouble() ?? 0.0,
-            );
+              await ProxyService.getStrategy(Strategy.capella)
+                  .addTransactionItem(
+                    transaction: newTransaction,
+                    item: copy,
+                    ignoreForReport: true,
+                    variation: variant,
+                    partOfComposite: item.partOfComposite ?? false,
+                    lastTouched: item.lastTouched ?? DateTime.now().toUtc(),
+                    discount: item.discount.toDouble(),
+                    compositePrice: item.compositePrice?.toDouble() ?? 0.0,
+                    quantity: item.qty.toDouble(),
+                    currentStock: item.remainingStock?.toDouble() ?? 0,
+                    name: item.name,
+                    amountTotal: item.totAmt?.toDouble() ?? 0.0,
+                  );
+            }
+          } finally {
+            await ProxyService.getStrategy(Strategy.capella)
+                .addTransaction(transaction: newTransaction);
           }
         } else if (receiptType == "NS" ||
             receiptType == "TS" ||
