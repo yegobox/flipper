@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flipper_models/helpers/receipts_directory.dart';
 import 'package:flipper_models/services/r2_storage_service.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:path_provider/path_provider.dart';
@@ -44,19 +45,24 @@ class StoredReceiptLoader {
     );
   }
 
+  /// Looks in `Documents/Flipper/Receipts`, then in the Documents root, where
+  /// builds before that folder saved receipts.
   Future<StoredReceipt?> _loadFromDocuments(String receiptFileName) async {
     if (receiptFileName.isEmpty) return null;
     try {
-      final dir = await getApplicationDocumentsDirectory();
-      final path = '${dir.path}/$receiptFileName';
-      final file = File(path);
-      if (!await file.exists()) return null;
-      final bytes = await file.readAsBytes();
-      if (bytes.isEmpty) return null;
-      return StoredReceipt(bytes: bytes, localPath: path);
+      final docs = await getApplicationDocumentsDirectory();
+      for (final folder in [receiptsPathIn(docs.path), docs.path]) {
+        final path = '$folder${Platform.pathSeparator}$receiptFileName';
+        final file = File(path);
+        if (!await file.exists()) continue;
+        final bytes = await file.readAsBytes();
+        if (bytes.isEmpty) continue;
+        return StoredReceipt(bytes: bytes, localPath: path);
+      }
     } catch (_) {
       return null;
     }
+    return null;
   }
 
   Future<StoredReceipt?> _loadFromPendingQueue({

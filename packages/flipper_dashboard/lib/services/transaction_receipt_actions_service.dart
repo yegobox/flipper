@@ -5,6 +5,7 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/helpers/receipt_pdf_filename.dart';
+import 'package:flipper_models/helpers/receipts_directory.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -42,7 +43,9 @@ class TransactionReceiptActionsService {
   /// Every platform-specific path — the desktop save dialog, the print
   /// dialog, the share-sheet fallbacks — lives here, shared with the hotel
   /// quotation so the two documents behave identically.
-  final PdfPresentationService _presenter = PdfPresentationService();
+  final PdfPresentationService _presenter = PdfPresentationService(
+    saveDirectory: receiptsDirectory,
+  );
 
   Future<void> shareReceipt(
     BuildContext context,
