@@ -7,6 +7,7 @@
 //     flutter test --dart-define=FLUTTER_TEST_ENV=true \
 //     test/core/utils/ditto_singleton_store_test.dart
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ditto_live/ditto_live.dart';
@@ -16,6 +17,8 @@ import 'package:flipper_web/core/utils/database_path.dart';
 import 'package:flipper_web/core/utils/ditto_singleton.dart';
 import 'package:flipper_web/services/ditto_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
@@ -158,6 +161,116 @@ void main() {
       expect(again, isNot(same(ditto)));
     },
   );
+
+  // The JWT login runs for whichever store asked. These drive each of its
+  // outcomes on purpose. They open local stores, which never register Ditto's
+  // expiration handler, and turn local mode off only to let auth run. Keep
+  // them before the cloud test below: that one registers the handler, which
+  // fires a login of its own at a time this file does not control.
+  group('cloud auth', () {
+    late int requests;
+    late Map<String, dynamic> lastBody;
+
+    MockClient apihub(Future<http.Response> Function() reply) =>
+        MockClient((request) {
+          requests++;
+          lastBody = jsonDecode(request.body) as Map<String, dynamic>;
+          return reply();
+        });
+
+    setUp(() => requests = 0);
+
+    test(
+      'the open store asks apihub once, and a refusal is a failed login',
+      skip: needsDitto,
+      () async {
+        final ditto = (await singleton.initialize(
+          appId: _appId,
+          userId: 'u1',
+        ))!;
+        LocalMode.debugSet(false);
+
+        final results = await http.runWithClient(
+          // The second call joins the first instead of asking again.
+          () => Future.wait<Object?>([
+            singleton.debugAuthenticate(ditto, appId: _appId),
+            singleton.ensureAuthenticated(appId: _appId),
+          ]),
+          () => apihub(() async => http.Response('no such user', 401)),
+        );
+
+        expect(results.first, isFalse);
+        expect(requests, 1);
+        expect(lastBody, {'userId': 'u1@flipper.rw', 'appId': _appId});
+      },
+    );
+
+    test(
+      'a store that was replaced is never logged in',
+      skip: needsDitto,
+      () async {
+        final old = (await singleton.initialize(appId: _appId, userId: 'u1'))!;
+        await singleton.dispose();
+        final current = await singleton.initialize(appId: _appId, userId: 'u1');
+        expect(current, isNot(same(old)));
+        LocalMode.debugSet(false);
+
+        final authed = await http.runWithClient(
+          () => singleton.debugAuthenticate(old, appId: _appId),
+          () => apihub(() async => http.Response('{"token":"t"}', 200)),
+        );
+
+        expect(authed, isFalse);
+        expect(requests, 0);
+      },
+    );
+
+    test(
+      'with no user after logout, auth fails without asking apihub',
+      skip: needsDitto,
+      () async {
+        final ditto = (await singleton.initialize(
+          appId: _appId,
+          userId: 'u1',
+        ))!;
+        await singleton.logout();
+        expect(DittoSingleton.persistenceUserId, isNull);
+        LocalMode.debugSet(false);
+
+        final authed = await http.runWithClient(
+          () => singleton.debugAuthenticate(ditto, appId: _appId),
+          () => apihub(() async => http.Response('{"token":"t"}', 200)),
+        );
+
+        expect(authed, isFalse);
+        expect(requests, 0);
+      },
+    );
+
+    test(
+      'a store disposed while its JWT is on the way is never logged in',
+      skip: needsDitto,
+      () async {
+        final ditto = (await singleton.initialize(
+          appId: _appId,
+          userId: 'u1',
+        ))!;
+        LocalMode.debugSet(false);
+        final reply = Completer<http.Response>();
+
+        final authed = http.runWithClient(
+          () => singleton.debugAuthenticate(ditto, appId: _appId),
+          () => apihub(() => reply.future),
+        );
+        await _until(() => requests == 1);
+        // quick: dispose stops waiting for the pending login after 400 ms.
+        await singleton.dispose(quick: true);
+        reply.complete(http.Response('{"token":"t"}', 200));
+
+        expect(await authed, isFalse);
+      },
+    );
+  });
 
   test(
     'an init that fails after the open closes the store it opened',

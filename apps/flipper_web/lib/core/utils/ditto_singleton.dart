@@ -634,6 +634,13 @@ class DittoSingleton {
     }
   }
 
+  /// The JWT login the expiration handler runs for [ditto], which may no
+  /// longer be the open store. Tests drive it here; the handler's own timing
+  /// is Ditto's.
+  @visibleForTesting
+  Future<bool> debugAuthenticate(Ditto ditto, {required String appId}) =>
+      _performAuthentication(ditto, appId);
+
   Future<bool> _performAuthentication(Ditto ditto, String appId) {
     // Local mode: no JWT, no apihub call. Covers every auth entry point.
     if (LocalMode.isOn) return Future.value(false);
