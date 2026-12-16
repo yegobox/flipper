@@ -125,6 +125,34 @@ List<TransactionItem> stripCashMovementPluLines(List<TransactionItem> items) {
   return items.where((i) => !isCashMovementPluLine(i)).toList();
 }
 
+/// The lines of a detailed export: only those of [exportSales] rows that count
+/// as sales ([exportSalesCountedForTotals]), loaded by [loadLines] and, if that
+/// finds none, by [fallback]. Empty when no row counts (a day of only training
+/// sales, say): callers must keep it empty, never fill it with the grid's or
+/// every sale's lines, which include rows that don't count.
+Future<List<TransactionItem>> countedSalesExportLines(
+  List<ITransaction> exportSales, {
+  required Future<List<TransactionItem>> Function(List<ITransaction> counted)
+  loadLines,
+  Future<List<TransactionItem>> Function(List<ITransaction> counted)? fallback,
+}) async {
+  final counted = exportSalesCountedForTotals(exportSales);
+  if (counted.isEmpty) return const [];
+  var lines = exportPluItemsSalesOnly(await loadLines(counted), counted);
+  if (lines.isEmpty && fallback != null) {
+    lines = exportPluItemsSalesOnly(await fallback(counted), counted);
+  }
+  return lines;
+}
+
+/// Thrown by a detailed export with no lines to list
+/// ([countedSalesExportLines] came back empty).
+const noLineItemsToExport = 'no_line_items';
+
+/// Whether an export failed only because it had no lines to list.
+bool isNoLineItemsToExport(Object error) =>
+    error is StateError && error.message == noLineItemsToExport;
+
 /// Detailed PLU lines belonging to sale transactions only, ordered like the
 /// POS cart and detailed report grid: sales follow [exportSales] order (newest
 /// receipt first), lines within each sale use [sortTransactionItemLinesNewestFirst].

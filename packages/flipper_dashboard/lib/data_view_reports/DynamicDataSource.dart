@@ -5,7 +5,6 @@ import 'package:flipper_dashboard/popup_modal.dart';
 import 'package:flipper_dashboard/Refund.dart';
 import 'package:flipper_dashboard/services/transaction_receipt_actions_service.dart';
 import 'package:flipper_models/helpers/transaction_report_payment_totals.dart';
-import 'package:flipper_models/helpers/sale_exchange.dart';
 import 'package:flipper_dashboard/transaction_report_cashier_profile.dart';
 import 'package:flipper_dashboard/transaction_report_cashier_utils.dart';
 import 'package:flipper_dashboard/transaction_report_mock_cashiers.dart';
@@ -133,10 +132,12 @@ Map<String, Object?> transactionSummaryExportRow(
 class TransactionSummaryTax {
   TransactionSummaryTax._();
 
-  /// Negative for an item-exchange return (VAT handed back), as the sale
-  /// total beside it is.
-  static double taxColumn(ITransaction tx) =>
-      exchangeSign(tx) * _unsignedTaxColumn(tx);
+  /// Negative for a refund or an item-exchange return (VAT handed back), as
+  /// the sale total beside it is ([isMoneyBackRow]).
+  static double taxColumn(ITransaction tx) {
+    final tax = _unsignedTaxColumn(tx);
+    return isMoneyBackRow(tx) ? -tax : tax;
+  }
 
   static double _unsignedTaxColumn(ITransaction tx) {
     final stored = tx.taxAmount;
