@@ -12,6 +12,22 @@ const signedReceiptRowTypes = {'CS', 'CR', 'NR', 'TR'};
 bool printFailureFollowsSigning(String receiptType) =>
     signedReceiptRowTypes.contains(receiptType.trim().toUpperCase());
 
+/// Receipt types that may be signed with `signOnly`, which saves the receipt
+/// later under the transaction it was signed from.
+const signOnlyReceiptTypes = {'NS', 'TS', 'PS'};
+
+/// Refuses `signOnly` for any other [receiptType]: a copy or refund has a row
+/// of its own, and saving its receipt under the sale overwrote the sale's.
+void checkSignOnlyReceiptType(String receiptType) {
+  if (!signOnlyReceiptTypes.contains(receiptType.trim().toUpperCase())) {
+    throw ArgumentError.value(
+      receiptType,
+      'receiptType',
+      'signOnly is only for NS, TS and PS',
+    );
+  }
+}
+
 /// RRA signed the receipt, but it could not be saved in full, shown or
 /// printed (for example the PDF could not be written to Documents).
 ///
