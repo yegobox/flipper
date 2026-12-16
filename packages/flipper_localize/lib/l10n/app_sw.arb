@@ -2436,6 +2436,8 @@
   "refundWithAmount": "Rejesha {amount}",
   "refundReceiptCannotBeRefunded": "Risiti hii haiwezi kurejeshwa",
   "refundNoCopyToPrint": "Risiti hii haina nakala ya kuchapisha",
+  "receiptSignedNotPrinted": "Imesainiwa na RRA, lakini haijachapishwa. Gusa Chapisha tena ili uichapishe; usitengeneze nyingine.",
+  "receiptPrintAgain": "Chapisha tena",
   "refundTransactionTitle": "Muamala",
   "refundCopied": "Imenakiliwa",
   "refundPayerDiffers": "tofauti na mteja",

@@ -2749,6 +2749,14 @@
     },
     "refundReceiptCannotBeRefunded": "This receipt cannot be refunded",
     "refundNoCopyToPrint": "This receipt does not have a copy to print",
+    "receiptSignedNotPrinted": "Signed with RRA, but it did not print. Tap Print again to print it; don't make another.",
+    "@receiptSignedNotPrinted": {
+        "description": "Dialog after a receipt copy or refund: RRA signed it but printing failed. Tells the cashier to tap Print again, not to sign another receipt."
+    },
+    "receiptPrintAgain": "Print again",
+    "@receiptPrintAgain": {
+        "description": "Button that prints a receipt RRA already signed, without signing another."
+    },
     "refundTransactionTitle": "Transaction",
     "refundCopied": "Copied",
     "refundPayerDiffers": "differs from customer",
