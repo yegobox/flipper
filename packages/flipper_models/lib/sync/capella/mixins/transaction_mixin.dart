@@ -4131,8 +4131,8 @@ mixin CapellaTransactionMixin implements TransactionInterface {
 
   /// WHERE clause matching [transactionsStream] Transaction Reports semantics:
   /// branch-wide (all cashiers), [createdAt] window, adjustment filter,
-  /// COMPLETE+PARKED (drops WAITING_MOMO for stable paging aligned with UI
-  /// scope). Intentionally NOT agent-scoped so the report and its KPIs cover
+  /// COMPLETE+PARKED plus refunded sales, which still count what the customer
+  /// kept (drops WAITING_MOMO for stable paging aligned with UI scope). Intentionally NOT agent-scoped so the report and its KPIs cover
   /// every cashier in the branch, matching the branch-wide line-item totals.
   ({String clause, Map<String, dynamic> arguments})
   _transactionsReportPagingWhere({
@@ -4155,7 +4155,8 @@ mixin CapellaTransactionMixin implements TransactionInterface {
       999,
     );
     final whereClauses = <String>[
-      '(status = :statusComplete OR status = :statusParked)',
+      '(status = :statusComplete OR status = :statusParked '
+          'OR status = :statusRefunded OR status = :statusPartlyRefunded)',
       'subTotal > 0',
       'branchId = :branchId',
       'transactionType != :adjustmentType',
@@ -4164,6 +4165,9 @@ mixin CapellaTransactionMixin implements TransactionInterface {
     final arguments = <String, dynamic>{
       'statusComplete': COMPLETE,
       'statusParked': PARKED,
+      // [reportRefundedSaleStatuses]
+      'statusRefunded': 'refunded',
+      'statusPartlyRefunded': 'partially_refunded',
       'branchId': branchId,
       'adjustmentType': 'Adjustment',
       'startDate': localStartDate.toIso8601String(),

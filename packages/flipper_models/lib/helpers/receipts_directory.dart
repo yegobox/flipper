@@ -38,6 +38,18 @@ String? movedReceiptPath(String localPath) {
   return p.join(receiptsPathIn(dir), p.basename(localPath));
 }
 
+/// The receipt queued for upload at [localPath]: that file, or the same name
+/// in the receipts folder once [moveLegacyReceiptsOnce] has moved it. Null
+/// when neither exists.
+Future<File?> findQueuedReceipt(String localPath) async {
+  final file = File(localPath);
+  if (await file.exists()) return file;
+  final moved = movedReceiptPath(localPath);
+  if (moved == null) return null;
+  final movedFile = File(moved);
+  return await movedFile.exists() ? movedFile : null;
+}
+
 const _movedFlagKey = 'legacy_receipts_moved_v1';
 
 /// Moves receipts that older builds saved loose in Documents into
@@ -47,18 +59,32 @@ const _movedFlagKey = 'legacy_receipts_moved_v1';
 /// listing and the renames run in a background isolate, and a rename within
 /// one folder tree is a metadata change, so no file is read or copied (a
 /// OneDrive file that lives only in the cloud stays there).
-Future<void> moveLegacyReceiptsOnce() async {
-  if (kIsWeb) return;
+///
+/// The device is marked done only when Documents could be listed, so a
+/// folder that was briefly unavailable (OneDrive not mounted) is tried again
+/// at the next launch. Returns how many receipts moved, or null when it did
+/// not run to the end. [documents] stands in for the Documents lookup in
+/// tests.
+Future<int?> moveLegacyReceiptsOnce({
+  Future<Directory> Function()? documents,
+}) async {
+  if (kIsWeb) return null;
   try {
     final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool(_movedFlagKey) ?? false) return;
-    final docs = await getApplicationDocumentsDirectory();
+    if (prefs.getBool(_movedFlagKey) ?? false) return null;
+    final docs = await (documents ?? getApplicationDocumentsDirectory)();
     final path = docs.path;
     final moved = await Isolate.run(() => moveLegacyReceiptsIn(path));
+    if (moved == null) {
+      debugPrint('Old receipts not moved: could not list $path');
+      return null;
+    }
     await prefs.setBool(_movedFlagKey, true);
     debugPrint('Moved $moved old receipt(s) into ${receiptsPathIn(path)}');
+    return moved;
   } catch (e) {
     debugPrint('Old receipts not moved: $e');
+    return null;
   }
 }
 
@@ -73,18 +99,19 @@ final _legacyReceiptName = RegExp(
 const legacyReceiptClockSlack = Duration(minutes: 10);
 
 /// Moves Flipper's old receipts from [documentsPath] into its receipts folder
-/// and returns how many moved. Synchronous: run it off the main isolate.
+/// and returns how many moved, or null when [documentsPath] could not be
+/// listed. Synchronous: run it off the main isolate.
 ///
 /// A file moves only when its name is exactly `yyyyMMdd_HHmmss.pdf` and its
 /// modified time matches that name. Nothing is overwritten. A file that is
 /// open or locked stays where it is.
 @visibleForTesting
-int moveLegacyReceiptsIn(String documentsPath) {
+int? moveLegacyReceiptsIn(String documentsPath) {
   final List<FileSystemEntity> entries;
   try {
     entries = Directory(documentsPath).listSync(followLinks: false);
   } catch (_) {
-    return 0;
+    return null;
   }
   final target = Directory(receiptsPathIn(documentsPath));
   var moved = 0;
