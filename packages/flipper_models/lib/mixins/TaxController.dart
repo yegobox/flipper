@@ -1121,6 +1121,10 @@ class TaxController<OBJ> {
 
         /// update transaction with receipt number and total receipt number
 
+        // The row this signature belongs to: the sale itself, or the new row
+        // of a copy or refund. A copy saved under the sale replaced the
+        // sale's own receipt (number, signature, QR) with the copy's.
+        ITransaction receiptRow = transaction;
         if (receiptType == "NR" && transaction.exchangeId != null) {
           // Item exchange return: [transaction] already IS the return
           // transaction (its own id, only the returned lines, its own totals),
@@ -1233,6 +1237,7 @@ class TaxController<OBJ> {
               Strategy.capella,
             ).addTransaction(transaction: newTransaction);
           }
+          receiptRow = newTransaction;
         } else if (receiptType == "NS" ||
             receiptType == "TS" ||
             receiptType == "PS") {
@@ -1282,15 +1287,18 @@ class TaxController<OBJ> {
             receiptType: receiptType,
           );
         } else {
-          await saveReceipt(
+          final saved = await saveReceipt(
             receiptSignature,
-            transaction,
+            receiptRow,
             qrCode,
             usedInvcNo,
             receiptNumber,
             whenCreated: now,
             invoiceNumber: usedInvcNo,
           );
+          // A copy prints its own signature, not the sale's (which is what a
+          // lookup by the sale's id now finds).
+          if (!identical(receiptRow, transaction)) presentationReceipt = saved;
 
           /// Ensure all counters of the same branch are synchronized
           await ProxyService.getStrategy(Strategy.capella).updateCounters(
@@ -1312,7 +1320,7 @@ class TaxController<OBJ> {
     }
   }
 
-  Future<void> saveReceipt(
+  Future<Receipt?> saveReceipt(
     RwApiResponse receiptSignature,
     ITransaction transaction,
     String qrCode,
@@ -1323,7 +1331,7 @@ class TaxController<OBJ> {
     bool skipDittoSync = false,
   }) async {
     try {
-      await ProxyService.getStrategy(Strategy.capella).createReceipt(
+      return await ProxyService.getStrategy(Strategy.capella).createReceipt(
         signature: receiptSignature,
         transaction: transaction,
         qrCode: qrCode,
