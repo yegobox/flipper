@@ -21610,5 +21610,16 @@
     "tenantMgmtPinOnly": "PIN only",
     "@tenantMgmtPinOnly": {
         "description": "User Management chip: this person signs in with a PIN but has no account permissions saved yet"
-    }
+    },
+    "saleItemsShowAll": "Show all {count} items",
+    "@saleItemsShowAll": {
+        "description": "Transaction dialog: expands the sale's line list to all {count} lines",
+        "placeholders": {
+            "count": {
+                "type": "String"
+            }
+        }
+    },
+    "saleItemsShowLess": "Show less",
+    "saleNoLineItems": "No items recorded for this sale."
 }
