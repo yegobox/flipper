@@ -30,6 +30,68 @@ Future<Directory> receiptsDirectory({
   return dir;
 }
 
+/// Where each receipt PDF is being saved in [receiptsDirectory], by the bytes
+/// themselves. Weak: an entry goes when its PDF is no longer used.
+final Expando<Future<String?>> _savedReceipts = Expando('savedReceipts');
+
+/// Records that [pdf] is being written to the receipts folder; [path]
+/// completes with the file's path, or null when the write failed (a OneDrive
+/// or Controlled Folder Access lock).
+///
+/// The receipt package calls this before its first await, so the record is
+/// there before the PDF reaches Flipper's printer picker. "Save as PDF" then
+/// opens that file instead of writing a second copy to Temp.
+///
+/// Keyed by the bytes, not the transaction id: the picker opens a file only
+/// when it holds exactly the PDF being shown. A copy or refund is saved under
+/// its own row's id (#1074) while the picker still has the sale, and a bill
+/// printed for a sale is never saved at all.
+void rememberSavedReceipt(Uint8List pdf, Future<String?> path) {
+  _savedReceipts[pdf] = path;
+}
+
+/// The file [pdf] was saved to in the receipts folder, or null when it was
+/// not saved there, the save failed, the file is gone, or the save has not
+/// finished within [wait]. Never throws.
+Future<String?> savedReceiptPath(
+  Uint8List pdf, {
+  Duration wait = const Duration(seconds: 3),
+}) async {
+  final pending = _savedReceipts[pdf];
+  if (pending == null) return null;
+  try {
+    final path = await pending.timeout(wait);
+    if (path == null) return null;
+    return await File(path).exists() ? path : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// [error] made safe for a receipt log line: without a file path or receipt
+/// name, which now carry the customer's name.
+///
+/// A [FileSystemException] keeps its message and OS error, and a
+/// [ProcessException] its message and code, but not the path or arguments.
+/// Anything else is its text with every one of [names] (file names or paths
+/// that may appear in it, such as an R2 upload URL) replaced by `<receipt>`.
+String receiptErrorForLog(Object error, {Iterable<String?> names = const []}) {
+  if (error is FileSystemException) {
+    final os = error.osError;
+    return 'FileSystemException: ${error.message}${os == null ? '' : ' ($os)'}';
+  }
+  if (error is ProcessException) {
+    return 'ProcessException: ${error.message} (code ${error.errorCode})';
+  }
+  var text = '$error';
+  for (final name in names) {
+    if (name != null && name.isNotEmpty) {
+      text = text.replaceAll(name, '<receipt>');
+    }
+  }
+  return text;
+}
+
 /// The receipts folder for a receipt that was saved at [localPath] in the
 /// Documents root, or null when [localPath] is not directly in a folder.
 String? movedReceiptPath(String localPath) {
