@@ -2797,6 +2797,10 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       'Iyi nyemezabwishyu nta kopi yo gucapa ifite';
 
   @override
+  String get receiptSignedNotPrinted =>
+      'Byemejwe na RRA, ariko ntibyacapwe. Ongera ucape uhereye kuri Raporo z\'ibikorwa; ntukore ibindi bishya.';
+
+  @override
   String get refundTransactionTitle => 'Igikorwa';
 
   @override

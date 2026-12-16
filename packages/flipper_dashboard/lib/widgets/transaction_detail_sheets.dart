@@ -301,6 +301,8 @@ class _TransactionRefundSheetState
             TransactionRefundService.showPurchaseCodeDialog(context),
       );
       if (!mounted) return;
+      // The refund is done; only its receipt failed to print.
+      if (!result.printed) toast(FlipperL10n.current.receiptSignedNotPrinted);
       setState(() {
         _step = _RefundStep.done;
         _completedAmount = result.refundAmount;

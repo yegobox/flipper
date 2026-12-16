@@ -8,6 +8,7 @@ import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/domain/party/party_validation.dart';
 import 'package:flipper_models/sync/shift_sync.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/helpers/receipt_signed_not_printed.dart';
 import 'package:flipper_models/mixins/TaxController.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/proxy.dart';
@@ -36,11 +37,16 @@ class TransactionRefundResult {
     required this.transaction,
     required this.refundAmount,
     required this.partial,
+    this.printed = true,
   });
 
   final ITransaction transaction;
   final double refundAmount;
   final bool partial;
+
+  /// False when RRA signed the refund but its receipt did not print: the
+  /// refund is done, and its receipt is reprinted from Transaction Reports.
+  final bool printed;
 }
 
 class TransactionRefundException implements Exception {
@@ -57,14 +63,29 @@ class TransactionRefundService {
     SaleExchangeService? exchange,
     Future<bool> Function()? purchaseCodeRequired,
     Future<bool> Function()? ebmWillSign,
+    Future<void> Function(ITransaction transaction, FilterType filterType)?
+    signReceipt,
   }) : _talker = talker ?? TalkerFlutter.init(),
        _exchange = exchange,
+       _signAndPrint = signReceipt ?? _taxControllerSignAndPrint,
        _purchaseCodeRequired =
            purchaseCodeRequired ?? branchRequiresPurchaseCode,
        _ebmWillSign = ebmWillSign ?? ebmWillSignReceipt;
 
   final Talker _talker;
   final SaleExchangeService? _exchange;
+
+  /// Signs a receipt with RRA and prints it (TaxController.handleReceipt).
+  final Future<void> Function(ITransaction transaction, FilterType filterType)
+  _signAndPrint;
+
+  static Future<void> _taxControllerSignAndPrint(
+    ITransaction transaction,
+    FilterType filterType,
+  ) async {
+    await TaxController(object: transaction)
+        .handleReceipt(filterType: filterType);
+  }
 
   /// Server-owned `ebms.purchase_code_required`: off means a TIN refund is
   /// signed without asking for the buyer's purchase code.
@@ -331,10 +352,10 @@ class TransactionRefundService {
     }
 
     final filterType = _filterTypeFromReceiptType(receiptType);
-    await TaxController(
-      object: transaction,
-    ).handleReceipt(filterType: filterType);
+    final printed = await _signReceipt(transaction, filterType);
 
+    // Recorded even when the receipt did not print: RRA has the refund, and
+    // a sale left refundable was refunded at RRA a second time.
     final updated = await persistRefundMetadata(
       transaction: transaction,
       refundAmount: refundAmount,
@@ -348,6 +369,7 @@ class TransactionRefundService {
       transaction: updated,
       refundAmount: refundAmount,
       partial: false,
+      printed: printed,
     );
   }
 
@@ -364,8 +386,27 @@ class TransactionRefundService {
     }
   }
 
-  /// Legacy full-refund path used by desktop [Refund] widget (always full amount).
-  Future<void> executeLegacyFullRefund({
+  /// Signs [filterType] for [transaction] with RRA and prints it. Returns
+  /// false when RRA signed it but it did not print, which is not a failure
+  /// (see [ReceiptSignedNotPrintedException]): signing again would make a
+  /// second receipt at RRA.
+  Future<bool> _signReceipt(
+    ITransaction transaction,
+    FilterType filterType,
+  ) async {
+    try {
+      await _signAndPrint(transaction, filterType);
+      return true;
+    } on ReceiptSignedNotPrintedException catch (e) {
+      _talker.warning(e.toString());
+      return false;
+    }
+  }
+
+  /// Legacy full-refund path used by desktop [Refund] widget (always full
+  /// amount). Returns false when the refund receipt was signed but did not
+  /// print.
+  Future<bool> executeLegacyFullRefund({
     required ITransaction transaction,
     required double refundAmount,
     required String receiptType,
@@ -383,31 +424,25 @@ class TransactionRefundService {
     }
 
     final filterType = _filterTypeFromReceiptType(receiptType);
+    final printed = await _signReceipt(transaction, filterType);
     if (filterType == FilterType.CR ||
         filterType == FilterType.NR ||
         filterType == FilterType.TR) {
-      await TaxController(
-        object: transaction,
-      ).handleReceipt(filterType: filterType);
+      // Recorded even when the receipt did not print (see _executeVatRefund).
       await persistRefundMetadata(
         transaction: transaction,
         refundAmount: refundAmount,
         reason: ProxyService.box.readString(key: 'getRefundReason') ?? '05',
         method: transaction.paymentType ?? 'cash',
       );
-    } else {
-      await TaxController(
-        object: transaction,
-      ).handleReceipt(filterType: filterType);
     }
+    return printed;
   }
 
-  Future<void> handleReceiptCopy({
+  /// Signs and prints a receipt copy. Returns false when RRA signed the copy
+  /// but it did not print: the cashier reprints it, never signs another.
+  Future<bool> handleReceiptCopy({
     required ITransaction transaction,
     required FilterType filterType,
-  }) async {
-    await TaxController(
-      object: transaction,
-    ).handleReceipt(filterType: filterType);
-  }
+  }) => _signReceipt(transaction, filterType);
 }

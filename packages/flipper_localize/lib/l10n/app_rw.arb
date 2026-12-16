@@ -2428,6 +2428,7 @@
   "refundWithAmount": "Subiza {amount}",
   "refundReceiptCannotBeRefunded": "Iyi nyemezabwishyu ntishobora gusubizwa",
   "refundNoCopyToPrint": "Iyi nyemezabwishyu nta kopi yo gucapa ifite",
+  "receiptSignedNotPrinted": "Byemejwe na RRA, ariko ntibyacapwe. Ongera ucape uhereye kuri Raporo z'ibikorwa; ntukore ibindi bishya.",
   "refundTransactionTitle": "Igikorwa",
   "refundCopied": "Byakoporowe",
   "refundPayerDiffers": "atandukanye n'umukiriya",

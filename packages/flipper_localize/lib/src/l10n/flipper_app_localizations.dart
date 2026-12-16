@@ -5045,6 +5045,12 @@ abstract class FlipperAppLocalizations {
   /// **'This receipt does not have a copy to print'**
   String get refundNoCopyToPrint;
 
+  /// Toast after a receipt copy or refund: RRA signed it but printing failed. Tells the cashier to reprint, not to sign another receipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed with RRA, but it did not print. Reprint it from Transaction Reports; don\'t make another.'**
+  String get receiptSignedNotPrinted;
+
   /// No description provided for @refundTransactionTitle.
   ///
   /// In en, this message translates to:

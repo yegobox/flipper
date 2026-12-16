@@ -1,4 +1,5 @@
 import 'package:flipper_localize/flipper_localize.dart';
+
 import 'dart:async';
 
 import 'package:flipper_dashboard/RefundReasonForm.dart';
@@ -228,7 +229,7 @@ class _RefundState extends ConsumerState<Refund> {
   }
 
   Future<void> _onRefundTap(BuildContext context) async {
-    if (_refundUnavailable) return;
+    if (_refundUnavailable || isRefundProcessing) return;
 
     setState(() => isRefundProcessing = true);
     try {
@@ -243,8 +244,9 @@ class _RefundState extends ConsumerState<Refund> {
         if (!ok) return;
       }
 
+      final bool printed;
       if (tx.receiptType == 'TS') {
-        await _refundService.executeLegacyFullRefund(
+        printed = await _refundService.executeLegacyFullRefund(
           transaction: tx,
           refundAmount: widget.refundAmount,
           receiptType: 'TR',
@@ -253,13 +255,13 @@ class _RefundState extends ConsumerState<Refund> {
         toast(FlipperL10n.current.refundProformaNotRefundable);
         return;
       } else if (tx.receiptType == 'NS') {
-        await _refundService.executeLegacyFullRefund(
+        printed = await _refundService.executeLegacyFullRefund(
           transaction: tx,
           refundAmount: widget.refundAmount,
           receiptType: 'NR',
         );
       } else if (tx.receiptType == 'CS') {
-        await _refundService.executeLegacyFullRefund(
+        printed = await _refundService.executeLegacyFullRefund(
           transaction: tx,
           refundAmount: widget.refundAmount,
           receiptType: 'CR',
@@ -269,6 +271,7 @@ class _RefundState extends ConsumerState<Refund> {
         return;
       }
 
+      if (!printed) toast(FlipperL10n.current.receiptSignedNotPrinted);
       if (mounted) setState(() => _refundBlocked = true);
     } catch (e, s) {
       toast(e.toString());
@@ -279,31 +282,39 @@ class _RefundState extends ConsumerState<Refund> {
   }
 
   Future<void> _onPrintCopyTap(BuildContext context) async {
+    // Every copy is a new receipt signed at RRA: one tap, one copy. The button
+    // is busy from the first tap, before the purchase code lookup, which used
+    // to leave a window where a second tap signed a second copy.
+    if (isPrintingCopy) return;
     final tx = _transaction!;
     if (tx.receiptType == 'TS') {
       toast(context.flipperL10n.refundNoCopyToPrint);
       return;
     }
 
-    if (await _refundService.needsPurchaseCodeFor(tx)) {
-      if (!context.mounted) return;
-      final ok = await TransactionRefundService.showPurchaseCodeDialog(context);
-      if (!ok) return;
-    }
-
     setState(() => isPrintingCopy = true);
     try {
+      if (await _refundService.needsPurchaseCodeFor(tx)) {
+        if (!context.mounted) return;
+        final ok = await TransactionRefundService.showPurchaseCodeDialog(
+          context,
+        );
+        if (!ok) return;
+      }
+
+      final bool printed;
       if (tx.receiptType == 'PS') {
-        await _refundService.handleReceiptCopy(
+        printed = await _refundService.handleReceiptCopy(
           transaction: tx,
           filterType: isTransactionRefunded(tx) ? FilterType.PR : FilterType.CP,
         );
       } else {
-        await _refundService.handleReceiptCopy(
+        printed = await _refundService.handleReceiptCopy(
           transaction: tx,
           filterType: isTransactionRefunded(tx) ? FilterType.CR : FilterType.CS,
         );
       }
+      if (!printed) toast(FlipperL10n.current.receiptSignedNotPrinted);
     } catch (e, s) {
       toast(e.toString());
       talker.error(s);
@@ -615,9 +626,8 @@ class _PaymentBreakdownState extends State<_PaymentBreakdown> {
     try {
       // Capella explicitly: the default strategy is empty off-web in report
       // contexts, which would silently render an empty breakdown.
-      final records = await ProxyService.getStrategy(
-        Strategy.capella,
-      ).getPaymentType(transactionId: widget.transactionId);
+      final records = await ProxyService.getStrategy(Strategy.capella)
+          .getPaymentType(transactionId: widget.transactionId);
       return List<TransactionPaymentRecord>.from(records);
     } catch (_) {
       return const <TransactionPaymentRecord>[];

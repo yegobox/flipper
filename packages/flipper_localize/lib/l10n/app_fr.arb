@@ -843,6 +843,7 @@
     "refundWithAmount": "Rembourser {amount}",
     "refundReceiptCannotBeRefunded": "Ce reçu ne peut pas être remboursé",
     "refundNoCopyToPrint": "Ce reçu n'a pas de copie à imprimer",
+    "receiptSignedNotPrinted": "Signé auprès de la RRA, mais non imprimé. Réimprimez-le depuis les rapports de transactions ; n'en créez pas un autre.",
     "refundTransactionTitle": "Transaction",
     "refundCopied": "Copié",
     "refundPayerDiffers": "différent du client",
