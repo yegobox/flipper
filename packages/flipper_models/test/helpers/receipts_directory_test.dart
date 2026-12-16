@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flipper_models/helpers/receipts_directory.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   test('receipts live in <documents>/Flipper/Receipts', () {
@@ -76,8 +77,8 @@ void main() {
       expect(File(p.join(docs.path, '20250301_101500.pdf')).existsSync(), true);
     });
 
-    test('a missing Documents folder moves nothing', () {
-      expect(moveLegacyReceiptsIn(p.join(docs.path, 'nope')), 0);
+    test('a Documents folder that cannot be listed is null, not 0', () {
+      expect(moveLegacyReceiptsIn(p.join(docs.path, 'nope')), isNull);
     });
   });
 
@@ -87,5 +88,88 @@ void main() {
       movedReceiptPath(p.join(docsPath, '20250301_101500.pdf')),
       p.join(receiptsPathIn(docsPath), '20250301_101500.pdf'),
     );
+  });
+
+  group('moveLegacyReceiptsOnce', () {
+    late Directory docs;
+    const flag = 'legacy_receipts_moved_v1';
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      docs = Directory.systemTemp.createTempSync('receipt_docs_');
+    });
+    tearDown(() => docs.deleteSync(recursive: true));
+
+    void writeOld(String name, DateTime at) => File(p.join(docs.path, name))
+      ..writeAsStringSync('%PDF')
+      ..setLastModifiedSync(at);
+
+    test('moves old receipts and marks the device done', () async {
+      writeOld('20250301_101500.pdf', DateTime(2025, 3, 1, 10, 15));
+
+      expect(await moveLegacyReceiptsOnce(documents: () async => docs), 1);
+      expect(
+        File(p.join(receiptsPathIn(docs.path), '20250301_101500.pdf'))
+            .existsSync(),
+        isTrue,
+      );
+      expect((await SharedPreferences.getInstance()).getBool(flag), isTrue);
+    });
+
+    test('runs only once per device', () async {
+      await moveLegacyReceiptsOnce(documents: () async => docs);
+      writeOld('20250302_090000.pdf', DateTime(2025, 3, 2, 9));
+
+      expect(await moveLegacyReceiptsOnce(documents: () async => docs), isNull);
+      expect(File(p.join(docs.path, '20250302_090000.pdf')).existsSync(), true);
+    });
+
+    test('an unlistable Documents folder is retried next launch', () async {
+      final missing = Directory(p.join(docs.path, 'not-mounted'));
+
+      expect(
+        await moveLegacyReceiptsOnce(documents: () async => missing),
+        isNull,
+      );
+      expect((await SharedPreferences.getInstance()).getBool(flag), isNull);
+
+      writeOld('20250301_101500.pdf', DateTime(2025, 3, 1, 10, 15));
+      expect(await moveLegacyReceiptsOnce(documents: () async => docs), 1);
+    });
+
+    test('a failing Documents lookup is caught and retried', () async {
+      expect(
+        await moveLegacyReceiptsOnce(
+          documents: () async => throw const FileSystemException('no docs'),
+        ),
+        isNull,
+      );
+      expect((await SharedPreferences.getInstance()).getBool(flag), isNull);
+    });
+  });
+
+  group('findQueuedReceipt', () {
+    late Directory docs;
+
+    setUp(() => docs = Directory.systemTemp.createTempSync('receipt_docs_'));
+    tearDown(() => docs.deleteSync(recursive: true));
+
+    test('returns the file where it was queued', () async {
+      final queued = File(p.join(docs.path, 'a.pdf'))..writeAsStringSync('x');
+
+      expect((await findQueuedReceipt(queued.path))?.path, queued.path);
+    });
+
+    test('follows a receipt the move took to the receipts folder', () async {
+      final queuedPath = p.join(docs.path, 'a.pdf');
+      final moved = File(p.join(receiptsPathIn(docs.path), 'a.pdf'))
+        ..createSync(recursive: true);
+
+      expect((await findQueuedReceipt(queuedPath))?.path, moved.path);
+    });
+
+    test('is null when the receipt is gone from both places', () async {
+      expect(await findQueuedReceipt(p.join(docs.path, 'a.pdf')), isNull);
+    });
   });
 }
