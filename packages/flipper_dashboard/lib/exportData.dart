@@ -1,3 +1,4 @@
+import 'package:flipper_dashboard/export/export_report_transactions.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/helperModels/talker.dart';
@@ -90,9 +91,9 @@ mixin ExportMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     );
 
     // Add values to the third and fourth cells
-    footerRow.cells[2].value = config.transactions
-        .fold<double>(0, (sum, trans) => sum + trans.subTotal!)
-        .toCurrencyFormatted(symbol: ProxyService.box.defaultCurrency());
+    footerRow.cells[2].value = reportSalesTotal(
+      config.transactions,
+    ).toCurrencyFormatted(symbol: ProxyService.box.defaultCurrency());
     footerRow.cells[2].style = PdfGridCellStyle(
       borders: PdfBorders(
         left: PdfPen(PdfColor(211, 211, 211), width: 0.5),
@@ -272,10 +273,7 @@ mixin ExportMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         );
         talker.info('Skipping COGS calculation for large dataset');
         // Use estimated COGS (60% of revenue) for large datasets
-        final totalRevenue = config.transactions.fold<double>(
-          0.0,
-          (sum, tx) => sum + (tx.subTotal ?? 0.0),
-        );
+        final totalRevenue = reportSalesTotal(config.transactions);
         totalCOGS = totalRevenue * 0.6;
       }
 

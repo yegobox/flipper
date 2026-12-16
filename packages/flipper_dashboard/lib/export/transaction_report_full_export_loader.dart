@@ -179,7 +179,7 @@ Future<List<TransactionItem>> loadTransactionReportPluLinesFullForExport({
 
     final scoped = transactionReportScopeFilter(batch);
     final salesIds = scoped
-        .where((t) => t.isExpense != true)
+        .where((t) => t.isExpense != true && reportTotalsSign(t) > 0)
         .map((t) => t.id.toString())
         .toList();
 

@@ -29461,4 +29461,15 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get tenantMgmtPinOnly => 'PIN uniquement';
+
+  @override
+  String saleItemsShowAll(String count) {
+    return 'Afficher les $count articles';
+  }
+
+  @override
+  String get saleItemsShowLess => 'Afficher moins';
+
+  @override
+  String get saleNoLineItems => 'Aucun article enregistré pour cette vente.';
 }

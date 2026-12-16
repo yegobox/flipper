@@ -18,6 +18,7 @@ import 'package:flipper_services/payment_methods.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_dashboard/widgets/receipt_signed_not_printed_dialog.dart';
 import 'package:flipper_dashboard/widgets/transaction_detail_svgs.dart';
+import 'package:flipper_dashboard/widgets/sale_line_items.dart';
 import 'package:flipper_models/helpers/receipt_signed_not_printed.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -195,6 +196,12 @@ class _RefundState extends ConsumerState<Refund> {
                     : transactionReportCustomerLabel(tx),
                 fallbackMethod: tx?.paymentType,
                 fallbackAmount: tx?.cashReceived ?? tx?.subTotal,
+              ),
+              const SizedBox(height: 20),
+              SaleLineItems(
+                transactionId: widget.transactionId,
+                fallbackTransactionId: saleLinesFallbackId(tx),
+                currency: _currency,
               ),
               const SizedBox(height: 24),
               RefundReasonForm(enabled: !_refundUnavailable),

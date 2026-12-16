@@ -1,6 +1,7 @@
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_services/proxy.dart';
+import 'package:riverpod/riverpod.dart' show FutureProvider;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'transaction_items_provider.g.dart';
 
@@ -23,6 +24,18 @@ Future<List<TransactionItem>> transactionItems(
     requestId: requestId,
   );
 }
+
+/// Every active line of one transaction, read once: no branch filter and no
+/// `doneWithTransaction` filter. For showing a finished sale's lines, which
+/// may be flagged done (exchange returns and their new sale, transfer carts)
+/// or written under another branch. [transactionItemsProvider] filters on
+/// both, for carts.
+final transactionLinesProvider = FutureProvider.autoDispose
+    .family<List<TransactionItem>, String>(
+      (ref, transactionId) async => await ProxyService.getStrategy(
+        Strategy.capella,
+      ).transactionItems(transactionId: transactionId, active: true),
+    );
 
 @riverpod
 Stream<List<TransactionItem>> transactionItemsStream(

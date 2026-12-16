@@ -48446,6 +48446,24 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'PIN only'**
   String get tenantMgmtPinOnly;
+
+  /// Transaction dialog: expands the sale's line list to all {count} lines
+  ///
+  /// In en, this message translates to:
+  /// **'Show all {count} items'**
+  String saleItemsShowAll(String count);
+
+  /// No description provided for @saleItemsShowLess.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get saleItemsShowLess;
+
+  /// No description provided for @saleNoLineItems.
+  ///
+  /// In en, this message translates to:
+  /// **'No items recorded for this sale.'**
+  String get saleNoLineItems;
 }
 
 class _FlipperAppLocalizationsDelegate
