@@ -1,3 +1,4 @@
+import 'package:flipper_models/helperModels/sale_completion_helpers.dart';
 import 'package:flipper_models/sync/utils/composite_ditto.dart';
 
 import 'dart:async';
@@ -616,9 +617,10 @@ class CapellaSync extends AiStrategyImpl
       final userId = ProxyService.box.getUserId();
       // A missing TIN argument keeps the one the sale already carries; the
       // fiscal receipt prints transaction.customerTin.
-      if (customerTin != null && customerTin.trim().isNotEmpty) {
-        transaction.customerTin = customerTin;
-      }
+      transaction.customerTin = keepSaleCustomerTin(
+        passedTin: customerTin,
+        saleTin: transaction.customerTin,
+      );
 
       final resolvedSalePhone =
           _nonEmptyCustomerField(customerPhone) ??

@@ -1,3 +1,4 @@
+import 'package:flipper_models/helperModels/sale_completion_helpers.dart';
 import 'package:flipper_models/sync/utils/composite_ditto.dart';
 
 import 'dart:convert';
@@ -2270,7 +2271,10 @@ class CoreSync extends AiStrategyImpl
               ]);
 
         if (userId != null) {
-          transaction.customerTin = customerTin;
+          transaction.customerTin = keepSaleCustomerTin(
+            passedTin: customerTin,
+            saleTin: transaction.customerTin,
+          );
           transaction.customerChangeDue =
               cashReceived - (transaction.subTotal ?? 0);
           final currentShift = updateShift
