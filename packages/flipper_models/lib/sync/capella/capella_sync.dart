@@ -614,7 +614,11 @@ class CapellaSync extends AiStrategyImpl
       if (note != null) transaction.note = note;
 
       final userId = ProxyService.box.getUserId();
-      transaction.customerTin = customerTin;
+      // A missing TIN argument keeps the one the sale already carries; the
+      // fiscal receipt prints transaction.customerTin.
+      if (customerTin != null && customerTin.trim().isNotEmpty) {
+        transaction.customerTin = customerTin;
+      }
 
       final resolvedSalePhone =
           _nonEmptyCustomerField(customerPhone) ??
