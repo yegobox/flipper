@@ -27,14 +27,25 @@ import 'package:supabase_models/sync/shared_sync_subscriptions.dart';
 // scoping helpers; re-exported here for the existing importers.
 export 'package:flipper_models/helpers/transaction_report_plu_filters.dart'
     show transactionReportLineMatchesSale;
+export 'package:flipper_models/helpers/transaction_report_payment_totals.dart'
+    show
+        isMoneyBackRow,
+        isOpenTicketForReportTotals,
+        isRefundedSale,
+        reportCountedSubTotal,
+        reportTotalsSign;
 
 part 'transactions_provider.g.dart';
 
-/// Transactions shown in Transaction Reports grid: completed and parked,
-/// including expenses (cash out, etc.) so rows match KPIs that use [expensesStream].
+/// Transactions shown in Transaction Reports grid: completed, parked and
+/// refunded sales, including expenses (cash out, etc.) so rows match KPIs that
+/// use [expensesStream].
 List<ITransaction> transactionReportScopeFilter(List<ITransaction> all) {
   return all
-      .where((tx) => tx.status == COMPLETE || tx.status == PARKED)
+      .where(
+        (tx) =>
+            tx.status == COMPLETE || tx.status == PARKED || isRefundedSale(tx),
+      )
       .toList();
 }
 
@@ -434,8 +445,9 @@ Future<TransactionReportKpiTotals> transactionReportKpiTotals(Ref ref) async {
 
   // --- Pass 1: the report-scope transactions, paged like the grid. ---
   final saleIds = <String>{};
-  // Item-exchange returns: money and units that went back (see
-  // `isExchangeReturn`). Plain refunds are read as they always were.
+  // Item-exchange returns: money and units that went back
+  // (`reportTotalsSign` < 0). A refund is taken off its sale instead
+  // ([reportCountedSubTotal]).
   final exchangeReturnIds = <String>{};
   var periodByHand = 0.0;
   var periodCredit = 0.0;
@@ -468,11 +480,16 @@ Future<TransactionReportKpiTotals> transactionReportKpiTotals(Ref ref) async {
       // Hotel booking advances move money owed to a guest: not a sale, an
       // expense or Cash In profit. The stay is counted once, at checkout.
       if (isBookingAdvanceTransaction(tx)) continue;
+      // Open tickets, receipt copies, training, proforma, refund receipts and
+      // fully refunded sales are listed, not totalled; exchange returns count
+      // negative; a partly refunded sale counts what the customer kept.
+      final sign = reportTotalsSign(tx);
+      if (sign == 0) continue;
       if (tx.isExpense == true) {
         periodExpense += tx.subTotal ?? 0.0;
         continue;
       }
-      if (isExchangeReturn(tx)) {
+      if (sign < 0) {
         final back = tx.subTotal ?? 0.0;
         periodSubtotal -= back;
         periodByHand -= back;
@@ -487,11 +504,14 @@ Future<TransactionReportKpiTotals> transactionReportKpiTotals(Ref ref) async {
       // via [periodExpense], so their lines must not also count as profit.
       saleIds.add(tx.id.toString());
       final s = sums[tx.id.toString()];
-      periodByHand += transactionReportByHandForTotals(tx, s);
+      final sub = reportCountedSubTotal(tx);
+      // A partly refunded sale: the money given back left the drawer.
+      final givenBack = (tx.subTotal ?? 0.0) - sub;
+      final byHand = transactionReportByHandForTotals(tx, s) - givenBack;
+      periodByHand += byHand > 0 ? byHand : 0.0;
       periodCredit += transactionReportCreditForTotals(tx, s);
       // Clean partition: Total Sales (subTotal) = Collected + Owed, where
       // Owed is the unpaid balance clamped to the sale amount.
-      final sub = tx.subTotal ?? 0.0;
       periodSubtotal += sub;
       final rb = (tx.remainingBalance ?? 0).toDouble();
       periodOwed += rb <= 0.01 ? 0.0 : (rb > sub ? sub : rb);
@@ -840,6 +860,8 @@ List<ITransaction> dashboardGaugeSales(List<ITransaction> all) => all
       (tx) =>
           tx.isExpense != true &&
           tx.status == COMPLETE &&
+          // Copies, training, proforma and refunds are not revenue.
+          reportTotalsSign(tx) > 0 &&
           !isBookingAdvanceTransaction(tx),
     )
     .toList();

@@ -1,5 +1,6 @@
 import 'package:flipper_models/providers/transactions_provider.dart';
 import 'package:flipper_models/db_model_export.dart';
+
 import 'dart:async';
 
 import 'package:flipper_models/sync/capella/mixins/transaction_item_mixin.dart'
@@ -116,6 +117,17 @@ void main() {
           ttCatCd: 'B',
           transactionId: transactionId,
         );
+
+    test('copies, training, proforma and refunds are not revenue', () {
+      final all = [
+        tx('sale', subTotal: 64000),
+        tx('copy', receipt: 'CS', subTotal: 64000),
+        tx('training', receipt: 'TS', subTotal: 64000),
+        tx('proforma', receipt: 'PS', subTotal: 64000),
+        tx('refund', receipt: 'NR', subTotal: 64000),
+      ];
+      expect(dashboardGaugeSales(all).map((t) => t.id), ['sale']);
+    });
 
     test('only lines of completed sales count; expenses add up', () {
       final all = [

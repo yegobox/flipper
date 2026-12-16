@@ -10,11 +10,15 @@ ITransaction _tx(
   String receipt, {
   double subTotal = 1000,
   String? categoryId,
+  String status = 'completed',
+  bool? isLoan,
+  double? refundedAmount,
 }) => ITransaction(
   id: id,
   agentId: 'a',
   branchId: 'b',
-  status: 'completed',
+  status: status,
+  isLoan: isLoan,
   transactionType: type,
   receiptType: receipt,
   paymentType: 'Cash',
@@ -25,6 +29,7 @@ ITransaction _tx(
   isExpense: receipt == 'Cash Out',
   subTotal: subTotal,
   categoryId: categoryId,
+  refundedAmount: refundedAmount,
 );
 
 void main() {
@@ -60,5 +65,53 @@ void main() {
     expect(reportSummaryFooterTotal(rows), 97000);
     // A page holding only an advance totals zero, as the Total Sales card.
     expect(reportSummaryFooterTotal([rows[1]]), 0);
+  });
+
+  test('the summary footer lists open tickets but does not total them', () {
+    final rows = [
+      _tx('sale', 'Sale', 'NS', subTotal: 10000),
+      _tx('ticket', 'Sale', 'NS', subTotal: 250000, status: 'parked'),
+      _tx(
+        'credit',
+        'Sale',
+        'NS',
+        subTotal: 4000,
+        status: 'parked',
+        isLoan: true,
+      ),
+    ];
+    // The open ticket is not sold yet; a parked credit sale is.
+    expect(reportSummaryFooterTotal(rows), 14000);
+  });
+
+  test('the summary footer does not count copies, and refunds go back', () {
+    final rows = [
+      _tx('sale', 'Sale', 'NS', subTotal: 64000),
+      for (var i = 0; i < 6; i++) _tx('copy$i', 'CS', 'CS', subTotal: 64000),
+      _tx('training', 'Sale', 'TS', subTotal: 5000),
+      _tx('proforma', 'Sale', 'PS', subTotal: 7000),
+      // A refund marks its sale refunded; with EBM it also signs an NR.
+      _tx(
+        'refunded',
+        'Sale',
+        'NS',
+        subTotal: 80000,
+        status: 'refunded',
+        refundedAmount: 80000,
+      ),
+      _tx('refund', 'NR', 'NR', subTotal: 80000),
+      // Without EBM a partial refund leaves only the sale, partly refunded.
+      _tx(
+        'partly',
+        'Sale',
+        'NS',
+        subTotal: 50000,
+        status: 'partially_refunded',
+        refundedAmount: 20000,
+      ),
+    ];
+    // 64,000 + the 30,000 kept; the refunded 80,000 sale nets to nothing,
+    // once (its NR does not take it off again).
+    expect(reportSummaryFooterTotal(rows), 94000);
   });
 }

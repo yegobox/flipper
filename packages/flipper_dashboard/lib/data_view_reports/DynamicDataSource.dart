@@ -5,7 +5,6 @@ import 'package:flipper_dashboard/popup_modal.dart';
 import 'package:flipper_dashboard/Refund.dart';
 import 'package:flipper_dashboard/services/transaction_receipt_actions_service.dart';
 import 'package:flipper_models/helpers/transaction_report_payment_totals.dart';
-import 'package:flipper_models/helpers/sale_exchange.dart';
 import 'package:flipper_dashboard/transaction_report_cashier_profile.dart';
 import 'package:flipper_dashboard/transaction_report_cashier_utils.dart';
 import 'package:flipper_dashboard/transaction_report_mock_cashiers.dart';
@@ -56,6 +55,8 @@ String _transactionReportStatusLabel(ITransaction tx) {
   if (s == PARKED) return l10n.reportStatusParked;
   if (s == COMPLETE || s.contains('complete'))
     return l10n.reportStatusCompleted;
+  if (s == 'partially_refunded') return l10n.refundStatusPartiallyRefunded;
+  if (s == 'refunded') return l10n.refunded;
   if (s.contains('cancel')) return l10n.reportStatusCancelled;
   if (s == PENDING || s.contains('pending')) return l10n.reportStatusPending;
   return tx.status ?? '—';
@@ -73,7 +74,16 @@ String transactionReportGridTypeLabel(ITransaction t) {
   return rt ?? '-';
 }
 
-double _reportBalanceDue(ITransaction tx) {
+/// The Balance Due column of the grid and the summary export.
+double reportBalanceDue(ITransaction tx) {
+  // Copies, training, proforma, refunds, exchange returns and refunded sales
+  // owe nothing. Their rows carry the model's default balance (the whole
+  // subTotal, see ITransaction), not a debt.
+  if (tx.isLoan != true &&
+      !isOpenTicketForReportTotals(tx) &&
+      (reportTotalsSign(tx) <= 0 || isRefundedSale(tx))) {
+    return 0.0;
+  }
   final rb = tx.remainingBalance;
   if (rb != null && rb > 0.01) return rb.toDouble();
   if (tx.isLoan == true) return (rb ?? 0.0).toDouble();
@@ -83,8 +93,8 @@ double _reportBalanceDue(ITransaction tx) {
 /// Display amount: expenses (cash out, etc.) show as negative in Transaction Reports.
 double _signedReportMoney(double raw, ITransaction tx) {
   if (tx.isExpense == true) return -raw.abs();
-  // Item-exchange return: money that went back to the customer.
-  if (isExchangeReturn(tx)) return -raw.abs();
+  // Refund or item-exchange return: money that went back to the customer.
+  if (isMoneyBackRow(tx)) return -raw.abs();
   return raw;
 }
 
@@ -113,7 +123,7 @@ Map<String, Object?> transactionSummaryExportRow(
       transaction,
     ),
     'Tax': TransactionSummaryTax.taxColumn(transaction),
-    'BalanceDue': _reportBalanceDue(transaction),
+    'BalanceDue': reportBalanceDue(transaction),
     'Actions': '',
   };
 }
@@ -122,10 +132,12 @@ Map<String, Object?> transactionSummaryExportRow(
 class TransactionSummaryTax {
   TransactionSummaryTax._();
 
-  /// Negative for an item-exchange return (VAT handed back), as the sale
-  /// total beside it is.
-  static double taxColumn(ITransaction tx) =>
-      exchangeSign(tx) * _unsignedTaxColumn(tx);
+  /// Negative for a refund or an item-exchange return (VAT handed back), as
+  /// the sale total beside it is ([isMoneyBackRow]).
+  static double taxColumn(ITransaction tx) {
+    final tax = _unsignedTaxColumn(tx);
+    return isMoneyBackRow(tx) ? -tax : tax;
+  }
 
   static double _unsignedTaxColumn(ITransaction tx) {
     final stored = tx.taxAmount;
@@ -416,7 +428,7 @@ abstract class DynamicDataSource<T> extends DataGridSource {
         DataGridCell<double>(columnName: 'Tax', value: taxValue),
         DataGridCell<double>(
           columnName: 'BalanceDue',
-          value: _reportBalanceDue(trans),
+          value: reportBalanceDue(trans),
         ),
         DataGridCell<String>(columnName: 'Actions', value: trans.id.toString()),
       ],
