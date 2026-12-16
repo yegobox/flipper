@@ -7,6 +7,7 @@ import 'package:supabase_models/brick/repository.dart';
 import 'package:flipper_models/AppInitializer.dart';
 import 'package:flipper_models/helperModels/startup_route_log.dart';
 import 'package:flipper_models/helperModels/talker.dart';
+import 'package:flipper_models/helpers/receipt_copy_repair.dart';
 import 'package:flipper_models/helpers/receipts_directory.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/services/ebm_cache_refresh.dart';
@@ -175,6 +176,16 @@ class StartupViewModel extends FlipperBaseModel with CoreMiscellaneous {
         Future<void>.delayed(
           const Duration(seconds: 30),
           moveLegacyReceiptsOnce,
+        ),
+      );
+
+      // Copies and refunds were saved at twice the sale until TaxController
+      // wrote their lines first; bring them back off startup (rerun later).
+      // Counts only until the PostHog flag allows writing.
+      unawaited(
+        Future<void>.delayed(
+          const Duration(seconds: 45),
+          repairDoubledReceiptCopies,
         ),
       );
 

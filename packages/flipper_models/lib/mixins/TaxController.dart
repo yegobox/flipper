@@ -1167,44 +1167,57 @@ class TaxController<OBJ> {
             sarTyCd: transaction.sarTyCd,
             taxAmount: transaction.taxAmount,
           );
-          await ProxyService.getStrategy(
-            Strategy.capella,
-          ).addTransaction(transaction: newTransaction);
-          //query item and re-assign
-          final List<TransactionItem> items =
-              await ProxyService.getStrategy(Strategy.capella).transactionItems(
-                branchId: (await ProxyService.getStrategy(
+          // Lines first, then the row: adding a line to a row that already
+          // exists also adds its amount to the row's subTotal, which is the
+          // sale's full total here, so every copy and refund was saved at
+          // twice the sale (the exchange return writes lines first too).
+          // The row is written even if a line fails: RRA has already signed
+          // this receipt.
+          try {
+            //query item and re-assign
+            final List<TransactionItem> items =
+                await ProxyService.getStrategy(
                   Strategy.capella,
-                ).activeBranch(branchId: ProxyService.box.getBranchId()!)).id,
-                transactionId: transaction.id,
+                ).transactionItems(
+                  branchId: (await ProxyService.getStrategy(
+                    Strategy.capella,
+                  ).activeBranch(branchId: ProxyService.box.getBranchId()!)).id,
+                  transactionId: transaction.id,
+                );
+            // copy TransactionItem
+            for (TransactionItem item in items) {
+              final copy = item.copyWith(
+                id: const Uuid().v4(),
+                name: item.name,
+                transactionId: newTransaction.id, // Update transactionId
+                variantId: item.variantId,
               );
-          // copy TransactionItem
-          for (TransactionItem item in items) {
-            final copy = item.copyWith(
-              id: const Uuid().v4(),
-              name: item.name,
-              transactionId: newTransaction.id, // Update transactionId
-              variantId: item.variantId,
-            );
-            // get variant
-            Variant? variant = await ProxyService.getStrategy(
-              Strategy.capella,
-            ).getVariant(id: item.variantId);
+              // get variant
+              Variant? variant = await ProxyService.getStrategy(
+                Strategy.capella,
+              ).getVariant(id: item.variantId);
 
-            await ProxyService.getStrategy(Strategy.capella).addTransactionItem(
-              transaction: newTransaction,
-              item: copy,
-              ignoreForReport: true,
-              variation: variant,
-              partOfComposite: item.partOfComposite ?? false,
-              lastTouched: item.lastTouched ?? DateTime.now().toUtc(),
-              discount: item.discount.toDouble(),
-              compositePrice: item.compositePrice?.toDouble() ?? 0.0,
-              quantity: item.qty.toDouble(),
-              currentStock: item.remainingStock?.toDouble() ?? 0,
-              name: item.name,
-              amountTotal: item.totAmt?.toDouble() ?? 0.0,
-            );
+              await ProxyService.getStrategy(
+                Strategy.capella,
+              ).addTransactionItem(
+                transaction: newTransaction,
+                item: copy,
+                ignoreForReport: true,
+                variation: variant,
+                partOfComposite: item.partOfComposite ?? false,
+                lastTouched: item.lastTouched ?? DateTime.now().toUtc(),
+                discount: item.discount.toDouble(),
+                compositePrice: item.compositePrice?.toDouble() ?? 0.0,
+                quantity: item.qty.toDouble(),
+                currentStock: item.remainingStock?.toDouble() ?? 0,
+                name: item.name,
+                amountTotal: item.totAmt?.toDouble() ?? 0.0,
+              );
+            }
+          } finally {
+            await ProxyService.getStrategy(
+              Strategy.capella,
+            ).addTransaction(transaction: newTransaction);
           }
         } else if (receiptType == "NS" ||
             receiptType == "TS" ||
