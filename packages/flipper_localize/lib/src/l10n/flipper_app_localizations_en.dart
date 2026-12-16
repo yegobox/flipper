@@ -2767,6 +2767,13 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       'This receipt does not have a copy to print';
 
   @override
+  String get receiptSignedNotPrinted =>
+      'Signed with RRA, but it did not print. Tap Print again to print it; don\'t make another.';
+
+  @override
+  String get receiptPrintAgain => 'Print again';
+
+  @override
   String get refundTransactionTitle => 'Transaction';
 
   @override
@@ -29011,4 +29018,15 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get tenantMgmtPinOnly => 'PIN only';
+
+  @override
+  String saleItemsShowAll(String count) {
+    return 'Show all $count items';
+  }
+
+  @override
+  String get saleItemsShowLess => 'Show less';
+
+  @override
+  String get saleNoLineItems => 'No items recorded for this sale.';
 }

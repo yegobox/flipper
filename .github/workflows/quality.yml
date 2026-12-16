@@ -250,6 +250,11 @@ jobs:
   # can actually stop a regression. flipper_web and flipper_hr are left out
   # on purpose: web_ci.yml already tests, builds and boot-checks both, and
   # running them twice per PR would buy nothing.
+  #
+  # flipper_models runs without coverage here, minus the known-broken files
+  # listed in scripts/ci/flipper_models_tests.sh. Its real-Ditto tests skip:
+  # this job does not fetch the native library. release.yml's
+  # "flipper_models tests" job runs it again with coverage for Codecov.
   # ---------------------------------------------------------------------
   package-tests:
     name: ${{ matrix.suite }} tests
@@ -260,7 +265,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [dashboard, supabase_models, ai_feature, auth]
+        suite: [dashboard, supabase_models, ai_feature, auth, flipper_models]
     steps:
       - uses: actions/checkout@v4
         with:

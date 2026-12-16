@@ -2436,6 +2436,8 @@
   "refundWithAmount": "Rejesha {amount}",
   "refundReceiptCannotBeRefunded": "Risiti hii haiwezi kurejeshwa",
   "refundNoCopyToPrint": "Risiti hii haina nakala ya kuchapisha",
+  "receiptSignedNotPrinted": "Imesainiwa na RRA, lakini haijachapishwa. Gusa Chapisha tena ili uichapishe; usitengeneze nyingine.",
+  "receiptPrintAgain": "Chapisha tena",
   "refundTransactionTitle": "Muamala",
   "refundCopied": "Imenakiliwa",
   "refundPayerDiffers": "tofauti na mteja",
@@ -9718,5 +9720,15 @@
   "localModeSyncOnElsewhereBody": "Usawazishaji wa wingu umewashwa kwa biashara hii kutoka kifaa kingine. Ingia tena ili kupakia data ya kifaa hiki na kumaliza.",
   "tenantMgmtNoAccountToEdit": "{name} bado hana akaunti ya kuingia ya kuhariri. Mwongeze kama mtumiaji mpya ili apate moja.",
   "tenantMgmtNoLongerStaff": "{name} si mfanyakazi wa biashara hii tena.",
-  "tenantMgmtPinOnly": "PIN pekee"
+  "tenantMgmtPinOnly": "PIN pekee",
+  "saleItemsShowAll": "Onyesha bidhaa zote ({count})",
+  "@saleItemsShowAll": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "saleItemsShowLess": "Onyesha chache",
+  "saleNoLineItems": "Hakuna bidhaa zilizorekodiwa kwa mauzo haya."
 }

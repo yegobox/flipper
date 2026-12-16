@@ -14,6 +14,8 @@ import 'package:supabase_models/brick/models/transactionItem.model.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:uuid/uuid.dart';
 import 'package:flipper_models/helpers/deferred_sale_receipt_persist.dart';
+import 'package:flipper_models/helpers/receipt_signed_not_printed.dart';
+import 'package:flipper_models/helpers/signed_receipt_row.dart';
 import 'package:receipt/print.dart';
 import 'package:flipper_models/helpers/escpos_receipt.dart';
 import 'package:flipper_models/services/branch_document_settings_service.dart';
@@ -448,6 +450,9 @@ class TaxController<OBJ> {
     /// When false, always sign/print locally (used when fulfilling a delegated job).
     bool allowDelegationFallback = true,
   }) async {
+    // Before RRA is asked for anything (see checkSignOnlyReceiptType).
+    if (signOnly) checkSignOnlyReceiptType(receiptType);
+
     // Use provided items or fetch transaction items
     List<TransactionItem> lineItems = transactionItems ?? items ?? [];
 
@@ -563,18 +568,33 @@ class TaxController<OBJ> {
           }
 
           if (responses.resultCd == "000") {
-            bytes = await _buildReceiptPdfBytes(
-              responses: responses,
-              transaction: transaction,
-              transactionItems: lineItems,
-              receiptType: receiptType,
-              originalInvoiceNumber: originalInvoiceNumber,
-              onSuccess: onSuccess,
-              persistReceiptTransactionFields: persistReceiptTransactionFields,
-              skipPresentation: skipPresentation,
-              deferPresentation: deferPresentation,
-              presentationReceipt: signResult.presentationReceipt,
-            );
+            try {
+              bytes = await _buildReceiptPdfBytes(
+                responses: responses,
+                transaction: transaction,
+                transactionItems: lineItems,
+                receiptType: receiptType,
+                originalInvoiceNumber: originalInvoiceNumber,
+                onSuccess: onSuccess,
+                persistReceiptTransactionFields:
+                    persistReceiptTransactionFields,
+                skipPresentation: skipPresentation,
+                deferPresentation: deferPresentation,
+                presentationReceipt: signResult.presentationReceipt,
+              );
+            } catch (e, s) {
+              // A copy or refund is signed and saved before it is printed:
+              // reporting a print failure as a failed receipt made cashiers
+              // try again and sign another one at RRA.
+              if (!printFailureFollowsSigning(receiptType)) rethrow;
+              talker.error('$receiptType signed but not printed: $e', s);
+              throw ReceiptSignedNotPrintedException(
+                receiptType: receiptType,
+                cause: e,
+                response: responses,
+                receipt: signResult.presentationReceipt,
+              );
+            }
             return (
               response: responses,
               bytes: bytes,
@@ -611,11 +631,15 @@ class TaxController<OBJ> {
     final ebm = await ProxyService.getStrategy(
       Strategy.capella,
     ).ebm(branchId: ProxyService.box.getBranchId()!);
+    // A copy or refund prints the receipt signed for its own row. Looked up by
+    // [transaction] (the sale) it would print the sale's signature as a copy.
     final receipt =
         presentationReceipt ??
-        await ProxyService.getStrategy(
-          Strategy.capella,
-        ).getReceipt(transactionId: transaction.id);
+        (printFailureFollowsSigning(receiptType)
+            ? null
+            : await ProxyService.getStrategy(
+                Strategy.capella,
+              ).getReceipt(transactionId: transaction.id));
     if (receipt == null) {
       throw Exception(
         'Receipt not found for transaction ${transaction.id}. '
@@ -720,6 +744,9 @@ class TaxController<OBJ> {
       currencySymbol: "RW",
       originalInvoiceNumber: originalInvoiceNumber,
       transaction: transaction,
+      // The PDF belongs to the row its receipt was signed for: a copy's must
+      // not replace the sale's stored receipt.
+      storageTransactionId: receipt.transactionId ?? transaction.id,
       totalTax: totalTax,
       items: transactionItems,
       cash: transaction.subTotal!,
@@ -796,9 +823,17 @@ class TaxController<OBJ> {
 
     transaction.receiptPrinted = true;
     if (persistReceiptTransactionFields) {
-      await ProxyService.getStrategy(
-        Strategy.capella,
-      ).updateTransaction(transactionId: transaction.id, receiptPrinted: true);
+      try {
+        await ProxyService.getStrategy(Strategy.capella).updateTransaction(
+          transactionId: transaction.id,
+          receiptPrinted: true,
+        );
+      } catch (e, s) {
+        // The receipt has printed: for a copy or refund this must not read as
+        // "did not print" (see ReceiptSignedNotPrintedException).
+        if (!printFailureFollowsSigning(receiptType)) rethrow;
+        talker.error('$receiptType printed, but not marked printed: $e', s);
+      }
     }
     return bytes;
   }
@@ -1087,26 +1122,62 @@ class TaxController<OBJ> {
             deferStockSync: deferPostSignReceiptPersist,
           );
 
-      if (receiptSignature.resultCd == "000" && !transaction.isExpense!) {
-        final usedInvcNo = receiptSignature.usedInvcNo ?? highestInvcNo;
-        String receiptNumber =
-            "${receiptSignature.data?.rcptNo}/${receiptSignature.data?.totRcptNo}";
-        // Convert the date string to DateTime first, then format it properly
-        final dateTime = receiptSignature.data?.vsdcRcptPbctDate
-            ?.toCompactDateTime();
-        final formattedDate = dateTime != null
-            ? dateTime.toFormattedDateTime()
-            : "";
-
-        String qrCode = generateQRCode(
-          formattedDate,
-          receiptSignature,
-          receiptType: receiptType,
-          whenCreated: formattedDate,
+      if (receiptSignature.resultCd != "000" ||
+          (transaction.isExpense ?? false)) {
+        return (
+          response: receiptSignature,
+          presentationReceipt: presentationReceipt,
+          deferredPersist: deferredPersist,
         );
+      }
 
+      // RRA has signed it. A copy or refund that then fails to save here was
+      // reported as a failed receipt, and trying again signed a second one
+      // (and restored a refund's stock twice). For those, a failing step is
+      // kept and the rest still run, then it is reported as signed.
+      final signedRow = printFailureFollowsSigning(receiptType);
+      final usedInvcNo = receiptSignature.usedInvcNo ?? highestInvcNo;
+      final receiptNumber =
+          "${receiptSignature.data?.rcptNo}/${receiptSignature.data?.totRcptNo}";
+      // Convert the date string to DateTime first, then format it properly
+      final dateTime = receiptSignature.data?.vsdcRcptPbctDate
+          ?.toCompactDateTime();
+      final formattedDate = dateTime != null
+          ? dateTime.toFormattedDateTime()
+          : "";
+      final qrCode = generateQRCode(
+        formattedDate,
+        receiptSignature,
+        receiptType: receiptType,
+        whenCreated: formattedDate,
+      );
+      Object? afterSigningError;
+      Future<void> afterSigning(Future<void> Function() step) async {
+        if (!signedRow) return step();
+        try {
+          await step();
+        } catch (e, s) {
+          afterSigningError ??= e;
+          talker.error('$receiptType signed, but saving it failed: $e', s);
+        }
+      }
+
+      // The row this signature belongs to: the sale itself, or the new row of
+      // a copy or refund. A copy saved under the sale replaced the sale's own
+      // receipt (number, signature, QR) with the copy's.
+      ITransaction receiptRow = transaction;
+      // What RRA signed, in memory, for the row it belongs to.
+      Receipt signedReceipt() => buildPresentationReceipt(
+        receiptSignature: receiptSignature,
+        transaction: receiptRow,
+        qrCode: qrCode,
+        highestInvcNo: usedInvcNo,
+        receiptNumber: receiptNumber,
+        whenCreated: now,
+        receiptType: receiptType,
+      );
+      try {
         /// update transaction with receipt number and total receipt number
-
         if (receiptType == "NR" && transaction.exchangeId != null) {
           // Item exchange return: [transaction] already IS the return
           // transaction (its own id, only the returned lines, its own totals),
@@ -1121,91 +1192,65 @@ class TaxController<OBJ> {
             receiptType == "NR" ||
             receiptType == "TR" ||
             receiptType == "CS") {
-          final newTransaction = ITransaction(
-            agentId: transaction.agentId,
-            originalTransactionId: transaction.id,
-            isOriginalTransaction: false,
-            receiptNumber: usedInvcNo,
-            customerPhone: (transaction.customerPhone?.isNotEmpty ?? false)
-                ? transaction.customerPhone!
-                : ProxyService.box.currentSaleCustomerPhoneNumber(),
-            totalReceiptNumber: usedInvcNo,
-            // Use the invoice number actually consumed by saveSales (924 retries).
-            invoiceNumber: usedInvcNo,
-            customerName: (transaction.customerName?.isNotEmpty ?? false)
-                ? transaction.customerName!
-                : ProxyService.box.customerName(),
-            paymentType: transaction.paymentType,
-            subTotal: transaction.subTotal,
-            // Adding other fields from transaction object
-            reference: transaction.reference,
-            categoryId: transaction.categoryId,
-            transactionNumber: transaction.transactionNumber,
-            branchId: transaction.branchId,
-            status: COMPLETE,
-            transactionType: receiptType,
+          final newTransaction = signedReceiptRow(
+            sale: transaction,
             receiptType: receiptType,
-            cashReceived: transaction.cashReceived,
-            customerChangeDue: transaction.customerChangeDue,
-            createdAt: transaction.createdAt ?? DateTime.now().toUtc(),
-            updatedAt: transaction.updatedAt,
-            customerId: transaction.customerId,
-            customerType: transaction.customerType,
-            note: transaction.note,
-            lastTouched: transaction.lastTouched,
-            ticketName: transaction.ticketName,
-            supplierId: transaction.supplierId,
-            ebmSynced: true,
-            isIncome: transaction.isIncome,
-            isExpense: transaction.isExpense,
-            isRefunded: transaction.isRefunded,
-            customerTin: (transaction.customerTin?.isNotEmpty ?? false)
-                ? transaction.customerTin
-                : ProxyService.box.customerTin(),
-            remark: transaction.remark,
-            customerBhfId: transaction.customerBhfId,
-            sarTyCd: transaction.sarTyCd,
-            taxAmount: transaction.taxAmount,
+            usedInvcNo: usedInvcNo,
           );
-          await ProxyService.getStrategy(
-            Strategy.capella,
-          ).addTransaction(transaction: newTransaction);
-          //query item and re-assign
-          final List<TransactionItem> items =
-              await ProxyService.getStrategy(Strategy.capella).transactionItems(
-                branchId: (await ProxyService.getStrategy(
+          // Lines first, then the row: adding a line to a row that already
+          // exists also adds its amount to the row's subTotal, which is the
+          // sale's full total here, so every copy and refund was saved at
+          // twice the sale (the exchange return writes lines first too).
+          // The row is written even if a line fails: RRA has already signed
+          // this receipt.
+          await afterSigning(() async {
+            //query item and re-assign
+            final List<TransactionItem> items =
+                await ProxyService.getStrategy(
                   Strategy.capella,
-                ).activeBranch(branchId: ProxyService.box.getBranchId()!)).id,
-                transactionId: transaction.id,
+                ).transactionItems(
+                  branchId: (await ProxyService.getStrategy(
+                    Strategy.capella,
+                  ).activeBranch(branchId: ProxyService.box.getBranchId()!)).id,
+                  transactionId: transaction.id,
+                );
+            // copy TransactionItem
+            for (TransactionItem item in items) {
+              final copy = item.copyWith(
+                id: const Uuid().v4(),
+                name: item.name,
+                transactionId: newTransaction.id, // Update transactionId
+                variantId: item.variantId,
               );
-          // copy TransactionItem
-          for (TransactionItem item in items) {
-            final copy = item.copyWith(
-              id: const Uuid().v4(),
-              name: item.name,
-              transactionId: newTransaction.id, // Update transactionId
-              variantId: item.variantId,
-            );
-            // get variant
-            Variant? variant = await ProxyService.getStrategy(
-              Strategy.capella,
-            ).getVariant(id: item.variantId);
+              // get variant
+              Variant? variant = await ProxyService.getStrategy(
+                Strategy.capella,
+              ).getVariant(id: item.variantId);
 
-            await ProxyService.getStrategy(Strategy.capella).addTransactionItem(
-              transaction: newTransaction,
-              item: copy,
-              ignoreForReport: true,
-              variation: variant,
-              partOfComposite: item.partOfComposite ?? false,
-              lastTouched: item.lastTouched ?? DateTime.now().toUtc(),
-              discount: item.discount.toDouble(),
-              compositePrice: item.compositePrice?.toDouble() ?? 0.0,
-              quantity: item.qty.toDouble(),
-              currentStock: item.remainingStock?.toDouble() ?? 0,
-              name: item.name,
-              amountTotal: item.totAmt?.toDouble() ?? 0.0,
-            );
-          }
+              await ProxyService.getStrategy(
+                Strategy.capella,
+              ).addTransactionItem(
+                transaction: newTransaction,
+                item: copy,
+                ignoreForReport: true,
+                variation: variant,
+                partOfComposite: item.partOfComposite ?? false,
+                lastTouched: item.lastTouched ?? DateTime.now().toUtc(),
+                discount: item.discount.toDouble(),
+                compositePrice: item.compositePrice?.toDouble() ?? 0.0,
+                quantity: item.qty.toDouble(),
+                currentStock: item.remainingStock?.toDouble() ?? 0,
+                name: item.name,
+                amountTotal: item.totAmt?.toDouble() ?? 0.0,
+              );
+            }
+          });
+          await afterSigning(() async {
+            await ProxyService.getStrategy(
+              Strategy.capella,
+            ).addTransaction(transaction: newTransaction);
+          });
+          receiptRow = newTransaction;
         } else if (receiptType == "NS" ||
             receiptType == "TS" ||
             receiptType == "PS") {
@@ -1234,15 +1279,7 @@ class TaxController<OBJ> {
           transaction.receiptNumber = transaction.receiptNumber ?? usedInvcNo;
           transaction.totalReceiptNumber =
               transaction.totalReceiptNumber ?? usedInvcNo;
-          presentationReceipt = buildPresentationReceipt(
-            receiptSignature: receiptSignature,
-            transaction: transaction,
-            qrCode: qrCode,
-            highestInvcNo: usedInvcNo,
-            receiptNumber: receiptNumber,
-            whenCreated: now,
-            receiptType: receiptType,
-          );
+          presentationReceipt = signedReceipt();
           deferredPersist = DeferredSaleReceiptPersist(
             receiptSignature: receiptSignature,
             transaction: transaction,
@@ -1255,23 +1292,44 @@ class TaxController<OBJ> {
             receiptType: receiptType,
           );
         } else {
-          await saveReceipt(
-            receiptSignature,
-            transaction,
-            qrCode,
-            usedInvcNo,
-            receiptNumber,
-            whenCreated: now,
-            invoiceNumber: usedInvcNo,
-          );
+          await afterSigning(() async {
+            final saved = await saveReceipt(
+              receiptSignature,
+              receiptRow,
+              qrCode,
+              usedInvcNo,
+              receiptNumber,
+              whenCreated: now,
+              invoiceNumber: usedInvcNo,
+            );
+            // A copy or refund (an exchange return too) prints the receipt
+            // signed for its own row, never one looked up by the sale's id.
+            if (signedRow) presentationReceipt = saved ?? signedReceipt();
+          });
 
           /// Ensure all counters of the same branch are synchronized
-          await ProxyService.getStrategy(Strategy.capella).updateCounters(
-            counters: counters,
-            receiptSignature: receiptSignature,
-            consumedInvcNo: usedInvcNo,
+          await afterSigning(
+            () => ProxyService.getStrategy(Strategy.capella).updateCounters(
+              counters: counters,
+              receiptSignature: receiptSignature,
+              consumedInvcNo: usedInvcNo,
+            ),
           );
         }
+      } catch (e, s) {
+        if (!signedRow) rethrow;
+        afterSigningError ??= e;
+        talker.error('$receiptType signed, but saving it failed: $e', s);
+      }
+      final savingError = afterSigningError;
+      if (savingError != null) {
+        throw ReceiptSignedNotPrintedException(
+          receiptType: receiptType,
+          cause: savingError,
+          response: receiptSignature,
+          // What Print again prints: the receipt may not be stored.
+          receipt: presentationReceipt ?? signedReceipt(),
+        );
       }
       return (
         response: receiptSignature,
@@ -1285,7 +1343,7 @@ class TaxController<OBJ> {
     }
   }
 
-  Future<void> saveReceipt(
+  Future<Receipt?> saveReceipt(
     RwApiResponse receiptSignature,
     ITransaction transaction,
     String qrCode,
@@ -1296,7 +1354,7 @@ class TaxController<OBJ> {
     bool skipDittoSync = false,
   }) async {
     try {
-      await ProxyService.getStrategy(Strategy.capella).createReceipt(
+      return await ProxyService.getStrategy(Strategy.capella).createReceipt(
         signature: receiptSignature,
         transaction: transaction,
         qrCode: qrCode,

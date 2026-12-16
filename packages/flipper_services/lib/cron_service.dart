@@ -10,6 +10,7 @@ import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/isolateHandelr.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/mixins/TaxController.dart';
+import 'package:flipper_services/delegated_receipt.dart';
 import 'package:flipper_services/drive_service.dart';
 import 'package:flipper_services/log_service.dart';
 import 'package:flipper_services/proxy.dart';
@@ -487,22 +488,25 @@ class CronService {
             transaction.customerPhone ?? delegation.customerName ?? '';
         final customerName =
             transaction.customerName ?? delegation.customerName ?? '';
-        final result = await taxController.printReceipt(
-          custMblNo: custMblNo,
-          customerName: customerName,
-          customer: customer,
-          receiptType: delegation.receiptType,
-          transaction: transaction,
-          salesSttsCd: salesSttsCd,
-          purchaseCode: purchaseCode,
-          originalInvoiceNumber: highestInvcNo,
-          sarTyCd: sarTyCd,
-          skiGenerateRRAReceiptSignature: false,
-          allowDelegationFallback: false,
-          transactionItems: lineItems,
+        // A copy or refund RRA signed but that did not print is done.
+        final (:response, :notPrinted) = await signDelegatedReceipt(
+          () => taxController.printReceipt(
+            custMblNo: custMblNo,
+            customerName: customerName,
+            customer: customer,
+            receiptType: delegation.receiptType,
+            transaction: transaction,
+            salesSttsCd: salesSttsCd,
+            purchaseCode: purchaseCode,
+            originalInvoiceNumber: highestInvcNo,
+            sarTyCd: sarTyCd,
+            skiGenerateRRAReceiptSignature: false,
+            allowDelegationFallback: false,
+            transactionItems: lineItems,
+          ),
         );
 
-        if (result.response.resultCd == "000") {
+        if (response.resultCd == "000") {
           talker.info(
             "✅ Receipt printed successfully for delegation: $delegationId",
           );
@@ -517,6 +521,7 @@ class CronService {
           await capella.updateDelegationStatus(
             transactionId: delegationId,
             status: 'completed',
+            errorMessage: notPrinted,
           );
 
           final updatedDelegation = delegation.copyWith(
@@ -525,14 +530,12 @@ class CronService {
           );
           await repository.upsert<TransactionDelegation>(updatedDelegation);
         } else {
-          talker.error(
-            "❌ Receipt printing failed: ${result.response.resultMsg}",
-          );
+          talker.error("❌ Receipt printing failed: ${response.resultMsg}");
 
           await capella.updateDelegationStatus(
             transactionId: delegationId,
             status: 'failed',
-            errorMessage: result.response.resultMsg,
+            errorMessage: response.resultMsg,
           );
 
           final updatedDelegation = delegation.copyWith(

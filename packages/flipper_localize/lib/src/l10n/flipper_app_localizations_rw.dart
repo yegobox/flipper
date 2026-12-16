@@ -2797,6 +2797,13 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       'Iyi nyemezabwishyu nta kopi yo gucapa ifite';
 
   @override
+  String get receiptSignedNotPrinted =>
+      'Byemejwe na RRA, ariko ntibyacapwe. Kanda Ongera ucape kugira ngo ubicape; ntukore ibindi bishya.';
+
+  @override
+  String get receiptPrintAgain => 'Ongera ucape';
+
+  @override
   String get refundTransactionTitle => 'Igikorwa';
 
   @override
@@ -29257,4 +29264,15 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get tenantMgmtPinOnly => 'PIN gusa';
+
+  @override
+  String saleItemsShowAll(String count) {
+    return 'Erekana ibicuruzwa byose ($count)';
+  }
+
+  @override
+  String get saleItemsShowLess => 'Erekana bike';
+
+  @override
+  String get saleNoLineItems => 'Nta bicuruzwa byanditswe kuri uku kugurisha.';
 }
