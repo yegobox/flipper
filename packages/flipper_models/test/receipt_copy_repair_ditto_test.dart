@@ -101,8 +101,12 @@ void main() {
       await line('cs$i', 'l-cs$i', totAmt: 32000);
     }
     // A refund whose lines carry no totAmt: price × qty, twice.
-    await txn('nr', 2000, type: 'NR');
+    await txn('sale-nr', 1000, type: 'NS');
+    await txn('nr', 2000, type: 'NR', originalId: 'sale-nr');
     await line('nr', 'l-nr');
+    // Looks doubled, but its sale is not on this till: never written.
+    await txn('orphan', 64000, originalId: 'elsewhere');
+    await line('orphan', 'l-orphan', totAmt: 32000);
     await txn('ok', 32000, originalId: 'sale');
     await line('ok', 'l-ok', totAmt: 32000);
     await txn('ex', 64000, type: 'NR', exchangeId: 'x1');
@@ -132,8 +136,9 @@ void main() {
           );
 
       final dry = await run(write: false);
-      expect(dry.rows, 7, reason: 'cs0..cs4, nr, ok; not ex, sale or b2');
+      expect(dry.rows, 8, reason: 'cs0..cs4, nr, ok, orphan; not ex, NS, b2');
       expect(dry.doubled, 6);
+      expect(dry.unverified, 1);
       expect(dry.fixed, 0);
       expect(pages.length, greaterThanOrEqualTo(3), reason: 'paged by 3');
       expect(await subTotal('cs0'), 64000);
@@ -145,6 +150,7 @@ void main() {
       }
       expect(await subTotal('nr'), 1000);
       expect(await subTotal('ok'), 32000);
+      expect(await subTotal('orphan'), 64000);
       expect(await subTotal('ex'), 64000);
       expect(await subTotal('other-branch'), 64000);
       expect(await subTotal('sale'), 32000);

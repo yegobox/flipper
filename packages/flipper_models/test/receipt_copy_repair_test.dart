@@ -106,12 +106,23 @@ void main() {
     test('a copy saved at twice its sale goes back to the sale', () {
       // The copy: 32,000 set, then 32,000 of lines added again.
       expect(
-        fixedReceiptCopySubTotal(subTotal: 64000, linesTotal: 32000),
+        fixedReceiptCopySubTotal(
+          subTotal: 64000,
+          linesTotal: 32000,
+          originalSubTotal: 32000,
+        ),
         32000,
       );
+    });
+
+    test('a doubled refund with its sale on the till is repaired', () {
       // The refund: 40,000 set, then 40,000 of lines.
       expect(
-        fixedReceiptCopySubTotal(subTotal: 80000, linesTotal: 40000),
+        fixedReceiptCopySubTotal(
+          subTotal: 80000,
+          linesTotal: 40000,
+          originalSubTotal: 40000,
+        ),
         40000,
       );
     });
@@ -142,18 +153,73 @@ void main() {
       );
     });
 
-    test('rows without the doubling signature are left alone', () {
+    test('a correct refund with half its lines synced is left alone', () {
+      // Reads its sale's 20,000; only one of its two 10,000 lines is here.
       expect(
-        fixedReceiptCopySubTotal(subTotal: 50000, linesTotal: 32000),
+        fixedReceiptCopySubTotal(
+          subTotal: 20000,
+          linesTotal: 10000,
+          originalSubTotal: 20000,
+        ),
         isNull,
       );
-      expect(fixedReceiptCopySubTotal(subTotal: 64000, linesTotal: 0), isNull);
-      expect(fixedReceiptCopySubTotal(subTotal: 0, linesTotal: 32000), isNull);
+    });
+
+    test('nothing is repaired without its sale', () {
+      // A correct copy with half its lines synced and its sale not on this
+      // till looks exactly like a doubled one.
+      expect(
+        fixedReceiptCopySubTotal(
+          subTotal: 20000,
+          linesTotal: 10000,
+          originalSubTotal: null,
+        ),
+        isNull,
+      );
+      expect(
+        fixedReceiptCopySubTotal(
+          subTotal: 64000,
+          linesTotal: 32000,
+          originalSubTotal: 0,
+        ),
+        isNull,
+      );
+    });
+
+    test('rows without the doubling signature are left alone', () {
+      expect(
+        fixedReceiptCopySubTotal(
+          subTotal: 50000,
+          linesTotal: 32000,
+          originalSubTotal: 32000,
+        ),
+        isNull,
+      );
+      expect(
+        fixedReceiptCopySubTotal(
+          subTotal: 64000,
+          linesTotal: 0,
+          originalSubTotal: 32000,
+        ),
+        isNull,
+      );
+      expect(
+        fixedReceiptCopySubTotal(
+          subTotal: 0,
+          linesTotal: 32000,
+          originalSubTotal: 32000,
+        ),
+        isNull,
+      );
     });
 
     test('rounding of a few francs still matches', () {
       expect(
-        fixedReceiptCopySubTotal(subTotal: 64000.5, linesTotal: 32000),
+        fixedReceiptCopySubTotal(
+          subTotal: 64000.5,
+          linesTotal: 32000,
+          originalSubTotal: 32000.5,
+        ),
         32000.5,
       );
     });
@@ -164,8 +230,23 @@ void main() {
       final store = _FakeStore()
         ..addRow('sale', 32000, type: 'NS', lineAmounts: [32000])
         ..addRow('cs', 64000, originalId: 'sale', lineAmounts: [32000])
-        ..addRow('nr', 80000, type: 'NR', lineAmounts: [40000])
+        ..addRow('sale2', 40000, type: 'NS', lineAmounts: [40000])
+        ..addRow(
+          'nr',
+          80000,
+          type: 'NR',
+          originalId: 'sale2',
+          lineAmounts: [40000],
+        )
         ..addRow('ok', 32000, originalId: 'sale', lineAmounts: [32000])
+        // A correct refund with half its lines synced.
+        ..addRow(
+          'nr-half',
+          32000,
+          type: 'NR',
+          originalId: 'sale',
+          lineAmounts: [16000],
+        )
         ..addRow(
           'exchange',
           64000,
@@ -181,6 +262,7 @@ void main() {
       expect(store.rows['cs']!['subTotal'], 32000);
       expect(store.rows['nr']!['subTotal'], 40000);
       expect(store.rows['ok']!['subTotal'], 32000);
+      expect(store.rows['nr-half']!['subTotal'], 32000);
       expect(store.rows['exchange']!['subTotal'], 64000);
       expect(store.rows['sale']!['subTotal'], 32000);
     });
@@ -224,7 +306,9 @@ void main() {
     });
 
     test('a dry run counts and writes nothing', () async {
-      final store = _FakeStore()..addRow('cs', 64000, lineAmounts: [32000]);
+      final store = _FakeStore()
+        ..addRow('sale', 32000, type: 'NS', lineAmounts: [32000])
+        ..addRow('cs', 64000, originalId: 'sale', lineAmounts: [32000]);
 
       final result = await _run(store, write: false);
 
@@ -239,13 +323,20 @@ void main() {
       final store = _FakeStore()
         ..addRow('sale', 32000, type: 'NS', lineAmounts: [16000, 16000])
         ..addRow('cs', 32000, originalId: 'sale', lineAmounts: [16000])
-        // A refund looks the same with no sale to compare: its line lands
-        // while the repair settles, so it is not written.
-        ..addRow('nr', 20000, type: 'NR', lineAmounts: [10000]);
+        // A doubled refund whose second line lands while the repair
+        // settles: it no longer matches what was read, so it waits.
+        ..addRow('sale2', 10000, type: 'NS', lineAmounts: [10000])
+        ..addRow(
+          'nr',
+          20000,
+          type: 'NR',
+          originalId: 'sale2',
+          lineAmounts: [10000],
+        );
 
       return _run(
         store,
-        whileSettling: () => store.lines['nr']!.add(10000),
+        whileSettling: () => store.lines['nr']!.add(5000),
       ).then((result) {
         expect(result.fixed, 0);
         expect(result.unsettled, 1);
@@ -255,7 +346,9 @@ void main() {
     });
 
     test('a row another till repaired meanwhile is not written', () async {
-      final store = _FakeStore()..addRow('cs', 64000, lineAmounts: [32000]);
+      final store = _FakeStore()
+        ..addRow('sale', 32000, type: 'NS', lineAmounts: [32000])
+        ..addRow('cs', 64000, originalId: 'sale', lineAmounts: [32000]);
 
       final result = await _run(
         store,
@@ -265,6 +358,25 @@ void main() {
       expect(result.fixed, 0);
       expect(store.writes, 0);
       expect(store.rows['cs']!['subTotal'], 32000);
+    });
+
+    test('a row whose sale is not on this till is never written', () async {
+      final store = _FakeStore()
+        // Its sale never synced here, or was never linked.
+        ..addRow('cs', 64000, originalId: 'elsewhere', lineAmounts: [32000])
+        ..addRow('nr', 20000, type: 'NR', lineAmounts: [10000])
+        // Not doubled-looking either: not counted.
+        ..addRow('cr', 50000, type: 'CR', lineAmounts: [32000]);
+
+      final dry = await _run(store, write: false);
+      final result = await _run(store);
+
+      expect(dry.unverified, 2);
+      expect(result.unverified, 2);
+      expect(result.doubled, 0);
+      expect(store.writes, 0);
+      expect(store.rows['cs']!['subTotal'], 64000);
+      expect(store.rows['nr']!['subTotal'], 20000);
     });
   });
 }
