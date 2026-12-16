@@ -24,6 +24,36 @@ List<ITransaction> exportSalesTransactionsOnly(
   return reportTransactions.where(transactionIsReportExportSale).toList();
 }
 
+/// Sales rows whose lines and amounts count toward exported totals
+/// ([reportTotalsSign] > 0). Open tickets, receipt copies, training,
+/// proforma, refund receipts and fully refunded sales stay listed on the sales
+/// sheet but add no lines to Total Sales Lines or to the profit built from
+/// them.
+List<ITransaction> exportSalesCountedForTotals(List<ITransaction> exportSales) {
+  return exportSales.where((t) => reportTotalsSign(t) > 0).toList();
+}
+
+/// Total sales of exported rows, the same figure as the Total Sales card:
+/// sales add (a refunded sale only what the customer kept), exchange returns
+/// take off, and expenses, hotel booking advances, open tickets, copies,
+/// training, proforma and refund receipts add nothing.
+double reportSalesTotal(Iterable<ITransaction> transactions) {
+  return transactions.fold<double>(0.0, (sum, t) {
+    if (t.isExpense == true) return sum;
+    if (isBookingAdvanceMovement(
+      transactionType: t.transactionType,
+      receiptType: t.receiptType,
+      categoryId: t.categoryId,
+    )) {
+      return sum;
+    }
+    final sign = reportTotalsSign(t);
+    if (sign == 0) return sum;
+    final st = reportCountedSubTotal(t);
+    return sign < 0 ? sum - st.abs() : sum + st;
+  });
+}
+
 /// Cash Book money-in rows of the report, for the export's Cash In sheet.
 /// The same rows the Net Profit card adds (`periodCashIn`), so the exported
 /// Final Net Profit and the screen agree. Hotel booking advances are left
@@ -95,6 +125,34 @@ List<TransactionItem> stripCashMovementPluLines(List<TransactionItem> items) {
   return items.where((i) => !isCashMovementPluLine(i)).toList();
 }
 
+/// The lines of a detailed export: only those of [exportSales] rows that count
+/// as sales ([exportSalesCountedForTotals]), loaded by [loadLines] and, if that
+/// finds none, by [fallback]. Empty when no row counts (a day of only training
+/// sales, say): callers must keep it empty, never fill it with the grid's or
+/// every sale's lines, which include rows that don't count.
+Future<List<TransactionItem>> countedSalesExportLines(
+  List<ITransaction> exportSales, {
+  required Future<List<TransactionItem>> Function(List<ITransaction> counted)
+  loadLines,
+  Future<List<TransactionItem>> Function(List<ITransaction> counted)? fallback,
+}) async {
+  final counted = exportSalesCountedForTotals(exportSales);
+  if (counted.isEmpty) return const [];
+  var lines = exportPluItemsSalesOnly(await loadLines(counted), counted);
+  if (lines.isEmpty && fallback != null) {
+    lines = exportPluItemsSalesOnly(await fallback(counted), counted);
+  }
+  return lines;
+}
+
+/// Thrown by a detailed export with no lines to list
+/// ([countedSalesExportLines] came back empty).
+const noLineItemsToExport = 'no_line_items';
+
+/// Whether an export failed only because it had no lines to list.
+bool isNoLineItemsToExport(Object error) =>
+    error is StateError && error.message == noLineItemsToExport;
+
 /// Detailed PLU lines belonging to sale transactions only, ordered like the
 /// POS cart and detailed report grid: sales follow [exportSales] order (newest
 /// receipt first), lines within each sale use [sortTransactionItemLinesNewestFirst].
@@ -128,11 +186,14 @@ List<TransactionItem> exportPluItemsSalesOnly(
 /// The Transaction Report summary footer: every row of the page, expenses
 /// counted negative. Hotel booking advances keep their rows but stay out of
 /// the total, as they stay out of the Total Sales card: money owed to a guest
-/// is not a sale, and the stay is counted once, at checkout. Open (parked,
-/// unpaid) tickets are listed but not totalled, like the Total Sales card.
+/// is not a sale, and the stay is counted once, at checkout. Rows follow
+/// [reportTotalsSign], like the Total Sales card: open tickets, copies,
+/// training, proforma and refund receipts are listed but not totalled; a
+/// refunded sale counts what was kept; exchange returns count negative.
 double reportSummaryFooterTotal(Iterable<ITransaction> transactions) {
   return transactions.fold<double>(0.0, (sum, t) {
-    if (isOpenTicketForReportTotals(t)) return sum;
+    final sign = reportTotalsSign(t);
+    if (sign == 0) return sum;
     if (isBookingAdvanceMovement(
       transactionType: t.transactionType,
       receiptType: t.receiptType,
@@ -140,7 +201,8 @@ double reportSummaryFooterTotal(Iterable<ITransaction> transactions) {
     )) {
       return sum;
     }
-    final st = t.subTotal ?? 0.0;
-    return sum + (t.isExpense == true ? -st.abs() : st);
+    final st = reportCountedSubTotal(t);
+    if (t.isExpense == true || sign < 0) return sum - st.abs();
+    return sum + st;
   });
 }

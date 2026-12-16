@@ -1,3 +1,4 @@
+import 'package:flipper_dashboard/export/export_report_transactions.dart';
 import 'package:flipper_dashboard/data_view_reports/DataView.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_dashboard/DateCoreWidget.dart';
@@ -167,7 +168,13 @@ class TransactionListState extends ConsumerState<TransactionList>
       print('🔵 EXPORT BUTTON: triggerExport completed');
     } catch (e) {
       print('🔴 EXPORT BUTTON: Error caught: $e');
-      if (mounted) {
+      // No counted sale to list (only training, say): not a failure.
+      if (mounted && isNoLineItemsToExport(e)) {
+        showWarningNotification(
+          context,
+          context.flipperL10n.transactionsNoLineItemsToExport,
+        );
+      } else if (mounted) {
         showErrorNotification(
           context,
           context.flipperL10n.txListExportFailed(e.toString()),
