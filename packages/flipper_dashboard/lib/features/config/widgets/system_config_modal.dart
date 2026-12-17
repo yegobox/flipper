@@ -52,14 +52,28 @@ Future<void> showSystemConfigModal(BuildContext context) async {
   );
 }
 
+/// Screen size (shortest side) under which the dialog hugs the edges.
+const double _phoneScreenBelow = 600;
+
+/// Card width under which side-by-side fields and the currency picker stack,
+/// as in `TaxSettingsModal`. The desktop card is 740 wide, so never there.
+const double _stackFieldsBelow = 480;
+
+/// Card height under which the header and footer scroll with the form.
+const double _scrollWholeCardBelow = 360;
+
 class _SystemConfigDialog extends StatelessWidget {
   const _SystemConfigDialog();
 
   @override
   Widget build(BuildContext context) {
+    // Shortest side, so a landscape phone counts as a phone too.
+    final phone = MediaQuery.sizeOf(context).shortestSide < _phoneScreenBelow;
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 32),
+      insetPadding: phone
+          ? const EdgeInsets.all(12)
+          : const EdgeInsets.symmetric(horizontal: 32, vertical: 32),
       child: SystemConfigModalCard(onClose: () => Navigator.of(context).pop()),
     );
   }
@@ -409,38 +423,60 @@ class _SystemConfigModalCardState extends ConsumerState<SystemConfigModalCard> {
             color: SystemConfigTokens.surface,
             borderRadius: BorderRadius.circular(SystemConfigTokens.cardRadius),
             clipBehavior: Clip.antiAlias,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ConfigHeader(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final narrow = constraints.maxWidth < _stackFieldsBelow;
+                final padH = narrow ? 16.0 : SystemConfigTokens.cardPaddingH;
+                final header = ConfigHeader(
                   icon: Icons.settings_outlined,
                   title: context.flipperL10n.configSystemConfiguration,
                   subtitle: context.flipperL10n.configSystemConfigSubtitle,
                   onClose: widget.onClose,
-                ),
-                Flexible(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(
-                      SystemConfigTokens.cardPaddingH,
-                      22,
-                      SystemConfigTokens.cardPaddingH,
-                      8,
+                );
+                final bodyPadding = EdgeInsets.fromLTRB(padH, 22, padH, 8);
+                final body = !_taxStateLoaded
+                    ? const _TaxStateLoading()
+                    : _isTaxEnabled
+                    ? _buildTaxEnabledBody(model, narrow: narrow)
+                    : const _SupportBody();
+                final footer = _isTaxEnabled
+                    ? _Footer(
+                        saved: _saved,
+                        isSaving: _isSaving,
+                        dataLoaded: _taxDataLoaded,
+                        onSave: _saveTaxConfig,
+                      )
+                    : null;
+
+                // A landscape phone with the keyboard up leaves less height
+                // than the header and Save footer alone: scroll all of it.
+                if (constraints.maxHeight < _scrollWholeCardBelow) {
+                  return SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        header,
+                        Padding(padding: bodyPadding, child: body),
+                        if (footer != null) footer,
+                      ],
                     ),
-                    child: !_taxStateLoaded
-                        ? const _TaxStateLoading()
-                        : _isTaxEnabled
-                        ? _buildTaxEnabledBody(model)
-                        : const _SupportBody(),
-                  ),
-                ),
-                if (_isTaxEnabled)
-                  _Footer(
-                    saved: _saved,
-                    isSaving: _isSaving,
-                    dataLoaded: _taxDataLoaded,
-                    onSave: _saveTaxConfig,
-                  ),
-              ],
+                  );
+                }
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    header,
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: bodyPadding,
+                        child: body,
+                      ),
+                    ),
+                    if (footer != null) footer,
+                  ],
+                );
+              },
             ),
           ),
         );
@@ -448,7 +484,7 @@ class _SystemConfigModalCardState extends ConsumerState<SystemConfigModalCard> {
     );
   }
 
-  Widget _buildTaxEnabledBody(SettingViewModel model) {
+  Widget _buildTaxEnabledBody(SettingViewModel model, {required bool narrow}) {
     final vatAsync = ref.watch(ebmVatEnabledProvider);
     vatAsync.whenData((vatEnabled) {
       if (_vatEnabled != vatEnabled) {
@@ -473,6 +509,7 @@ class _SystemConfigModalCardState extends ConsumerState<SystemConfigModalCard> {
           const SizedBox(height: 12),
           _GeneralSection(
             model: model,
+            narrow: narrow,
             onChanged: () {
               _resetSavedState();
               setState(() {});
@@ -518,29 +555,53 @@ class _SystemConfigModalCardState extends ConsumerState<SystemConfigModalCard> {
             helper: l10n.configDataConnectorHelper,
           ),
           const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: ConfigTextField(
-                  fieldKey: _branchFieldKey,
-                  label: l10n.configBranchCodeBhfId,
-                  controller: _branchController,
-                  validator: _validateBhfid,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: ConfigTextField(
-                  fieldKey: _mrcFieldKey,
-                  label: 'MRC',
-                  controller: _mrcController,
-                  validator: _validateMrc,
-                ),
-              ),
-            ],
+          _PairedFields(
+            narrow: narrow,
+            first: ConfigTextField(
+              fieldKey: _branchFieldKey,
+              label: l10n.configBranchCodeBhfId,
+              controller: _branchController,
+              validator: _validateBhfid,
+            ),
+            second: ConfigTextField(
+              fieldKey: _mrcFieldKey,
+              label: 'MRC',
+              controller: _mrcController,
+              validator: _validateMrc,
+            ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Two fields side by side, or one above the other on a narrow card.
+class _PairedFields extends StatelessWidget {
+  const _PairedFields({
+    required this.narrow,
+    required this.first,
+    required this.second,
+  });
+
+  final bool narrow;
+  final Widget first;
+  final Widget second;
+
+  @override
+  Widget build(BuildContext context) {
+    if (narrow) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [first, const SizedBox(height: 14), second],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: first),
+        const SizedBox(width: 14),
+        Expanded(child: second),
+      ],
     );
   }
 }
@@ -586,9 +647,14 @@ class _SupportBody extends StatelessWidget {
 }
 
 class _GeneralSection extends StatelessWidget {
-  const _GeneralSection({required this.model, required this.onChanged});
+  const _GeneralSection({
+    required this.model,
+    required this.narrow,
+    required this.onChanged,
+  });
 
   final SettingViewModel model;
+  final bool narrow;
   final VoidCallback onChanged;
 
   @override
@@ -636,6 +702,7 @@ class _GeneralSection extends StatelessWidget {
               },
             ),
             _CurrencyRow(
+              narrow: narrow,
               value: model.systemCurrency,
               onChanged: (v) {
                 model.systemCurrency = v;
@@ -687,36 +754,44 @@ class _ToggleRow extends StatelessWidget {
 }
 
 class _CurrencyRow extends StatelessWidget {
-  const _CurrencyRow({required this.value, required this.onChanged});
+  const _CurrencyRow({
+    required this.narrow,
+    required this.value,
+    required this.onChanged,
+  });
 
+  final bool narrow;
   final String value;
   final ValueChanged<String> onChanged;
 
   @override
   Widget build(BuildContext context) {
+    final label = Text(
+      context.flipperL10n.configSystemCurrency,
+      style: GoogleFonts.outfit(
+        fontSize: 14.5,
+        fontWeight: FontWeight.w600,
+        color: SystemConfigTokens.ink,
+      ),
+    );
+    final dropdown = _CurrencyDropdown(value: value, onChanged: onChanged);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       decoration: const BoxDecoration(
         border: Border(top: BorderSide(color: SystemConfigTokens.divider)),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              context.flipperL10n.configSystemCurrency,
-              style: GoogleFonts.outfit(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w600,
-                color: SystemConfigTokens.ink,
-              ),
+      // A phone has no room for the 230-wide picker beside its label.
+      child: narrow
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [label, const SizedBox(height: 10), dropdown],
+            )
+          : Row(
+              children: [
+                Expanded(child: label),
+                SizedBox(width: 230, child: dropdown),
+              ],
             ),
-          ),
-          SizedBox(
-            width: 230,
-            child: _CurrencyDropdown(value: value, onChanged: onChanged),
-          ),
-        ],
-      ),
     );
   }
 }
