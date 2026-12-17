@@ -111,8 +111,12 @@ void main() {
 
   tearDown(() => LocalMode.debugReset());
 
-  Future<void> pumpCard(WidgetTester tester, {bool settle = true}) async {
-    tester.view.physicalSize = const Size(1400, 1800);
+  Future<void> pumpCard(
+    WidgetTester tester, {
+    bool settle = true,
+    Size size = const Size(1400, 1800),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -316,6 +320,75 @@ void main() {
       verify(
         () => env.mockBox.writeString(key: vatEnabledBranchIdKey, value: '1'),
       ).called(1);
+    });
+  });
+
+  group('on a phone', () {
+    final mrc = find.widgetWithText(TextFormField, 'WIS00253379');
+    final bhfId = find.widgetWithText(TextFormField, '01');
+
+    testWidgets('fits 360dp and stacks bhfId above MRC', (tester) async {
+      stubCachedTaxEnabled(false);
+      stubEbm(serverEbm(vatEnabled: true));
+
+      await pumpCard(tester, size: const Size(360, 780));
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('MRC'), findsOneWidget);
+      expect(
+        tester.getTopLeft(mrc).dy,
+        greaterThan(tester.getBottomLeft(bhfId).dy),
+      );
+      expect(tester.getTopLeft(mrc).dx, tester.getTopLeft(bhfId).dx);
+    });
+
+    testWidgets('desktop keeps bhfId and MRC side by side', (tester) async {
+      stubCachedTaxEnabled(false);
+      stubEbm(serverEbm(vatEnabled: true));
+
+      await pumpCard(tester);
+
+      expect(tester.getTopLeft(mrc).dy, tester.getTopLeft(bhfId).dy);
+      expect(
+        tester.getTopLeft(mrc).dx,
+        greaterThan(tester.getTopRight(bhfId).dx),
+      );
+    });
+
+    testWidgets('the dialog fills a phone screen', (tester) async {
+      stubCachedTaxEnabled(false);
+      stubEbm(serverEbm(vatEnabled: true));
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ebmVatEnabledProvider.overrideWith((ref) async => true),
+            receiptHeaderStoreProvider.overrideWithValue(receiptStore),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: FlipperLocalizationDelegates.delegates,
+            supportedLocales: FlipperLocalizationDelegates.supportedLocales,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showSystemConfigModal(context),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getSize(find.byType(SystemConfigModalCard)).width,
+        360 - 2 * 12,
+      );
     });
   });
 

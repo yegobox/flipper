@@ -105,6 +105,8 @@ void main() {
       l10n.userManagement,
       l10n.branchManagement,
       l10n.taxSettings,
+      // Tax server / data connector URLs, bhfId and MRC.
+      l10n.configSystemConfiguration,
       l10n.paymentMethods,
       l10n.posDefault,
       l10n.smsNotifications,
@@ -136,6 +138,7 @@ void main() {
     expect(find.text(l10n.language), findsOneWidget);
     expect(find.text(l10n.cashResetTitle), findsNothing);
     expect(find.text(l10n.taxSettings), findsNothing);
+    expect(find.text(l10n.configSystemConfiguration), findsNothing);
     expect(find.text(l10n.smsBridgeTitle), findsNothing);
     expect(find.text(l10n.security.toUpperCase()), findsNothing);
   });

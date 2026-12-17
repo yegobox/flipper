@@ -10,6 +10,7 @@ import 'package:flipper_dashboard/features/admin/widgets/sms_bridge_page.dart';
 import 'package:flipper_dashboard/features/online_shop/online_shop_page.dart';
 import 'package:flipper_dashboard/features/online_shop/online_shop_providers.dart';
 import 'package:flipper_dashboard/features/bar_mode/widgets/bar_mode_admin_section.dart';
+import 'package:flipper_dashboard/features/config/widgets/system_config_modal.dart';
 import 'package:flipper_dashboard/features/daily_report_recipients/daily_report_recipients_settings.dart';
 import 'package:flipper_dashboard/features/hotel_mode/widgets/hotel_mode_admin_section.dart';
 import 'package:flipper_dashboard/features/personal_finance/personal_mode_switch.dart';
@@ -177,6 +178,14 @@ class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
                 builder: (_) => TaxSettingsModal(branchId: widget.branchId!),
               ),
             ),
+          // The tax server and data connector URLs, bhfId and MRC: desktop
+          // reaches this from the More menu, phones only from here.
+          SettingsRow(
+            key: const ValueKey('settings-system-configuration'),
+            icon: Icons.settings_outlined,
+            title: l10n.configSystemConfiguration,
+            onTap: () => showSystemConfigModal(context),
+          ),
           SettingsRow(
             icon: Icons.credit_card_outlined,
             title: l10n.paymentMethods,
