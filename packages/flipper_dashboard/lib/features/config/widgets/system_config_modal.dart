@@ -52,19 +52,23 @@ Future<void> showSystemConfigModal(BuildContext context) async {
   );
 }
 
-/// Screen width under which the dialog hugs the screen edges (a phone).
+/// Screen size (shortest side) under which the dialog hugs the edges.
 const double _phoneScreenBelow = 600;
 
 /// Card width under which side-by-side fields and the currency picker stack,
 /// as in `TaxSettingsModal`. The desktop card is 740 wide, so never there.
 const double _stackFieldsBelow = 480;
 
+/// Card height under which the header and footer scroll with the form.
+const double _scrollWholeCardBelow = 360;
+
 class _SystemConfigDialog extends StatelessWidget {
   const _SystemConfigDialog();
 
   @override
   Widget build(BuildContext context) {
-    final phone = MediaQuery.sizeOf(context).width < _phoneScreenBelow;
+    // Shortest side, so a landscape phone counts as a phone too.
+    final phone = MediaQuery.sizeOf(context).shortestSide < _phoneScreenBelow;
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: phone
@@ -419,41 +423,60 @@ class _SystemConfigModalCardState extends ConsumerState<SystemConfigModalCard> {
             color: SystemConfigTokens.surface,
             borderRadius: BorderRadius.circular(SystemConfigTokens.cardRadius),
             clipBehavior: Clip.antiAlias,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ConfigHeader(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final narrow = constraints.maxWidth < _stackFieldsBelow;
+                final padH = narrow ? 16.0 : SystemConfigTokens.cardPaddingH;
+                final header = ConfigHeader(
                   icon: Icons.settings_outlined,
                   title: context.flipperL10n.configSystemConfiguration,
                   subtitle: context.flipperL10n.configSystemConfigSubtitle,
                   onClose: widget.onClose,
-                ),
-                Flexible(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final narrow = constraints.maxWidth < _stackFieldsBelow;
-                      final padH = narrow
-                          ? 16.0
-                          : SystemConfigTokens.cardPaddingH;
-                      return SingleChildScrollView(
-                        padding: EdgeInsets.fromLTRB(padH, 22, padH, 8),
-                        child: !_taxStateLoaded
-                            ? const _TaxStateLoading()
-                            : _isTaxEnabled
-                            ? _buildTaxEnabledBody(model, narrow: narrow)
-                            : const _SupportBody(),
-                      );
-                    },
-                  ),
-                ),
-                if (_isTaxEnabled)
-                  _Footer(
-                    saved: _saved,
-                    isSaving: _isSaving,
-                    dataLoaded: _taxDataLoaded,
-                    onSave: _saveTaxConfig,
-                  ),
-              ],
+                );
+                final bodyPadding = EdgeInsets.fromLTRB(padH, 22, padH, 8);
+                final body = !_taxStateLoaded
+                    ? const _TaxStateLoading()
+                    : _isTaxEnabled
+                    ? _buildTaxEnabledBody(model, narrow: narrow)
+                    : const _SupportBody();
+                final footer = _isTaxEnabled
+                    ? _Footer(
+                        saved: _saved,
+                        isSaving: _isSaving,
+                        dataLoaded: _taxDataLoaded,
+                        onSave: _saveTaxConfig,
+                      )
+                    : null;
+
+                // A landscape phone with the keyboard up leaves less height
+                // than the header and Save footer alone: scroll all of it.
+                if (constraints.maxHeight < _scrollWholeCardBelow) {
+                  return SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        header,
+                        Padding(padding: bodyPadding, child: body),
+                        if (footer != null) footer,
+                      ],
+                    ),
+                  );
+                }
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    header,
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: bodyPadding,
+                        child: body,
+                      ),
+                    ),
+                    if (footer != null) footer,
+                  ],
+                );
+              },
             ),
           ),
         );

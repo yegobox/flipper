@@ -355,11 +355,16 @@ void main() {
       );
     });
 
-    testWidgets('the dialog fills a phone screen', (tester) async {
+    Future<void> openDialog(
+      WidgetTester tester, {
+      required Size size,
+      double keyboard = 0,
+    }) async {
       stubCachedTaxEnabled(false);
       stubEbm(serverEbm(vatEnabled: true));
-      tester.view.physicalSize = const Size(360, 780);
+      tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         ProviderScope(
@@ -383,12 +388,30 @@ void main() {
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
+    }
+
+    testWidgets('the dialog fills a phone screen', (tester) async {
+      await openDialog(tester, size: const Size(360, 780));
 
       expect(tester.takeException(), isNull);
       expect(
         tester.getSize(find.byType(SystemConfigModalCard)).width,
         360 - 2 * 12,
       );
+    });
+
+    // Landscape phone with the keyboard up: about 150dp of height is left,
+    // less than the header and Save footer alone.
+    testWidgets('a landscape phone with the keyboard up does not overflow', (
+      tester,
+    ) async {
+      await openDialog(tester, size: const Size(844, 390), keyboard: 180);
+
+      expect(tester.takeException(), isNull);
+      final save = find.text('Save configuration');
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      expect(save.hitTestable(), findsOneWidget);
     });
   });
 
