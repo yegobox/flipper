@@ -218,6 +218,11 @@ class DataConnectorSessionService {
   /// whose enrolment keeps failing from trying again on every request.
   static String? _rebindTriedFor;
 
+  /// Set by [_enroll] once it actually sends a request. Its early returns
+  /// (no user id, identity or install id yet, all normal during boot) send
+  /// nothing, and must not use up the one re-enrolment a branch gets.
+  static bool _enrollSent = false;
+
   @visibleForTesting
   static void forgetRebindAttempt() => _rebindTriedFor = null;
 
@@ -267,12 +272,18 @@ class DataConnectorSessionService {
     required String baseUrl,
     required int generation,
   }) async {
-    _rebindTriedFor = env.branchId?.trim();
+    final branch = env.branchId?.trim();
+    // Latched before the await so concurrent callers don't all enrol.
+    _rebindTriedFor = branch;
     talker.info(
       'data-connector: session has no branch, enrolling again for '
       'branch=${env.branchId}',
     );
+    _enrollSent = false;
     final token = await _enroll(baseUrl: baseUrl, generation: generation);
+    // Nothing reached the server (boot, no user or session yet): let the
+    // next call try again instead of leaving the till unbound until restart.
+    if (!_enrollSent && _rebindTriedFor == branch) _rebindTriedFor = null;
     if (token != null) return token;
     if (generation != _generation) return null;
     if (_accessTokenLooksValid()) return _nonEmpty(_accessTokenKey);
@@ -375,6 +386,7 @@ class DataConnectorSessionService {
       'business=${env.businessId} branch=${env.branchId}',
     );
 
+    _enrollSent = true;
     try {
       final response = await _client
           .post(

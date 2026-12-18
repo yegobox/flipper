@@ -352,6 +352,35 @@ void _lifecycleTests() {
       },
     );
 
+    test(
+      'a call before the user id lands does not use up the re-enrolment',
+      () async {
+        final old = _jwt({'sub': 'user-uuid-1'});
+        storeSession(old);
+        env.userId = null;
+        final sent = <Map<String, dynamic>>[];
+        DataConnectorSessionService.testClient = MockClient((req) async {
+          sent.add(jsonDecode(req.body) as Map<String, dynamic>);
+          return http.Response(tokenResponse('acc-new', 'ref-new'), 200);
+        });
+
+        // Boot: the branch is known, the user id isn't written yet.
+        final early = await DataConnectorSessionService.ensureAccessToken(
+          baseUrl: 'https://c.invalid/',
+        );
+        expect(early, old);
+        expect(sent, isEmpty);
+
+        env.userId = 'user-uuid-1';
+        final bound = await DataConnectorSessionService.ensureAccessToken(
+          baseUrl: 'https://c.invalid/',
+        );
+        expect(bound, 'acc-new');
+        expect(sent, hasLength(1));
+        expect(sent.single['branchId'], 'branch-1');
+      },
+    );
+
     test('a reset during the enrolment hands back nothing', () async {
       storeSession(_jwt({'sub': 'user-uuid-1'}));
       DataConnectorSessionService.testClient = MockClient((req) async {
