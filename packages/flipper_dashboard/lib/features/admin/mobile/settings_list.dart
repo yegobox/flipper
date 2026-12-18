@@ -1,3 +1,4 @@
+import 'package:flipper_dashboard/widgets/host_chrome.dart';
 import 'package:flipper_dashboard/customappbar.dart';
 import 'package:flipper_dashboard/theme/mpos_tokens.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
@@ -234,7 +235,19 @@ class SettingsSwitchRow extends StatelessWidget {
 /// The header of a page pushed from settings: Flipper's [CustomAppBar] with
 /// its round back button, which shows only when there is somewhere to go back
 /// to, like Material's [AppBar].
-CustomAppBar settingsPageAppBar(BuildContext context, String title) {
+///
+/// Inside a host that draws its own bar (the POS in Books on the web), the
+/// page hides that bar while it is open ([HostChromeClaim]), so there is one
+/// back button, not one nested in another.
+PreferredSizeWidget settingsPageAppBar(BuildContext context, String title) {
+  final bar = _settingsCustomAppBar(context, title);
+  return PreferredSize(
+    preferredSize: bar.preferredSize,
+    child: HostChromeClaim(child: bar),
+  );
+}
+
+CustomAppBar _settingsCustomAppBar(BuildContext context, String title) {
   final canPop = ModalRoute.of(context)?.canPop ?? false;
   return CustomAppBar(
     title: title,

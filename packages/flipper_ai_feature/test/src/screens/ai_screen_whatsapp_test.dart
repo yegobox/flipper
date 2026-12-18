@@ -11,6 +11,8 @@ import 'package:flipper_ai_feature/src/widgets/flo/flo_composer.dart';
 import 'package:flipper_ai_feature/src/widgets/flo/flo_header.dart';
 import 'package:flipper_ai_feature/src/widgets/flo/flo_inbox_view.dart';
 import 'package:flipper_dashboard/features/admin/widgets/whatsapp_setup_page.dart';
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperTheme;
 import 'package:flipper_dashboard/features/online_shop/online_shop_providers.dart'
     show onlineShopBranchIdProvider;
 import 'package:flipper_localize/flipper_localize.dart';
@@ -186,6 +188,11 @@ void main() {
           ),
         ],
         child: MaterialApp(
+          // The apps' theme, which also turns off google_fonts' runtime
+          // fetching as they do. Left on, the setup page's app bar (Outfit)
+          // fetches its font, and the load finishing after the first test
+          // ends fails it with "an animation is still running".
+          theme: FlipperTheme.light(),
           localizationsDelegates: FlipperLocalizationDelegates.delegates,
           supportedLocales: FlipperLocalizationDelegates.supportedLocales,
           home: const AiScreen(),
@@ -210,6 +217,13 @@ void main() {
     tester.widget<WhatsAppSetupPage>(page).onChanged!();
     await tester.pump();
     expect(tester.takeException(), isNull);
+    // The setup page's app bar loads its font late; let that frame land and
+    // tear the screen down here so it can't outlive the test.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 1));
   }
 
   group('WhatsApp setup entry points', () {
