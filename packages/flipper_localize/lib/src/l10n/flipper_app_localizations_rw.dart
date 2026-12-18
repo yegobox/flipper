@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -11461,7 +11460,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Amatike $count adashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
-      one: 'Itike 1 itashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
+      one:
+          'Itike 1 itashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
     );
     return '$_temp0';
   }
@@ -15265,7 +15265,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Ibicuruzwa $count bikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
-      one: 'Igicuruzwa 1 gikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
+      one:
+          'Igicuruzwa 1 gikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
     );
     return '$_temp0';
   }
@@ -19989,7 +19990,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Abantu $count bayoborwa na we, bityo azemeza ibiruhuko byabo uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
-      one: 'Umuntu 1 ayoborwa na we, bityo azemeza ikiruhuko cye uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
+      one:
+          'Umuntu 1 ayoborwa na we, bityo azemeza ikiruhuko cye uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
     );
     return '$_temp0';
   }
@@ -28753,6 +28755,42 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   @override
   String get waSetupNetworkError =>
       'Reba murandasi yawe hanyuma wongere ugerageze.';
+
+  @override
+  String get waSetupErrorNeedsCloud =>
+      'WhatsApp ikenera guhuza na cloud. Banza ufungure guhuza kuri iri duka.';
+
+  @override
+  String get waSetupErrorNoBranch =>
+      'Banza uhitemo ishami rifite connector itekanye.';
+
+  @override
+  String get waSetupErrorSignIn => 'Ongera winjire muri Flipper.';
+
+  @override
+  String get waSetupErrorForbidden =>
+      'Saba nyir\'ishami cyangwa umuyobozi guhuza WhatsApp.';
+
+  @override
+  String get waSetupErrorUnavailable =>
+      'Gushyiraho WhatsApp ntibiboneka kuri iyi seriveri. Ongera ugerageze nyuma.';
+
+  @override
+  String get waSetupErrorExpired =>
+      'Igihe cyo gushyiraho cyarangiye. Ongera utangire.';
+
+  @override
+  String get waSetupErrorAlreadyLinked =>
+      'Iri shami cyangwa iyi konti ya WhatsApp bisanzwe bihujwe. Banza ukureho ihuza rya mbere.';
+
+  @override
+  String get waSetupErrorRejected => 'Reba amakuru hanyuma wongere ugerageze.';
+
+  @override
+  String get waReplyQueued => 'Bitegereje kugeza umukiriya yohereje ubutumwa.';
+
+  @override
+  String get waReconnectBranch => 'Ongera uhuze WhatsApp kuri iri shami.';
 
   @override
   String get personalMoneyTitle => 'Amafaranga yanjye';

@@ -27,7 +27,6 @@ import 'package:flipper_routing/app.locator.dart';
 import 'package:flipper_routing/app.router.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/setting_service.dart';
-import 'package:flipper_web/core/local_mode/local_mode.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:stacked_services/stacked_services.dart';
@@ -252,13 +251,15 @@ class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
               const SmsNotificationsCard(compact: true),
             ),
           ),
-          if (!LocalMode.isOn && ref.watch(onlineShopAvailableProvider))
+          if (ref.watch(whatsAppSetupAvailableProvider))
             SettingsRow(
               icon: Icons.chat_outlined,
               title: l10n.waSetupTitle,
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => const WhatsAppSetupPage(),
+                  builder: (_) => WhatsAppSetupPage(
+                    branchId: ref.read(onlineShopBranchIdProvider),
+                  ),
                 ),
               ),
             ),

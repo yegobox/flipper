@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -11426,7 +11425,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Tiketi $count zisizoweza kufutwa zimerukwa (malipo ya sehemu au zimekaguliwa)',
-      one: 'Tiketi 1 isiyoweza kufutwa imerukwa (malipo ya sehemu au imekaguliwa)',
+      one:
+          'Tiketi 1 isiyoweza kufutwa imerukwa (malipo ya sehemu au imekaguliwa)',
     );
     return '$_temp0';
   }
@@ -15218,7 +15218,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Bidhaa $count zinahitaji bei ya kununua na ya kuuza, au kuunganishwa na mojawapo ya bidhaa zako',
-      one: 'Bidhaa 1 inahitaji bei ya kununua na ya kuuza, au kuunganishwa na mojawapo ya bidhaa zako',
+      one:
+          'Bidhaa 1 inahitaji bei ya kununua na ya kuuza, au kuunganishwa na mojawapo ya bidhaa zako',
     );
     return '$_temp0';
   }
@@ -19927,7 +19928,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Watu $count wanaripoti kwake, hivyo ataidhinisha likizo zao kwa jukumu lolote utakalochagua. Jukumu la meneja linaongeza orodha na mishahara ya wote.',
-      one: 'Mtu 1 anaripoti kwake, hivyo ataidhinisha likizo yake kwa jukumu lolote utakalochagua. Jukumu la meneja linaongeza orodha na mishahara ya wote.',
+      one:
+          'Mtu 1 anaripoti kwake, hivyo ataidhinisha likizo yake kwa jukumu lolote utakalochagua. Jukumu la meneja linaongeza orodha na mishahara ya wote.',
     );
     return '$_temp0';
   }
@@ -28652,6 +28654,41 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get waSetupNetworkError => 'Angalia muunganisho wako na ujaribu tena.';
+
+  @override
+  String get waSetupErrorNeedsCloud =>
+      'WhatsApp inahitaji usawazishaji wa wingu. Washa usawazishaji kwa duka hili kwanza.';
+
+  @override
+  String get waSetupErrorNoBranch =>
+      'Chagua tawi lenye kiunganishi salama kwanza.';
+
+  @override
+  String get waSetupErrorSignIn => 'Ingia tena kwenye Flipper.';
+
+  @override
+  String get waSetupErrorForbidden =>
+      'Mwombe mmiliki au msimamizi wa tawi aunganishe WhatsApp.';
+
+  @override
+  String get waSetupErrorUnavailable =>
+      'Usanidi wa WhatsApp haupatikani kwenye seva hii. Jaribu tena baadaye.';
+
+  @override
+  String get waSetupErrorExpired => 'Usanidi umeisha muda. Anza upya.';
+
+  @override
+  String get waSetupErrorAlreadyLinked =>
+      'Tawi hili au akaunti hii ya WhatsApp tayari imeunganishwa. Tenganisha kiungo cha awali kwanza.';
+
+  @override
+  String get waSetupErrorRejected => 'Angalia maelezo na ujaribu tena.';
+
+  @override
+  String get waReplyQueued => 'Imewekwa foleni hadi mteja atume ujumbe.';
+
+  @override
+  String get waReconnectBranch => 'Unganisha WhatsApp tena kwa tawi hili.';
 
   @override
   String get personalMoneyTitle => 'Pesa zangu';

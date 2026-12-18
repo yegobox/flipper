@@ -14,9 +14,9 @@ final whatsAppConnectionServiceProvider = Provider<WhatsAppConnectionService>((
 /// Provider for WhatsApp connection state
 final whatsAppConnectionStateProvider = StateNotifierProvider<
     WhatsAppConnectionNotifier, AsyncValue<WhatsAppConnectionState>>((ref) {
-  ref.watch(onlineShopBranchIdProvider);
+  final branchId = ref.watch(onlineShopBranchIdProvider);
   final service = ref.watch(whatsAppConnectionServiceProvider);
-  return WhatsAppConnectionNotifier(service);
+  return WhatsAppConnectionNotifier(service, branchId: branchId);
 });
 
 /// Notifier for managing WhatsApp connection state
@@ -24,18 +24,26 @@ class WhatsAppConnectionNotifier
     extends StateNotifier<AsyncValue<WhatsAppConnectionState>> {
   final WhatsAppConnectionService _service;
 
-  WhatsAppConnectionNotifier(this._service)
+  /// The branch this notifier reads for; a branch switch makes a new one.
+  final String branchId;
+
+  WhatsAppConnectionNotifier(this._service, {this.branchId = ''})
       : super(const AsyncValue.loading()) {
     _initialize();
   }
 
-  /// Initialize connection state from Business model
+  /// Every write below is skipped once a branch switch has disposed this
+  /// notifier: the result belongs to the old branch, and a disposed
+  /// StateNotifier throws on write in debug builds.
   Future<void> _initialize() async {
     state = const AsyncValue.loading();
     try {
-      final connectionState = await _service.getConnectionState();
+      final connectionState =
+          await _service.getConnectionState(branchId: branchId);
+      if (!mounted) return;
       state = AsyncValue.data(connectionState);
     } catch (e, stack) {
+      if (!mounted) return;
       state = AsyncValue.error(e, stack);
     }
   }
@@ -54,9 +62,11 @@ class WhatsAppConnectionNotifier
 
     try {
       final connectionState = await _service.connect(phoneNumberId);
+      if (!mounted) return false;
       state = AsyncValue.data(connectionState);
       return connectionState.isConnected;
     } catch (e, stack) {
+      if (!mounted) return false;
       state = AsyncValue.error(e, stack);
       return false;
     }
@@ -71,9 +81,11 @@ class WhatsAppConnectionNotifier
 
     try {
       final connectionState = await _service.disconnect();
+      if (!mounted) return false;
       state = AsyncValue.data(connectionState);
       return !connectionState.isConnected;
     } catch (e, stack) {
+      if (!mounted) return false;
       state = AsyncValue.error(e, stack);
       return false;
     }

@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flipper_localize/flipper_localize.dart';
+import 'package:flipper_models/whatsapp_branch_client.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_services/whatsapp_branch.dart';
+import 'package:flipper_services/whatsapp_ditto_inbox.dart'
+    show resolveWhatsAppPhoneNumberId;
 import 'package:flipper_services/whatsapp_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:supabase_models/brick/models/all_models.dart';
@@ -16,12 +21,31 @@ class WhatsAppConnectionState {
   final bool isLoading;
   final String? error;
 
+  /// The branch this state was read for. Replies and the inbox use it, so a
+  /// branch switch never sends through another branch's number.
+  final String branchId;
+
+  /// Connected the old way: a business-wide Phone Number ID on the shared
+  /// Yegobox app, not this branch's own number. The connector serves that
+  /// inbox only to the branch it is assigned to, and sends from the shared
+  /// number (no `X-WhatsApp-Number` header).
+  final bool legacy;
+
+  /// Why the state could not be read, when it could not.
+  final Object? failure;
+
   const WhatsAppConnectionState({
     this.isConnected = false,
     this.phoneNumberId,
     this.isLoading = false,
     this.error,
+    this.branchId = '',
+    this.legacy = false,
+    this.failure,
   });
+
+  /// The `X-WhatsApp-Number` to send with: none for a legacy connection.
+  String? get senderPhone => legacy ? null : phoneNumberId;
 
   WhatsAppConnectionState copyWith({
     bool? isConnected,
@@ -36,6 +60,9 @@ class WhatsAppConnectionState {
           : phoneNumberId as String?,
       isLoading: isLoading ?? this.isLoading,
       error: identical(error, _unset) ? this.error : error as String?,
+      branchId: branchId,
+      legacy: legacy,
+      failure: failure,
     );
   }
 }
@@ -48,11 +75,19 @@ class WhatsAppConnectionService {
   final WhatsAppService _whatsappService;
   final Repository _repository;
 
+  final Future<WhatsAppBranchClient> Function(String branchId) _openClient;
+  final Future<String?> Function() _legacyPhone;
+
   WhatsAppConnectionService({
     WhatsAppService? whatsappService,
     Repository? repository,
+    Future<WhatsAppBranchClient> Function(String branchId)? openClient,
+    Future<String?> Function()? legacyPhone,
   })  : _whatsappService = whatsappService ?? WhatsAppService(),
-        _repository = repository ?? Repository();
+        _repository = repository ?? Repository(),
+        _openClient =
+            openClient ?? ((branchId) => whatsappBranch(branchId: branchId)),
+        _legacyPhone = legacyPhone ?? resolveWhatsAppPhoneNumberId;
 
   Future<Business?> _currentBusiness({bool hydrateRemote = false}) async {
     final businessId = ProxyService.box.getBusinessId();
@@ -68,15 +103,64 @@ class WhatsAppConnectionService {
     return result.firstOrNull;
   }
 
-  Future<WhatsAppConnectionState> getConnectionState() async {
-    final client = await whatsappBranch();
+  /// The branch's own number when the connector has one, else the Phone
+  /// Number ID a shop saved the old way (see [WhatsAppConnectionState.legacy]),
+  /// so shops connected before branch setup keep their inbox. Never throws:
+  /// Local mode, no branch or an unreachable connector come back as
+  /// [WhatsAppConnectionState.failure].
+  Future<WhatsAppConnectionState> getConnectionState({
+    String branchId = '',
+  }) async {
+    Object? failure;
+    WhatsAppBranchClient? client;
     try {
+      client = await _openClient(branchId);
       final status = await client.status();
-      return WhatsAppConnectionState(
-          isConnected: status['connected'] == true,
-          phoneNumberId: status['phone_number_id'] as String?);
+      final phone = status['phone_number_id'];
+      if (status['connected'] == true && phone is String && phone.isNotEmpty) {
+        return WhatsAppConnectionState(
+          isConnected: true,
+          phoneNumberId: phone,
+          branchId: branchId,
+        );
+      }
+    } catch (e) {
+      failure = e;
+      // Local mode has no connector to reach, so no inbox either.
+      if (e is WhatsAppSetupError &&
+          e.code == WhatsAppSetupErrorCode.needsCloud) {
+        return WhatsAppConnectionState(
+          branchId: branchId,
+          failure: e,
+          error: e.toString(),
+        );
+      }
     } finally {
-      client.close();
+      client?.close();
+    }
+    final legacy = await _readLegacyPhone();
+    if (legacy != null) {
+      return WhatsAppConnectionState(
+        isConnected: true,
+        phoneNumberId: legacy,
+        branchId: branchId,
+        legacy: true,
+      );
+    }
+    return WhatsAppConnectionState(
+      branchId: branchId,
+      failure: failure,
+      error: failure?.toString(),
+    );
+  }
+
+  /// Local reads only, bounded so the Flo header never waits on it.
+  Future<String?> _readLegacyPhone() async {
+    try {
+      final phone = await _legacyPhone().timeout(const Duration(seconds: 5));
+      return phone == null || phone.isEmpty ? null : phone;
+    } catch (_) {
+      return null;
     }
   }
 

@@ -63,7 +63,8 @@ void main() {
       'error view: Try Again paints a gradient and reloads the connection',
       (tester) async {
     var calls = 0;
-    when(() => service.getConnectionState()).thenAnswer((_) async {
+    when(() => service.getConnectionState(branchId: any(named: 'branchId')))
+        .thenAnswer((_) async {
       calls++;
       if (calls == 1) throw Exception('business not found');
       return const WhatsAppConnectionState();
@@ -82,7 +83,8 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    verify(() => service.getConnectionState()).called(2);
+    verify(() => service.getConnectionState(branchId: any(named: 'branchId')))
+        .called(2);
     expect(find.text('Connection Error'), findsNothing);
     expect(find.text('Connect WhatsApp'), findsOneWidget);
   });
@@ -90,7 +92,7 @@ void main() {
   testWidgets(
       'connect button: gradient when idle, grey with a spinner while '
       'connecting, closes the dialog once connected', (tester) async {
-    when(() => service.getConnectionState())
+    when(() => service.getConnectionState(branchId: any(named: 'branchId')))
         .thenAnswer((_) async => const WhatsAppConnectionState());
     final connecting = Completer<WhatsAppConnectionState>();
     when(() => service.connect(any())).thenAnswer((_) => connecting.future);

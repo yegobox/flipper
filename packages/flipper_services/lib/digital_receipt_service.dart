@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flipper_models/SyncStrategy.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/order_form_whatsapp_client.dart';
 import 'package:flipper_models/whatsapp_branch_client.dart';
@@ -321,6 +322,37 @@ class DigitalReceiptService {
     }
   }
 
+  /// Charges a receipt that went out from the shared number although the
+  /// branch was thought to use its own. Retries with [backoff] and logs an
+  /// error when every try fails; never throws and never blocks the sale.
+  @visibleForTesting
+  static Future<bool> chargeSharedFallback(
+    String branchId,
+    String receipt, {
+    Future<bool> Function(String branchId)? charge,
+    List<Duration> backoff = const [
+      Duration.zero,
+      Duration(seconds: 30),
+      Duration(minutes: 5),
+    ],
+  }) async {
+    final debit =
+        charge ??
+        (branch) => SmsNotificationService.deductSmsCredits(branchId: branch);
+    for (final wait in backoff) {
+      await Future<void>.delayed(wait);
+      try {
+        if (await debit(branchId)) return true;
+      } catch (_) {}
+    }
+    talker.error(
+      'digital receipt: $receipt went out from the shared WhatsApp number '
+      'but its credits could not be charged to $branchId '
+      'after ${backoff.length} tries',
+    );
+    return false;
+  }
+
   static Future<bool> _sendWhatsAppReceiptPdf({
     required String branchId,
     required String phone,
@@ -378,8 +410,10 @@ class DigitalReceiptService {
       );
       if (ownNumber && result.sender == 'shared') {
         // Sent from the shared number after all (disconnected, or the shop's
-        // template is not approved yet), so it costs credits.
-        await SmsNotificationService.deductSmsCredits(branchId: branchId);
+        // template is not approved yet), so it costs credits. The receipt is
+        // already delivered, so a failed charge is retried on its own rather
+        // than failing the send (which would deliver it twice).
+        unawaited(chargeSharedFallback(branchId, receiptFileName));
       }
 
       if (result.needsOptIn) {

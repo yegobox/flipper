@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -11542,7 +11541,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count tickets ignorés car ils ne peuvent pas être supprimés (paiements partiels ou révisés)',
-      one: '1 ticket ignoré car il ne peut pas être supprimé (paiements partiels ou révisé)',
+      one:
+          '1 ticket ignoré car il ne peut pas être supprimé (paiements partiels ou révisé)',
     );
     return '$_temp0';
   }
@@ -15373,7 +15373,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count articles ont besoin d\'un prix d\'achat et de vente, ou d\'un lien vers l\'un de vos produits',
-      one: '1 article a besoin d\'un prix d\'achat et de vente, ou d\'un lien vers l\'un de vos produits',
+      one:
+          '1 article a besoin d\'un prix d\'achat et de vente, ou d\'un lien vers l\'un de vos produits',
     );
     return '$_temp0';
   }
@@ -20129,7 +20130,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count personnes lui rendent compte : elle approuvera leurs congés quel que soit le rôle choisi. Le rôle de responsable ajoute l\'effectif et la paie de tous.',
-      one: '1 personne lui rend compte : elle approuvera ses congés quel que soit le rôle choisi. Le rôle de responsable ajoute l\'effectif et la paie de tous.',
+      one:
+          '1 personne lui rend compte : elle approuvera ses congés quel que soit le rôle choisi. Le rôle de responsable ajoute l\'effectif et la paie de tous.',
     );
     return '$_temp0';
   }
@@ -28935,6 +28937,42 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get waSetupNetworkError => 'Vérifiez votre connexion et réessayez.';
 
   @override
+  String get waSetupErrorNeedsCloud =>
+      'WhatsApp nécessite la synchronisation cloud. Activez d\'abord la synchronisation pour cette boutique.';
+
+  @override
+  String get waSetupErrorNoBranch =>
+      'Sélectionnez d\'abord une succursale avec un connecteur sécurisé.';
+
+  @override
+  String get waSetupErrorSignIn => 'Reconnectez-vous à Flipper.';
+
+  @override
+  String get waSetupErrorForbidden =>
+      'Demandez à un propriétaire ou un administrateur de la succursale de connecter WhatsApp.';
+
+  @override
+  String get waSetupErrorUnavailable =>
+      'La configuration WhatsApp n\'est pas disponible sur ce serveur. Réessayez plus tard.';
+
+  @override
+  String get waSetupErrorExpired => 'La configuration a expiré. Recommencez.';
+
+  @override
+  String get waSetupErrorAlreadyLinked =>
+      'Cette succursale ou ce compte WhatsApp est déjà lié. Déconnectez d\'abord la liaison précédente.';
+
+  @override
+  String get waSetupErrorRejected => 'Vérifiez les informations et réessayez.';
+
+  @override
+  String get waReplyQueued =>
+      'En attente jusqu\'à ce que le client envoie un message.';
+
+  @override
+  String get waReconnectBranch => 'Reconnectez WhatsApp pour cette succursale.';
+
+  @override
   String get personalMoneyTitle => 'Mon argent';
 
   @override
@@ -29421,7 +29459,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count enregistrements seront définitivement supprimés de toutes les succursales, avec leurs écritures comptables. Cette action est irréversible.',
-      one: '1 enregistrement sera définitivement supprimé de toutes les succursales, avec ses écritures comptables. Cette action est irréversible.',
+      one:
+          '1 enregistrement sera définitivement supprimé de toutes les succursales, avec ses écritures comptables. Cette action est irréversible.',
     );
     return '$_temp0';
   }

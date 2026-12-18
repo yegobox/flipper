@@ -1,58 +1,92 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
+import 'package:flipper_models/whatsapp_branch_client.dart';
 import 'package:flipper_services/whatsapp_branch.dart';
 import 'package:flipper_services/whatsapp_ditto_inbox.dart';
 import 'package:flipper_services/whatsapp_message_sync_service.dart';
 import 'whatsapp_connection_provider.dart';
 
-/// Do not merge branch conversations into the shared offline message collection.
+/// Do not merge branch conversations into the shared offline message collection:
+/// a branch's own number keeps its inbox on the connector only, so the
+/// device's Ditto copy holds other shops' threads, not this one's.
 ///
-/// Polls only while the inbox is on screen (autoDispose). A failed poll is
-/// retried, never fatal; quiet inboxes slow from 5s to 30s, and an unchanged
-/// result is not yielded again, so the inbox does not rebuild for nothing.
+/// Polls only while the inbox is on screen (autoDispose). Quiet inboxes slow
+/// from 5s to 30s, and an unchanged result is not yielded again, so the inbox
+/// does not rebuild for nothing. Until the first result arrives, a failed poll
+/// shows as an error (Flo offers Retry) while polling goes on; after that the
+/// last threads stay on screen through transient failures. Errors only the
+/// user can fix (sign in, permission, Local mode) stop the polling.
 final whatsappDittoThreadsProvider =
-    StreamProvider.autoDispose<List<WhatsAppDittoThread>>((ref) async* {
-  final phone = ref.watch(whatsAppConnectionStateProvider).value?.phoneNumberId;
-  if (phone == null) {
-    yield const [];
-    return;
+    StreamProvider.autoDispose<List<WhatsAppDittoThread>>((ref) {
+  final connection = ref.watch(whatsAppConnectionStateProvider).value;
+  final phone = connection?.phoneNumberId;
+  if (connection == null ||
+      !connection.isConnected ||
+      phone == null ||
+      phone.isEmpty) {
+    return Stream.value(const []);
   }
-  final client = await whatsappBranch();
-  if (!ref.mounted) {
-    client.close();
-    return;
-  }
-  ref.onDispose(client.close);
-  const fastest = Duration(seconds: 5), slowest = Duration(seconds: 30);
-  var wait = fastest;
-  int? last;
-  while (ref.mounted) {
+  final open = ref.watch(whatsappBranchOpenerProvider);
+  final pace = ref.watch(whatsappInboxPaceProvider);
+  final controller = StreamController<List<WhatsAppDittoThread>>();
+  var alive = true;
+  ref.onDispose(() {
+    alive = false;
+    controller.close();
+  });
+  unawaited(() async {
+    WhatsAppBranchClient? client;
+    var wait = pace.fastest;
+    var loaded = false;
+    int? last;
     try {
-      final result =
-          await client.request('messages', query: {'phone_number_id': phone});
-      if (!ref.mounted) return;
-      final docs = (result['messages'] as List? ?? const [])
-          .whereType<Map<String, dynamic>>()
-          .where((row) =>
-              row['phoneNumberId'] == phone &&
-              !WhatsAppDittoMessage.isDeletedDoc(row))
-          .toList();
-      final signature = inboxSignature(docs);
-      if (signature != last) {
-        last = signature;
-        wait = fastest;
-        yield WhatsAppDittoInbox.groupThreadsFromDocs(docs);
-      } else {
-        wait = _slower(wait, slowest);
+      while (alive) {
+        try {
+          client ??= await open(connection.branchId);
+          final docs = (await client.inbox(phone))
+              .where((row) => !WhatsAppDittoMessage.isDeletedDoc(row))
+              .toList();
+          if (!alive) return;
+          final signature = inboxSignature(docs);
+          if (!loaded || signature != last) {
+            loaded = true;
+            last = signature;
+            wait = pace.fastest;
+            controller.add(WhatsAppDittoInbox.groupThreadsFromDocs(docs));
+          } else {
+            wait = _slower(wait, pace.slowest);
+          }
+        } catch (e, stack) {
+          if (!alive) return;
+          if (!loaded) controller.addError(e, stack);
+          if (e is WhatsAppSetupError && e.terminal) return;
+          // Offline or server busy: keep what is on screen and try again.
+          wait = _slower(wait, pace.slowest);
+        }
+        await Future<void>.delayed(wait);
       }
-    } catch (_) {
-      // Offline or server busy: keep what is on screen and try again later.
-      wait = _slower(wait, slowest);
+    } finally {
+      client?.close();
     }
-    await Future<void>.delayed(wait);
-  }
+  }());
+  return controller.stream;
 });
+
+/// Opens the branch's connector client; tests swap it for a fake.
+final whatsappBranchOpenerProvider =
+    Provider<Future<WhatsAppBranchClient> Function(String branchId)>(
+  (ref) => (branchId) => whatsappBranch(branchId: branchId),
+);
+
+/// Inbox poll pace: fastest after a change, slowest when quiet.
+final whatsappInboxPaceProvider =
+    Provider<({Duration fastest, Duration slowest})>(
+  (ref) => (
+    fastest: const Duration(seconds: 5),
+    slowest: const Duration(seconds: 30)
+  ),
+);
 
 Duration _slower(Duration wait, Duration slowest) {
   final next = wait * 2;

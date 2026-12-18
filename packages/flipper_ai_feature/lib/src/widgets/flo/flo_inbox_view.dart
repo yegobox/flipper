@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -7,12 +8,16 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:flipper_dashboard/features/admin/widgets/whatsapp_setup_page.dart'
+    show whatsAppErrorText;
+import 'package:flipper_models/whatsapp_branch_client.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_services/whatsapp_ditto_inbox.dart';
-import 'package:flipper_services/whatsapp_branch.dart';
-import 'package:flipper_models/data_connector_client.dart';
 import 'package:http/http.dart' as http;
 
+import '../../providers/whatsapp_connection_provider.dart';
+import '../../services/whatsapp_connection_service.dart'
+    show WhatsAppConnectionState;
 import '../../providers/whatsapp_message_provider.dart';
 import '../../services/flo_chat_service.dart';
 import '../../theme/flo_theme.dart';
@@ -29,7 +34,9 @@ class FloInboxView extends ConsumerStatefulWidget {
   });
 
   final bool connected;
-  final VoidCallback onConnect;
+
+  /// Null where WhatsApp setup is not offered (Personal or Local mode).
+  final VoidCallback? onConnect;
   final FloChatService chatService;
 
   @override
@@ -74,7 +81,9 @@ class _FloInboxViewState extends ConsumerState<FloInboxView> {
               const Icon(Icons.error_outline, color: FloTheme.loss, size: 32),
               const SizedBox(height: 12),
               Text(
-                context.flipperL10n.aiWhatsappReadInboxFailed('$e'),
+                context.flipperL10n.aiWhatsappReadInboxFailed(
+                  whatsAppErrorText(context.flipperL10n, e),
+                ),
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: FloTheme.ink2, fontSize: 13),
               ),
@@ -112,20 +121,25 @@ class _FloInboxViewState extends ConsumerState<FloInboxView> {
           children: [
             SizedBox(
               width: isMobile ? double.infinity : 340,
-              child: _ListPane(
-                threads: threads,
-                selectedWaId: _selectedWaId,
-                onSelect: (waId) {
-                  setState(() {
-                    _selectedWaId = waId;
-                    _draftText = null;
-                  });
-                  final t = threads.cast<WhatsAppDittoThread?>().firstWhere(
-                        (x) => x?.waId == waId,
-                        orElse: () => null,
-                      );
-                  if (t != null) _loadDraft(t);
-                },
+              // Ages the "now" / "5m" labels while the inbox is quiet: an
+              // unchanged poll yields nothing, so nothing else rebuilds it.
+              child: _Ticker(
+                every: const Duration(seconds: 30),
+                builder: (_) => _ListPane(
+                  threads: threads,
+                  selectedWaId: _selectedWaId,
+                  onSelect: (waId) {
+                    setState(() {
+                      _selectedWaId = waId;
+                      _draftText = null;
+                    });
+                    final t = threads.cast<WhatsAppDittoThread?>().firstWhere(
+                          (x) => x?.waId == waId,
+                          orElse: () => null,
+                        );
+                    if (t != null) _loadDraft(t);
+                  },
+                ),
               ),
             ),
             if (!isMobile) ...[
@@ -182,16 +196,30 @@ class _FloInboxViewState extends ConsumerState<FloInboxView> {
     final businessId = ProxyService.box.getBusinessId();
     if (businessId == null) return;
 
+    // The number and branch that scoped this inbox, never the thread's last
+    // message: a reaction to a message not loaded yet is a synthetic row with
+    // no phone number.
+    final connection = ref.read(whatsAppConnectionStateProvider).value;
+    final phone = connection?.phoneNumberId;
     setState(() => _sending = true);
     try {
-      final client = await whatsappBranch();
+      if (connection == null ||
+          !connection.isConnected ||
+          phone == null ||
+          phone.isEmpty) {
+        throw const WhatsAppSetupError(WhatsAppSetupErrorCode.noBranch);
+      }
+      final client =
+          await ref.read(whatsappBranchOpenerProvider)(connection.branchId);
       try {
-        final queued = await client.reply(
-            thread.messages.last.phoneNumberId, thread.waId, text);
+        final queued =
+            await client.reply(connection.senderPhone, thread.waId, text);
         if (!mounted) return;
-        if (queued)
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-              content: Text('Queued until the customer sends a message.')));
+        if (queued) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.flipperL10n.waReplyQueued)),
+          );
+        }
         ref.invalidate(whatsappDittoThreadsProvider);
       } finally {
         client.close();
@@ -202,7 +230,13 @@ class _FloInboxViewState extends ConsumerState<FloInboxView> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(context.flipperL10n.aiWhatsappSendFailed('$e')),
+            content: Text(
+              context.flipperL10n.aiWhatsappSendFailed(
+                e is WhatsAppSetupError
+                    ? whatsAppErrorText(context.flipperL10n, e)
+                    : '$e',
+              ),
+            ),
             backgroundColor: FloTheme.loss,
           ),
         );
@@ -215,7 +249,7 @@ class _FloInboxViewState extends ConsumerState<FloInboxView> {
 
 class _LockedState extends StatelessWidget {
   const _LockedState({required this.onConnect});
-  final VoidCallback onConnect;
+  final VoidCallback? onConnect;
 
   @override
   Widget build(BuildContext context) {
@@ -250,50 +284,83 @@ class _LockedState extends StatelessWidget {
               textAlign: TextAlign.center,
               style: const TextStyle(color: FloTheme.ink2),
             ),
-            const SizedBox(height: 20),
-            SizedBox(
-              height: 44,
-              child: Material(
-                color: Colors.transparent,
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: FloTheme.gradBtn,
-                    borderRadius: BorderRadius.circular(FloTheme.radiusMd),
-                    boxShadow: const [FloTheme.shBlue],
-                  ),
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: InkWell(
-                      onTap: onConnect,
+            if (onConnect != null) ...[
+              const SizedBox(height: 20),
+              SizedBox(
+                height: 44,
+                child: Material(
+                  color: Colors.transparent,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: FloTheme.gradBtn,
                       borderRadius: BorderRadius.circular(FloTheme.radiusMd),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            FloIcons.link(size: 16, color: Colors.white),
-                            const SizedBox(width: 8),
-                            Text(
-                              context.flipperL10n.aiWhatsappConnect,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
+                      boxShadow: const [FloTheme.shBlue],
+                    ),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        onTap: onConnect,
+                        borderRadius: BorderRadius.circular(FloTheme.radiusMd),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              FloIcons.link(size: 16, color: Colors.white),
+                              const SizedBox(width: 8),
+                              Text(
+                                context.flipperL10n.aiWhatsappConnect,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ),
     );
   }
+}
+
+/// Rebuilds [builder] every [every] while mounted, and nothing else.
+class _Ticker extends StatefulWidget {
+  const _Ticker({required this.every, required this.builder});
+  final Duration every;
+  final WidgetBuilder builder;
+
+  @override
+  State<_Ticker> createState() => _TickerState();
+}
+
+class _TickerState extends State<_Ticker> {
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(widget.every, (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
 }
 
 class _EmptyThreadHint extends StatelessWidget {
@@ -836,7 +903,7 @@ class _Bubble extends StatelessWidget {
   }
 }
 
-class _PdfAttachment extends StatefulWidget {
+class _PdfAttachment extends ConsumerStatefulWidget {
   const _PdfAttachment({
     required this.message,
     required this.onBlue,
@@ -846,17 +913,21 @@ class _PdfAttachment extends StatefulWidget {
   final bool onBlue;
 
   @override
-  State<_PdfAttachment> createState() => _PdfAttachmentState();
+  ConsumerState<_PdfAttachment> createState() => _PdfAttachmentState();
 }
 
-class _PdfAttachmentState extends State<_PdfAttachment> {
+class _PdfAttachmentState extends ConsumerState<_PdfAttachment> {
   bool _busy = false;
 
   Future<void> _download() async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final bytes = await _loadPdfBytes(widget.message);
+      final bytes = await _loadPdfBytes(
+        widget.message,
+        ref.read(whatsAppConnectionStateProvider).value,
+        ref.read(whatsappBranchOpenerProvider),
+      );
       if (!mounted) return;
       if (bytes == null || bytes.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1001,7 +1072,14 @@ class _PdfAttachmentState extends State<_PdfAttachment> {
   }
 }
 
-Future<Uint8List?> _loadPdfBytes(WhatsAppDittoMessage message) async {
+/// The attachment's bytes, or null when they cannot be had (offline, an older
+/// connector, a timeout, Local mode). Never throws, so the caller's
+/// "download failed" path is the only failure path.
+Future<Uint8List?> _loadPdfBytes(
+  WhatsAppDittoMessage message,
+  WhatsAppConnectionState? connection,
+  Future<WhatsAppBranchClient> Function(String branchId) open,
+) async {
   final embedded = message.mediaBase64?.trim();
   if (embedded != null && embedded.isNotEmpty) {
     try {
@@ -1011,30 +1089,29 @@ Future<Uint8List?> _loadPdfBytes(WhatsAppDittoMessage message) async {
 
   final direct = message.mediaUrl?.trim();
   if (direct != null && direct.isNotEmpty) {
-    final response =
-        await http.get(Uri.parse(direct)).timeout(const Duration(seconds: 45));
-    if (response.statusCode >= 200 && response.statusCode < 400) {
-      return response.bodyBytes;
-    }
+    try {
+      final response = await http
+          .get(Uri.parse(direct))
+          .timeout(WhatsAppBranchClient.timeout);
+      if (response.statusCode >= 200 && response.statusCode < 400) {
+        return response.bodyBytes;
+      }
+    } catch (_) {}
   }
 
-  final client = await whatsappBranch();
-  final transport = DataConnectorClient(baseUrl: client.base);
+  if (connection == null || !connection.isConnected) return null;
+  WhatsAppBranchClient? client;
   try {
-    final uri = Uri.parse(client.base)
-        .resolve('/api/whatsapp/inbound-media')
-        .replace(queryParameters: {
-      if (message.id.isNotEmpty) 'message_id': message.id,
-      if ((message.mediaId ?? '').isNotEmpty) 'media_id': message.mediaId!,
-    });
-    final response = await transport.get(uri, headers: {
-      'X-Flipper-Branch': client.branch,
-      'X-WhatsApp-Number': message.phoneNumberId
-    }).timeout(const Duration(seconds: 45));
-    return response.statusCode == 200 ? response.bodyBytes : null;
+    client = await open(connection.branchId);
+    return await client.inboundMedia(
+      phone: connection.senderPhone,
+      messageId: message.id,
+      mediaId: message.mediaId,
+    );
+  } catch (_) {
+    return null;
   } finally {
-    client.close();
-    transport.close();
+    client?.close();
   }
 }
 

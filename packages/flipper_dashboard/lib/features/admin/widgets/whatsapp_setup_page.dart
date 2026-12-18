@@ -1,26 +1,63 @@
+import 'package:flipper_dashboard/features/online_shop/online_shop_providers.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/whatsapp_branch_client.dart';
 import 'package:flipper_services/whatsapp_branch.dart';
+import 'package:flipper_web/core/local_mode/local_mode.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+/// Whether to offer WhatsApp Business setup at all: never in Local mode (no
+/// cloud) or for a personal-mode business (no shop; `docs/personal_mode.md`).
+/// Settings and Flo both read this, so the two never disagree.
+final whatsAppSetupAvailableProvider = Provider.autoDispose<bool>(
+  (ref) => !LocalMode.isOn && ref.watch(onlineShopAvailableProvider),
+);
+
+/// Translated text for a WhatsApp failure. The connector's own message is
+/// English, so it is never shown; anything that is not a
+/// [WhatsAppSetupError] reads as a connection problem.
+String whatsAppErrorText(FlipperAppLocalizations l10n, Object error) {
+  if (error is! WhatsAppSetupError) return l10n.waSetupNetworkError;
+  return switch (error.code) {
+    WhatsAppSetupErrorCode.needsCloud => l10n.waSetupErrorNeedsCloud,
+    WhatsAppSetupErrorCode.noBranch => l10n.waSetupErrorNoBranch,
+    WhatsAppSetupErrorCode.signIn => l10n.waSetupErrorSignIn,
+    WhatsAppSetupErrorCode.forbidden => l10n.waSetupErrorForbidden,
+    WhatsAppSetupErrorCode.unavailable => l10n.waSetupErrorUnavailable,
+    WhatsAppSetupErrorCode.expired => l10n.waSetupErrorExpired,
+    WhatsAppSetupErrorCode.alreadyLinked => l10n.waSetupErrorAlreadyLinked,
+    WhatsAppSetupErrorCode.rejected => l10n.waSetupErrorRejected,
+    WhatsAppSetupErrorCode.popupsBlocked => l10n.waSetupPopupsBlocked,
+  };
+}
+
 /// Shared by Settings and Flo. A browser session never receives the device bearer.
+///
+/// Bound to [branchId], the branch it was opened for: switching branches
+/// elsewhere never moves a setup in progress to another branch.
 class WhatsAppSetupPage extends StatefulWidget {
   const WhatsAppSetupPage({
     super.key,
+    required this.branchId,
     this.onChanged,
     this.openClient,
     this.launch,
     this.pollEvery = const Duration(seconds: 2),
+    this.sessionLength = const Duration(minutes: 15),
   });
+  final String branchId;
   final VoidCallback? onChanged;
   final Future<WhatsAppBranchClient> Function()? openClient;
   final Future<bool> Function(Uri)? launch;
 
   /// How often to ask the server whether the browser step has finished.
   final Duration pollEvery;
+
+  /// How long the browser step may take; the server's session lasts as long.
+  final Duration sessionLength;
   @override
   State<WhatsAppSetupPage> createState() => _WhatsAppSetupPageState();
 }
@@ -60,11 +97,7 @@ class _WhatsAppSetupPageState extends State<WhatsAppSetupPage> {
       await work();
     } catch (e) {
       // The page may have closed while the request ran.
-      if (mounted) {
-        _error = e is WhatsAppSetupError
-            ? e.message
-            : context.flipperL10n.waSetupNetworkError;
-      }
+      if (mounted) _error = whatsAppErrorText(context.flipperL10n, e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -81,7 +114,9 @@ class _WhatsAppSetupPageState extends State<WhatsAppSetupPage> {
   Future<void> _reload() => _run(() async {
     _reset();
     _client?.close();
-    final client = await (widget.openClient ?? whatsappBranch)();
+    final client =
+        await (widget.openClient ??
+            () => whatsappBranch(branchId: widget.branchId))();
     if (!mounted) {
       client.close();
       return;
@@ -90,12 +125,12 @@ class _WhatsAppSetupPageState extends State<WhatsAppSetupPage> {
     _status = await client.status();
   });
   Future<void> _open() async {
-    // Read before the await: the page may be gone when the browser returns.
-    final blocked = context.flipperL10n.waSetupPopupsBlocked;
     final opened =
         await (widget.launch?.call(_url!) ??
             launchUrl(_url!, mode: LaunchMode.externalApplication));
-    if (!opened) throw WhatsAppSetupError(blocked);
+    if (!opened) {
+      throw const WhatsAppSetupError(WhatsAppSetupErrorCode.popupsBlocked);
+    }
   }
 
   Future<void> _start(bool existing) async {
@@ -107,15 +142,19 @@ class _WhatsAppSetupPageState extends State<WhatsAppSetupPage> {
   }
 
   /// Polls until the browser step finishes, so there is no code to type.
-  /// Stops on reset, dispose or after the 15-minute session ends. A failed
-  /// poll is retried; it never ends the wait.
+  /// Stops on reset or dispose. A busy server or a dropped connection is
+  /// retried; an ended session, a lost sign-in or a refused permission is
+  /// shown and ends the wait, as does the session running out. Either way the
+  /// page goes back to the start, so a fresh session is one tap away.
   Future<void> _waitForBrowser(int attempt) async {
-    final deadline = DateTime.now().add(const Duration(minutes: 15));
-    while (mounted &&
-        attempt == _attempt &&
-        DateTime.now().isBefore(deadline)) {
+    final deadline = DateTime.now().add(widget.sessionLength);
+    while (true) {
       await Future<void>.delayed(widget.pollEvery);
       if (!mounted || attempt != _attempt || _client == null) return;
+      if (!DateTime.now().isBefore(deadline)) {
+        _stopWaiting(const WhatsAppSetupError(WhatsAppSetupErrorCode.expired));
+        return;
+      }
       try {
         final result = await _client!.check(_session);
         if (!mounted || attempt != _attempt) return;
@@ -127,16 +166,22 @@ class _WhatsAppSetupPageState extends State<WhatsAppSetupPage> {
           return;
         }
       } on WhatsAppSetupError catch (e) {
-        // Only an ended session is worth showing; anything else is retried.
         if (!mounted || attempt != _attempt) return;
-        if (e.message.contains('expired')) {
-          setState(() => _error = e.message);
+        if (e.terminal) {
+          _stopWaiting(e);
           return;
         }
       } catch (_) {
         // Offline for a moment: keep waiting.
       }
     }
+  }
+
+  void _stopWaiting(WhatsAppSetupError error) {
+    setState(() {
+      _reset();
+      _error = whatsAppErrorText(context.flipperL10n, error);
+    });
   }
 
   Future<void> _confirm() => _run(() async {

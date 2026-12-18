@@ -4,7 +4,6 @@ import 'package:supabase_models/brick/models/conversation.model.dart';
 import 'package:supabase_models/brick/models/message.model.dart';
 import '../theme/ai_theme.dart';
 import 'package:intl/intl.dart';
-import 'package:flipper_dashboard/features/admin/widgets/whatsapp_setup_page.dart';
 
 /// Widget that displays a list of AI conversations with a modern, clean design.
 class ConversationList extends StatelessWidget {
@@ -14,6 +13,11 @@ class ConversationList extends StatelessWidget {
   final Function(String) onDeleteConversation;
   final VoidCallback onNewConversation;
 
+  /// Opens WhatsApp setup through the screen that owns the connection state,
+  /// so it refreshes after a change. Null hides the item (Personal or Local
+  /// mode).
+  final VoidCallback? onConnectWhatsApp;
+
   const ConversationList({
     super.key,
     required this.conversations,
@@ -21,6 +25,7 @@ class ConversationList extends StatelessWidget {
     required this.onConversationSelected,
     required this.onDeleteConversation,
     required this.onNewConversation,
+    this.onConnectWhatsApp,
   });
 
   @override
@@ -97,37 +102,33 @@ class ConversationList extends StatelessWidget {
                   ],
                 ),
               ),
-              PopupMenuItem(
-                value: 'connect_whatsapp',
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.chat_rounded,
-                      color: AiTheme.whatsAppGreen,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 12),
-                    Text(context.flipperL10n.aiWhatsappConnect),
-                  ],
+              if (onConnectWhatsApp != null)
+                PopupMenuItem(
+                  value: 'connect_whatsapp',
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.chat_rounded,
+                        color: AiTheme.whatsAppGreen,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 12),
+                      Text(context.flipperL10n.aiWhatsappConnect),
+                    ],
+                  ),
                 ),
-              ),
             ],
             onSelected: (value) {
               if (value == 'new_conversation') {
                 onNewConversation();
               } else if (value == 'connect_whatsapp') {
-                _showWhatsAppConnectionDialog(context);
+                onConnectWhatsApp?.call();
               }
             },
           ),
         ],
       ),
     );
-  }
-
-  void _showWhatsAppConnectionDialog(BuildContext context) {
-    Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const WhatsAppSetupPage()));
   }
 
   Widget _buildConversationTile({

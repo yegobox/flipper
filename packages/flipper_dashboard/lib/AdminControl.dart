@@ -525,7 +525,7 @@ class _AdminControlState extends ConsumerState<AdminControl> {
         _buildSmsConfigSection(context),
         const SizedBox(height: 12),
         _buildSmsBridgeCard(context),
-        if (!LocalMode.isOn && ref.watch(onlineShopAvailableProvider)) ...[
+        if (ref.watch(whatsAppSetupAvailableProvider)) ...[
           const SizedBox(height: 12),
           SettingsCard(
             title: context.flipperL10n.waSetupTitle,
@@ -533,7 +533,9 @@ class _AdminControlState extends ConsumerState<AdminControl> {
             leading: const Icon(Icons.chat_outlined, color: kAdminBarBlue),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => const WhatsAppSetupPage(),
+                builder: (_) => WhatsAppSetupPage(
+                  branchId: ref.read(onlineShopBranchIdProvider),
+                ),
               ),
             ),
           ),

@@ -47583,6 +47583,66 @@ abstract class FlipperAppLocalizations {
   /// **'Check your connection and try again.'**
   String get waSetupNetworkError;
 
+  /// No description provided for @waSetupErrorNeedsCloud.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp needs cloud sync. Turn on sync for this shop first.'**
+  String get waSetupErrorNeedsCloud;
+
+  /// No description provided for @waSetupErrorNoBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a branch with a secure connector first.'**
+  String get waSetupErrorNoBranch;
+
+  /// No description provided for @waSetupErrorSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to Flipper again.'**
+  String get waSetupErrorSignIn;
+
+  /// No description provided for @waSetupErrorForbidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask a branch owner or administrator to connect WhatsApp.'**
+  String get waSetupErrorForbidden;
+
+  /// No description provided for @waSetupErrorUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp setup is unavailable on this server. Try again later.'**
+  String get waSetupErrorUnavailable;
+
+  /// No description provided for @waSetupErrorExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Setup expired. Start again.'**
+  String get waSetupErrorExpired;
+
+  /// No description provided for @waSetupErrorAlreadyLinked.
+  ///
+  /// In en, this message translates to:
+  /// **'This branch or WhatsApp account is already linked. Disconnect the previous link first.'**
+  String get waSetupErrorAlreadyLinked;
+
+  /// No description provided for @waSetupErrorRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the details and try again.'**
+  String get waSetupErrorRejected;
+
+  /// No description provided for @waReplyQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued until the customer sends a message.'**
+  String get waReplyQueued;
+
+  /// No description provided for @waReconnectBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect WhatsApp for this branch.'**
+  String get waReconnectBranch;
+
   /// No description provided for @personalMoneyTitle.
   ///
   /// In en, this message translates to:

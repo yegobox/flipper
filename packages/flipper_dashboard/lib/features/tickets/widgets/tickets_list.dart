@@ -1701,7 +1701,8 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         );
       }
       final client = await createOrderFormWhatsAppClient(
-        branchId: ProxyService.box.getBranchId(),
+        // The ticket's branch, even if the user switched branches meanwhile.
+        branchId: branchId.isEmpty ? null : branchId,
         dataConnectorUrl: dataConnectorUrl,
       );
       await client.sendDocument(

@@ -143,7 +143,8 @@ class FloHeader extends StatelessWidget {
           ),
           const Spacer(),
           if (!isMobile) ...[
-            if (showChips) ...[
+            if (showChips &&
+                (whatsAppConnected || onConnectWhatsApp != null)) ...[
               _HeaderChips(
                 whatsAppConnected: whatsAppConnected,
                 onConnectWhatsApp: onConnectWhatsApp,
@@ -559,7 +560,9 @@ class FloMenuPopover extends StatelessWidget {
   });
 
   final VoidCallback onNewChat;
-  final VoidCallback onWhatsApp;
+
+  /// Null hides the WhatsApp item (Personal or Local mode).
+  final VoidCallback? onWhatsApp;
   final bool whatsAppConnected;
 
   @override
@@ -582,18 +585,20 @@ class FloMenuPopover extends StatelessWidget {
             title: context.flipperL10n.floNewConversation,
             onTap: onNewChat,
           ),
-          const Divider(height: 12, color: FloTheme.lineSoft),
-          _MenuItem(
-            icon: FloIcons.whatsApp(size: 16, color: FloTheme.blueDeep),
-            iconBg: FloTheme.blueTint,
-            title: context.flipperL10n.aiWhatsappConnect,
-            subtitle: context.flipperL10n.floChatWithFloAndCustomers,
-            badge: whatsAppConnected
-                ? context.flipperL10n.floOn
-                : context.flipperL10n.floOff,
-            badgeOn: whatsAppConnected,
-            onTap: onWhatsApp,
-          ),
+          if (onWhatsApp != null) ...[
+            const Divider(height: 12, color: FloTheme.lineSoft),
+            _MenuItem(
+              icon: FloIcons.whatsApp(size: 16, color: FloTheme.blueDeep),
+              iconBg: FloTheme.blueTint,
+              title: context.flipperL10n.aiWhatsappConnect,
+              subtitle: context.flipperL10n.floChatWithFloAndCustomers,
+              badge: whatsAppConnected
+                  ? context.flipperL10n.floOn
+                  : context.flipperL10n.floOff,
+              badgeOn: whatsAppConnected,
+              onTap: onWhatsApp!,
+            ),
+          ],
         ],
       ),
     );
