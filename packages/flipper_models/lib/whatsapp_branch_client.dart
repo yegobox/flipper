@@ -82,13 +82,20 @@ class WhatsAppSenderCache {
   static void remember(String branch, bool own) => _own[branch] = own;
 }
 
+/// The web host can supply an authentication client for a branch. Native
+/// apps use their existing device session.
+http.Client? Function(String base, String branch)? whatsappWebTransport;
+
 /// Only the connector exchanges the Meta code and holds sender credentials.
 class WhatsAppBranchClient {
   WhatsAppBranchClient({
     required this.branch,
     required this.base,
     http.Client? client,
-  }) : _client = client ?? DataConnectorClient(baseUrl: base) {
+  }) : _client =
+           client ??
+           whatsappWebTransport?.call(base, branch) ??
+           DataConnectorClient(baseUrl: base) {
     final origin = Uri.parse(base);
     if (branch.isEmpty ||
         origin.scheme != 'https' ||

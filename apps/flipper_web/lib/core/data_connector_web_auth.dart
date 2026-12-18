@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flipper_models/bulk_rra_client.dart'
+    show kDataConnectorFallbackBaseUrl;
 import 'package:flipper_models/data_connector_client.dart';
+import 'package:flipper_models/whatsapp_branch_client.dart';
 import 'package:flipper_payments/flipper_payments.dart'
     show PaymentsHttpClient, setDefaultPaymentsHttpClient;
 import 'package:flipper_models/secrets.dart';
+import 'package:flipper_web/core/session_persistence.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -263,7 +267,126 @@ class DataConnectorWebAuth implements DataConnectorAuth {
 /// `registerFlipperPaymentsHost`.
 void registerDataConnectorWebAuth() {
   setDataConnectorAuth(DataConnectorWebAuth());
+  whatsappWebTransport = (base, branch) {
+    if (!isFirstPartyConnector(Uri.parse(base))) return null;
+    return DataConnectorClient(
+      baseUrl: base,
+      auth: WhatsAppWebSessionAuth(branch: branch),
+    );
+  };
   setDefaultPaymentsHttpClient(DataConnectorAuthedPaymentsClient());
+}
+
+/// Whether [uri] is our own production connector: the only place the
+/// browser's Supabase session may be sent. A branch's EBM URL can name
+/// another host.
+bool isFirstPartyConnector(Uri uri) =>
+    uri.userInfo.isEmpty &&
+    uri.origin == Uri.parse(kDataConnectorFallbackBaseUrl).origin;
+
+/// A short-lived WhatsApp credential for one branch, exchanged for the
+/// browser's Supabase session at `POST /auth/whatsapp-web`.
+///
+/// The general web enrolment carries no business, so the WhatsApp routes
+/// refuse it; this token names the branch and is good only for WhatsApp.
+class WhatsAppWebSessionAuth implements DataConnectorAuth {
+  WhatsAppWebSessionAuth({
+    required this.branch,
+    http.Client? client,
+    String? Function()? identityToken,
+    Future<String?> Function()? userId,
+  }) : _client = client,
+       _identityToken =
+           identityToken ?? DataConnectorWebAuth._supabaseAccessToken,
+       _userId = userId ?? SessionPersistence.readApiUserId;
+
+  final String branch;
+  final http.Client? _client;
+  final String? Function() _identityToken;
+
+  /// The signed-in Flipper user. The connector uses it only to choose among
+  /// users who share the session's phone number.
+  final Future<String?> Function() _userId;
+  String? _identity;
+  String? _token;
+  DateTime? _validUntil;
+  Future<Map<String, String>>? _pending;
+
+  @override
+  Future<Map<String, String>> authHeaders({required String baseUrl}) async {
+    final origin = Uri.parse(baseUrl);
+    if (!isFirstPartyConnector(origin)) return const {};
+    final identity = _identityToken();
+    if (identity == null || identity.isEmpty) return const {};
+    if (_identity != identity) {
+      _identity = identity;
+      await invalidateAccessToken();
+      _pending = null;
+    }
+    final token = _token;
+    if (token != null && _validUntil?.isAfter(DateTime.now()) == true) {
+      return {'Authorization': 'Bearer $token'};
+    }
+    final existing = _pending;
+    if (existing != null) return existing;
+    final pending = _exchange(origin, identity);
+    _pending = pending;
+    try {
+      return await pending;
+    } finally {
+      if (identical(_pending, pending)) _pending = null;
+    }
+  }
+
+  Future<Map<String, String>> _exchange(Uri base, String identity) async {
+    final userId = (await _userId())?.trim();
+    final client = _client ?? http.Client();
+    try {
+      final request = http.Request('POST', base.resolve('/auth/whatsapp-web'))
+        ..followRedirects = false
+        ..headers['Content-Type'] = 'application/json'
+        ..body = jsonEncode({
+          'branchId': branch,
+          'supabaseAccessToken': identity,
+          if (userId != null && userId.isNotEmpty) 'userId': userId,
+        });
+      final response = await client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 15));
+      if (_identityToken() != identity) {
+        throw const WhatsAppSetupError(WhatsAppSetupErrorCode.signIn);
+      }
+      switch (response.statusCode) {
+        case 200:
+          break;
+        case 401:
+          throw const WhatsAppSetupError(WhatsAppSetupErrorCode.signIn);
+        case 403:
+          throw const WhatsAppSetupError(WhatsAppSetupErrorCode.forbidden);
+        default:
+          throw const WhatsAppSetupError(WhatsAppSetupErrorCode.unavailable);
+      }
+      final data = jsonDecode(response.body);
+      if (data case {
+        'accessToken': final String token,
+        'expiresIn': final int expiresIn,
+      } when token.isNotEmpty) {
+        _token = token;
+        _validUntil = DateTime.now().add(Duration(seconds: expiresIn - 15));
+        return {'Authorization': 'Bearer $token'};
+      }
+      throw const WhatsAppSetupError(WhatsAppSetupErrorCode.unavailable);
+    } finally {
+      if (_client == null) client.close();
+    }
+  }
+
+  @override
+  Future<void> invalidateAccessToken() async {
+    _token = null;
+    _validUntil = null;
+  }
 }
 
 /// A [PaymentsHttpClient] that sends the data-connector device token.

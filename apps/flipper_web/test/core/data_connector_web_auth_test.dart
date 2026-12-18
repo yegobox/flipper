@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flipper_web/core/data_connector_web_auth.dart';
+import 'package:flipper_models/whatsapp_branch_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -31,6 +32,75 @@ void main() {
         identityChanges: identity.stream,
         currentIdentityToken: token ?? () => 'supabase-user-a',
       );
+
+  test(
+    'WhatsApp web auth exchanges only with the first-party connector',
+    () async {
+      var calls = 0;
+      var identity = 'first-user';
+      final auth = WhatsAppWebSessionAuth(
+        branch: 'demo-branch',
+        identityToken: () => identity,
+        userId: () async => 'flipper-user',
+        client: MockClient((req) async {
+          calls++;
+          expect(req.url.path, '/auth/whatsapp-web');
+          expect(req.followRedirects, isFalse);
+          expect(jsonDecode(req.body), {
+            'branchId': 'demo-branch',
+            'supabaseAccessToken': identity,
+            'userId': 'flipper-user',
+          });
+          return http.Response(
+            jsonEncode({'accessToken': 'wa-$calls', 'expiresIn': 120}),
+            200,
+          );
+        }),
+      );
+      expect(await auth.authHeaders(baseUrl: base), isEmpty);
+      expect(calls, 0);
+      const origin = 'https://prod.api.yegobox.com';
+      expect(await auth.authHeaders(baseUrl: origin), {
+        'Authorization': 'Bearer wa-1',
+      });
+      expect(await auth.authHeaders(baseUrl: origin), {
+        'Authorization': 'Bearer wa-1',
+      });
+      identity = 'second-user';
+      expect(await auth.authHeaders(baseUrl: origin), {
+        'Authorization': 'Bearer wa-2',
+      });
+    },
+  );
+
+  test(
+    'WhatsApp web auth reads a refusal or a bad reply as an error',
+    () async {
+      const origin = 'https://prod.api.yegobox.com';
+      for (final (status, body, code) in [
+        (401, '{}', WhatsAppSetupErrorCode.signIn),
+        (403, '{}', WhatsAppSetupErrorCode.forbidden),
+        (503, '{}', WhatsAppSetupErrorCode.unavailable),
+        (200, '{"accessToken": ""}', WhatsAppSetupErrorCode.unavailable),
+      ]) {
+        final auth = WhatsAppWebSessionAuth(
+          branch: 'demo-branch',
+          identityToken: () => 'user',
+          userId: () async => null,
+          client: MockClient((req) async {
+            expect(jsonDecode(req.body), isNot(contains('userId')));
+            return http.Response(body, status);
+          }),
+        );
+        await expectLater(
+          auth.authHeaders(baseUrl: origin),
+          throwsA(
+            isA<WhatsAppSetupError>().having((e) => e.code, 'code', code),
+          ),
+        );
+      }
+    },
+  );
 
   test('enrols once and reuses the cached token', () async {
     var calls = 0;
