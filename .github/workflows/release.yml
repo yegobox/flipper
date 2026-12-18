@@ -318,7 +318,7 @@ jobs:
       - name: Set up Node.js for Firebase CLI
         uses: actions/setup-node@v4
         with:
-          node-version: '20' # Specify Node.js v20.x LTS
+          node-version: '22' # Firebase CLI v16+ needs Node >= 22
 
       - name: Setup melos
         run: dart pub global activate melos 7.3.0
@@ -477,7 +477,7 @@ jobs:
       - name: Set up Node.js for Firebase CLI
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22' # Firebase CLI v16+ needs Node >= 22
 
       - name: Setup melos
         run: dart pub global activate melos 7.3.0
