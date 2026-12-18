@@ -192,5 +192,42 @@ void main() {
       expect(await connected, isFalse);
       expect(await disconnected, isFalse);
     });
+
+    test('a failed connect and a finished disconnect after dispose too',
+        () async {
+      final service = _MockService();
+      when(() => service.getConnectionState(branchId: ''))
+          .thenAnswer((_) async => const WhatsAppConnectionState());
+      final connecting = Completer<WhatsAppConnectionState>();
+      final disconnecting = Completer<WhatsAppConnectionState>();
+      when(() => service.connect('321')).thenAnswer((_) => connecting.future);
+      when(() => service.disconnect()).thenAnswer((_) => disconnecting.future);
+      final notifier = WhatsAppConnectionNotifier(service);
+      await Future<void>.delayed(Duration.zero);
+      final connected = notifier.connect('321');
+      final disconnected = notifier.disconnect();
+      notifier.dispose();
+      connecting.completeError(StateError('offline'));
+      disconnecting.complete(const WhatsAppConnectionState());
+      expect(await connected, isFalse);
+      expect(await disconnected, isFalse);
+    });
+  });
+
+  group('defaults', () {
+    test('the inbox polls every 5 s after a change, 30 s when quiet', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final pace = container.read(whatsappInboxPaceProvider);
+      expect(pace.fastest, const Duration(seconds: 5));
+      expect(pace.slowest, const Duration(seconds: 30));
+    });
+
+    test('the branch opener refuses a missing branch', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final open = container.read(whatsappBranchOpenerProvider);
+      await expectLater(open(''), throwsA(isA<WhatsAppSetupError>()));
+    });
   });
 }

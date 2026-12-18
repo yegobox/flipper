@@ -133,10 +133,7 @@ class _FloInboxViewState extends ConsumerState<FloInboxView> {
                       _selectedWaId = waId;
                       _draftText = null;
                     });
-                    final t = threads.cast<WhatsAppDittoThread?>().firstWhere(
-                          (x) => x?.waId == waId,
-                          orElse: () => null,
-                        );
+                    final t = threads.where((x) => x.waId == waId).firstOrNull;
                     if (t != null) _loadDraft(t);
                   },
                 ),

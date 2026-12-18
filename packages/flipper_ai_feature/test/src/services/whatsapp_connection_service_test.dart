@@ -130,6 +130,23 @@ void main() {
     expect(slow.isConnected, isFalse);
   });
 
+  test('by default a read without a branch fails as a setup error', () async {
+    final state = await WhatsAppConnectionService(
+      whatsappService: _MockWhatsAppService(),
+      repository: _MockRepository(),
+      legacyPhone: () async => null,
+    ).getConnectionState();
+    expect(state.isConnected, isFalse);
+    expect(state.failure, isA<WhatsAppSetupError>());
+  });
+
+  test('by default it uses the app repository, which must be set up', () {
+    expect(
+      () => WhatsAppConnectionService(whatsappService: _MockWhatsAppService()),
+      throwsStateError,
+    );
+  });
+
   test('copyWith keeps the branch and the legacy flag', () {
     const state = WhatsAppConnectionState(
       isConnected: true,
