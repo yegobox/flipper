@@ -6,6 +6,7 @@ import 'package:flipper_dashboard/features/admin/sections/receipt_logo_card.dart
 import 'package:flipper_dashboard/features/admin/sections/sms_notifications_card.dart';
 import 'package:flipper_dashboard/features/admin/widgets/cash_reset_dialog.dart';
 import 'package:flipper_dashboard/features/admin/widgets/language_settings_card.dart';
+import 'package:flipper_dashboard/features/admin/widgets/whatsapp_setup_page.dart';
 import 'package:flipper_dashboard/features/admin/widgets/sms_bridge_page.dart';
 import 'package:flipper_dashboard/features/online_shop/online_shop_page.dart';
 import 'package:flipper_dashboard/features/online_shop/online_shop_providers.dart';
@@ -250,6 +251,18 @@ class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
               const SmsNotificationsCard(compact: true),
             ),
           ),
+          if (ref.watch(whatsAppSetupAvailableProvider))
+            SettingsRow(
+              icon: Icons.chat_outlined,
+              title: l10n.waSetupTitle,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => WhatsAppSetupPage(
+                    branchId: ref.read(onlineShopBranchIdProvider),
+                  ),
+                ),
+              ),
+            ),
           SettingsRow(
             icon: Icons.phonelink_ring_outlined,
             title: l10n.smsBridgeTitle,

@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flipper_models/SyncStrategy.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/order_form_whatsapp_client.dart';
+import 'package:flipper_models/whatsapp_branch_client.dart';
 import 'package:flipper_services/data_connector_url.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_services/sms/sms_notification_service.dart';
@@ -116,7 +118,8 @@ class DigitalReceiptService {
         return;
       }
 
-      final phoneSource = _firstNonEmpty(customerPhone, alternatePhone) ??
+      final phoneSource =
+          _firstNonEmpty(customerPhone, alternatePhone) ??
           config?.smsPhoneNumber;
       if (phoneSource == null || phoneSource.trim().isEmpty) {
         talker.warning(
@@ -168,9 +171,7 @@ class DigitalReceiptService {
     );
 
     if (!_isQueuedForSms(transactionId)) {
-      talker.debug(
-        'digital receipt: skipped — not queued for $transactionId',
-      );
+      talker.debug('digital receipt: skipped — not queued for $transactionId');
       return;
     }
 
@@ -321,6 +322,37 @@ class DigitalReceiptService {
     }
   }
 
+  /// Charges a receipt that went out from the shared number although the
+  /// branch was thought to use its own. Retries with [backoff] and logs an
+  /// error when every try fails; never throws and never blocks the sale.
+  @visibleForTesting
+  static Future<bool> chargeSharedFallback(
+    String branchId,
+    String receipt, {
+    Future<bool> Function(String branchId)? charge,
+    List<Duration> backoff = const [
+      Duration.zero,
+      Duration(seconds: 30),
+      Duration(minutes: 5),
+    ],
+  }) async {
+    final debit =
+        charge ??
+        (branch) => SmsNotificationService.deductSmsCredits(branchId: branch);
+    for (final wait in backoff) {
+      await Future<void>.delayed(wait);
+      try {
+        if (await debit(branchId)) return true;
+      } catch (_) {}
+    }
+    talker.error(
+      'digital receipt: $receipt went out from the shared WhatsApp number '
+      'but its credits could not be charged to $branchId '
+      'after ${backoff.length} tries',
+    );
+    return false;
+  }
+
   static Future<bool> _sendWhatsAppReceiptPdf({
     required String branchId,
     required String phone,
@@ -335,13 +367,19 @@ class DigitalReceiptService {
       return false;
     }
 
-    final charged =
-        await SmsNotificationService.deductSmsCredits(branchId: branchId);
-    if (!charged) {
-      talker.warning(
-        'digital receipt: WhatsApp skipped — insufficient credits for $branchId',
+    // A branch on its own number is billed by Meta, so Flipper charges no
+    // credits. The shared Yegobox number still costs credits up front.
+    final ownNumber = WhatsAppSenderCache.ownNumber(branchId);
+    if (!ownNumber) {
+      final charged = await SmsNotificationService.deductSmsCredits(
+        branchId: branchId,
       );
-      return false;
+      if (!charged) {
+        talker.warning(
+          'digital receipt: WhatsApp skipped — insufficient credits for $branchId',
+        );
+        return false;
+      }
     }
 
     try {
@@ -355,6 +393,7 @@ class DigitalReceiptService {
       }
       final provider = WhatsAppChannel.toApiProvider(whatsappProvider);
       final client = await createOrderFormWhatsAppClient(
+        branchId: branchId,
         dataConnectorUrl: dataConnectorUrl,
         defaultProvider: provider,
       );
@@ -369,6 +408,13 @@ class DigitalReceiptService {
         caption: 'Your digital receipt',
         provider: provider,
       );
+      if (ownNumber && result.sender == 'shared') {
+        // Sent from the shared number after all (disconnected, or the shop's
+        // template is not approved yet), so it costs credits. The receipt is
+        // already delivered, so a failed charge is retried on its own rather
+        // than failing the send (which would deliver it twice).
+        unawaited(chargeSharedFallback(branchId, receiptFileName));
+      }
 
       if (result.needsOptIn) {
         talker.info(
@@ -573,7 +619,9 @@ class DigitalReceiptService {
       );
     }
 
-    talker.info('digital receipt: ensuring Supabase session for edge functions');
+    talker.info(
+      'digital receipt: ensuring Supabase session for edge functions',
+    );
     final token = await SupabaseSessionService.ensureAccessToken();
     if (token == null) {
       final userPhone = ProxyService.box.getUserPhone();
@@ -594,9 +642,7 @@ class DigitalReceiptService {
         if (transactionId != null && transactionId.isNotEmpty)
           'transactionId': transactionId,
       };
-      talker.info(
-        'digital receipt: POST $_functionName body=$body',
-      );
+      talker.info('digital receipt: POST $_functionName body=$body');
 
       final response = await Supabase.instance.client.functions.invoke(
         _functionName,
@@ -606,9 +652,7 @@ class DigitalReceiptService {
 
       final data = _parseResponseData(response.data);
       if (response.status == 200 && data != null) {
-        talker.info(
-          'digital receipt: generateReceiptUrl ok data=$data',
-        );
+        talker.info('digital receipt: generateReceiptUrl ok data=$data');
       } else {
         talker.warning(
           'digital receipt: generateReceiptUrl failed — '

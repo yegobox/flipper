@@ -45,6 +45,7 @@ import '../utils/order_form_pdf.dart';
 import '../utils/ticket_pdf_presenter.dart';
 import 'package:flipper_dashboard/pos_layout_breakpoints.dart';
 import 'handover_staff_picker_panel.dart';
+
 // import 'ticket_tile.dart';
 
 const Color _kLoanPurple = Color(0xFF6B4EA2);
@@ -1700,6 +1701,8 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         );
       }
       final client = await createOrderFormWhatsAppClient(
+        // The ticket's branch, even if the user switched branches meanwhile.
+        branchId: branchId.isEmpty ? null : branchId,
         dataConnectorUrl: dataConnectorUrl,
       );
       await client.sendDocument(

@@ -8,7 +8,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flipper_models/providers/local_inference_engine.dart';
 import 'package:flipper_services/proxy.dart';
-import 'package:flipper_services/whatsapp_service.dart';
+import 'package:flipper_dashboard/features/online_shop/online_shop_providers.dart'
+    show onlineShopBranchIdProvider;
+import 'package:flipper_models/whatsapp_branch_client.dart';
 import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:supabase_models/brick/models/message.model.dart';
 
@@ -36,7 +38,7 @@ import '../widgets/flo/flo_model_selector.dart';
 import '../widgets/flo/flo_home_view.dart';
 import '../widgets/flo/flo_inbox_view.dart';
 import '../widgets/flo/flo_thread_view.dart';
-import '../widgets/whatsapp_connection_dialog.dart';
+import 'package:flipper_dashboard/features/admin/widgets/whatsapp_setup_page.dart';
 
 /// Flo — redesigned AI business assistant (Ask Flo + Messages).
 class AiScreen extends ConsumerStatefulWidget {
@@ -92,7 +94,6 @@ class _AiScreenState extends ConsumerState<AiScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(whatsappMessageSyncProvider);
       _loadShopName();
       _subscribeLocalBriefing();
       // After local Ditto briefing has a chance to arrive (~1s), maybe skip remote.
@@ -553,24 +554,40 @@ class _AiScreenState extends ConsumerState<AiScreen>
     String conversationId,
   ) async {
     try {
-      final businessId = ProxyService.box.getBusinessId();
-      if (businessId == null) throw Exception('Business ID not found');
-      final business =
-          await ProxyService.strategy.getBusiness(businessId: businessId);
-      final phoneNumberId = business?.getWhatsAppPhoneNumberId();
-      if (phoneNumberId == null) {
-        throw Exception('WhatsApp not configured');
+      // The number and branch the connection was read for: after a branch
+      // switch it no longer matches, and the reply must not go out from
+      // another branch's number.
+      final connection = ref.read(whatsAppConnectionStateProvider).value;
+      if (connection == null ||
+          !connection.isConnected ||
+          connection.branchId != branchId) {
+        _showError(FlipperL10n.current.aiWhatsappSendMessageFailed(
+            FlipperL10n.current.waReconnectBranch));
+        return;
       }
-      var recipient = lastMessage.phoneNumber.replaceAll(RegExp(r'[^\d+]'), '');
-      if (!recipient.startsWith('+')) recipient = '+$recipient';
-      await WhatsAppService().sendWhatsAppMessage(
-        phoneNumberId: phoneNumberId,
-        recipientPhone: recipient,
-        messageBody: text,
-        replyToMessageId: lastMessage.whatsappMessageId,
-      );
+      final client = await ref.read(whatsappBranchOpenerProvider)(branchId);
+      try {
+        final queued = await client.reply(
+          connection.senderPhone,
+          lastMessage.phoneNumber,
+          text,
+          // Quotes the customer's message where the connector supports it.
+          replyTo: lastMessage.whatsappMessageId,
+        );
+        if (queued && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.flipperL10n.waReplyQueued)),
+          );
+        }
+      } finally {
+        client.close();
+      }
     } catch (e) {
-      _showError(FlipperL10n.current.aiWhatsappSendMessageFailed('$e'));
+      _showError(FlipperL10n.current.aiWhatsappSendMessageFailed(
+        e is WhatsAppSetupError
+            ? whatsAppErrorText(FlipperL10n.current, e)
+            : '$e',
+      ));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -581,16 +598,19 @@ class _AiScreenState extends ConsumerState<AiScreen>
     showCustomSnackBarUtil(context, message, backgroundColor: Colors.red);
   }
 
+  /// The one way into WhatsApp setup from Flo (header, menu, home card,
+  /// inbox, phone drawer), so each refreshes the connection after a change.
+  /// Not offered in Personal or Local mode (see [whatsAppSetupAvailableProvider]).
   void _openWhatsAppModal() {
-    showDialog<void>(
-      context: context,
-      builder: (_) => WhatsAppConnectionDialog(
-        onConnectionChanged: () {
-          ref.invalidate(whatsAppConnectionStateProvider);
-          ref.read(whatsappMessageSyncProvider.notifier).refresh();
-        },
-      ),
-    );
+    if (!ref.read(whatsAppSetupAvailableProvider)) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => WhatsAppSetupPage(
+            branchId: ref.read(onlineShopBranchIdProvider),
+            onChanged: () {
+              if (!mounted) return;
+              ref.invalidate(whatsAppConnectionStateProvider);
+              ref.invalidate(whatsappDittoThreadsProvider);
+            })));
   }
 
   void _handleAttach() {
@@ -609,6 +629,9 @@ class _AiScreenState extends ConsumerState<AiScreen>
   Widget build(BuildContext context) {
     final waState = ref.watch(whatsAppConnectionStateProvider);
     final waConnected = waState.value?.isConnected ?? false;
+    // Personal and Local mode never offer WhatsApp Business setup.
+    final VoidCallback? connectWhatsApp =
+        ref.watch(whatsAppSetupAvailableProvider) ? _openWhatsAppModal : null;
     // Pushed on a phone (bottom bar, More): the header has nowhere to put a
     // back button, so wear Flipper's mobile app bar on top of it.
     final withAppBar = _isMobile && (ModalRoute.of(context)?.canPop ?? false);
@@ -659,6 +682,12 @@ class _AiScreenState extends ConsumerState<AiScreen>
                       _newChat();
                       Navigator.pop(context);
                     },
+                    onConnectWhatsApp: connectWhatsApp == null
+                        ? null
+                        : () {
+                            Navigator.pop(context);
+                            connectWhatsApp();
+                          },
                   );
                 },
               ),
@@ -700,7 +729,7 @@ class _AiScreenState extends ConsumerState<AiScreen>
                 teamUnreadCount: ref.watch(floTeamUnreadProvider),
                 modelSelector: modelSelector,
                 onNewChat: _newChat,
-                onConnectWhatsApp: _openWhatsAppModal,
+                onConnectWhatsApp: connectWhatsApp,
                 menuOpen: _menuOpen,
                 onMenuToggle: toggleMenu,
                 menuContent: _menuOpen && !_isMobile
@@ -709,10 +738,12 @@ class _AiScreenState extends ConsumerState<AiScreen>
                           setState(() => _menuOpen = false);
                           _newChat();
                         },
-                        onWhatsApp: () {
-                          setState(() => _menuOpen = false);
-                          _openWhatsAppModal();
-                        },
+                        onWhatsApp: connectWhatsApp == null
+                            ? null
+                            : () {
+                                setState(() => _menuOpen = false);
+                                connectWhatsApp();
+                              },
                         whatsAppConnected: waConnected,
                       )
                     : null,
@@ -721,7 +752,7 @@ class _AiScreenState extends ConsumerState<AiScreen>
                 child: _mode == FloPanelMode.messages
                     ? FloInboxView(
                         connected: waConnected,
-                        onConnect: _openWhatsAppModal,
+                        onConnect: connectWhatsApp,
                         chatService: _chatService,
                       )
                     : _showHome
@@ -739,7 +770,7 @@ class _AiScreenState extends ConsumerState<AiScreen>
                                   briefingLoading: _briefingLoading,
                                   onSuggestionTap: _sendMessage,
                                   whatsAppConnected: waConnected,
-                                  onConnectWhatsApp: _openWhatsAppModal,
+                                  onConnectWhatsApp: connectWhatsApp,
                                 ),
                               ),
                             ),

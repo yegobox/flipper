@@ -47391,6 +47391,258 @@ abstract class FlipperAppLocalizations {
   /// **'SMS Bridge'**
   String get smsBridgeTitle;
 
+  /// No description provided for @waSetupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp Business'**
+  String get waSetupTitle;
+
+  /// No description provided for @waSetupSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect a number for messages and receipts'**
+  String get waSetupSubtitle;
+
+  /// No description provided for @waSetupHeadingConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your number'**
+  String get waSetupHeadingConfirm;
+
+  /// No description provided for @waSetupHeadingBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish in your browser'**
+  String get waSetupHeadingBrowser;
+
+  /// No description provided for @waSetupHeadingConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp connected'**
+  String get waSetupHeadingConnected;
+
+  /// No description provided for @waSetupHeadingConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect this branch'**
+  String get waSetupHeadingConnect;
+
+  /// No description provided for @waSetupTryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get waSetupTryAgain;
+
+  /// No description provided for @waSetupConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This branch will use this number for customer messages and receipts. Only connect a number you manage.'**
+  String get waSetupConfirmBody;
+
+  /// No description provided for @waSetupPinBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a six-digit WhatsApp two-step verification PIN and keep it safe.'**
+  String get waSetupPinBody;
+
+  /// No description provided for @waSetupPinLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp PIN'**
+  String get waSetupPinLabel;
+
+  /// No description provided for @waSetupConnectNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect this number'**
+  String get waSetupConnectNumber;
+
+  /// No description provided for @waSetupCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get waSetupCancel;
+
+  /// No description provided for @waSetupBrowserBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve access with Meta in your browser, then come back here. Flipper will show your number as soon as you finish.'**
+  String get waSetupBrowserBody;
+
+  /// No description provided for @waSetupWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for Meta…'**
+  String get waSetupWaiting;
+
+  /// No description provided for @waSetupOpenAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Facebook again'**
+  String get waSetupOpenAgain;
+
+  /// No description provided for @waSetupStartOver.
+  ///
+  /// In en, this message translates to:
+  /// **'Start over'**
+  String get waSetupStartOver;
+
+  /// No description provided for @waSetupConnectedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a WhatsApp message to this number from another phone, then check the inbox in Flo.'**
+  String get waSetupConnectedBody;
+
+  /// No description provided for @waSetupRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh status'**
+  String get waSetupRefresh;
+
+  /// No description provided for @waSetupReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect this number'**
+  String get waSetupReconnect;
+
+  /// No description provided for @waSetupDisconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
+  String get waSetupDisconnect;
+
+  /// No description provided for @waSetupNotEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp setup is not enabled for this server yet.'**
+  String get waSetupNotEnabled;
+
+  /// No description provided for @waSetupCheckAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get waSetupCheckAgain;
+
+  /// No description provided for @waSetupChooseBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the number your customers will see. Sign in with the Facebook account that manages your business.'**
+  String get waSetupChooseBody;
+
+  /// No description provided for @waSetupUseApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Use WhatsApp Business app'**
+  String get waSetupUseApp;
+
+  /// No description provided for @waSetupUseAppBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep using your existing app and number if eligible. Have your phone nearby to approve the connection.'**
+  String get waSetupUseAppBody;
+
+  /// No description provided for @waSetupNewNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up a new number'**
+  String get waSetupNewNumber;
+
+  /// No description provided for @waSetupNewNumberBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a new number that can receive a verification call or text.'**
+  String get waSetupNewNumberBody;
+
+  /// No description provided for @waSetupDisconnectTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect WhatsApp?'**
+  String get waSetupDisconnectTitle;
+
+  /// No description provided for @waSetupDisconnectBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Flipper will stop sending and receiving messages for {number}. Pending replies will stop. Your WhatsApp account stays active. You can remove Flipper access separately in Meta.'**
+  String waSetupDisconnectBody(String number);
+
+  /// No description provided for @waSetupKeepConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep connected'**
+  String get waSetupKeepConnected;
+
+  /// No description provided for @waSetupPopupsBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow browser pop-ups, then tap Open Facebook again.'**
+  String get waSetupPopupsBlocked;
+
+  /// No description provided for @waSetupNetworkError.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your connection and try again.'**
+  String get waSetupNetworkError;
+
+  /// No description provided for @waSetupErrorNeedsCloud.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp needs cloud sync. Turn on sync for this shop first.'**
+  String get waSetupErrorNeedsCloud;
+
+  /// No description provided for @waSetupErrorNoBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a branch with a secure connector first.'**
+  String get waSetupErrorNoBranch;
+
+  /// No description provided for @waSetupErrorSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to Flipper again.'**
+  String get waSetupErrorSignIn;
+
+  /// No description provided for @waSetupErrorForbidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask a branch owner or administrator to connect WhatsApp.'**
+  String get waSetupErrorForbidden;
+
+  /// No description provided for @waSetupErrorUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp setup is unavailable on this server. Try again later.'**
+  String get waSetupErrorUnavailable;
+
+  /// No description provided for @waSetupErrorExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Setup expired. Start again.'**
+  String get waSetupErrorExpired;
+
+  /// No description provided for @waSetupErrorAlreadyLinked.
+  ///
+  /// In en, this message translates to:
+  /// **'This branch or WhatsApp account is already linked. Disconnect the previous link first.'**
+  String get waSetupErrorAlreadyLinked;
+
+  /// No description provided for @waSetupErrorRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the details and try again.'**
+  String get waSetupErrorRejected;
+
+  /// No description provided for @waReplyQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued until the customer sends a message.'**
+  String get waReplyQueued;
+
+  /// No description provided for @waReconnectBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect WhatsApp for this branch.'**
+  String get waReconnectBranch;
+
   /// No description provided for @personalMoneyTitle.
   ///
   /// In en, this message translates to:

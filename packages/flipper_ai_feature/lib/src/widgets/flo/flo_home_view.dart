@@ -210,17 +210,20 @@ class FloHomeView extends StatelessWidget {
               childAspectRatio: 3.2,
               children: suggestionCards,
             ),
-          _SectionLabel(l10n.floChannels),
-          _ChannelCard(
-            title: 'WhatsApp',
-            desc: whatsAppConnected
-                ? l10n.floWhatsAppConnectedDesc
-                : l10n.floWhatsAppSetupDesc,
-            connected: whatsAppConnected,
-            actionLabel: whatsAppConnected ? l10n.floManage : l10n.floConnect,
-            primaryAction: !whatsAppConnected,
-            onAction: onConnectWhatsApp,
-          ),
+          // Personal and Local mode: no WhatsApp Business to set up.
+          if (whatsAppConnected || onConnectWhatsApp != null) ...[
+            _SectionLabel(l10n.floChannels),
+            _ChannelCard(
+              title: 'WhatsApp',
+              desc: whatsAppConnected
+                  ? l10n.floWhatsAppConnectedDesc
+                  : l10n.floWhatsAppSetupDesc,
+              connected: whatsAppConnected,
+              actionLabel: whatsAppConnected ? l10n.floManage : l10n.floConnect,
+              primaryAction: !whatsAppConnected,
+              onAction: onConnectWhatsApp,
+            ),
+          ],
         ],
       ),
     );

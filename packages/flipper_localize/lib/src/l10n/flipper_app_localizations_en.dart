@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -28393,6 +28392,148 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get smsBridgeTitle => 'SMS Bridge';
+
+  @override
+  String get waSetupTitle => 'WhatsApp Business';
+
+  @override
+  String get waSetupSubtitle => 'Connect a number for messages and receipts';
+
+  @override
+  String get waSetupHeadingConfirm => 'Confirm your number';
+
+  @override
+  String get waSetupHeadingBrowser => 'Finish in your browser';
+
+  @override
+  String get waSetupHeadingConnected => 'WhatsApp connected';
+
+  @override
+  String get waSetupHeadingConnect => 'Connect this branch';
+
+  @override
+  String get waSetupTryAgain => 'Try again';
+
+  @override
+  String get waSetupConfirmBody =>
+      'This branch will use this number for customer messages and receipts. Only connect a number you manage.';
+
+  @override
+  String get waSetupPinBody =>
+      'Choose a six-digit WhatsApp two-step verification PIN and keep it safe.';
+
+  @override
+  String get waSetupPinLabel => 'WhatsApp PIN';
+
+  @override
+  String get waSetupConnectNumber => 'Connect this number';
+
+  @override
+  String get waSetupCancel => 'Cancel';
+
+  @override
+  String get waSetupBrowserBody =>
+      'Approve access with Meta in your browser, then come back here. Flipper will show your number as soon as you finish.';
+
+  @override
+  String get waSetupWaiting => 'Waiting for Meta…';
+
+  @override
+  String get waSetupOpenAgain => 'Open Facebook again';
+
+  @override
+  String get waSetupStartOver => 'Start over';
+
+  @override
+  String get waSetupConnectedBody =>
+      'Send a WhatsApp message to this number from another phone, then check the inbox in Flo.';
+
+  @override
+  String get waSetupRefresh => 'Refresh status';
+
+  @override
+  String get waSetupReconnect => 'Reconnect this number';
+
+  @override
+  String get waSetupDisconnect => 'Disconnect';
+
+  @override
+  String get waSetupNotEnabled =>
+      'WhatsApp setup is not enabled for this server yet.';
+
+  @override
+  String get waSetupCheckAgain => 'Check again';
+
+  @override
+  String get waSetupChooseBody =>
+      'Choose the number your customers will see. Sign in with the Facebook account that manages your business.';
+
+  @override
+  String get waSetupUseApp => 'Use WhatsApp Business app';
+
+  @override
+  String get waSetupUseAppBody =>
+      'Keep using your existing app and number if eligible. Have your phone nearby to approve the connection.';
+
+  @override
+  String get waSetupNewNumber => 'Set up a new number';
+
+  @override
+  String get waSetupNewNumberBody =>
+      'Use a new number that can receive a verification call or text.';
+
+  @override
+  String get waSetupDisconnectTitle => 'Disconnect WhatsApp?';
+
+  @override
+  String waSetupDisconnectBody(String number) {
+    return 'Flipper will stop sending and receiving messages for $number. Pending replies will stop. Your WhatsApp account stays active. You can remove Flipper access separately in Meta.';
+  }
+
+  @override
+  String get waSetupKeepConnected => 'Keep connected';
+
+  @override
+  String get waSetupPopupsBlocked =>
+      'Allow browser pop-ups, then tap Open Facebook again.';
+
+  @override
+  String get waSetupNetworkError => 'Check your connection and try again.';
+
+  @override
+  String get waSetupErrorNeedsCloud =>
+      'WhatsApp needs cloud sync. Turn on sync for this shop first.';
+
+  @override
+  String get waSetupErrorNoBranch =>
+      'Select a branch with a secure connector first.';
+
+  @override
+  String get waSetupErrorSignIn => 'Sign in to Flipper again.';
+
+  @override
+  String get waSetupErrorForbidden =>
+      'Ask a branch owner or administrator to connect WhatsApp.';
+
+  @override
+  String get waSetupErrorUnavailable =>
+      'WhatsApp setup is unavailable on this server. Try again later.';
+
+  @override
+  String get waSetupErrorExpired => 'Setup expired. Start again.';
+
+  @override
+  String get waSetupErrorAlreadyLinked =>
+      'This branch or WhatsApp account is already linked. Disconnect the previous link first.';
+
+  @override
+  String get waSetupErrorRejected => 'Check the details and try again.';
+
+  @override
+  String get waReplyQueued => 'Queued until the customer sends a message.';
+
+  @override
+  String get waReconnectBranch => 'Reconnect WhatsApp for this branch.';
 
   @override
   String get personalMoneyTitle => 'My money';

@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -28548,6 +28547,148 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get smsBridgeTitle => 'Daraja la SMS';
+
+  @override
+  String get waSetupTitle => 'WhatsApp Business';
+
+  @override
+  String get waSetupSubtitle => 'Unganisha nambari kwa ujumbe na risiti';
+
+  @override
+  String get waSetupHeadingConfirm => 'Thibitisha nambari yako';
+
+  @override
+  String get waSetupHeadingBrowser => 'Maliza kwenye kivinjari chako';
+
+  @override
+  String get waSetupHeadingConnected => 'WhatsApp imeunganishwa';
+
+  @override
+  String get waSetupHeadingConnect => 'Unganisha tawi hili';
+
+  @override
+  String get waSetupTryAgain => 'Jaribu tena';
+
+  @override
+  String get waSetupConfirmBody =>
+      'Tawi hili litatumia nambari hii kwa ujumbe wa wateja na risiti. Unganisha tu nambari unayoisimamia.';
+
+  @override
+  String get waSetupPinBody =>
+      'Chagua PIN ya WhatsApp ya tarakimu sita ya uthibitishaji wa hatua mbili na uihifadhi salama.';
+
+  @override
+  String get waSetupPinLabel => 'PIN ya WhatsApp';
+
+  @override
+  String get waSetupConnectNumber => 'Unganisha nambari hii';
+
+  @override
+  String get waSetupCancel => 'Ghairi';
+
+  @override
+  String get waSetupBrowserBody =>
+      'Idhinisha ufikiaji kwa Meta kwenye kivinjari chako, kisha urudi hapa. Flipper itaonyesha nambari yako mara tu utakapomaliza.';
+
+  @override
+  String get waSetupWaiting => 'Inasubiri Meta…';
+
+  @override
+  String get waSetupOpenAgain => 'Fungua Facebook tena';
+
+  @override
+  String get waSetupStartOver => 'Anza upya';
+
+  @override
+  String get waSetupConnectedBody =>
+      'Tuma ujumbe wa WhatsApp kwa nambari hii kutoka simu nyingine, kisha angalia kikasha katika Flo.';
+
+  @override
+  String get waSetupRefresh => 'Onyesha upya hali';
+
+  @override
+  String get waSetupReconnect => 'Unganisha nambari hii tena';
+
+  @override
+  String get waSetupDisconnect => 'Tenganisha';
+
+  @override
+  String get waSetupNotEnabled =>
+      'Usanidi wa WhatsApp bado haujawezeshwa kwenye seva hii.';
+
+  @override
+  String get waSetupCheckAgain => 'Angalia tena';
+
+  @override
+  String get waSetupChooseBody =>
+      'Chagua nambari ambayo wateja wako wataona. Ingia kwa akaunti ya Facebook inayosimamia biashara yako.';
+
+  @override
+  String get waSetupUseApp => 'Tumia programu ya WhatsApp Business';
+
+  @override
+  String get waSetupUseAppBody =>
+      'Endelea kutumia programu na nambari yako ya sasa ikiwa unastahili. Kuwa na simu yako karibu ili kuidhinisha muunganisho.';
+
+  @override
+  String get waSetupNewNumber => 'Weka nambari mpya';
+
+  @override
+  String get waSetupNewNumberBody =>
+      'Tumia nambari mpya inayoweza kupokea simu au ujumbe wa uthibitishaji.';
+
+  @override
+  String get waSetupDisconnectTitle => 'Tenganisha WhatsApp?';
+
+  @override
+  String waSetupDisconnectBody(String number) {
+    return 'Flipper itaacha kutuma na kupokea ujumbe kwa $number. Majibu yanayosubiri yatasimama. Akaunti yako ya WhatsApp itaendelea kufanya kazi. Unaweza kuondoa ufikiaji wa Flipper kando katika Meta.';
+  }
+
+  @override
+  String get waSetupKeepConnected => 'Endelea kuunganishwa';
+
+  @override
+  String get waSetupPopupsBlocked =>
+      'Ruhusu madirisha ibukizi ya kivinjari, kisha gusa Fungua Facebook tena.';
+
+  @override
+  String get waSetupNetworkError => 'Angalia muunganisho wako na ujaribu tena.';
+
+  @override
+  String get waSetupErrorNeedsCloud =>
+      'WhatsApp inahitaji usawazishaji wa wingu. Washa usawazishaji kwa duka hili kwanza.';
+
+  @override
+  String get waSetupErrorNoBranch =>
+      'Chagua tawi lenye kiunganishi salama kwanza.';
+
+  @override
+  String get waSetupErrorSignIn => 'Ingia tena kwenye Flipper.';
+
+  @override
+  String get waSetupErrorForbidden =>
+      'Mwombe mmiliki au msimamizi wa tawi aunganishe WhatsApp.';
+
+  @override
+  String get waSetupErrorUnavailable =>
+      'Usanidi wa WhatsApp haupatikani kwenye seva hii. Jaribu tena baadaye.';
+
+  @override
+  String get waSetupErrorExpired => 'Usanidi umeisha muda. Anza upya.';
+
+  @override
+  String get waSetupErrorAlreadyLinked =>
+      'Tawi hili au akaunti hii ya WhatsApp tayari imeunganishwa. Tenganisha kiungo cha awali kwanza.';
+
+  @override
+  String get waSetupErrorRejected => 'Angalia maelezo na ujaribu tena.';
+
+  @override
+  String get waReplyQueued => 'Imewekwa foleni hadi mteja atume ujumbe.';
+
+  @override
+  String get waReconnectBranch => 'Unganisha WhatsApp tena kwa tawi hili.';
 
   @override
   String get personalMoneyTitle => 'Pesa zangu';

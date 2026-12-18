@@ -8,6 +8,7 @@ import 'package:flipper_dashboard/features/admin/sections/sms_notifications_card
 import 'package:flipper_dashboard/features/admin/widgets/cash_reset_dialog.dart';
 import 'package:flipper_web/core/local_mode/local_mode.dart';
 import 'package:flipper_dashboard/features/admin/widgets/language_settings_card.dart';
+import 'package:flipper_dashboard/features/admin/widgets/whatsapp_setup_page.dart';
 import 'package:flipper_dashboard/features/admin/widgets/sms_bridge_page.dart';
 import 'package:flipper_dashboard/features/online_shop/online_shop_page.dart';
 import 'package:flipper_dashboard/features/online_shop/online_shop_providers.dart';
@@ -524,6 +525,21 @@ class _AdminControlState extends ConsumerState<AdminControl> {
         _buildSmsConfigSection(context),
         const SizedBox(height: 12),
         _buildSmsBridgeCard(context),
+        if (ref.watch(whatsAppSetupAvailableProvider)) ...[
+          const SizedBox(height: 12),
+          SettingsCard(
+            title: context.flipperL10n.waSetupTitle,
+            subtitle: context.flipperL10n.waSetupSubtitle,
+            leading: const Icon(Icons.chat_outlined, color: kAdminBarBlue),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => WhatsAppSetupPage(
+                  branchId: ref.read(onlineShopBranchIdProvider),
+                ),
+              ),
+            ),
+          ),
+        ],
         if (ref.watch(onlineShopAvailableProvider)) ...[
           const SizedBox(height: 12),
           _buildOnlineShopCard(context),
