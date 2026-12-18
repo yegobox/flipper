@@ -11542,8 +11542,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count tickets ignorés car ils ne peuvent pas être supprimés (paiements partiels ou révisés)',
-      one:
-          '1 ticket ignoré car il ne peut pas être supprimé (paiements partiels ou révisé)',
+      one: '1 ticket ignoré car il ne peut pas être supprimé (paiements partiels ou révisé)',
     );
     return '$_temp0';
   }
@@ -15374,8 +15373,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count articles ont besoin d\'un prix d\'achat et de vente, ou d\'un lien vers l\'un de vos produits',
-      one:
-          '1 article a besoin d\'un prix d\'achat et de vente, ou d\'un lien vers l\'un de vos produits',
+      one: '1 article a besoin d\'un prix d\'achat et de vente, ou d\'un lien vers l\'un de vos produits',
     );
     return '$_temp0';
   }
@@ -20131,8 +20129,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count personnes lui rendent compte : elle approuvera leurs congés quel que soit le rôle choisi. Le rôle de responsable ajoute l\'effectif et la paie de tous.',
-      one:
-          '1 personne lui rend compte : elle approuvera ses congés quel que soit le rôle choisi. Le rôle de responsable ajoute l\'effectif et la paie de tous.',
+      one: '1 personne lui rend compte : elle approuvera ses congés quel que soit le rôle choisi. Le rôle de responsable ajoute l\'effectif et la paie de tous.',
     );
     return '$_temp0';
   }
@@ -28830,6 +28827,114 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get smsBridgeTitle => 'Passerelle SMS';
 
   @override
+  String get waSetupTitle => 'WhatsApp Business';
+
+  @override
+  String get waSetupSubtitle =>
+      'Connectez un numéro pour les messages et les reçus';
+
+  @override
+  String get waSetupHeadingConfirm => 'Confirmez votre numéro';
+
+  @override
+  String get waSetupHeadingBrowser => 'Terminez dans votre navigateur';
+
+  @override
+  String get waSetupHeadingConnected => 'WhatsApp connecté';
+
+  @override
+  String get waSetupHeadingConnect => 'Connecter cette succursale';
+
+  @override
+  String get waSetupTryAgain => 'Réessayer';
+
+  @override
+  String get waSetupConfirmBody =>
+      'Cette succursale utilisera ce numéro pour les messages clients et les reçus. Ne connectez qu\'un numéro que vous gérez.';
+
+  @override
+  String get waSetupPinBody =>
+      'Choisissez un code PIN WhatsApp à six chiffres pour la vérification en deux étapes et gardez-le en lieu sûr.';
+
+  @override
+  String get waSetupPinLabel => 'PIN WhatsApp';
+
+  @override
+  String get waSetupConnectNumber => 'Connecter ce numéro';
+
+  @override
+  String get waSetupCancel => 'Annuler';
+
+  @override
+  String get waSetupBrowserBody =>
+      'Autorisez l\'accès avec Meta dans votre navigateur, puis revenez ici. Flipper affichera votre numéro dès que vous aurez terminé.';
+
+  @override
+  String get waSetupWaiting => 'En attente de Meta…';
+
+  @override
+  String get waSetupOpenAgain => 'Rouvrir Facebook';
+
+  @override
+  String get waSetupStartOver => 'Recommencer';
+
+  @override
+  String get waSetupConnectedBody =>
+      'Envoyez un message WhatsApp à ce numéro depuis un autre téléphone, puis consultez la boîte de réception dans Flo.';
+
+  @override
+  String get waSetupRefresh => 'Actualiser l\'état';
+
+  @override
+  String get waSetupReconnect => 'Reconnecter ce numéro';
+
+  @override
+  String get waSetupDisconnect => 'Déconnecter';
+
+  @override
+  String get waSetupNotEnabled =>
+      'La configuration WhatsApp n\'est pas encore activée sur ce serveur.';
+
+  @override
+  String get waSetupCheckAgain => 'Vérifier à nouveau';
+
+  @override
+  String get waSetupChooseBody =>
+      'Choisissez le numéro que vos clients verront. Connectez-vous avec le compte Facebook qui gère votre entreprise.';
+
+  @override
+  String get waSetupUseApp => 'Utiliser l\'application WhatsApp Business';
+
+  @override
+  String get waSetupUseAppBody =>
+      'Continuez à utiliser votre application et votre numéro actuels si vous êtes éligible. Gardez votre téléphone à portée de main pour approuver la connexion.';
+
+  @override
+  String get waSetupNewNumber => 'Configurer un nouveau numéro';
+
+  @override
+  String get waSetupNewNumberBody =>
+      'Utilisez un nouveau numéro pouvant recevoir un appel ou un SMS de vérification.';
+
+  @override
+  String get waSetupDisconnectTitle => 'Déconnecter WhatsApp ?';
+
+  @override
+  String waSetupDisconnectBody(String number) {
+    return 'Flipper cessera d\'envoyer et de recevoir des messages pour $number. Les réponses en attente seront arrêtées. Votre compte WhatsApp reste actif. Vous pouvez retirer l\'accès de Flipper séparément dans Meta.';
+  }
+
+  @override
+  String get waSetupKeepConnected => 'Rester connecté';
+
+  @override
+  String get waSetupPopupsBlocked =>
+      'Autorisez les fenêtres pop-up du navigateur, puis touchez Rouvrir Facebook.';
+
+  @override
+  String get waSetupNetworkError => 'Vérifiez votre connexion et réessayez.';
+
+  @override
   String get personalMoneyTitle => 'Mon argent';
 
   @override
@@ -29316,8 +29421,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count enregistrements seront définitivement supprimés de toutes les succursales, avec leurs écritures comptables. Cette action est irréversible.',
-      one:
-          '1 enregistrement sera définitivement supprimé de toutes les succursales, avec ses écritures comptables. Cette action est irréversible.',
+      one: '1 enregistrement sera définitivement supprimé de toutes les succursales, avec ses écritures comptables. Cette action est irréversible.',
     );
     return '$_temp0';
   }

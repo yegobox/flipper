@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flipper_models/providers/local_inference_engine.dart';
 import 'package:flipper_services/proxy.dart';
-import 'package:flipper_services/whatsapp_service.dart';
+import 'package:flipper_services/whatsapp_branch.dart';
 import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:supabase_models/brick/models/message.model.dart';
 
@@ -36,7 +36,7 @@ import '../widgets/flo/flo_model_selector.dart';
 import '../widgets/flo/flo_home_view.dart';
 import '../widgets/flo/flo_inbox_view.dart';
 import '../widgets/flo/flo_thread_view.dart';
-import '../widgets/whatsapp_connection_dialog.dart';
+import 'package:flipper_dashboard/features/admin/widgets/whatsapp_setup_page.dart';
 
 /// Flo — redesigned AI business assistant (Ask Flo + Messages).
 class AiScreen extends ConsumerStatefulWidget {
@@ -92,7 +92,6 @@ class _AiScreenState extends ConsumerState<AiScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(whatsappMessageSyncProvider);
       _loadShopName();
       _subscribeLocalBriefing();
       // After local Ditto briefing has a chance to arrive (~1s), maybe skip remote.
@@ -553,22 +552,19 @@ class _AiScreenState extends ConsumerState<AiScreen>
     String conversationId,
   ) async {
     try {
-      final businessId = ProxyService.box.getBusinessId();
-      if (businessId == null) throw Exception('Business ID not found');
-      final business =
-          await ProxyService.strategy.getBusiness(businessId: businessId);
-      final phoneNumberId = business?.getWhatsAppPhoneNumberId();
-      if (phoneNumberId == null) {
-        throw Exception('WhatsApp not configured');
+      final client = await whatsappBranch();
+      try {
+        final phone =
+            ref.read(whatsAppConnectionStateProvider).value?.phoneNumberId;
+        if (phone == null || client.branch != branchId)
+          throw StateError('Reconnect WhatsApp for this branch.');
+        final queued = await client.reply(phone, lastMessage.phoneNumber, text);
+        if (queued && mounted)
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              content: Text('Queued until the customer sends a message.')));
+      } finally {
+        client.close();
       }
-      var recipient = lastMessage.phoneNumber.replaceAll(RegExp(r'[^\d+]'), '');
-      if (!recipient.startsWith('+')) recipient = '+$recipient';
-      await WhatsAppService().sendWhatsAppMessage(
-        phoneNumberId: phoneNumberId,
-        recipientPhone: recipient,
-        messageBody: text,
-        replyToMessageId: lastMessage.whatsappMessageId,
-      );
     } catch (e) {
       _showError(FlipperL10n.current.aiWhatsappSendMessageFailed('$e'));
     } finally {
@@ -582,15 +578,12 @@ class _AiScreenState extends ConsumerState<AiScreen>
   }
 
   void _openWhatsAppModal() {
-    showDialog<void>(
-      context: context,
-      builder: (_) => WhatsAppConnectionDialog(
-        onConnectionChanged: () {
-          ref.invalidate(whatsAppConnectionStateProvider);
-          ref.read(whatsappMessageSyncProvider.notifier).refresh();
-        },
-      ),
-    );
+    Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => WhatsAppSetupPage(onChanged: () {
+              if (!mounted) return;
+              ref.invalidate(whatsAppConnectionStateProvider);
+              ref.invalidate(whatsappDittoThreadsProvider);
+            })));
   }
 
   void _handleAttach() {

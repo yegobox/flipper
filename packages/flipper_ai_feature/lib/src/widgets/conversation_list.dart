@@ -4,7 +4,7 @@ import 'package:supabase_models/brick/models/conversation.model.dart';
 import 'package:supabase_models/brick/models/message.model.dart';
 import '../theme/ai_theme.dart';
 import 'package:intl/intl.dart';
-import 'whatsapp_connection_dialog.dart';
+import 'package:flipper_dashboard/features/admin/widgets/whatsapp_setup_page.dart';
 
 /// Widget that displays a list of AI conversations with a modern, clean design.
 class ConversationList extends StatelessWidget {
@@ -126,11 +126,8 @@ class ConversationList extends StatelessWidget {
   }
 
   void _showWhatsAppConnectionDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (context) =>
-          const WhatsAppConnectionDialog(onConnectionChanged: null),
-    );
+    Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const WhatsAppSetupPage()));
   }
 
   Widget _buildConversationTile({

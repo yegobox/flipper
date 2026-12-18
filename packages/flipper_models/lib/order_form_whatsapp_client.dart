@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flipper_models/data_connector_client.dart';
 import 'package:flipper_models/data_connector_http_log.dart';
+import 'package:flipper_models/whatsapp_branch_client.dart';
 import 'package:http/http.dart' as http;
 
 /// WhatsApp delivery backends supported by data-connector.
@@ -22,6 +23,7 @@ class OrderFormWhatsAppClient {
     http.Client? httpClient,
     this.logHttp = true,
     this.defaultProvider,
+    this.branchId,
   }) : _http = httpClient ?? DataConnectorClient(baseUrl: baseUrl),
        _base = baseUrl.endsWith('/') ? baseUrl : '$baseUrl/';
 
@@ -31,7 +33,11 @@ class OrderFormWhatsAppClient {
   final bool logHttp;
   final String? defaultProvider;
 
-  static const _jsonHeaders = {'Content-Type': 'application/json'};
+  final String? branchId;
+  Map<String, String> get _jsonHeaders => {
+    if (branchId?.isNotEmpty == true) "X-Flipper-Branch": branchId!,
+    'Content-Type': 'application/json',
+  };
 
   Future<OrderFormWhatsAppSendResult> sendText({
     required String phone,
@@ -132,7 +138,7 @@ class OrderFormWhatsAppClient {
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
       if (decodedMap != null) {
-        return OrderFormWhatsAppSendResult.fromJson(decodedMap);
+        return _remember(OrderFormWhatsAppSendResult.fromJson(decodedMap));
       }
       return const OrderFormWhatsAppSendResult(ok: true);
     }
@@ -141,7 +147,7 @@ class OrderFormWhatsAppClient {
     if (response.statusCode == 409 &&
         decodedMap != null &&
         decodedMap['needs_opt_in'] == true) {
-      return OrderFormWhatsAppSendResult.fromJson(decodedMap);
+      return _remember(OrderFormWhatsAppSendResult.fromJson(decodedMap));
     }
 
     String message = 'WhatsApp send failed (${response.statusCode})';
@@ -149,6 +155,14 @@ class OrderFormWhatsAppClient {
       message = decodedMap['error'].toString();
     }
     throw OrderFormWhatsAppException(message);
+  }
+
+  OrderFormWhatsAppSendResult _remember(OrderFormWhatsAppSendResult result) {
+    final branch = branchId;
+    if (branch != null && branch.isNotEmpty && result.sender != null) {
+      WhatsAppSenderCache.remember(branch, result.sender == 'branch');
+    }
+    return result;
   }
 }
 
@@ -164,6 +178,7 @@ class OrderFormWhatsAppSendResult {
     this.chatUrl,
     this.qrPngBase64,
     this.error,
+    this.sender,
   });
 
   factory OrderFormWhatsAppSendResult.fromJson(Map<String, dynamic> json) {
@@ -180,6 +195,7 @@ class OrderFormWhatsAppSendResult {
       qrPngBase64:
           json['qr_png_base64']?.toString() ?? json['qrPngBase64']?.toString(),
       error: json['error']?.toString(),
+      sender: json['sender']?.toString(),
     );
   }
 
@@ -193,6 +209,9 @@ class OrderFormWhatsAppSendResult {
   final String? chatUrl;
   final String? qrPngBase64;
   final String? error;
+
+  /// `branch`: the shop's own number (no Flipper credits). `shared`: Yegobox's.
+  final String? sender;
 }
 
 class OrderFormWhatsAppException implements Exception {
@@ -205,6 +224,7 @@ class OrderFormWhatsAppException implements Exception {
 /// Creates a WhatsApp client aimed at data-connector routes.
 Future<OrderFormWhatsAppClient> createOrderFormWhatsAppClient({
   required String dataConnectorUrl,
+  String? branchId,
   String? defaultProvider,
 }) async {
   final trimmed = dataConnectorUrl.trim();
@@ -216,6 +236,7 @@ Future<OrderFormWhatsAppClient> createOrderFormWhatsAppClient({
   final base = trimmed.endsWith('/') ? trimmed : '$trimmed/';
   return OrderFormWhatsAppClient(
     baseUrl: base,
+    branchId: branchId,
     defaultProvider: defaultProvider,
   );
 }

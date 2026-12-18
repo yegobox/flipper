@@ -1,5 +1,6 @@
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_services/proxy.dart';
+import 'package:flipper_services/whatsapp_branch.dart';
 import 'package:flipper_services/whatsapp_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:supabase_models/brick/models/all_models.dart';
@@ -68,36 +69,14 @@ class WhatsAppConnectionService {
   }
 
   Future<WhatsAppConnectionState> getConnectionState() async {
+    final client = await whatsappBranch();
     try {
-      final business = await _currentBusiness(hydrateRemote: true);
-      var phoneNumberId = business?.getWhatsAppPhoneNumberId();
-
-      // Prefs fallback (older connects that never reached Supabase).
-      if (phoneNumberId == null || phoneNumberId.isEmpty) {
-        final fromPrefs = ProxyService.box.whatsAppPhoneNumberId();
-        if (fromPrefs != null && fromPrefs.isNotEmpty) {
-          phoneNumberId = fromPrefs;
-          // Heal remote / local Business so next launch doesn't depend on prefs.
-          try {
-            await _updateBusinessMessagingChannels(phoneNumberId);
-          } catch (_) {}
-        }
-      }
-
-      if (phoneNumberId != null && phoneNumberId.isNotEmpty) {
-        await ProxyService.box.writeString(
-          key: 'whatsAppPhoneNumberId',
-          value: phoneNumberId,
-        );
-        return WhatsAppConnectionState(
-          isConnected: true,
-          phoneNumberId: phoneNumberId,
-        );
-      }
-
-      return const WhatsAppConnectionState(isConnected: false);
-    } catch (e) {
-      return WhatsAppConnectionState(isConnected: false, error: e.toString());
+      final status = await client.status();
+      return WhatsAppConnectionState(
+          isConnected: status['connected'] == true,
+          phoneNumberId: status['phone_number_id'] as String?);
+    } finally {
+      client.close();
     }
   }
 

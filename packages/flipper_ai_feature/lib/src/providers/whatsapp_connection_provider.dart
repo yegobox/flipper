@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flipper_dashboard/features/online_shop/online_shop_providers.dart'
+    show onlineShopBranchIdProvider;
 import 'package:flutter_riverpod/legacy.dart';
 import '../services/whatsapp_connection_service.dart';
 
@@ -12,6 +14,7 @@ final whatsAppConnectionServiceProvider = Provider<WhatsAppConnectionService>((
 /// Provider for WhatsApp connection state
 final whatsAppConnectionStateProvider = StateNotifierProvider<
     WhatsAppConnectionNotifier, AsyncValue<WhatsAppConnectionState>>((ref) {
+  ref.watch(onlineShopBranchIdProvider);
   final service = ref.watch(whatsAppConnectionServiceProvider);
   return WhatsAppConnectionNotifier(service);
 });

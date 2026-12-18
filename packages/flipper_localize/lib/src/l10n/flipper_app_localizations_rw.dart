@@ -11461,8 +11461,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Amatike $count adashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
-      one:
-          'Itike 1 itashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
+      one: 'Itike 1 itashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
     );
     return '$_temp0';
   }
@@ -15266,8 +15265,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Ibicuruzwa $count bikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
-      one:
-          'Igicuruzwa 1 gikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
+      one: 'Igicuruzwa 1 gikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
     );
     return '$_temp0';
   }
@@ -19991,8 +19989,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Abantu $count bayoborwa na we, bityo azemeza ibiruhuko byabo uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
-      one:
-          'Umuntu 1 ayoborwa na we, bityo azemeza ikiruhuko cye uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
+      one: 'Umuntu 1 ayoborwa na we, bityo azemeza ikiruhuko cye uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
     );
     return '$_temp0';
   }
@@ -28647,6 +28644,115 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get smsBridgeTitle => 'Ikiraro cya SMS';
+
+  @override
+  String get waSetupTitle => 'WhatsApp Business';
+
+  @override
+  String get waSetupSubtitle =>
+      'Huza nimero yo kohereza ubutumwa n\'inyemezabuguzi';
+
+  @override
+  String get waSetupHeadingConfirm => 'Emeza nimero yawe';
+
+  @override
+  String get waSetupHeadingBrowser => 'Soza muri mushakisha yawe';
+
+  @override
+  String get waSetupHeadingConnected => 'WhatsApp yahujwe';
+
+  @override
+  String get waSetupHeadingConnect => 'Huza iri shami';
+
+  @override
+  String get waSetupTryAgain => 'Ongera ugerageze';
+
+  @override
+  String get waSetupConfirmBody =>
+      'Iri shami rizakoresha iyi nimero mu butumwa bw\'abakiriya n\'inyemezabuguzi. Huza gusa nimero ucunga.';
+
+  @override
+  String get waSetupPinBody =>
+      'Hitamo PIN ya WhatsApp y\'imibare itandatu yo kugenzura mu ntambwe ebyiri kandi uyibike neza.';
+
+  @override
+  String get waSetupPinLabel => 'PIN ya WhatsApp';
+
+  @override
+  String get waSetupConnectNumber => 'Huza iyi nimero';
+
+  @override
+  String get waSetupCancel => 'Hagarika';
+
+  @override
+  String get waSetupBrowserBody =>
+      'Emeza uburenganzira kuri Meta muri mushakisha yawe, hanyuma ugaruke hano. Flipper izahita yerekana nimero yawe nurangiza.';
+
+  @override
+  String get waSetupWaiting => 'Dutegereje Meta…';
+
+  @override
+  String get waSetupOpenAgain => 'Ongera ufungure Facebook';
+
+  @override
+  String get waSetupStartOver => 'Tangira bundi bushya';
+
+  @override
+  String get waSetupConnectedBody =>
+      'Ohereza ubutumwa bwa WhatsApp kuri iyi nimero uvuye kuri telefoni indi, hanyuma urebe ubutumwa bwakiriwe muri Flo.';
+
+  @override
+  String get waSetupRefresh => 'Vugurura uko bihagaze';
+
+  @override
+  String get waSetupReconnect => 'Ongera uhuze iyi nimero';
+
+  @override
+  String get waSetupDisconnect => 'Hagarika guhuza';
+
+  @override
+  String get waSetupNotEnabled =>
+      'Gushyiraho WhatsApp ntibirafungurwa kuri iyi seriveri.';
+
+  @override
+  String get waSetupCheckAgain => 'Ongera urebe';
+
+  @override
+  String get waSetupChooseBody =>
+      'Hitamo nimero abakiriya bawe bazabona. Injira ukoresheje konti ya Facebook icunga ubucuruzi bwawe.';
+
+  @override
+  String get waSetupUseApp => 'Koresha porogaramu ya WhatsApp Business';
+
+  @override
+  String get waSetupUseAppBody =>
+      'Komeza gukoresha porogaramu na nimero usanganywe niba byemewe. Gira telefoni yawe hafi kugira ngo wemeze guhuza.';
+
+  @override
+  String get waSetupNewNumber => 'Shyiraho nimero nshya';
+
+  @override
+  String get waSetupNewNumberBody =>
+      'Koresha nimero nshya ishobora kwakira umuhamagaro cyangwa ubutumwa bwo kugenzura.';
+
+  @override
+  String get waSetupDisconnectTitle => 'Guhagarika WhatsApp?';
+
+  @override
+  String waSetupDisconnectBody(String number) {
+    return 'Flipper izahagarika kohereza no kwakira ubutumwa kuri $number. Ibisubizo bitegereje bizahagarara. Konti yawe ya WhatsApp izakomeza gukora. Ushobora gukuraho uburenganzira bwa Flipper ukwayo muri Meta.';
+  }
+
+  @override
+  String get waSetupKeepConnected => 'Komeza uhuze';
+
+  @override
+  String get waSetupPopupsBlocked =>
+      'Emerera mushakisha gufungura amadirishya mashya, hanyuma ukande Ongera ufungure Facebook.';
+
+  @override
+  String get waSetupNetworkError =>
+      'Reba murandasi yawe hanyuma wongere ugerageze.';
 
   @override
   String get personalMoneyTitle => 'Amafaranga yanjye';

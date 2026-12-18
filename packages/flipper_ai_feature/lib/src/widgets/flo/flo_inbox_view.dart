@@ -2,14 +2,14 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart';
+
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flipper_services/data_connector_url.dart';
+
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_services/whatsapp_ditto_inbox.dart';
-import 'package:flipper_services/whatsapp_service.dart';
+import 'package:flipper_services/whatsapp_branch.dart';
 import 'package:flipper_models/data_connector_client.dart';
 import 'package:http/http.dart' as http;
 
@@ -184,34 +184,18 @@ class _FloInboxViewState extends ConsumerState<FloInboxView> {
 
     setState(() => _sending = true);
     try {
-      final phoneNumberId = await resolveWhatsAppPhoneNumberId();
-      if (phoneNumberId == null) return;
-
-      final sendResult = await WhatsAppService().sendWhatsAppMessage(
-        phoneNumberId: phoneNumberId,
-        recipientPhone: thread.waId,
-        messageBody: text,
-      );
-      final metaMessageId = () {
-        final messages = sendResult['messages'];
-        if (messages is List && messages.isNotEmpty) {
-          final first = messages.first;
-          if (first is Map && first['id'] != null) {
-            return first['id'].toString();
-          }
-        }
-        return null;
-      }();
-
-      // Persist with Meta wamid so inbound reactions attach to this bubble.
-      await ref.read(whatsappDittoInboxProvider).appendOutbound(
-            phoneNumberId: phoneNumberId,
-            waId: thread.waId,
-            body: text,
-            contactName: thread.displayName,
-            messageId: metaMessageId,
-          );
-
+      final client = await whatsappBranch();
+      try {
+        final queued = await client.reply(
+            thread.messages.last.phoneNumberId, thread.waId, text);
+        if (!mounted) return;
+        if (queued)
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              content: Text('Queued until the customer sends a message.')));
+        ref.invalidate(whatsappDittoThreadsProvider);
+      } finally {
+        client.close();
+      }
       _replyController.clear();
       setState(() => _draftText = null);
     } catch (e) {
@@ -1034,43 +1018,24 @@ Future<Uint8List?> _loadPdfBytes(WhatsAppDittoMessage message) async {
     }
   }
 
-  for (final base in await _mediaCandidateBases()) {
-    final uri = Uri.parse('${base}api/whatsapp/inbound-media').replace(
-      queryParameters: {
-        if (message.id.isNotEmpty) 'message_id': message.id,
-        if ((message.mediaId ?? '').isNotEmpty) 'media_id': message.mediaId!,
-      },
-    );
-    try {
-      final response = await DataConnectorClient(baseUrl: base)
-          .get(uri)
-          .timeout(const Duration(seconds: 45));
-      if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
-        return response.bodyBytes;
-      }
-    } catch (_) {}
+  final client = await whatsappBranch();
+  final transport = DataConnectorClient(baseUrl: client.base);
+  try {
+    final uri = Uri.parse(client.base)
+        .resolve('/api/whatsapp/inbound-media')
+        .replace(queryParameters: {
+      if (message.id.isNotEmpty) 'message_id': message.id,
+      if ((message.mediaId ?? '').isNotEmpty) 'media_id': message.mediaId!,
+    });
+    final response = await transport.get(uri, headers: {
+      'X-Flipper-Branch': client.branch,
+      'X-WhatsApp-Number': message.phoneNumberId
+    }).timeout(const Duration(seconds: 45));
+    return response.statusCode == 200 ? response.bodyBytes : null;
+  } finally {
+    client.close();
+    transport.close();
   }
-  return null;
-}
-
-Future<List<String>> _mediaCandidateBases() async {
-  String normalize(String url) {
-    var u = url.trim();
-    if (!u.endsWith('/')) u = '$u/';
-    return u.replaceFirst('://localhost:', '://127.0.0.1:');
-  }
-
-  final out = <String>[];
-  void add(String? raw) {
-    if (raw == null || raw.trim().isEmpty) return;
-    final n = normalize(raw);
-    if (!out.contains(n)) out.add(n);
-  }
-
-  add(await resolveEbmDataConnectorUrl());
-  if (kDebugMode) add('http://127.0.0.1:8084/');
-  add('https://data-connector.yegobox.com/');
-  return out;
 }
 
 class _ReactionChips extends StatelessWidget {
