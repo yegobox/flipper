@@ -925,8 +925,12 @@ class _PdfAttachmentState extends ConsumerState<_PdfAttachment> {
     try {
       final bytes = await _loadPdfBytes(
         widget.message,
-        ref.read(whatsAppConnectionStateProvider).value,
-        ref.read(whatsappBranchOpenerProvider),
+        // Read only when the bytes are not on the message already.
+        () => _fetchFromConnector(
+          widget.message,
+          ref.read(whatsAppConnectionStateProvider).value,
+          ref.read(whatsappBranchOpenerProvider),
+        ),
       );
       if (!mounted) return;
       if (bytes == null || bytes.isEmpty) {
@@ -1077,8 +1081,7 @@ class _PdfAttachmentState extends ConsumerState<_PdfAttachment> {
 /// "download failed" path is the only failure path.
 Future<Uint8List?> _loadPdfBytes(
   WhatsAppDittoMessage message,
-  WhatsAppConnectionState? connection,
-  Future<WhatsAppBranchClient> Function(String branchId) open,
+  Future<Uint8List?> Function() fromConnector,
 ) async {
   final embedded = message.mediaBase64?.trim();
   if (embedded != null && embedded.isNotEmpty) {
@@ -1099,6 +1102,19 @@ Future<Uint8List?> _loadPdfBytes(
     } catch (_) {}
   }
 
+  try {
+    return await fromConnector();
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Through the branch's connector, for the number that scoped the inbox.
+Future<Uint8List?> _fetchFromConnector(
+  WhatsAppDittoMessage message,
+  WhatsAppConnectionState? connection,
+  Future<WhatsAppBranchClient> Function(String branchId) open,
+) async {
   if (connection == null || !connection.isConnected) return null;
   WhatsAppBranchClient? client;
   try {

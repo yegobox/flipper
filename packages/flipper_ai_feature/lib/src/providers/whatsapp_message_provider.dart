@@ -71,7 +71,11 @@ final whatsappDittoThreadsProvider =
     }
   }());
   return controller.stream;
-});
+},
+        // The loop above retries what is worth retrying. Riverpod's own retry
+        // would rebuild on every published error, restarting polls the user
+        // must fix first (sign in, permission).
+        retry: (_, __) => null);
 
 /// Opens the branch's connector client; tests swap it for a fake.
 final whatsappBranchOpenerProvider =
