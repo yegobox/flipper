@@ -1,3 +1,4 @@
+import 'package:flipper_dashboard/widgets/host_chrome.dart';
 import 'dart:async';
 
 import 'package:flipper_dashboard/features/branch_location/branch_services.dart';
@@ -142,6 +143,10 @@ class _PosWebEntryState extends ConsumerState<PosWebEntry> {
   late Future<bool> _ready;
   VoidCallback? _uninstallSignOutExit;
 
+  /// Pages over the POS that bring their own back button; while any is open
+  /// the "← Books | POS" bar steps aside (see [HostChrome]).
+  final _chromeClaims = HostChromeClaims();
+
   @override
   void initState() {
     super.initState();
@@ -164,6 +169,7 @@ class _PosWebEntryState extends ConsumerState<PosWebEntry> {
   @override
   void dispose() {
     _uninstallSignOutExit?.call();
+    _chromeClaims.dispose();
     super.dispose();
   }
 
@@ -171,40 +177,49 @@ class _PosWebEntryState extends ConsumerState<PosWebEntry> {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: PosTokens.posBg,
-      child: Column(
-        children: [
-          _PosWebTopBar(onExit: widget.onExit),
-          Expanded(
-            child: FutureBuilder<bool>(
-              future: _ready,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  debugPrint('[POS web] bootstrap failed: ${snapshot.error}');
-                  return _PosWebMessage(
-                    message: context.flipperL10n.checkoutRecoveryLoadFailedBody,
-                    onRetry: _retry,
-                  );
-                }
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (snapshot.data != true) {
-                  return _PosWebMessage(
-                    message: context.flipperL10n.checkoutRecoverySelectBranch,
-                    onRetry: widget.onExit,
-                  );
-                }
-                // Capella reads go through the same Ditto Books started.
-                if (!ref.watch(dittoReadyProvider)) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                return const PosWebApp();
-              },
+    return HostChrome(
+      claims: _chromeClaims,
+      child: Material(
+        color: PosTokens.posBg,
+        child: Column(
+          children: [
+            ValueListenableBuilder<int>(
+              valueListenable: _chromeClaims,
+              builder: (context, claims, bar) =>
+                  claims > 0 ? const SizedBox.shrink() : bar!,
+              child: _PosWebTopBar(onExit: widget.onExit),
             ),
-          ),
-        ],
+            Expanded(
+              child: FutureBuilder<bool>(
+                future: _ready,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    debugPrint('[POS web] bootstrap failed: ${snapshot.error}');
+                    return _PosWebMessage(
+                      message:
+                          context.flipperL10n.checkoutRecoveryLoadFailedBody,
+                      onRetry: _retry,
+                    );
+                  }
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (snapshot.data != true) {
+                    return _PosWebMessage(
+                      message: context.flipperL10n.checkoutRecoverySelectBranch,
+                      onRetry: widget.onExit,
+                    );
+                  }
+                  // Capella reads go through the same Ditto Books started.
+                  if (!ref.watch(dittoReadyProvider)) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  return const PosWebApp();
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
