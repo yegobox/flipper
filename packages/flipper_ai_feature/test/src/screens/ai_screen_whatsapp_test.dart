@@ -115,8 +115,9 @@ void main() {
       ),
     ).thenAnswer((_) => Stream.value(<models.ITransaction>[]));
 
-    when(() => db.subscribeToMessages(any()))
-        .thenAnswer((_) => Stream.value([_waMessage]));
+    when(
+      () => db.subscribeToMessages(any()),
+    ).thenAnswer((_) => Stream.value([_waMessage]));
     when(
       () => db.saveMessage(
         text: any(named: 'text'),
@@ -233,9 +234,8 @@ void main() {
       await expectSetupOpenedAndReportsBack(tester);
     });
 
-    testWidgets('the + menu item opens the setup page and closes the menu', (
-      tester,
-    ) async {
+    testWidgets('the + menu item opens the setup page and closes the menu',
+        (tester) async {
       await pumpScreen(tester);
 
       tester.widget<FloHeader>(find.byType(FloHeader)).onMenuToggle!();
@@ -249,9 +249,8 @@ void main() {
       await expectSetupOpenedAndReportsBack(tester);
     });
 
-    testWidgets('New conversation from the + menu closes the menu', (
-      tester,
-    ) async {
+    testWidgets('New conversation from the + menu closes the menu',
+        (tester) async {
       await pumpScreen(tester);
 
       tester.widget<FloHeader>(find.byType(FloHeader)).onMenuToggle!();
@@ -261,9 +260,8 @@ void main() {
       expect(find.byType(FloMenuPopover), findsNothing);
     });
 
-    testWidgets('the locked Messages inbox opens the setup page', (
-      tester,
-    ) async {
+    testWidgets('the locked Messages inbox opens the setup page',
+        (tester) async {
       await pumpScreen(tester);
 
       tester
@@ -275,9 +273,8 @@ void main() {
       await expectSetupOpenedAndReportsBack(tester);
     });
 
-    testWidgets('Personal or Local mode offers no WhatsApp setup anywhere', (
-      tester,
-    ) async {
+    testWidgets('Personal or Local mode offers no WhatsApp setup anywhere',
+        (tester) async {
       await pumpScreen(tester, setupAvailable: false);
 
       final header = tester.widget<FloHeader>(find.byType(FloHeader));
@@ -346,9 +343,8 @@ void main() {
       await tester.pump(const Duration(minutes: 1));
     });
 
-    testWidgets('the phone drawer opens the setup page and closes itself', (
-      tester,
-    ) async {
+    testWidgets('the phone drawer opens the setup page and closes itself',
+        (tester) async {
       await pumpScreen(tester, size: phone);
       tester.state<ScaffoldState>(find.byType(Scaffold).first).openDrawer();
       await tester.pumpAndSettle();
@@ -359,9 +355,8 @@ void main() {
       expect(find.byType(ConversationList), findsNothing);
     });
 
-    testWidgets('goes out from the branch number, quoting the customer', (
-      tester,
-    ) async {
+    testWidgets('goes out from the branch number, quoting the customer',
+        (tester) async {
       await pumpScreen(
         tester,
         size: phone,
