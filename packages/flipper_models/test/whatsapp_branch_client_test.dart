@@ -64,6 +64,37 @@ void main() {
       ).close();
     });
 
+    test('a host transport carries requests when it offers one', () async {
+      addTearDown(() => whatsappWebTransport = null);
+      final asked = <(String, String)>[];
+      final requests = <http.Request>[];
+      whatsappWebTransport = (base, branch) {
+        asked.add((base, branch));
+        if (branch != 'b1') return null;
+        return MockClient((request) async {
+          requests.add(request);
+          return _json({'pending': true});
+        });
+      };
+
+      final client = WhatsAppBranchClient(
+        branch: 'b1',
+        base: 'https://connector.example/',
+      );
+      expect(await client.check('s9'), {'pending': true});
+      expect(requests.single.headers['X-Flipper-Branch'], 'b1');
+
+      // No transport for this branch: the data-connector client instead.
+      WhatsAppBranchClient(
+        branch: 'b2',
+        base: 'https://connector.example/',
+      ).close();
+      expect(asked, [
+        ('https://connector.example/', 'b1'),
+        ('https://connector.example/', 'b2'),
+      ]);
+    });
+
     test('maps HTTP failures to codes the UI translates', () async {
       final cases = <http.Response, WhatsAppSetupErrorCode>{
         http.Response('', 401): WhatsAppSetupErrorCode.signIn,

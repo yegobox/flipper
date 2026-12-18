@@ -128,6 +128,10 @@ class DataConnectorWebAuth implements DataConnectorAuth {
 
   @override
   Future<Map<String, String>> authHeaders({required String baseUrl}) async {
+    // A branch's EBM URL can name any host. Enrolling there would post the
+    // Supabase session and the enrol key to it, so other hosts get no
+    // credentials at all.
+    if (!_maySendSession(baseUrl)) return const {};
     final token = await _ensure(baseUrl: baseUrl);
     if (token == null) return const {};
     return {'Authorization': 'Bearer $token'};
@@ -265,30 +269,64 @@ class DataConnectorWebAuth implements DataConnectorAuth {
 /// one in — so Books' MoMo and card rails sent no device token and got 401 once
 /// the connector enforced auth. The mobile app does the same swap in
 /// `registerFlipperPaymentsHost`.
-void registerDataConnectorWebAuth() {
-  setDataConnectorAuth(DataConnectorWebAuth());
-  whatsappWebTransport = (base, branch) {
-    if (!isFirstPartyConnector(Uri.parse(base))) return null;
-    return DataConnectorClient(
-      baseUrl: base,
-      auth: WhatsAppWebSessionAuth(branch: branch),
-    );
-  };
+///
+/// [auth] replaces the Supabase-backed source; only tests pass one.
+void registerDataConnectorWebAuth({DataConnectorAuth? auth}) {
+  setDataConnectorAuth(auth ?? DataConnectorWebAuth());
+  whatsappWebTransport = whatsappWebClient;
   setDefaultPaymentsHttpClient(DataConnectorAuthedPaymentsClient());
 }
+
+/// The WhatsApp transport for a branch on the web: a client that sends the
+/// branch's WhatsApp token, or null for a host that is not ours.
+http.Client? whatsappWebClient(String base, String branch) {
+  if (!isFirstPartyConnector(Uri.parse(base))) return null;
+  return DataConnectorClient(
+    baseUrl: base,
+    auth: WhatsAppWebSessionAuth(branch: branch),
+  );
+}
+
+/// The hosts that serve our production connector. Both names reach the same
+/// server; Books' accounting services still use the older one.
+final Set<String> _firstPartyConnectorHosts = {
+  Uri.parse(kDataConnectorFallbackBaseUrl).host,
+  'data-connector.yegobox.com',
+};
 
 /// Whether [uri] is our own production connector: the only place the
 /// browser's Supabase session may be sent. A branch's EBM URL can name
 /// another host.
+///
+/// Checks the scheme and host before anything else, so a malformed URL
+/// (`https:///`, no scheme) reads as "not ours" instead of throwing.
 bool isFirstPartyConnector(Uri uri) =>
+    uri.scheme == 'https' &&
+    uri.host.isNotEmpty &&
     uri.userInfo.isEmpty &&
-    uri.origin == Uri.parse(kDataConnectorFallbackBaseUrl).origin;
+    uri.port == 443 &&
+    _firstPartyConnectorHosts.contains(uri.host);
+
+/// The general enrolment may also go to a connector on this machine in a
+/// debug build, which is how the web apps are developed.
+bool _maySendSession(String baseUrl) {
+  final uri = Uri.tryParse(baseUrl);
+  if (uri == null) return false;
+  return isFirstPartyConnector(uri) ||
+      (kDebugMode &&
+          uri.scheme == 'http' &&
+          (uri.host == 'localhost' || uri.host == '127.0.0.1'));
+}
 
 /// A short-lived WhatsApp credential for one branch, exchanged for the
 /// browser's Supabase session at `POST /auth/whatsapp-web`.
 ///
 /// The general web enrolment carries no business, so the WhatsApp routes
 /// refuse it; this token names the branch and is good only for WhatsApp.
+///
+/// The token is kept per branch for the whole tab, not per instance:
+/// `whatsappBranch()` builds a new client for every inbox poll and send, and
+/// a per-instance cache would exchange the session again each time.
 class WhatsAppWebSessionAuth implements DataConnectorAuth {
   WhatsAppWebSessionAuth({
     required this.branch,
@@ -307,38 +345,48 @@ class WhatsAppWebSessionAuth implements DataConnectorAuth {
   /// The signed-in Flipper user. The connector uses it only to choose among
   /// users who share the session's phone number.
   final Future<String?> Function() _userId;
-  String? _identity;
-  String? _token;
-  DateTime? _validUntil;
-  Future<Map<String, String>>? _pending;
+
+  static final Map<String, _WhatsAppWebToken> _tokens = {};
+
+  /// Forgets every branch's token, as a sign-out does.
+  @visibleForTesting
+  static void debugReset() => _tokens.clear();
 
   @override
   Future<Map<String, String>> authHeaders({required String baseUrl}) async {
     final origin = Uri.parse(baseUrl);
     if (!isFirstPartyConnector(origin)) return const {};
     final identity = _identityToken();
-    if (identity == null || identity.isEmpty) return const {};
-    if (_identity != identity) {
-      _identity = identity;
-      await invalidateAccessToken();
-      _pending = null;
+    if (identity == null || identity.isEmpty) {
+      // Signed out: no branch keeps a token for whoever signs in next.
+      _tokens.clear();
+      return const {};
     }
-    final token = _token;
-    if (token != null && _validUntil?.isAfter(DateTime.now()) == true) {
+    var entry = _tokens[branch];
+    if (entry == null || entry.identity != identity) {
+      entry = _WhatsAppWebToken(identity);
+      _tokens[branch] = entry;
+    }
+    final token = entry.token;
+    if (token != null && entry.validUntil?.isAfter(DateTime.now()) == true) {
       return {'Authorization': 'Bearer $token'};
     }
-    final existing = _pending;
+    final existing = entry.pending;
     if (existing != null) return existing;
-    final pending = _exchange(origin, identity);
-    _pending = pending;
+    final pending = _exchange(origin, entry);
+    entry.pending = pending;
     try {
       return await pending;
     } finally {
-      if (identical(_pending, pending)) _pending = null;
+      if (identical(entry.pending, pending)) entry.pending = null;
     }
   }
 
-  Future<Map<String, String>> _exchange(Uri base, String identity) async {
+  Future<Map<String, String>> _exchange(
+    Uri base,
+    _WhatsAppWebToken entry,
+  ) async {
+    final identity = entry.identity;
     final userId = (await _userId())?.trim();
     final client = _client ?? http.Client();
     try {
@@ -367,13 +415,21 @@ class WhatsAppWebSessionAuth implements DataConnectorAuth {
         default:
           throw const WhatsAppSetupError(WhatsAppSetupErrorCode.unavailable);
       }
-      final data = jsonDecode(response.body);
+      final Object? data;
+      try {
+        data = jsonDecode(response.body);
+      } on FormatException {
+        // An HTML error page or an empty body behind a 200.
+        throw const WhatsAppSetupError(WhatsAppSetupErrorCode.unavailable);
+      }
       if (data case {
         'accessToken': final String token,
         'expiresIn': final int expiresIn,
       } when token.isNotEmpty) {
-        _token = token;
-        _validUntil = DateTime.now().add(Duration(seconds: expiresIn - 15));
+        entry.token = token;
+        entry.validUntil = DateTime.now().add(
+          Duration(seconds: expiresIn - 15),
+        );
         return {'Authorization': 'Bearer $token'};
       }
       throw const WhatsAppSetupError(WhatsAppSetupErrorCode.unavailable);
@@ -384,9 +440,20 @@ class WhatsAppWebSessionAuth implements DataConnectorAuth {
 
   @override
   Future<void> invalidateAccessToken() async {
-    _token = null;
-    _validUntil = null;
+    final entry = _tokens[branch];
+    entry?.token = null;
+    entry?.validUntil = null;
   }
+}
+
+/// One branch's WhatsApp token, and the session it was exchanged for.
+class _WhatsAppWebToken {
+  _WhatsAppWebToken(this.identity);
+
+  final String identity;
+  String? token;
+  DateTime? validUntil;
+  Future<Map<String, String>>? pending;
 }
 
 /// A [PaymentsHttpClient] that sends the data-connector device token.
