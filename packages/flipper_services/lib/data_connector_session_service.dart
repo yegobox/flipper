@@ -147,14 +147,17 @@ class DataConnectorSessionService {
   /// [baseUrl] is the resolved data-connector base (per-branch, from
   /// `Ebm.dataConnectorUrl`), so this follows the same host the request will.
   static Future<String?> ensureAccessToken({required String baseUrl}) async {
-    if (_accessTokenLooksValid()) {
+    final rebind = _needsBranchRebind();
+    if (!rebind && _accessTokenLooksValid()) {
       return _nonEmpty(_accessTokenKey);
     }
     // Join an in-progress refresh rather than starting a second one.
     final existing = _inFlight;
     if (existing != null) return existing;
 
-    final attempt = _refreshOrEnroll(baseUrl: baseUrl, generation: _generation);
+    final attempt = rebind
+        ? _rebindToBranch(baseUrl: baseUrl, generation: _generation)
+        : _refreshOrEnroll(baseUrl: baseUrl, generation: _generation);
     _inFlight = attempt;
     try {
       return await attempt;
@@ -209,6 +212,82 @@ class DataConnectorSessionService {
       if (generation != _generation) return null;
     }
     return _enroll(baseUrl: baseUrl, generation: generation);
+  }
+
+  /// The branch a re-enrolment was last tried for in this run. Keeps a till
+  /// whose enrolment keeps failing from trying again on every request.
+  static String? _rebindTriedFor;
+
+  /// Set by [_enroll] once it actually sends a request. Its early returns
+  /// (no user id, identity or install id yet, all normal during boot) send
+  /// nothing, and must not use up the one re-enrolment a branch gets.
+  static bool _enrollSent = false;
+
+  @visibleForTesting
+  static void forgetRebindAttempt() => _rebindTriedFor = null;
+
+  /// Whether the stored session was enrolled before this till had a branch.
+  ///
+  /// The connector binds a device to the branch sent at enrolment, and every
+  /// refresh keeps that binding. A till that enrolled right after login,
+  /// before a branch was chosen, therefore carried no branch for good, and
+  /// the connector refused it everything that needs one (receipt uploads
+  /// among them) with "this device is not bound to a branch; re-enrol".
+  static bool _needsBranchRebind() {
+    final branch = env.branchId?.trim();
+    if (branch == null || branch.isEmpty || _rebindTriedFor == branch) {
+      return false;
+    }
+    final token = _nonEmpty(_accessTokenKey);
+    // No session yet: the enrolment that makes one sends the branch.
+    if (token == null) return false;
+    return branchClaimOf(token) == '';
+  }
+
+  /// The branch claim (`brid`) of an access token: `''` when the token
+  /// carries none, null when it cannot be read as a JWT at all.
+  @visibleForTesting
+  static String? branchClaimOf(String jwt) {
+    final parts = jwt.split('.');
+    if (parts.length != 3) return null;
+    try {
+      final payload = utf8.decode(
+        base64Url.decode(base64Url.normalize(parts[1])),
+      );
+      final claims = jsonDecode(payload);
+      if (claims is! Map) return null;
+      final brid = claims['brid'];
+      return brid is String ? brid.trim() : '';
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Enrols again so the device is bound to the branch it now has.
+  ///
+  /// The old session is kept until the new one is stored: a till that cannot
+  /// enrol right now (offline, no signed-in user) carries on exactly as
+  /// before rather than losing the token it has.
+  static Future<String?> _rebindToBranch({
+    required String baseUrl,
+    required int generation,
+  }) async {
+    final branch = env.branchId?.trim();
+    // Latched before the await so concurrent callers don't all enrol.
+    _rebindTriedFor = branch;
+    talker.info(
+      'data-connector: session has no branch, enrolling again for '
+      'branch=${env.branchId}',
+    );
+    _enrollSent = false;
+    final token = await _enroll(baseUrl: baseUrl, generation: generation);
+    // Nothing reached the server (boot, no user or session yet): let the
+    // next call try again instead of leaving the till unbound until restart.
+    if (!_enrollSent && _rebindTriedFor == branch) _rebindTriedFor = null;
+    if (token != null) return token;
+    if (generation != _generation) return null;
+    if (_accessTokenLooksValid()) return _nonEmpty(_accessTokenKey);
+    return _refreshOrEnroll(baseUrl: baseUrl, generation: generation);
   }
 
   static Uri _endpoint(String baseUrl, String path) {
@@ -307,6 +386,7 @@ class DataConnectorSessionService {
       'business=${env.businessId} branch=${env.branchId}',
     );
 
+    _enrollSent = true;
     try {
       final response = await _client
           .post(

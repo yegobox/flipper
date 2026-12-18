@@ -13,6 +13,30 @@ void main() {
 
   group('token lifecycle', _lifecycleTests);
 
+  group('branch claim', () {
+    test('reads brid from the token', () {
+      expect(
+        DataConnectorSessionService.branchClaimOf(_jwt({'brid': ' b1 '})),
+        'b1',
+      );
+    });
+
+    test('a token without brid has an empty claim', () {
+      expect(DataConnectorSessionService.branchClaimOf(_jwt({'sub': 'u'})), '');
+      expect(
+        DataConnectorSessionService.branchClaimOf(_jwt({'brid': null})),
+        '',
+      );
+    });
+
+    test('anything that is not a JWT has no answer', () {
+      expect(DataConnectorSessionService.branchClaimOf('acc-1'), isNull);
+      expect(DataConnectorSessionService.branchClaimOf('a.%%%.c'), isNull);
+      final list = base64Url.encode(utf8.encode('[1]'));
+      expect(DataConnectorSessionService.branchClaimOf('h.$list.s'), isNull);
+    });
+  });
+
   group('access token freshness', () {
     test('a token with plenty of life left is fresh', () {
       expect(
@@ -106,7 +130,7 @@ class _FakeEnv implements DataConnectorSessionEnv {
   String? get businessId => 'biz-1';
 
   @override
-  String? get branchId => 'branch-1';
+  String? branchId = 'branch-1';
 
   @override
   Future<Map<String, String>?> identityProof() async => proof;
@@ -118,6 +142,7 @@ void _lifecycleTests() {
   setUp(() {
     env = _FakeEnv();
     DataConnectorSessionService.env = env;
+    DataConnectorSessionService.forgetRebindAttempt();
   });
 
   tearDown(() async {
@@ -249,6 +274,155 @@ void _lifecycleTests() {
     );
 
     expect(calls, 1);
+  });
+
+  group('a session enrolled before the till had a branch', () {
+    void storeSession(String access) {
+      env.store['dataConnectorAccessToken'] = access;
+      env.store['dataConnectorAccessExpiresAt'] =
+          '${DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch}';
+      env.store['dataConnectorRefreshToken'] = 'ref-old';
+    }
+
+    test('enrols once more, with the branch, and uses the new token', () async {
+      storeSession(_jwt({'sub': 'user-uuid-1', 'bid': 'biz-1'}));
+      final sent = <Map<String, dynamic>>[];
+      DataConnectorSessionService.testClient = MockClient((req) async {
+        expect(req.url.path, '/auth/enroll');
+        sent.add(jsonDecode(req.body) as Map<String, dynamic>);
+        return http.Response(tokenResponse('acc-new', 'ref-new'), 200);
+      });
+
+      final first = await DataConnectorSessionService.ensureAccessToken(
+        baseUrl: 'https://c.invalid/',
+      );
+      final second = await DataConnectorSessionService.ensureAccessToken(
+        baseUrl: 'https://c.invalid/',
+      );
+
+      expect(first, 'acc-new');
+      expect(second, 'acc-new');
+      expect(sent, hasLength(1));
+      expect(sent.single['branchId'], 'branch-1');
+      expect(env.store['dataConnectorRefreshToken'], 'ref-new');
+    });
+
+    test(
+      'keeps the old session when enrolling fails, and tries once',
+      () async {
+        final old = _jwt({'sub': 'user-uuid-1'});
+        storeSession(old);
+        var calls = 0;
+        DataConnectorSessionService.testClient = MockClient((req) async {
+          calls++;
+          return http.Response('{"error":"down"}', 503);
+        });
+
+        for (var i = 0; i < 3; i++) {
+          final token = await DataConnectorSessionService.ensureAccessToken(
+            baseUrl: 'https://c.invalid/',
+          );
+          expect(token, old);
+        }
+        expect(calls, 1);
+        expect(env.store['dataConnectorRefreshToken'], 'ref-old');
+      },
+    );
+
+    test(
+      'refreshes when enrolling fails and the old token has run out',
+      () async {
+        storeSession(_jwt({'sub': 'user-uuid-1'}));
+        env.store['dataConnectorAccessExpiresAt'] = '0';
+        final paths = <String>[];
+        DataConnectorSessionService.testClient = MockClient((req) async {
+          paths.add(req.url.path);
+          if (req.url.path == '/auth/enroll') {
+            return http.Response('{"error":"down"}', 503);
+          }
+          return http.Response(tokenResponse('acc-refreshed', 'ref-2'), 200);
+        });
+
+        final token = await DataConnectorSessionService.ensureAccessToken(
+          baseUrl: 'https://c.invalid/',
+        );
+
+        expect(token, 'acc-refreshed');
+        expect(paths, ['/auth/enroll', '/auth/token']);
+      },
+    );
+
+    test(
+      'a call before the user id lands does not use up the re-enrolment',
+      () async {
+        final old = _jwt({'sub': 'user-uuid-1'});
+        storeSession(old);
+        env.userId = null;
+        final sent = <Map<String, dynamic>>[];
+        DataConnectorSessionService.testClient = MockClient((req) async {
+          sent.add(jsonDecode(req.body) as Map<String, dynamic>);
+          return http.Response(tokenResponse('acc-new', 'ref-new'), 200);
+        });
+
+        // Boot: the branch is known, the user id isn't written yet.
+        final early = await DataConnectorSessionService.ensureAccessToken(
+          baseUrl: 'https://c.invalid/',
+        );
+        expect(early, old);
+        expect(sent, isEmpty);
+
+        env.userId = 'user-uuid-1';
+        final bound = await DataConnectorSessionService.ensureAccessToken(
+          baseUrl: 'https://c.invalid/',
+        );
+        expect(bound, 'acc-new');
+        expect(sent, hasLength(1));
+        expect(sent.single['branchId'], 'branch-1');
+      },
+    );
+
+    test('a reset during the enrolment hands back nothing', () async {
+      storeSession(_jwt({'sub': 'user-uuid-1'}));
+      DataConnectorSessionService.testClient = MockClient((req) async {
+        await DataConnectorSessionService.reset();
+        return http.Response('{"error":"down"}', 503);
+      });
+
+      final token = await DataConnectorSessionService.ensureAccessToken(
+        baseUrl: 'https://c.invalid/',
+      );
+
+      expect(token, isNull);
+    });
+
+    test('a token that carries a branch is used as it is', () async {
+      final bound = _jwt({'sub': 'user-uuid-1', 'brid': 'branch-1'});
+      storeSession(bound);
+      DataConnectorSessionService.testClient = MockClient((req) async {
+        fail('no call expected, got ${req.url.path}');
+      });
+
+      final token = await DataConnectorSessionService.ensureAccessToken(
+        baseUrl: 'https://c.invalid/',
+      );
+
+      expect(token, bound);
+    });
+
+    test('a till that has no branch yet keeps its session', () async {
+      env.branchId = null;
+      final unbound = _jwt({'sub': 'user-uuid-1'});
+      storeSession(unbound);
+      DataConnectorSessionService.testClient = MockClient((req) async {
+        fail('no call expected, got ${req.url.path}');
+      });
+
+      final token = await DataConnectorSessionService.ensureAccessToken(
+        baseUrl: 'https://c.invalid/',
+      );
+
+      expect(token, unbound);
+    });
   });
 
   test('concurrent callers trigger exactly one enrolment', () async {
@@ -559,4 +733,12 @@ void _lifecycleTests() {
       expect(headers, isEmpty);
     },
   );
+}
+
+/// An unsigned JWT with [claims]; the client never checks the signature.
+String _jwt(Map<String, dynamic> claims) {
+  final payload = base64Url
+      .encode(utf8.encode(jsonEncode(claims)))
+      .replaceAll('=', '');
+  return 'h.$payload.s';
 }
