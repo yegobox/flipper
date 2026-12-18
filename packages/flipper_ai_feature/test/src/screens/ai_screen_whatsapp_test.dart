@@ -42,7 +42,7 @@ class _FixedConnection
     extends StateNotifier<AsyncValue<WhatsAppConnectionState>>
     implements WhatsAppConnectionNotifier {
   _FixedConnection(WhatsAppConnectionState state)
-    : super(AsyncValue.data(state));
+      : super(AsyncValue.data(state));
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -136,13 +136,13 @@ void main() {
     http.Response Function() reply,
   ) =>
       (branch) async => WhatsAppBranchClient(
-        branch: branch,
-        base: 'https://connector.example/',
-        client: MockClient((request) async {
-          requests.add(request);
-          return reply();
-        }),
-      );
+            branch: branch,
+            base: 'https://connector.example/',
+            client: MockClient((request) async {
+              requests.add(request);
+              return reply();
+            }),
+          );
 
   Future<void> pumpScreen(
     WidgetTester tester, {
