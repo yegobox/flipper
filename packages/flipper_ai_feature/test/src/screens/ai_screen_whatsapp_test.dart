@@ -42,7 +42,7 @@ class _FixedConnection
     extends StateNotifier<AsyncValue<WhatsAppConnectionState>>
     implements WhatsAppConnectionNotifier {
   _FixedConnection(WhatsAppConnectionState state)
-      : super(AsyncValue.data(state));
+    : super(AsyncValue.data(state));
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -115,9 +115,8 @@ void main() {
       ),
     ).thenAnswer((_) => Stream.value(<models.ITransaction>[]));
 
-    when(
-      () => db.subscribeToMessages(any()),
-    ).thenAnswer((_) => Stream.value([_waMessage]));
+    when(() => db.subscribeToMessages(any()))
+        .thenAnswer((_) => Stream.value([_waMessage]));
     when(
       () => db.saveMessage(
         text: any(named: 'text'),
@@ -137,13 +136,13 @@ void main() {
     http.Response Function() reply,
   ) =>
       (branch) async => WhatsAppBranchClient(
-            branch: branch,
-            base: 'https://connector.example/',
-            client: MockClient((request) async {
-              requests.add(request);
-              return reply();
-            }),
-          );
+        branch: branch,
+        base: 'https://connector.example/',
+        client: MockClient((request) async {
+          requests.add(request);
+          return reply();
+        }),
+      );
 
   Future<void> pumpScreen(
     WidgetTester tester, {
@@ -217,6 +216,13 @@ void main() {
     tester.widget<WhatsAppSetupPage>(page).onChanged!();
     await tester.pump();
     expect(tester.takeException(), isNull);
+    // The setup page's app bar loads its font late; let that frame land and
+    // tear the screen down here so it can't outlive the test.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 1));
   }
 
   group('WhatsApp setup entry points', () {
@@ -227,8 +233,9 @@ void main() {
       await expectSetupOpenedAndReportsBack(tester);
     });
 
-    testWidgets('the + menu item opens the setup page and closes the menu',
-        (tester) async {
+    testWidgets('the + menu item opens the setup page and closes the menu', (
+      tester,
+    ) async {
       await pumpScreen(tester);
 
       tester.widget<FloHeader>(find.byType(FloHeader)).onMenuToggle!();
@@ -242,8 +249,9 @@ void main() {
       await expectSetupOpenedAndReportsBack(tester);
     });
 
-    testWidgets('New conversation from the + menu closes the menu',
-        (tester) async {
+    testWidgets('New conversation from the + menu closes the menu', (
+      tester,
+    ) async {
       await pumpScreen(tester);
 
       tester.widget<FloHeader>(find.byType(FloHeader)).onMenuToggle!();
@@ -253,8 +261,9 @@ void main() {
       expect(find.byType(FloMenuPopover), findsNothing);
     });
 
-    testWidgets('the locked Messages inbox opens the setup page',
-        (tester) async {
+    testWidgets('the locked Messages inbox opens the setup page', (
+      tester,
+    ) async {
       await pumpScreen(tester);
 
       tester
@@ -266,8 +275,9 @@ void main() {
       await expectSetupOpenedAndReportsBack(tester);
     });
 
-    testWidgets('Personal or Local mode offers no WhatsApp setup anywhere',
-        (tester) async {
+    testWidgets('Personal or Local mode offers no WhatsApp setup anywhere', (
+      tester,
+    ) async {
       await pumpScreen(tester, setupAvailable: false);
 
       final header = tester.widget<FloHeader>(find.byType(FloHeader));
@@ -336,8 +346,9 @@ void main() {
       await tester.pump(const Duration(minutes: 1));
     });
 
-    testWidgets('the phone drawer opens the setup page and closes itself',
-        (tester) async {
+    testWidgets('the phone drawer opens the setup page and closes itself', (
+      tester,
+    ) async {
       await pumpScreen(tester, size: phone);
       tester.state<ScaffoldState>(find.byType(Scaffold).first).openDrawer();
       await tester.pumpAndSettle();
@@ -348,8 +359,9 @@ void main() {
       expect(find.byType(ConversationList), findsNothing);
     });
 
-    testWidgets('goes out from the branch number, quoting the customer',
-        (tester) async {
+    testWidgets('goes out from the branch number, quoting the customer', (
+      tester,
+    ) async {
       await pumpScreen(
         tester,
         size: phone,
