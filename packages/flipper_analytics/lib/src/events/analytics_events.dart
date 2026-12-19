@@ -9,7 +9,7 @@ abstract final class AnalyticsEvents {
   static const featureUsed = 'feature_used';
 
   /// A settings search, once typing pauses (`surface`: desktop|phone,
-  /// `query_length`, `result_count`; `query` only when nothing matched).
+  /// `query_length`, `result_count`). The query text is never sent.
   static const settingsSearch = 'settings_search';
 
   static const loginSuccess = 'login_success';

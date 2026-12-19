@@ -750,7 +750,7 @@ class _AdminControlState extends ConsumerState<AdminControl> {
       String svg,
       Color tint,
       bool value,
-      ValueChanged<bool> onChanged,
+      SettingsApply onChanged,
     ) => _SettingItem(
       id: entry.id,
       deprecated: entry.isDeprecated,
@@ -759,10 +759,8 @@ class _AdminControlState extends ConsumerState<AdminControl> {
       svg: svg,
       tint: tint,
       value: value,
-      onChanged: (value) {
-        SettingsTelemetry.changed(entry, value);
-        onChanged(value);
-      },
+      onChanged: (value) =>
+          SettingsTelemetry.changedWhenApplied(entry, value, onChanged),
     );
 
     switch (entry.id) {

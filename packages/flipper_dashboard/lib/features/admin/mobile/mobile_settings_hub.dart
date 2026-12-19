@@ -126,6 +126,12 @@ class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
               if (mounted) setState(() {});
             },
           );
+          // Only what this phone draws: a row can drop out (no branch for
+          // Tax settings), and the count and search must not see it.
+          final shown = [
+            for (final e in entries)
+              if (rows.build(e) != null) e,
+          ];
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             children: [
@@ -133,13 +139,13 @@ class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
               const SizedBox(height: 16),
               _SearchField(
                 controller: _searchController,
-                count: entries.length,
+                count: shown.length,
                 onChanged: (value) {
                   setState(() => _query = value.trim());
                   _searchReporter.onQuery(
                     value,
                     searchSettings(
-                      entries,
+                      shown,
                       value,
                       context.flipperL10n,
                       fallback: lookupFlipperAppLocalizations(
@@ -151,8 +157,8 @@ class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
               ),
               const SizedBox(height: 24),
               ...(_query.isEmpty
-                      ? _browse(context, entries, rows)
-                      : _results(context, entries, rows))
+                      ? _browse(context, shown, rows)
+                      : _results(context, shown, rows))
                   .expand((g) => [g, const SizedBox(height: 24)]),
             ],
           );
@@ -274,17 +280,17 @@ class _PhoneSettingRows {
     final title = entry.title(l10n);
     final subtitle = entry.subtitle?.call(l10n);
 
-    SettingsSwitchRow toggle(bool value, ValueChanged<bool> onChanged) =>
+    // [onChanged] may return a Future; `false` means the change was declined
+    // (e.g. PIN verification cancelled), so nothing is reported.
+    SettingsSwitchRow toggle(bool value, SettingsApply onChanged) =>
         SettingsSwitchRow(
           key: ValueKey('setting-${entry.id}'),
           icon: entry.icon,
           title: title,
           subtitle: subtitle,
           value: value,
-          onChanged: (value) {
-            SettingsTelemetry.changed(entry, value);
-            onChanged(value);
-          },
+          onChanged: (value) =>
+              SettingsTelemetry.changedWhenApplied(entry, value, onChanged),
         );
 
     SettingsRow link(VoidCallback onTap, {Key? key}) => SettingsRow(
