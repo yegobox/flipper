@@ -2,11 +2,16 @@ import 'dart:async';
 
 import 'package:flipper_dashboard/features/admin/sections/admin_actions.dart';
 import 'package:flipper_dashboard/features/admin/sections/admin_profile_card.dart';
+import 'package:flipper_dashboard/features/admin/sections/admin_settings_nav.dart';
 import 'package:flipper_dashboard/features/admin/sections/admin_style.dart';
 import 'package:flipper_dashboard/features/admin/sections/receipt_logo_card.dart';
 import 'package:flipper_dashboard/features/admin/sections/sms_notifications_card.dart';
 import 'package:flipper_dashboard/features/admin/widgets/cash_reset_dialog.dart';
-import 'package:flipper_web/core/local_mode/local_mode.dart';
+import 'package:flipper_dashboard/features/config/widgets/system_config_modal.dart';
+import 'package:flipper_dashboard/features/daily_report_recipients/daily_report_recipients_settings.dart';
+import 'package:flipper_dashboard/features/settings_registry/settings_catalog.dart';
+import 'package:flipper_dashboard/features/settings_registry/settings_entry.dart';
+import 'package:flipper_dashboard/features/settings_registry/settings_search.dart';
 import 'package:flipper_dashboard/features/admin/widgets/language_settings_card.dart';
 import 'package:flipper_dashboard/features/admin/widgets/whatsapp_setup_page.dart';
 import 'package:flipper_dashboard/features/admin/widgets/sms_bridge_page.dart';
@@ -32,8 +37,8 @@ import 'package:flipper_routing/app.router.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_services/setting_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:stacked_services/stacked_services.dart';
-import 'package:flutter/foundation.dart' hide Category;
 import 'modals/_isBranchEnableForPayment.dart';
 import 'package:flipper_dashboard/pos_layout_breakpoints.dart';
 import 'package:flipper_dashboard/widgets/admin_dashboard_svgs.dart';
@@ -41,6 +46,9 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 bool _adminControlOpen = false;
+
+/// The setting [openAdminControl] was asked to show, read once by the screen.
+String? _pendingEntryId;
 
 /// Opens [AdminControl] unless it is already open.
 ///
@@ -50,9 +58,13 @@ bool _adminControlOpen = false;
 /// `navigateTo` completes when the route pops, so the latch clears on close.
 /// Callers fire this from tap handlers without awaiting it, so a navigation
 /// failure is logged here rather than surfacing as an unhandled async error.
-Future<void> openAdminControl({RouterService? router}) async {
+///
+/// [entryId] (a [settingsCatalog] id such as `notifications.whatsapp_setup`)
+/// opens the screen on that setting, scrolled to and flashed.
+Future<void> openAdminControl({RouterService? router, String? entryId}) async {
   if (_adminControlOpen) return;
   _adminControlOpen = true;
+  _pendingEntryId = entryId;
   try {
     await (router ?? locator<RouterService>()).navigateTo(AdminControlRoute());
   } catch (e, s) {
@@ -88,10 +100,54 @@ class _AdminControlState extends ConsumerState<AdminControl> {
   late final int _serviceModeRevisionAtOpen;
 
   final _profileCardKey = GlobalKey<AdminProfileCardState>();
+
+  final _searchController = TextEditingController();
+  final _searchFocus = FocusNode(debugLabel: 'admin-settings-search');
+  final _paneScroll = ScrollController();
+  SettingsCategory _category = SettingsCategory.account;
+  String _query = '';
+
+  /// Panels (cards edited in place) stay mounted from the first time their
+  /// category shows until the screen closes, as on the old single-scroll
+  /// screen. Under another category or a search they are parked offstage
+  /// under the same key, so their state survives: the SMS card's pending
+  /// phone save, print delegation's writes, and [TillHardwareSection]'s
+  /// printer scan, which froze tills when it re-ran.
+  final _panelKeys = <String, GlobalKey>{};
+
+  Widget _kept(SettingsEntry entry, Widget child) => KeyedSubtree(
+    key: _panelKeys.putIfAbsent(
+      entry.id,
+      () => GlobalKey(debugLabel: entry.id),
+    ),
+    child: child,
+  );
+
+  /// A deep-linked entry still hidden by its gate (the admin PIN flag loads
+  /// after start), revealed as soon as it becomes visible.
+  SettingsEntry? _revealWhenVisible;
+
+  /// The entry search or a deep link just jumped to; flashed briefly.
+  String? _highlightId;
+  Timer? _highlightTimer;
+
   @override
   void initState() {
     super.initState();
     _serviceModeRevisionAtOpen = serviceModeRevision.value;
+    final pending = _pendingEntryId == null
+        ? null
+        : settingsEntryById(_pendingEntryId!);
+    _pendingEntryId = null;
+    if (pending != null) {
+      _category = pending.category;
+      _revealWhenVisible = pending;
+    }
+    _readToggles();
+  }
+
+  /// Reads every toggle this screen shows; Refresh runs it again.
+  void _readToggles() {
     final defaults = AdminActions.defaultApps();
     isPosDefault = defaults.pos;
     enableDebug = ProxyService.box.readBool(key: 'enableDebug') ?? false;
@@ -110,6 +166,10 @@ class _AdminControlState extends ConsumerState<AdminControl> {
 
   @override
   void dispose() {
+    _highlightTimer?.cancel();
+    _searchController.dispose();
+    _searchFocus.dispose();
+    _paneScroll.dispose();
     if (serviceModeRevision.value != _serviceModeRevisionAtOpen) {
       // After the frame, once this route is off the stack, so the sync sees
       // the shell underneath rather than Settings.
@@ -229,7 +289,6 @@ class _AdminControlState extends ConsumerState<AdminControl> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isDesktop = constraints.maxWidth > 900;
-        final horizontalPadding = isDesktop ? 24.0 : 12.0;
 
         return Scaffold(
           backgroundColor: kAdminScaffoldBg,
@@ -288,7 +347,10 @@ class _AdminControlState extends ConsumerState<AdminControl> {
                   splashRadius: 22,
                   onSelected: (value) {
                     if (value == 'refresh') {
+                      // The profile card is only mounted under Account; it
+                      // loads afresh whenever that category opens.
                       _profileCardKey.currentState?.reload();
+                      setState(_readToggles);
                     }
                   },
                   itemBuilder: (context) => [
@@ -322,587 +384,629 @@ class _AdminControlState extends ConsumerState<AdminControl> {
               ),
             ],
           ),
-          body: SingleChildScrollView(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                20,
-                horizontalPadding,
-                32,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildAdminProfileSection(context),
-                  const SizedBox(height: 28),
-                  _buildQuickActions(context),
-                  const SizedBox(height: 28),
-                  const BarModeAdminSection(),
-                  const SizedBox(height: 28),
-                  const HotelModeAdminSection(),
-                  // Carries its own top gap: it collapses to nothing on a
-                  // branch with no service mode on, and a fixed SizedBox here
-                  // would leave a double gap in the common case.
-                  const ServiceModeDeviceSection(),
-                  // Desktop only; carries its own top gap like the one above.
-                  const TillHardwareSection(),
-                  const SizedBox(height: 28),
-                  _buildMainSections(context),
-                ],
-              ),
-            ),
+          // Entry visibility reads the admin PIN and service mode.
+          body: ListenableBuilder(
+            listenable: Listenable.merge([
+              settingsService,
+              serviceModeRevision,
+            ]),
+            builder: (context, _) => _buildBody(context, isDesktop),
           ),
         );
       },
     );
   }
 
-  Widget _buildAdminProfileSection(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        adminSectionHeader(
-          context,
-          context.flipperL10n.adminProfile,
-          kAdminBarBlue,
-        ),
-        const SizedBox(height: 4),
-        AdminProfileCard(key: _profileCardKey),
-      ],
+  // ── Layout ────────────────────────────────────────────────────────────
+
+  /// Desktop entries that can show right now, in catalog order.
+  List<SettingsEntry> _visibleEntries() => settingsCatalog
+      .where(
+        (e) =>
+            e.platforms.contains(SettingsPlatform.desktop) &&
+            !e.isDeprecated &&
+            e.isVisible(ref),
+      )
+      .toList();
+
+  void _focusSearch() {
+    _searchFocus.requestFocus();
+    _searchController.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _searchController.text.length,
     );
   }
 
-  Widget _buildQuickActions(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        adminSectionHeader(
-          context,
-          context.flipperL10n.quickActions,
-          kAdminBarBlue,
-        ),
-        Row(
-          children: [
-            Expanded(
-              child: SwitchSettingsCard(
-                title: context.flipperL10n.posDefault,
-                subtitle: context.flipperL10n.setPosAsDefaultApp,
-                leading: adminLeadingSvg(
-                  AdminDashboardSvgs.posDefault,
-                  kAdminBarBlue.withValues(alpha: 0.1),
-                ),
-                value: isPosDefault,
-                onChanged: togglePos,
+  /// Opens [entry]'s category, scrolls to it and flashes it.
+  void _reveal(SettingsEntry entry) {
+    _highlightTimer?.cancel();
+    _searchController.clear();
+    setState(() {
+      _query = '';
+      _category = entry.category;
+      _highlightId = entry.id;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = GlobalObjectKey(entry).currentContext;
+      if (target != null && target.mounted) {
+        Scrollable.ensureVisible(
+          target,
+          duration: const Duration(milliseconds: 300),
+          alignment: 0.1,
+        );
+      }
+      _highlightTimer = Timer(const Duration(milliseconds: 1600), () {
+        if (mounted) setState(() => _highlightId = null);
+      });
+    });
+  }
+
+  void _selectCategory(SettingsCategory category) {
+    _searchController.clear();
+    setState(() {
+      _query = '';
+      _category = category;
+      _highlightId = null;
+    });
+    if (_paneScroll.hasClients) _paneScroll.jumpTo(0);
+  }
+
+  Widget _buildBody(BuildContext context, bool isDesktop) {
+    final entries = _visibleEntries();
+    final categories = [
+      for (final c in SettingsCategory.values)
+        if (entries.any((e) => e.category == c)) c,
+    ];
+    if (!categories.contains(_category) && categories.isNotEmpty) {
+      _category = categories.first;
+    }
+    final search = _SettingsSearchField(
+      key: const ValueKey('admin-settings-search'),
+      controller: _searchController,
+      focusNode: _searchFocus,
+      hintText: context.flipperL10n.adminSearchSettings(entries.length),
+      expand: true,
+      onChanged: (value) => setState(() => _query = value.trim()),
+    );
+    final pane = ListenableBuilder(
+      listenable: settingsService,
+      builder: (context, _) => _query.isEmpty
+          ? _buildCategoryPane(context, entries, isDesktop)
+          : _buildResultsPane(context, entries, isDesktop),
+    );
+
+    final body = isDesktop
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SettingsSidebar(
+                search: search,
+                categories: categories,
+                selected: _query.isEmpty ? _category : null,
+                onSelect: _selectCategory,
               ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: SwitchSettingsCard(
-                title: context.flipperL10n.ordersDefault,
-                subtitle: context.flipperL10n.setOrdersAsDefaultApp,
-                leading: adminLeadingSvg(
-                  AdminDashboardSvgs.ordersDefault,
-                  const Color(0xFF16A34A).withValues(alpha: 0.1),
-                ),
-                value: isOrdersDefault,
-                onChanged: toggleOrders,
+              Expanded(child: pane),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                child: search,
               ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildPreferencesSection(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        adminSectionHeader(
-          context,
-          context.flipperL10n.preferences,
-          kAdminBarPurple,
-        ),
-        const LanguageSettingsCard(),
-      ],
-    );
-  }
-
-  Widget _buildMainSections(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildPreferencesSection(context),
-        const SizedBox(height: 28),
-        adminSectionHeader(
-          context,
-          context.flipperL10n.accountAndFinancial,
-          kAdminBarBlue,
-        ),
-        const SizedBox(height: 4),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // adminSubSectionHeader('Account management', kAdminBarBlue),
-                  const SizedBox(height: 16),
-                  SettingsCard(
-                    title: context.flipperL10n.userManagement,
-                    subtitle: context.flipperL10n.manageUsersAndPermissions,
-                    leading: adminLeadingSvg(
-                      AdminDashboardSvgs.userManagement,
-                      kAdminBarBlue.withValues(alpha: 0.1),
-                    ),
-                    onTap: () {
-                      showDialog(
-                        context: context,
-                        builder: (BuildContext context) => TenantManagement(),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  SettingsCard(
-                    title: context.flipperL10n.branchManagement,
-                    subtitle: context.flipperL10n.manageBranchLocations,
-                    leading: adminLeadingSvg(
-                      AdminDashboardSvgs.branchManagement,
-                      kAdminBarTeal.withValues(alpha: 0.1),
-                    ),
-                    onTap: () {
-                      locator<RouterService>().navigateTo(AddBranchRoute());
-                    },
-                  ),
-                ],
+              SettingsCategoryChips(
+                categories: categories,
+                selected: _query.isEmpty ? _category : null,
+                onSelect: _selectCategory,
               ),
-            ),
-            const SizedBox(width: 20),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  adminSubSectionHeader(
-                    context.flipperL10n.financialControls,
-                    kAdminBarOrange,
-                  ),
-                  const SizedBox(height: 16),
-                  SettingsCard(
-                    title: context.flipperL10n.taxSettings,
-                    subtitle: context.flipperL10n.configureTaxRulesAndRates,
-                    leading: adminLeadingSvg(
-                      AdminDashboardSvgs.taxSettings,
-                      kAdminBarOrange.withValues(alpha: 0.12),
-                    ),
-                    onTap: () {
-                      showDialog(
-                        context: context,
-                        builder: (context) => TaxSettingsModal(
-                          branchId: ProxyService.box.getBranchId()!,
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  SettingsCard(
-                    title: context.flipperL10n.paymentMethods,
-                    subtitle: context.flipperL10n.managePaymentOptions,
-                    leading: adminLeadingSvg(
-                      AdminDashboardSvgs.paymentMethods,
-                      kAdminBarPurple.withValues(alpha: 0.1),
-                    ),
-                    onTap: () {
-                      showPaymentSettingsModal(context);
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 28),
-        _buildSmsConfigSection(context),
-        const SizedBox(height: 12),
-        _buildSmsBridgeCard(context),
-        if (ref.watch(whatsAppSetupAvailableProvider)) ...[
-          const SizedBox(height: 12),
-          SettingsCard(
-            title: context.flipperL10n.waSetupTitle,
-            subtitle: context.flipperL10n.waSetupSubtitle,
-            leading: const Icon(Icons.chat_outlined, color: kAdminBarBlue),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => WhatsAppSetupPage(
-                  branchId: ref.read(onlineShopBranchIdProvider),
-                ),
-              ),
-            ),
-          ),
-        ],
-        if (ref.watch(onlineShopAvailableProvider)) ...[
-          const SizedBox(height: 12),
-          _buildOnlineShopCard(context),
-        ],
-        const SizedBox(height: 28),
-        _buildSecuritySection(context),
-        const SizedBox(height: 28),
-        _buildSystemSettings(context),
-        const SizedBox(height: 28),
-        _buildTransactionDelegationSection(context),
-        const SizedBox(height: 28),
-        _buildReceiptBrandingSection(context),
-        const SizedBox(height: 28),
-        _buildAccountModeCard(context),
-        const SizedBox(height: 28),
-        _buildDangerZoneSection(context),
-      ],
-    );
-  }
+              Expanded(child: pane),
+            ],
+          );
 
-  /// Pair a phone that forwards bank/MoMo SMS into the Cash Book review queue.
-  Widget _buildSmsBridgeCard(BuildContext context) {
-    return SettingsCard(
-      title: context.flipperL10n.smsBridgeTitle,
-      subtitle: context.flipperL10n.smsBridgeSubtitle,
-      leading: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: kAdminBarBlue.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: const Icon(Icons.sms_outlined, color: kAdminBarBlue),
-      ),
-      onTap: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const SmsBridgePage())),
-    );
-  }
+    final waiting = _revealWhenVisible;
+    if (waiting != null && entries.any((e) => e.id == waiting.id)) {
+      _revealWhenVisible = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _reveal(waiting);
+      });
+    }
+    final shown = _query.isEmpty
+        ? {
+            for (final e in entries)
+              if (e.category == _category) e.id,
+          }
+        : const <String>{};
+    final parked = [
+      for (final e in entries)
+        if (_panelKeys.containsKey(e.id) && !shown.contains(e.id)) e,
+    ];
 
-  /// Publish the catalog on a public page customers order from.
-  Widget _buildOnlineShopCard(BuildContext context) {
-    return SettingsCard(
-      key: const ValueKey('admin-online-shop'),
-      title: context.flipperL10n.onlineShopTitle,
-      subtitle: context.flipperL10n.onlineShopSubtitle,
-      leading: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: kAdminBarBlue.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: const Icon(Icons.storefront_outlined, color: kAdminBarBlue),
-      ),
-      onTap: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const OnlineShopPage())),
-    );
-  }
-
-  /// Personal money management instead of a shop (`docs/personal_mode.md`).
-  Widget _buildAccountModeCard(BuildContext context) {
-    return SettingsCard(
-      key: const ValueKey('admin-switch-to-personal'),
-      title: context.flipperL10n.personalMoneySwitchToPersonal,
-      subtitle: context.flipperL10n.signupUseForPersonalHint,
-      leading: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: kAdminBarBlue.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: const Icon(
-          Icons.account_balance_wallet_outlined,
-          color: kAdminBarBlue,
-        ),
-      ),
-      onTap: () async {
-        if (!await AdminActions.verifyAdminPinIfEnabled(context)) return;
-        if (!context.mounted) return;
-        await confirmAndSwitchAccountMode(context, ref, AccountMode.personal);
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+            _focusSearch,
+        const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
+            _focusSearch,
       },
+      child: Focus(
+        autofocus: true,
+        child: Stack(
+          children: [
+            Positioned.fill(child: body),
+            // Positioned, so the 0x0 offstage box never sizes the Stack.
+            if (parked.isNotEmpty)
+              Positioned(
+                left: 0,
+                top: 0,
+                right: 0,
+                child: Offstage(
+                  child: Column(
+                    children: [
+                      for (final e in parked)
+                        _kept(e, _checked(e, _entryWidget(context, e))!),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _buildDangerZoneSection(BuildContext context) {
-    return Column(
+  Widget _buildCategoryPane(
+    BuildContext context,
+    List<SettingsEntry> entries,
+    bool isDesktop,
+  ) {
+    final l10n = context.flipperL10n;
+    final inCategory = entries.where((e) => e.category == _category).toList();
+    final children = <Widget>[];
+    final grouped = <String>{};
+    for (final entry in inCategory) {
+      if (entry.kind == SettingsKind.toggle && entry.group != null) {
+        final label = entry.group!(l10n);
+        if (!grouped.add(label)) continue;
+        final items = [
+          for (final e in inCategory)
+            if (e.kind == SettingsKind.toggle && e.group?.call(l10n) == label)
+              ?_checked(e, _toggleItem(context, e)),
+        ];
+        if (items.isEmpty) continue;
+        children.add(
+          _SettingsGroupCard(
+            group: _SettingsGroup(
+              title: label,
+              color: kAdminBarBlue,
+              items: items,
+            ),
+            highlightId: _highlightId,
+          ),
+        );
+        continue;
+      }
+      final built = _checked(entry, _entryWidget(context, entry));
+      if (built == null) continue;
+      final widget = entry.kind == SettingsKind.panel
+          ? _kept(entry, built)
+          : built;
+      children.add(
+        SettingsEntryAnchor(
+          entry: entry,
+          highlighted: _highlightId == entry.id,
+          child: widget,
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      controller: _paneScroll,
+      padding: EdgeInsets.fromLTRB(
+        isDesktop ? 28 : 12,
+        20,
+        isDesktop ? 28 : 12,
+        32,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          adminSectionHeader(context, _category.label(l10n), kAdminBarBlue),
+          for (final child in children) ...[child, const SizedBox(height: 16)],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildResultsPane(
+    BuildContext context,
+    List<SettingsEntry> entries,
+    bool isDesktop,
+  ) {
+    final l10n = context.flipperL10n;
+    final matches = searchSettings(
+      entries,
+      _query,
+      l10n,
+      fallback: lookupFlipperAppLocalizations(const Locale('en')),
+    );
+    return ListView(
+      padding: EdgeInsets.fromLTRB(
+        isDesktop ? 28 : 12,
+        20,
+        isDesktop ? 28 : 12,
+        32,
+      ),
+      children: [
+        if (matches.isEmpty)
+          Container(
+            decoration: adminCardDecoration(),
+            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+            alignment: Alignment.center,
+            child: Column(
+              children: [
+                Text(
+                  l10n.adminNoSettingMatches(_query),
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.outfit(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: kAdminTitleText,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  l10n.settingsSearchNoMatch,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.outfit(
+                    fontSize: 13,
+                    color: kAdminSubtitleText,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          Container(
+            decoration: adminCardDecoration(),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (var i = 0; i < matches.length; i++) ...[
+                  if (i > 0)
+                    Divider(height: 1, thickness: 1, color: kAdminCardBorder),
+                  SettingsSearchResultRow(
+                    entry: matches[i],
+                    onTap: () => _reveal(matches[i]),
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  // ── One widget per desktop entry ──────────────────────────────────────
+
+  /// The switch of a toggle entry, or null when it has nothing to show.
+  /// Visibility lives in the catalog's `visibleWhen`, so search and the
+  /// count agree with what renders. A visible entry without a widget here is
+  /// a missing `case`.
+  T? _checked<T>(SettingsEntry entry, T? widget) {
+    assert(widget != null, 'AdminControl has no widget for ${entry.id}');
+    return widget;
+  }
+
+  _SettingItem? _toggleItem(BuildContext context, SettingsEntry entry) {
+    _SettingItem item(
+      String svg,
+      Color tint,
+      bool value,
+      ValueChanged<bool> onChanged,
+    ) => _SettingItem(
+      id: entry.id,
+      title: entry.title(context.flipperL10n),
+      subtitle: entry.subtitle?.call(context.flipperL10n) ?? '',
+      svg: svg,
+      tint: tint,
+      value: value,
+      onChanged: onChanged,
+    );
+
+    switch (entry.id) {
+      case 'sales.pos_default':
+        return item(
+          AdminDashboardSvgs.posDefault,
+          kAdminBarBlue,
+          isPosDefault,
+          togglePos,
+        );
+      case 'sales.orders_default':
+        return item(
+          AdminDashboardSvgs.ordersDefault,
+          const Color(0xFF16A34A),
+          isOrdersDefault,
+          toggleOrders,
+        );
+      case 'sales.decimals':
+        return item(
+          AdminDashboardSvgs.decimalsCurrency,
+          const Color(0xFF16A34A),
+          settingsService.isCurrencyDecimal,
+          toggleCurrencyDecimal,
+        );
+      case 'sales.price_qty_adjustment':
+        return item(
+          AdminDashboardSvgs.priceQtyAdjustment,
+          kAdminBarRed,
+          settingsService.enablePriceQuantityAdjustment,
+          togglePriceQuantityAdjustment,
+        );
+      case 'sales.auto_add_search':
+        return item(
+          AdminDashboardSvgs.autoAddSearch,
+          const Color(0xFFEC4899),
+          enableAutoAddSearch,
+          toggleAutoAddSearch,
+        );
+      case 'sales.ticket_review':
+        return item(
+          AdminDashboardSvgs.leadsCheckmark,
+          kAdminBarPurple,
+          settingsService.enableTicketReviewWorkflow,
+          toggleTicketReviewWorkflow,
+        );
+      case 'sales.exchange':
+        return item(
+          AdminDashboardSvgs.leadsDollarCurrency,
+          kAdminBarPurple,
+          settingsService.enableSaleExchange,
+          AdminActions.setSaleExchange,
+        );
+      case 'sales.own_branches_only':
+        return item(
+          AdminDashboardSvgs.leadsCheckmark,
+          kAdminBarPurple,
+          settingsService.showOnlyOwnBranches,
+          AdminActions.setShowOnlyOwnBranches,
+        );
+      case 'money.ebm':
+        return item(
+          AdminDashboardSvgs.ebm,
+          kAdminBarTeal,
+          switchToCloudSync,
+          (_) => showReInitializeEbmDialog(context),
+        );
+      case 'money.tax_service':
+        return item(
+          AdminDashboardSvgs.taxService,
+          kAdminBarPurple,
+          stopTaxService,
+          toggleTaxService,
+        );
+      case 'data.hydrate':
+        return item(
+          AdminDashboardSvgs.hydrateData,
+          kAdminBarRed,
+          forceUPSERT,
+          toggleForceUPSERT,
+        );
+      case 'data.asset_download':
+        return item(
+          AdminDashboardSvgs.assetDownload,
+          kAdminBarBlue,
+          filesDownloaded,
+          toggleDownload,
+        );
+      case 'data.user_logging':
+        return item(
+          AdminDashboardSvgs.userLogging,
+          const Color(0xFF6366F1),
+          userLoggingEnabled,
+          toggleUserLogging,
+        );
+      case 'data.debug_mode':
+        return item(
+          AdminDashboardSvgs.debugMode,
+          kAdminBarOrange,
+          enableDebug,
+          enableDebugFunc,
+        );
+      case 'security.admin_pin':
+        return item(
+          AdminDashboardSvgs.administratorPin,
+          kAdminBarBlue,
+          settingsService.isAdminPinEnabled,
+          (value) => AdminActions.setAdminPinEnabled(context, value),
+        );
+    }
+    return null;
+  }
+
+  /// The card of a link or panel entry, or of a toggle that stands alone.
+  Widget? _entryWidget(BuildContext context, SettingsEntry entry) {
+    final l10n = context.flipperL10n;
+    if (entry.kind == SettingsKind.toggle) {
+      final item = _toggleItem(context, entry);
+      if (item == null) return null;
+      return SwitchSettingsCard(
+        title: item.title,
+        subtitle: item.subtitle,
+        leading: adminLeadingSvg(item.svg, item.tint.withValues(alpha: 0.1)),
+        value: item.value,
+        onChanged: item.onChanged,
+      );
+    }
+
+    Widget card(String svg, Color tint, VoidCallback onTap, {Key? key}) =>
+        SettingsCard(
+          key: key,
+          title: entry.title(l10n),
+          subtitle: entry.subtitle?.call(l10n) ?? '',
+          leading: adminLeadingSvg(svg, tint.withValues(alpha: 0.1)),
+          onTap: onTap,
+        );
+
+    Widget iconCard(
+      IconData icon,
+      Color tint,
+      VoidCallback onTap, {
+      Key? key,
+    }) => SettingsCard(
+      key: key,
+      title: entry.title(l10n),
+      subtitle: entry.subtitle?.call(l10n) ?? '',
+      leading: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: tint.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, color: tint),
+      ),
+      onTap: onTap,
+    );
+
+    /// A card with its own controls, under the entry's title.
+    Widget titled(Widget child) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        adminSectionHeader(
-          context,
-          context.flipperL10n.cashResetSectionTitle,
-          kAdminBarRed,
-        ),
-        SettingsCard(
-          title: context.flipperL10n.cashResetTitle,
-          subtitle: context.flipperL10n.cashResetSubtitle,
-          leading: Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: kAdminBarRed.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(Icons.delete_sweep_outlined, color: kAdminBarRed),
+        adminSubSectionHeader(entry.title(l10n), kAdminBarBlue),
+        const SizedBox(height: 10),
+        child,
+      ],
+    );
+
+    switch (entry.id) {
+      case 'account.profile':
+        // Daily report recipients have their own entry under Notifications.
+        return AdminProfileCard(
+          key: _profileCardKey,
+          showDailyReportRecipients: false,
+        );
+      case 'account.users':
+        return card(
+          AdminDashboardSvgs.userManagement,
+          kAdminBarBlue,
+          () => showDialog(
+            context: context,
+            builder: (BuildContext context) => TenantManagement(),
           ),
-          onTap: () => showCashResetDialog(
+        );
+      case 'account.branches':
+        return card(
+          AdminDashboardSvgs.branchManagement,
+          kAdminBarTeal,
+          () => locator<RouterService>().navigateTo(AddBranchRoute()),
+        );
+      case 'account.language':
+        return titled(const LanguageSettingsCard());
+      case 'account.switch_to_personal':
+        return iconCard(
+          Icons.account_balance_wallet_outlined,
+          kAdminBarBlue,
+          key: const ValueKey('admin-switch-to-personal'),
+          () async {
+            if (!await AdminActions.verifyAdminPinIfEnabled(context)) return;
+            if (!context.mounted) return;
+            await confirmAndSwitchAccountMode(
+              context,
+              ref,
+              AccountMode.personal,
+            );
+          },
+        );
+      case 'money.tax_settings':
+        return card(
+          AdminDashboardSvgs.taxSettings,
+          kAdminBarOrange,
+          () => showDialog(
+            context: context,
+            builder: (context) =>
+                TaxSettingsModal(branchId: ProxyService.box.getBranchId()!),
+          ),
+        );
+      case 'money.system_configuration':
+        return iconCard(
+          Icons.settings_outlined,
+          kAdminBarSlate,
+          () => showSystemConfigModal(context),
+        );
+      case 'money.payment_methods':
+        return card(
+          AdminDashboardSvgs.paymentMethods,
+          kAdminBarPurple,
+          () => showPaymentSettingsModal(context),
+        );
+      case 'sales.online_shop':
+        return iconCard(
+          Icons.storefront_outlined,
+          kAdminBarBlue,
+          key: const ValueKey('admin-online-shop'),
+          () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const OnlineShopPage()),
+          ),
+        );
+      case 'service.bar':
+        return const BarModeAdminSection();
+      case 'service.hotel':
+        return const HotelModeAdminSection();
+      case 'service.this_device':
+        // Collapses to nothing on a branch with no service mode on.
+        return const ServiceModeDeviceSection();
+      case 'notifications.sms':
+        return titled(const SmsNotificationsCard());
+      case 'notifications.whatsapp_setup':
+        return iconCard(
+          Icons.chat_outlined,
+          kAdminBarBlue,
+          () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => WhatsAppSetupPage(
+                branchId: ref.read(onlineShopBranchIdProvider),
+              ),
+            ),
+          ),
+        );
+      case 'notifications.sms_bridge':
+        return iconCard(
+          Icons.sms_outlined,
+          kAdminBarBlue,
+          () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const SmsBridgePage()),
+          ),
+        );
+      case 'notifications.daily_report_recipients':
+        return Container(
+          decoration: adminCardDecoration(),
+          padding: const EdgeInsets.all(16),
+          child: const DailyReportRecipientsSettings(),
+        );
+      case 'devices.print_delegation':
+        return titled(const TransactionDelegationSettings());
+      case 'devices.till_hardware':
+        // Desktop only; carries its own header.
+        return const TillHardwareSection();
+      case 'security.reset_admin_pin':
+        return card(
+          AdminDashboardSvgs.resetAdministratorPin,
+          kAdminBarBlue,
+          () => AdminActions.resetAdminPin(context),
+        );
+      case 'receipts.logo':
+        return titled(const ReceiptLogoCard());
+      case 'danger.cash_reset':
+        return iconCard(
+          Icons.delete_sweep_outlined,
+          kAdminBarRed,
+          () => showCashResetDialog(
             context,
             verifyAdmin: AdminActions.verifyAdminPinIfEnabled,
           ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSmsConfigSection(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        adminSectionHeader(
-          context,
-          context.flipperL10n.smsNotifications,
-          kAdminBarTeal,
-        ),
-        const SmsNotificationsCard(),
-      ],
-    );
-  }
-
-  /// Declarative list of every system toggle.
-  ///
-  /// Adding a setting is a single entry here — the panel handles grouping,
-  /// search and layout, so the section grows without new full-size cards.
-  List<_SettingsGroup> _systemSettingsGroups(BuildContext context) {
-    final l10n = context.flipperL10n;
-    return [
-      _SettingsGroup(
-        title: l10n.adminGroupSalesPricing,
-        color: const Color(0xFF16A34A),
-        items: [
-          _SettingItem(
-            title: l10n.decimals,
-            subtitle: l10n.enableFractionalPricing,
-            svg: AdminDashboardSvgs.decimalsCurrency,
-            tint: const Color(0xFF16A34A),
-            value: settingsService.isCurrencyDecimal,
-            onChanged: toggleCurrencyDecimal,
-          ),
-          _SettingItem(
-            title: l10n.priceQtyAdjustment,
-            subtitle: l10n.autoAdjustQtyOnPriceChange,
-            svg: AdminDashboardSvgs.priceQtyAdjustment,
-            tint: kAdminBarRed,
-            value: settingsService.enablePriceQuantityAdjustment,
-            onChanged: togglePriceQuantityAdjustment,
-          ),
-          _SettingItem(
-            title: l10n.autoAddSearch,
-            subtitle: l10n.autoAddItemsWhenOneMatch,
-            svg: AdminDashboardSvgs.autoAddSearch,
-            tint: const Color(0xFFEC4899),
-            value: enableAutoAddSearch,
-            onChanged: toggleAutoAddSearch,
-          ),
-        ],
-      ),
-      _SettingsGroup(
-        title: l10n.adminGroupWorkflow,
-        color: kAdminBarPurple,
-        items: [
-          _SettingItem(
-            title: l10n.ticketReviewAndHandover,
-            subtitle: l10n.adminTicketReviewSubtitle,
-            svg: AdminDashboardSvgs.leadsCheckmark,
-            tint: kAdminBarPurple,
-            value: settingsService.enableTicketReviewWorkflow,
-            onChanged: toggleTicketReviewWorkflow,
-          ),
-          _SettingItem(
-            title: l10n.adminSaleExchangeTitle,
-            subtitle: l10n.adminSaleExchangeSubtitle,
-            svg: AdminDashboardSvgs.leadsDollarCurrency,
-            tint: kAdminBarPurple,
-            value: settingsService.enableSaleExchange,
-            onChanged: AdminActions.setSaleExchange,
-          ),
-          _SettingItem(
-            title: l10n.adminOwnBranchesOnlyTitle,
-            subtitle: l10n.adminOwnBranchesOnlySubtitle,
-            svg: AdminDashboardSvgs.leadsCheckmark,
-            tint: kAdminBarPurple,
-            value: settingsService.showOnlyOwnBranches,
-            onChanged: AdminActions.setShowOnlyOwnBranches,
-          ),
-        ],
-      ),
-      // EBM is unavailable in local mode.
-      if (!LocalMode.isOn)
-        _SettingsGroup(
-          title: l10n.adminGroupTaxCompliance,
-          color: kAdminBarTeal,
-          items: [
-            _SettingItem(
-              title: l10n.ebm,
-              subtitle: l10n.reinitializeEbm,
-              svg: AdminDashboardSvgs.ebm,
-              tint: kAdminBarTeal,
-              value: switchToCloudSync,
-              onChanged: (_) => showReInitializeEbmDialog(context),
-            ),
-            _SettingItem(
-              title: l10n.taxService,
-              subtitle: l10n.manageTaxServiceStatus,
-              svg: AdminDashboardSvgs.taxService,
-              tint: kAdminBarPurple,
-              value: stopTaxService,
-              onChanged: toggleTaxService,
-            ),
-          ],
-        ),
-      _SettingsGroup(
-        title: l10n.adminGroupDataSync,
-        color: kAdminBarBlue,
-        items: [
-          _SettingItem(
-            title: l10n.hydrateData,
-            subtitle: l10n.refreshAllLocalData,
-            svg: AdminDashboardSvgs.hydrateData,
-            tint: kAdminBarRed,
-            value: forceUPSERT,
-            onChanged: toggleForceUPSERT,
-          ),
-          _SettingItem(
-            title: l10n.assetDownload,
-            subtitle: l10n.manageImageDownloads,
-            svg: AdminDashboardSvgs.assetDownload,
-            tint: kAdminBarBlue,
-            value: filesDownloaded,
-            onChanged: toggleDownload,
-          ),
-        ],
-      ),
-      _SettingsGroup(
-        title: l10n.adminGroupDiagnostics,
-        color: kAdminBarOrange,
-        items: [
-          _SettingItem(
-            title: l10n.userLogging,
-            subtitle: l10n.enableExtensiveUserLogging,
-            svg: AdminDashboardSvgs.userLogging,
-            tint: const Color(0xFF6366F1),
-            value: userLoggingEnabled,
-            onChanged: toggleUserLogging,
-          ),
-          if (kDebugMode)
-            _SettingItem(
-              title: l10n.debugMode,
-              subtitle: l10n.enableDebuggingFeatures,
-              svg: AdminDashboardSvgs.debugMode,
-              tint: kAdminBarOrange,
-              value: enableDebug,
-              onChanged: enableDebugFunc,
-            ),
-        ],
-      ),
-    ];
-  }
-
-  Widget _buildSystemSettings(BuildContext context) {
-    return ListenableBuilder(
-      listenable: settingsService,
-      builder: (context, _) {
-        return _SystemSettingsPanel(
-          title: context.flipperL10n.systemSettings,
-          groups: _systemSettingsGroups(context),
         );
-      },
-    );
-  }
-
-  Widget _buildTransactionDelegationSection(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        adminSectionHeader(
-          context,
-          context.flipperL10n.adminCrossDeviceFeatures,
-          kAdminBarPurple,
-        ),
-        const TransactionDelegationSettings(),
-      ],
-    );
-  }
-
-  Widget _buildReceiptBrandingSection(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        adminSectionHeader(
-          context,
-          context.flipperL10n.adminReceiptBranding,
-          kAdminBarReceipt,
-        ),
-        const ReceiptLogoCard(),
-      ],
-    );
-  }
-
-  Widget _buildSecuritySection(BuildContext context) {
-    return ListenableBuilder(
-      listenable: settingsService,
-      builder: (context, _) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            adminSectionHeader(
-              context,
-              context.flipperL10n.security,
-              kAdminBarRed,
-            ),
-            Container(
-              decoration: adminCardDecoration(),
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: AdminSwitchRow(
-                      title: context.flipperL10n.administratorPin,
-                      subtitle: context.flipperL10n.adminPinSubtitle,
-                      leading: adminLeadingSvg(
-                        AdminDashboardSvgs.administratorPin,
-                        kAdminBarBlue.withValues(alpha: 0.1),
-                      ),
-                      value: settingsService.isAdminPinEnabled,
-                      onChanged: (value) =>
-                          AdminActions.setAdminPinEnabled(context, value),
-                    ),
-                  ),
-                  if (settingsService.isAdminPinEnabled) ...[
-                    Divider(height: 1, thickness: 1, color: kAdminCardBorder),
-                    Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: () => AdminActions.resetAdminPin(context),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: AdminNavRow(
-                            leading: adminLeadingSvg(
-                              AdminDashboardSvgs.resetAdministratorPin,
-                              kAdminBarBlue.withValues(alpha: 0.1),
-                            ),
-                            title: context.flipperL10n.resetAdministratorPin,
-                            subtitle: context.flipperL10n.updateHighSecurityPin,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        );
-      },
-    );
+    }
+    return null;
   }
 }
 
@@ -979,6 +1083,8 @@ class SettingsCard extends StatelessWidget {
 
 /// One toggle in the system-settings panel.
 class _SettingItem {
+  /// The catalog id, so search can scroll to this row.
+  final String id;
   final String title;
   final String subtitle;
   final String svg;
@@ -987,6 +1093,7 @@ class _SettingItem {
   final ValueChanged<bool> onChanged;
 
   const _SettingItem({
+    required this.id,
     required this.title,
     required this.subtitle,
     required this.svg,
@@ -994,10 +1101,6 @@ class _SettingItem {
     required this.value,
     required this.onChanged,
   });
-
-  bool matches(String query) =>
-      title.toLowerCase().contains(query) ||
-      subtitle.toLowerCase().contains(query);
 }
 
 class _SettingsGroup {
@@ -1012,171 +1115,17 @@ class _SettingsGroup {
   });
 }
 
-/// Dense, grouped, searchable replacement for the old 3-up grid of large
-/// switch cards. Rows stay a fixed compact height, so the section scales to any
-/// number of settings instead of growing by one big card per toggle.
-class _SystemSettingsPanel extends StatefulWidget {
-  final String title;
-  final List<_SettingsGroup> groups;
-
-  const _SystemSettingsPanel({required this.title, required this.groups});
-
-  @override
-  State<_SystemSettingsPanel> createState() => _SystemSettingsPanelState();
-}
-
-class _SystemSettingsPanelState extends State<_SystemSettingsPanel> {
-  final TextEditingController _searchController = TextEditingController();
-  String _query = '';
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  /// Groups with non-matching items removed; empty groups dropped.
-  List<_SettingsGroup> get _visibleGroups {
-    final groups = widget.groups
-        .map(
-          (g) => _SettingsGroup(
-            title: g.title,
-            color: g.color,
-            items: _query.isEmpty
-                ? g.items
-                : g.items.where((i) => i.matches(_query)).toList(),
-          ),
-        )
-        .where((g) => g.items.isNotEmpty)
-        .toList();
-    return groups;
-  }
-
-  /// Splits groups into [columns] buckets, balanced by row count so the
-  /// columns end up roughly the same height.
-  List<List<_SettingsGroup>> _distribute(
-    List<_SettingsGroup> groups,
-    int columns,
-  ) {
-    final buckets = List.generate(columns, (_) => <_SettingsGroup>[]);
-    final weights = List.filled(columns, 0);
-    for (final group in groups) {
-      var lightest = 0;
-      for (var i = 1; i < columns; i++) {
-        if (weights[i] < weights[lightest]) lightest = i;
-      }
-      buckets[lightest].add(group);
-      // +1 for the group header row itself.
-      weights[lightest] += group.items.length + 1;
-    }
-    return buckets;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final groups = _visibleGroups;
-    final total = widget.groups.fold<int>(0, (sum, g) => sum + g.items.length);
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth > 900 ? 2 : 1;
-        final buckets = _distribute(groups, columns);
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (constraints.maxWidth < 560) ...[
-              adminSectionHeader(context, widget.title, kAdminBarSlate),
-              SizedBox(
-                width: double.infinity,
-                child: _SettingsSearchField(
-                  controller: _searchController,
-                  hintText: context.flipperL10n.adminSearchSettings(total),
-                  expand: true,
-                  onChanged: (value) =>
-                      setState(() => _query = value.trim().toLowerCase()),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ] else ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: adminSectionHeader(
-                      context,
-                      widget.title,
-                      kAdminBarSlate,
-                    ),
-                  ),
-                  _SettingsSearchField(
-                    controller: _searchController,
-                    hintText: context.flipperL10n.adminSearchSettings(total),
-                    onChanged: (value) =>
-                        setState(() => _query = value.trim().toLowerCase()),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-            ],
-            if (groups.isEmpty)
-              Container(
-                width: double.infinity,
-                decoration: adminCardDecoration(),
-                padding: const EdgeInsets.symmetric(vertical: 28),
-                alignment: Alignment.center,
-                child: Text(
-                  context.flipperL10n.adminNoSettingMatches(
-                    _searchController.text.trim(),
-                  ),
-                  style: GoogleFonts.outfit(
-                    fontSize: 13,
-                    color: kAdminSubtitleText,
-                  ),
-                ),
-              )
-            else if (columns == 1)
-              Column(
-                children: [
-                  for (final group in groups) ...[
-                    _SettingsGroupCard(group: group),
-                    const SizedBox(height: 12),
-                  ],
-                ],
-              )
-            else
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (var i = 0; i < buckets.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        children: [
-                          for (final group in buckets[i]) ...[
-                            _SettingsGroupCard(group: group),
-                            const SizedBox(height: 14),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
 class _SettingsSearchField extends StatelessWidget {
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final String hintText;
   final bool expand;
   final ValueChanged<String> onChanged;
 
   const _SettingsSearchField({
+    super.key,
     required this.controller,
+    this.focusNode,
     required this.hintText,
     required this.onChanged,
     this.expand = false,
@@ -1189,6 +1138,7 @@ class _SettingsSearchField extends StatelessWidget {
       height: 36,
       child: TextField(
         controller: controller,
+        focusNode: focusNode,
         onChanged: onChanged,
         style: GoogleFonts.outfit(fontSize: 13, color: kAdminTitleText),
         decoration: InputDecoration(
@@ -1241,7 +1191,10 @@ class _SettingsSearchField extends StatelessWidget {
 class _SettingsGroupCard extends StatelessWidget {
   final _SettingsGroup group;
 
-  const _SettingsGroupCard({required this.group});
+  /// The row to flash, if it is in this card.
+  final String? highlightId;
+
+  const _SettingsGroupCard({required this.group, this.highlightId});
 
   @override
   Widget build(BuildContext context) {
@@ -1289,7 +1242,10 @@ class _SettingsGroupCard extends StatelessWidget {
                   color: kAdminCardBorder,
                 ),
               ),
-            _SettingRow(item: group.items[i]),
+            _SettingRow(
+              item: group.items[i],
+              highlighted: group.items[i].id == highlightId,
+            ),
           ],
         ],
       ),
@@ -1299,13 +1255,18 @@ class _SettingsGroupCard extends StatelessWidget {
 
 class _SettingRow extends StatelessWidget {
   final _SettingItem item;
+  final bool highlighted;
 
-  const _SettingRow({required this.item});
+  const _SettingRow({required this.item, this.highlighted = false});
 
   @override
   Widget build(BuildContext context) {
+    final entry = settingsEntryById(item.id);
     return Material(
-      color: Colors.transparent,
+      key: entry == null ? null : GlobalObjectKey(entry),
+      color: highlighted
+          ? kAdminBarBlue.withValues(alpha: 0.08)
+          : Colors.transparent,
       child: InkWell(
         onTap: () => item.onChanged(!item.value),
         child: Padding(
@@ -1402,4 +1363,14 @@ class SwitchSettingsCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Whether the desktop screen builds a widget for [entry]. Builds the widget
+/// without mounting it; the settings test runs it on every desktop entry, so
+/// a catalog entry without a `case` here fails CI instead of rendering
+/// nothing.
+@visibleForTesting
+bool adminControlBuilds(State<AdminControl> state, SettingsEntry entry) {
+  final screen = state as _AdminControlState;
+  return screen._entryWidget(screen.context, entry) != null;
 }

@@ -72,6 +72,9 @@ class _SmsNotificationsCardState extends ConsumerState<SmsNotificationsCard> {
       phone = adminFormatPhoneNumber(phone);
     }
 
+    // Read before the await: POS must see a saved change even if this card
+    // is gone by the time the save lands.
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       await SmsNotificationService.updateBranchSmsConfig(
         branchId: ProxyService.box.getBranchId()!,
@@ -81,12 +84,11 @@ class _SmsNotificationsCardState extends ConsumerState<SmsNotificationsCard> {
         whatsappProvider: whatsappProvider,
       );
 
-      if (!mounted) return;
-
       // branchSmsNotificationsEnabledProvider caches for the life of the app,
       // and it gates the POS digital-receipt toggle. Without this the checkout
       // screen keeps the stale value until a full restart.
-      ref.invalidate(branchSmsNotificationsEnabledProvider);
+      container.invalidate(branchSmsNotificationsEnabledProvider);
+      if (!mounted) return;
 
       setState(() {
         if (phone != null) smsPhoneNumber = phone;
