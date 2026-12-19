@@ -5,10 +5,14 @@
 // flutter test test/host_exit_surfaces_test.dart --dart-define=FLUTTER_TEST_ENV=true
 
 import 'package:flipper_dashboard/features/bar_mode/providers/bar_mode_providers.dart';
+
+import 'dart:async';
+
 import 'package:flipper_dashboard/features/bar_mode/screens/bar_lock_desktop.dart';
 import 'package:flipper_dashboard/features/hotel_mode/screens/hotel_lock_desktop.dart';
 import 'package:flipper_dashboard/features/online_shop/online_shop_providers.dart';
 import 'package:flipper_dashboard/logout/pos_user_switch_lock_provider.dart';
+import 'package:flipper_dashboard/logout/pos_user_switch_lock_screen.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_dashboard/web/pos_web_entry.dart';
 import 'package:flipper_dashboard/widgets/dashboard_mobile_app_bar_leading.dart';
@@ -101,6 +105,94 @@ void main() {
 
         expect(find.byKey(_exit), findsNothing);
       });
+    }
+  });
+
+  group('switch-user lock', () {
+    // Account → Switch user hides the whole dashboard, headers included.
+    final states = <(String, Future<List<Tenant>> Function())>[
+      ('loading', () => Completer<List<Tenant>>().future),
+      ('staff load error', () => Future.error(StateError('offline'))),
+      (
+        'roster',
+        () async => [Tenant(id: 't-b', name: 'Cashier B', userId: 'user-b')],
+      ),
+    ];
+
+    Future<ProviderContainer> pumpLock(
+      WidgetTester tester, {
+      required Size size,
+      required Future<List<Tenant>> Function() staff,
+      required bool hosted,
+      VoidCallback? onExit,
+    }) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final container = ProviderContainer(
+        overrides: [
+          posUserSwitchLockProvider.overrideWith((ref) => true),
+          barStaffProvider.overrideWith((ref) => staff()),
+        ],
+      );
+      addTearDown(container.dispose);
+      final app = UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          localizationsDelegates: FlipperLocalizationDelegates.delegates,
+          supportedLocales: FlipperLocalizationDelegates.supportedLocales,
+          home: Scaffold(body: PosUserSwitchGate(child: Text('POS_VISIBLE'))),
+        ),
+      );
+      await tester.pumpWidget(
+        hosted
+            ? HostChrome(
+                exitLabel: 'Books',
+                onExit: onExit ?? () {},
+                child: app,
+              )
+            : app,
+      );
+      await tester.pump();
+      await tester.pump();
+      return container;
+    }
+
+    for (final (layout, size) in [
+      ('desktop', const Size(1440, 900)),
+      ('mobile', const Size(390, 844)),
+    ]) {
+      for (final (state, staff) in states) {
+        testWidgets('$layout $state leaves for Books, still locked', (
+          tester,
+        ) async {
+          var exits = 0;
+          final container = await pumpLock(
+            tester,
+            size: size,
+            staff: staff,
+            hosted: true,
+            onExit: () => exits++,
+          );
+          expect(find.byType(PosUserSwitchLockScreen), findsOneWidget);
+
+          await tester.tap(find.byKey(_exit));
+          await tester.pump();
+          expect(exits, 1);
+          expect(container.read(posUserSwitchLockProvider), isTrue);
+          expect(find.text('POS_VISIBLE'), findsNothing);
+          expect(tester.takeException(), isNull);
+        });
+
+        testWidgets('$layout $state has no exit in the native app', (
+          tester,
+        ) async {
+          await pumpLock(tester, size: size, staff: staff, hosted: false);
+
+          expect(find.byType(PosUserSwitchLockScreen), findsOneWidget);
+          expect(find.byKey(_exit), findsNothing);
+        });
+      }
     }
   });
 
