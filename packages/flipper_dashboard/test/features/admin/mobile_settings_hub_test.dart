@@ -2,6 +2,8 @@ import 'package:flipper_dashboard/features/admin/mobile/mobile_settings_hub.dart
 import 'package:flipper_dashboard/features/admin/mobile/settings_list.dart';
 import 'package:flipper_dashboard/features/admin/widgets/cash_reset_dialog.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
+import 'package:flipper_dashboard/features/settings_registry/settings_catalog.dart';
+import 'package:flipper_dashboard/features/settings_registry/settings_entry.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/db_model_export.dart' show Setting;
 import 'package:flipper_models/providers/access_provider.dart';
@@ -273,5 +275,34 @@ void main() {
     ]) {
       expect(find.widgetWithText(SettingsSwitchRow, title), findsOneWidget);
     }
+  });
+
+  group('a deprecated setting', () {
+    setUp(() {
+      debugSettingsCatalogOverride = [
+        for (final e in settingsCatalog)
+          e.id == 'sales.decimals' || e.id == 'account.users'
+              ? e.deprecated(
+                  SettingsDeprecation(
+                    since: DateTime(2026, 12, 1),
+                    removeAfter: DateTime(2027, 2, 1),
+                    reason: 'test',
+                  ),
+                )
+              : e,
+      ];
+    });
+    tearDown(() => debugSettingsCatalogOverride = null);
+
+    testWidgets('is hidden on a phone', (tester) async {
+      await pump(tester, admin: true);
+      expect(find.text(FlipperL10n.current.userManagement), findsNothing);
+      await tester.enterText(
+        find.byKey(const ValueKey('settings-search')),
+        'decimals',
+      );
+      await tester.pump();
+      expect(find.text(FlipperL10n.current.decimals), findsNothing);
+    });
   });
 }

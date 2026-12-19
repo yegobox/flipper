@@ -3825,6 +3825,9 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       'Gerageza irindi jambo, nka TVA, PIN, icapiro cyangwa WhatsApp.';
 
   @override
+  String get settingsBeingRemoved => 'Bigiye gukurwaho';
+
+  @override
   String get settingsKwProfile =>
       'nyir\'ubucuruzi, imeri, telefone, izina, ubucuruzi';
 

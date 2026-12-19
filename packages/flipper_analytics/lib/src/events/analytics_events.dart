@@ -8,6 +8,10 @@ abstract final class AnalyticsEvents {
   /// so adoption and retention per module come from one PostHog breakdown.
   static const featureUsed = 'feature_used';
 
+  /// A settings search, once typing pauses (`surface`: desktop|phone,
+  /// `query_length`, `result_count`; `query` only when nothing matched).
+  static const settingsSearch = 'settings_search';
+
   static const loginSuccess = 'login_success';
   static const loginFailed = 'login_failed';
   static const signupCompleted = 'signup_completed';

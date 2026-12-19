@@ -374,9 +374,18 @@ final List<SettingsEntry> settingsCatalog = [
   ),
 ];
 
+/// Replaces the catalog in tests (e.g. to mark an entry deprecated). Always
+/// null in the app.
+@visibleForTesting
+List<SettingsEntry>? debugSettingsCatalogOverride;
+
+/// The catalog the settings screens read.
+List<SettingsEntry> get activeSettingsCatalog =>
+    debugSettingsCatalogOverride ?? settingsCatalog;
+
 /// The catalog entry with [id], or null.
 SettingsEntry? settingsEntryById(String id) {
-  for (final entry in settingsCatalog) {
+  for (final entry in activeSettingsCatalog) {
     if (entry.id == id) return entry;
   }
   return null;

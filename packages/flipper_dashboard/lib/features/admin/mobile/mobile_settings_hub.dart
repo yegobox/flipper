@@ -18,6 +18,7 @@ import 'package:flipper_dashboard/features/personal_finance/personal_mode_switch
 import 'package:flipper_dashboard/features/settings_registry/settings_catalog.dart';
 import 'package:flipper_dashboard/features/settings_registry/settings_entry.dart';
 import 'package:flipper_dashboard/features/settings_registry/settings_search.dart';
+import 'package:flipper_dashboard/features/settings_registry/settings_telemetry.dart';
 import 'package:flipper_dashboard/modals/_isBranchEnableForPayment.dart';
 import 'package:flipper_dashboard/theme/mpos_tokens.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
@@ -65,6 +66,7 @@ class MobileSettingsHub extends ConsumerStatefulWidget {
 class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
   final _settings = locator<SettingsService>();
   final _searchController = TextEditingController();
+  final _searchReporter = SettingsSearchReporter(surface: 'phone');
   String _query = '';
 
   @override
@@ -78,6 +80,7 @@ class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
   @override
   void dispose() {
     _searchController.dispose();
+    _searchReporter.dispose();
     super.dispose();
   }
 
@@ -92,7 +95,7 @@ class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
                   )
                   .value ??
               false;
-    final entries = settingsCatalog
+    final entries = activeSettingsCatalog
         .where(
           (e) =>
               e.platforms.contains(SettingsPlatform.phone) &&
@@ -123,7 +126,20 @@ class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
               _SearchField(
                 controller: _searchController,
                 count: entries.length,
-                onChanged: (value) => setState(() => _query = value.trim()),
+                onChanged: (value) {
+                  setState(() => _query = value.trim());
+                  _searchReporter.onQuery(
+                    value,
+                    searchSettings(
+                      entries,
+                      value,
+                      context.flipperL10n,
+                      fallback: lookupFlipperAppLocalizations(
+                        const Locale('en'),
+                      ),
+                    ).length,
+                  );
+                },
               ),
               const SizedBox(height: 24),
               ...(_query.isEmpty
@@ -257,7 +273,10 @@ class _PhoneSettingRows {
           title: title,
           subtitle: subtitle,
           value: value,
-          onChanged: onChanged,
+          onChanged: (value) {
+            SettingsTelemetry.changed(entry, value);
+            onChanged(value);
+          },
         );
 
     SettingsRow link(VoidCallback onTap, {Key? key}) => SettingsRow(
@@ -265,7 +284,10 @@ class _PhoneSettingRows {
       icon: entry.icon,
       title: title,
       destructive: entry.destructive,
-      onTap: onTap,
+      onTap: () {
+        SettingsTelemetry.opened(entry);
+        onTap();
+      },
     );
 
     SettingsRow page(Widget child, {Key? key}) =>

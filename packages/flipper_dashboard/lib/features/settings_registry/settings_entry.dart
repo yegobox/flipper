@@ -129,6 +129,23 @@ class SettingsEntry {
 
   bool isVisible(WidgetRef ref) => visibleWhen?.call(ref) ?? true;
 
+  /// This entry, on its way out.
+  SettingsEntry deprecated(SettingsDeprecation deprecation) => SettingsEntry(
+    id: id,
+    category: category,
+    kind: kind,
+    icon: icon,
+    title: title,
+    subtitle: subtitle,
+    group: group,
+    keywords: keywords,
+    platforms: platforms,
+    adminOnly: adminOnly,
+    visibleWhen: visibleWhen,
+    destructive: destructive,
+    deprecation: deprecation,
+  );
+
   /// "Sales › Sales & pricing", for search results.
   String breadcrumb(FlipperAppLocalizations l10n) {
     final parts = [category.label(l10n), if (group != null) group!(l10n)];
