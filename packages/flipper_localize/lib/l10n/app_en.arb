@@ -3349,7 +3349,7 @@
     "settingsKwCashReset": "clear, reset, delete, Cash Book",
     "settingsKwBar": "bar, restaurant, tables, tabs, waiter",
     "settingsKwHotel": "hotel, rooms, front desk, booking, check-in",
-    "settingsKwPrintDelegation": "print from phone, another device, remote printing",
+    "settingsKwPrintDelegation": "printer, print from phone, another device, remote printing",
     "settingsKwOnlineShop": "online store, website, e-commerce, orders, link",
     "@settingsGroupMoney": {
         "description": "Group label in the phone Settings list"

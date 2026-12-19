@@ -6866,7 +6866,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @settingsKwPrintDelegation.
   ///
   /// In en, this message translates to:
-  /// **'print from phone, another device, remote printing'**
+  /// **'printer, print from phone, another device, remote printing'**
   String get settingsKwPrintDelegation;
 
   /// No description provided for @settingsKwOnlineShop.

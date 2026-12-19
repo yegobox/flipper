@@ -117,5 +117,31 @@ void main() {
     test('folds accents', () {
       expect(foldForSearch('Paramètres Réçu'), 'parametres recu');
     });
+
+    test('decomposed accents fold like precomposed ones', () {
+      expect(foldForSearch('espe\u0300ces'), 'especes');
+      expect(ids('espe\u0300ces', fr), contains('money.payment_methods'));
+    });
+
+    test('the printer word in the no-match hint finds a phone setting', () {
+      final phone = settingsCatalog.where(
+        (e) => e.platforms.contains(SettingsPlatform.phone),
+      );
+      const hint = {
+        'en': 'printer',
+        'fr': 'imprimante',
+        'rw': 'icapiro',
+        'sw': 'printa',
+      };
+      hint.forEach((code, word) {
+        final l10n = lookupFlipperAppLocalizations(Locale(code));
+        expect(l10n.settingsSearchNoMatch, contains(word), reason: code);
+        expect(
+          searchSettings(phone, word, l10n, fallback: en).map((e) => e.id),
+          contains('devices.print_delegation'),
+          reason: '$code "$word"',
+        );
+      });
+    });
   });
 }
