@@ -445,6 +445,7 @@ class _AdminControlState extends ConsumerState<AdminControl> {
 
   /// Opens [entry]'s category, scrolls to it and flashes it.
   void _reveal(SettingsEntry entry) {
+    _revealWhenVisible = null;
     _highlightTimer?.cancel();
     _searchController.clear();
     setState(() {
@@ -468,6 +469,8 @@ class _AdminControlState extends ConsumerState<AdminControl> {
   }
 
   void _selectCategory(SettingsCategory category) {
+    // A newer choice wins over a deep link still waiting for its gate.
+    _revealWhenVisible = null;
     _searchController.clear();
     setState(() {
       _query = '';
@@ -494,6 +497,7 @@ class _AdminControlState extends ConsumerState<AdminControl> {
       hintText: context.flipperL10n.adminSearchSettings(entries.length),
       expand: true,
       onChanged: (value) {
+        _revealWhenVisible = null;
         setState(() => _query = value.trim());
         _searchReporter.onQuery(
           value,
@@ -579,11 +583,14 @@ class _AdminControlState extends ConsumerState<AdminControl> {
                 top: 0,
                 right: 0,
                 child: Offstage(
-                  child: Column(
-                    children: [
-                      for (final e in parked)
-                        _kept(e, _checked(e, _entryWidget(context, e))!),
-                    ],
+                  // Parked panels keep their state but never take Tab focus.
+                  child: ExcludeFocus(
+                    child: Column(
+                      children: [
+                        for (final e in parked)
+                          _kept(e, _checked(e, _entryWidget(context, e))!),
+                      ],
+                    ),
                   ),
                 ),
               ),

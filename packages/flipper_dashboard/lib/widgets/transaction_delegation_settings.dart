@@ -10,7 +10,6 @@ import 'package:flipper_dashboard/widgets/admin_dashboard_svgs.dart';
 import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/providers/device_provider.dart';
-import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:supabase_models/brick/models/device.model.dart';
@@ -144,6 +143,9 @@ class _TransactionDelegationSettingsState
     final thisDeviceId = ProxyService.box.getThisDeviceId();
     if (branchId == null || thisDeviceId == null) return;
 
+    // Capture before the first await: the panel can close mid-save.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final trimmed = _friendlyNameController.text.trim();
     setState(() => _isSavingFriendlyName = true);
     try {
       final branchDevices = await ProxyService.legacyStrategy
@@ -155,7 +157,6 @@ class _TransactionDelegationSettingsState
         throw StateError('This device is not registered yet');
       }
 
-      final trimmed = _friendlyNameController.text.trim();
       final updated = Device(
         id: existing.id,
         linkingCode: existing.linkingCode,
@@ -170,13 +171,11 @@ class _TransactionDelegationSettingsState
         defaultApp: existing.defaultApp,
         deletedAt: existing.deletedAt,
       );
-      // Read before the await: the panel can be gone once the save lands.
-      final container = ProviderScope.containerOf(context, listen: false);
       await ProxyService.strategy.upsertDevice(updated);
       container.invalidate(devicesForBranchProvider(branchId: branchId));
-      _friendlyNameController.text = trimmed;
 
       if (mounted) {
+        _friendlyNameController.text = trimmed;
         showSuccessNotification(
           context,
           context.flipperL10n.printDelegationDeviceNameSaved,

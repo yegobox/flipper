@@ -391,6 +391,63 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
+  testWidgets('a newer choice cancels a deep link still waiting', (
+    tester,
+  ) async {
+    final router = _MockRouter();
+    when(() => router.navigateTo(any())).thenAnswer((_) async => null);
+    await openAdminControl(router: router, entryId: 'security.reset_admin_pin');
+    await pump(tester);
+    await tester.pump();
+    await tester.tap(category(SettingsCategory.sales));
+    await tester.pump();
+
+    (locator<SettingsService>() as _QuietSettings).loadPinOn();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(FlipperL10n.current.posDefault), findsOneWidget);
+    expect(find.text(FlipperL10n.current.resetAdministratorPin), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('parked panels never take keyboard focus', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    debugPrinterLister = () async => const [];
+    // Nodes Tab can reach that sit inside the print delegation panel.
+    int reachableInDelegation() => FocusManager
+        .instance
+        .rootScope
+        .traversalDescendants
+        .where(
+          (node) =>
+              node.context
+                  ?.findAncestorWidgetOfExactType<
+                    TransactionDelegationSettings
+                  >() !=
+              null,
+        )
+        .length;
+    try {
+      await pump(tester);
+      await tester.tap(category(SettingsCategory.devices));
+      await tester.pump();
+      expect(reachableInDelegation(), greaterThan(0));
+
+      await tester.tap(category(SettingsCategory.sales));
+      await tester.pump();
+      expect(
+        find.byType(TransactionDelegationSettings, skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(reachableInDelegation(), 0);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 2));
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      debugResetPrinterDirectory();
+    }
+  });
+
   testWidgets('a narrow window swaps the sidebar for chips', (tester) async {
     await pump(tester, width: 800);
     expect(find.byType(SettingsSidebar), findsNothing);
