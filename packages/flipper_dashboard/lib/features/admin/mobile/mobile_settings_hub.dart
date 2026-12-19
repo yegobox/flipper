@@ -111,7 +111,9 @@ class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
             context: context,
             ref: ref,
             branchId: widget.branchId,
-            refresh: () => setState(() {}),
+            refresh: () {
+              if (mounted) setState(() {});
+            },
           );
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
@@ -467,7 +469,9 @@ class _TogglePageState extends ConsumerState<_TogglePage> {
           context: context,
           ref: ref,
           branchId: widget.branchId,
-          refresh: () => setState(() {}),
+          refresh: () {
+            if (mounted) setState(() {});
+          },
         );
         return SettingsGroup(
           children: [for (final entry in widget.entries) ?rows.build(entry)],

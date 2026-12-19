@@ -3867,7 +3867,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get settingsKwHotel => 'hoteli, vyumba, mapokezi, uhifadhi';
 
   @override
-  String get settingsKwPrintDelegation => 'chapisha kutoka simu, kifaa kingine';
+  String get settingsKwPrintDelegation => 'printa, chapisha kutoka simu, kifaa kingine';
 
   @override
   String get settingsKwOnlineShop => 'duka la mtandaoni, tovuti, oda, kiungo';
