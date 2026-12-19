@@ -3803,6 +3803,76 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get settingsGroupMoney => 'Fedha';
 
   @override
+  String get settingsGroupServiceModes => 'Njia za huduma';
+
+  @override
+  String get settingsSearchNoMatch =>
+      'Jaribu neno lingine, kama VAT, PIN, printa au WhatsApp.';
+
+  @override
+  String get settingsKwProfile => 'mmiliki, barua pepe, simu, jina, biashara';
+
+  @override
+  String get settingsKwUsers =>
+      'wafanyakazi, timu, majukumu, ruhusa, keshia, PIN';
+
+  @override
+  String get settingsKwBranches => 'matawi, maduka, maeneo';
+
+  @override
+  String get settingsKwLanguage =>
+      'Kiingereza, Kifaransa, Kinyarwanda, Kiswahili, lugha';
+
+  @override
+  String get settingsKwTax => 'VAT, RRA, TIN, kodi, kichwa cha risiti';
+
+  @override
+  String get settingsKwSystemConfig =>
+      'EBM, VSDC, seva ya kodi, data connector, bhfId, MRC, URL';
+
+  @override
+  String get settingsKwPayments => 'MoMo, pesa ya simu, taslimu, kadi, benki';
+
+  @override
+  String get settingsKwEbm => 'EBM, RRA, VSDC, anzisha, kifaa, MRC';
+
+  @override
+  String get settingsKwWhatsApp => 'WhatsApp, Meta, ujumbe, risiti, wateja';
+
+  @override
+  String get settingsKwSmsBridge =>
+      'SMS za benki, SMS za MoMo, kitabu cha fedha, unganisha simu';
+
+  @override
+  String get settingsKwDailyReport =>
+      'barua pepe, ripoti ya kila siku, wapokeaji';
+
+  @override
+  String get settingsKwAdminPin => 'PIN, nenosiri, funga, linda';
+
+  @override
+  String get settingsKwReceiptLogo => 'nembo, risiti, picha';
+
+  @override
+  String get settingsKwTillHardware =>
+      'printa, printa ya risiti, ESC/POS, skrini ya mteja';
+
+  @override
+  String get settingsKwCashReset => 'futa, anza upya, kitabu cha fedha';
+
+  @override
+  String get settingsKwBar => 'baa, mgahawa, meza, mhudumu';
+
+  @override
+  String get settingsKwHotel => 'hoteli, vyumba, mapokezi, uhifadhi';
+
+  @override
+  String get settingsKwPrintDelegation => 'chapisha kutoka simu, kifaa kingine';
+
+  @override
+  String get settingsKwOnlineShop => 'duka la mtandaoni, tovuti, oda, kiungo';
+
+  @override
   String get settingsGroupNotifications => 'Arifa';
 
   @override

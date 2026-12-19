@@ -15,6 +15,9 @@ import 'package:flipper_dashboard/features/config/widgets/system_config_modal.da
 import 'package:flipper_dashboard/features/daily_report_recipients/daily_report_recipients_settings.dart';
 import 'package:flipper_dashboard/features/hotel_mode/widgets/hotel_mode_admin_section.dart';
 import 'package:flipper_dashboard/features/personal_finance/personal_mode_switch.dart';
+import 'package:flipper_dashboard/features/settings_registry/settings_catalog.dart';
+import 'package:flipper_dashboard/features/settings_registry/settings_entry.dart';
+import 'package:flipper_dashboard/features/settings_registry/settings_search.dart';
 import 'package:flipper_dashboard/modals/_isBranchEnableForPayment.dart';
 import 'package:flipper_dashboard/theme/mpos_tokens.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
@@ -31,12 +34,13 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:stacked_services/stacked_services.dart';
 
-/// Settings on a phone: one quiet grouped list.
+/// Settings on a phone: one quiet grouped list, built from [settingsCatalog].
 ///
-/// Admins (the same check as the desktop gear) get everything Admin Control
-/// offers that makes sense on a phone. Till hardware, the service-mode device
-/// picker and the data-sync / diagnostics tools stay desktop-only. Everyone
-/// else gets their own short list in the same design.
+/// Admins (the same check as the desktop gear) get every phone setting of the
+/// catalog. Till hardware, the service-mode device picker and the data-sync /
+/// diagnostics tools are desktop-only entries. Everyone else gets the entries
+/// marked `adminOnly: false`. A search field at the top finds any of them,
+/// including the toggles that sit on a group page.
 class MobileSettingsHub extends ConsumerStatefulWidget {
   const MobileSettingsHub({
     super.key,
@@ -60,27 +64,22 @@ class MobileSettingsHub extends ConsumerStatefulWidget {
 
 class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
   final _settings = locator<SettingsService>();
-  late ({bool pos, bool orders}) _defaults;
+  final _searchController = TextEditingController();
+  String _query = '';
 
   @override
   void initState() {
     super.initState();
-    _defaults = AdminActions.defaultApps();
     _settings.getAdminPinToggleState();
+    _settings.getPriceQuantityAdjustmentToggleState();
+    _settings.getCurrencyDecimalToggleState();
   }
 
-  void _setPosDefault(bool value) {
-    AdminActions.setPosDefault(value);
-    setState(() => _defaults = AdminActions.defaultApps());
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
-
-  void _setOrdersDefault(bool value) {
-    AdminActions.setOrdersDefault(value);
-    setState(() => _defaults = AdminActions.defaultApps());
-  }
-
-  void _open(String title, Widget child) =>
-      SettingsSubpage.push(context, title: title, child: child);
 
   @override
   Widget build(BuildContext context) {
@@ -93,257 +92,475 @@ class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
                   )
                   .value ??
               false;
+    final entries = settingsCatalog
+        .where(
+          (e) =>
+              e.platforms.contains(SettingsPlatform.phone) &&
+              !e.isDeprecated &&
+              (isAdmin || !e.adminOnly) &&
+              e.isVisible(ref),
+        )
+        .toList();
 
     return ColoredBox(
       color: MposTokens.bg,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-        children: [
-          _HeaderCard(branchName: widget.branchName),
-          const SizedBox(height: 24),
-          ..._groups(
-            context,
-            isAdmin,
-          ).expand((g) => [g, const SizedBox(height: 24)]),
-        ],
+      child: ListenableBuilder(
+        listenable: _settings,
+        builder: (context, _) {
+          final rows = _PhoneSettingRows(
+            context: context,
+            ref: ref,
+            branchId: widget.branchId,
+            refresh: () => setState(() {}),
+          );
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+            children: [
+              _HeaderCard(branchName: widget.branchName),
+              const SizedBox(height: 16),
+              _SearchField(
+                controller: _searchController,
+                count: entries.length,
+                onChanged: (value) => setState(() => _query = value.trim()),
+              ),
+              const SizedBox(height: 24),
+              ...(_query.isEmpty
+                      ? _browse(context, entries, rows)
+                      : _results(context, entries, rows))
+                  .expand((g) => [g, const SizedBox(height: 24)]),
+            ],
+          );
+        },
       ),
     );
   }
 
-  List<Widget> _groups(BuildContext context, bool isAdmin) {
+  /// One group per category. Toggles that share a sub-group (e.g. "Sales &
+  /// pricing") fold into one row that opens their own page.
+  List<Widget> _browse(
+    BuildContext context,
+    List<SettingsEntry> entries,
+    _PhoneSettingRows rows,
+  ) {
     final l10n = context.flipperL10n;
-    final language = SettingsRow(
-      icon: Icons.translate_rounded,
-      title: l10n.language,
-      onTap: () => _open(l10n.language, const LanguageSettingsCard()),
-    );
-    final users = SettingsRow(
-      icon: Icons.people_outline_rounded,
-      title: l10n.userManagement,
-      onTap: () => locator<RouterService>().navigateTo(TenantManagementRoute()),
-    );
+    final groups = <Widget>[];
+    for (final category in SettingsCategory.values) {
+      final inCategory = entries.where((e) => e.category == category);
+      final children = <Widget>[];
+      final folded = <String>{};
+      for (final entry in inCategory) {
+        if (entry.group != null && entry.kind == SettingsKind.toggle) {
+          final label = entry.group!(l10n);
+          if (!folded.add(label)) continue;
+          final members = inCategory
+              .where(
+                (e) =>
+                    e.kind == SettingsKind.toggle &&
+                    e.group?.call(l10n) == label,
+              )
+              .toList();
+          children.add(
+            SettingsRow(
+              key: ValueKey('settings-group-${entry.id}'),
+              icon: Icons.tune_rounded,
+              title: label,
+              onTap: () => SettingsSubpage.push(
+                context,
+                title: label,
+                child: _TogglePage(entries: members, branchId: widget.branchId),
+              ),
+            ),
+          );
+          continue;
+        }
+        final row = rows.build(entry);
+        if (row != null) children.add(row);
+      }
+      if (children.isEmpty) continue;
+      groups.add(
+        SettingsGroup(label: category.label(l10n), children: children),
+      );
+    }
+    return groups;
+  }
 
-    if (!isAdmin) {
+  /// Matches, best first, grouped under their category.
+  List<Widget> _results(
+    BuildContext context,
+    List<SettingsEntry> entries,
+    _PhoneSettingRows rows,
+  ) {
+    final l10n = context.flipperL10n;
+    final matches = searchSettings(
+      entries,
+      _query,
+      l10n,
+      fallback: lookupFlipperAppLocalizations(const Locale('en')),
+    );
+    final byCategory = <SettingsCategory, List<Widget>>{};
+    for (final entry in matches) {
+      final row = rows.build(entry);
+      if (row == null) continue;
+      byCategory.putIfAbsent(entry.category, () => []).add(row);
+    }
+    if (byCategory.isEmpty) {
       return [
-        SettingsGroup(label: l10n.account, children: [users, language]),
+        _NoMatch(
+          title: l10n.adminNoSettingMatches(_query),
+          hint: l10n.settingsSearchNoMatch,
+        ),
       ];
     }
-
     return [
-      SettingsGroup(
-        label: l10n.account,
-        children: [
-          SettingsRow(
-            icon: Icons.person_outline_rounded,
-            title: l10n.adminProfile,
-            onTap: () => _open(
-              l10n.adminProfile,
-              const AdminProfileCard(
-                quiet: true,
-                showDailyReportRecipients: false,
+      for (final MapEntry(key: category, value: children) in byCategory.entries)
+        SettingsGroup(label: category.label(l10n), children: children),
+    ];
+  }
+}
+
+/// The phone widget of each phone entry in [settingsCatalog].
+///
+/// [build] returns null when a setting has nothing to show right now (Reset
+/// PIN while the PIN is off). The registry test checks that every phone entry
+/// has a row here.
+class _PhoneSettingRows {
+  _PhoneSettingRows({
+    required this.context,
+    required this.ref,
+    required this.branchId,
+    required this.refresh,
+  });
+
+  final BuildContext context;
+  final WidgetRef ref;
+  final String? branchId;
+
+  /// Rebuilds after a toggle stored outside [SettingsService].
+  final VoidCallback refresh;
+
+  SettingsService get _settings => locator<SettingsService>();
+
+  void _open(String title, Widget child) =>
+      SettingsSubpage.push(context, title: title, child: child);
+
+  Widget? build(SettingsEntry entry) {
+    final l10n = context.flipperL10n;
+    final title = entry.title(l10n);
+    final subtitle = entry.subtitle?.call(l10n);
+
+    SettingsSwitchRow toggle(bool value, ValueChanged<bool> onChanged) =>
+        SettingsSwitchRow(
+          key: ValueKey('setting-${entry.id}'),
+          icon: entry.icon,
+          title: title,
+          subtitle: subtitle,
+          value: value,
+          onChanged: onChanged,
+        );
+
+    SettingsRow link(VoidCallback onTap, {Key? key}) => SettingsRow(
+      key: key ?? ValueKey('setting-${entry.id}'),
+      icon: entry.icon,
+      title: title,
+      destructive: entry.destructive,
+      onTap: onTap,
+    );
+
+    SettingsRow page(Widget child, {Key? key}) =>
+        link(() => _open(title, child), key: key);
+
+    switch (entry.id) {
+      case 'account.profile':
+        return page(
+          const AdminProfileCard(quiet: true, showDailyReportRecipients: false),
+        );
+      case 'account.users':
+        return link(
+          () => locator<RouterService>().navigateTo(TenantManagementRoute()),
+        );
+      case 'account.branches':
+        return link(
+          () => locator<RouterService>().navigateTo(AddBranchRoute()),
+        );
+      case 'account.language':
+        return page(const LanguageSettingsCard());
+      case 'account.switch_to_personal':
+        return link(
+          key: const ValueKey('settings-switch-to-personal'),
+          () async {
+            if (!await AdminActions.verifyAdminPinIfEnabled(context)) return;
+            if (!context.mounted) return;
+            await confirmAndSwitchAccountMode(
+              context,
+              ref,
+              AccountMode.personal,
+            );
+          },
+        );
+      case 'money.tax_settings':
+        if (branchId == null) return null;
+        return link(
+          () => showDialog<void>(
+            context: context,
+            builder: (_) => TaxSettingsModal(branchId: branchId!),
+          ),
+        );
+      case 'money.system_configuration':
+        // The tax server and data connector URLs, bhfId and MRC.
+        return link(
+          key: const ValueKey('settings-system-configuration'),
+          () => showSystemConfigModal(context),
+        );
+      case 'money.payment_methods':
+        return link(() => showPaymentSettingsModal(context));
+      case 'sales.pos_default':
+        return toggle(AdminActions.defaultApps().pos, (value) {
+          AdminActions.setPosDefault(value);
+          refresh();
+        });
+      case 'sales.orders_default':
+        return toggle(AdminActions.defaultApps().orders, (value) {
+          AdminActions.setOrdersDefault(value);
+          refresh();
+        });
+      case 'sales.decimals':
+        return toggle(
+          _settings.isCurrencyDecimal,
+          AdminActions.setCurrencyDecimal,
+        );
+      case 'sales.price_qty_adjustment':
+        return toggle(
+          _settings.enablePriceQuantityAdjustment,
+          AdminActions.setPriceQuantityAdjustment,
+        );
+      case 'sales.auto_add_search':
+        return toggle(AdminActions.autoAddSearch(), (value) async {
+          await AdminActions.setAutoAddSearch(value);
+          refresh();
+        });
+      case 'sales.ticket_review':
+        return toggle(
+          _settings.enableTicketReviewWorkflow,
+          AdminActions.setTicketReviewWorkflow,
+        );
+      case 'sales.exchange':
+        return toggle(
+          _settings.enableSaleExchange,
+          AdminActions.setSaleExchange,
+        );
+      case 'sales.own_branches_only':
+        return toggle(
+          _settings.showOnlyOwnBranches,
+          AdminActions.setShowOnlyOwnBranches,
+        );
+      case 'sales.online_shop':
+        return link(
+          key: const ValueKey('settings-online-shop'),
+          () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const OnlineShopPage()),
+          ),
+        );
+      case 'service.bar':
+        return page(const BarModeAdminSection());
+      case 'service.hotel':
+        return page(const HotelModeAdminSection());
+      case 'notifications.sms':
+        return page(const SmsNotificationsCard(compact: true));
+      case 'notifications.whatsapp_setup':
+        return link(
+          () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => WhatsAppSetupPage(
+                branchId: ref.read(onlineShopBranchIdProvider),
               ),
             ),
           ),
-          users,
-          SettingsRow(
-            icon: Icons.storefront_outlined,
-            title: l10n.branchManagement,
-            onTap: () => locator<RouterService>().navigateTo(AddBranchRoute()),
+        );
+      case 'notifications.sms_bridge':
+        return link(
+          () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const SmsBridgePage()),
           ),
-          language,
-          SettingsRow(
-            key: const ValueKey('settings-switch-to-personal'),
-            icon: Icons.account_balance_wallet_outlined,
-            title: l10n.personalMoneySwitchToPersonal,
-            onTap: () async {
-              if (!await AdminActions.verifyAdminPinIfEnabled(context)) return;
-              if (!context.mounted) return;
-              await confirmAndSwitchAccountMode(
-                context,
-                ref,
-                AccountMode.personal,
-              );
-            },
+        );
+      case 'notifications.daily_report_recipients':
+        return page(const DailyReportRecipientsSettings());
+      case 'devices.print_delegation':
+        return page(const TransactionDelegationSettings());
+      case 'security.admin_pin':
+        return toggle(
+          _settings.isAdminPinEnabled,
+          (value) => AdminActions.setAdminPinEnabled(context, value),
+        );
+      case 'security.reset_admin_pin':
+        if (!_settings.isAdminPinEnabled) return null;
+        return link(() => AdminActions.resetAdminPin(context));
+      case 'receipts.logo':
+        return page(const ReceiptLogoCard(compact: true));
+      case 'danger.cash_reset':
+        return link(
+          key: const ValueKey('settings-clear-cash-book'),
+          () => showCashResetSheet(
+            context,
+            verifyAdmin: AdminActions.verifyAdminPinIfEnabled,
           ),
-        ],
-      ),
-      SettingsGroup(
-        label: l10n.settingsGroupMoney,
-        children: [
-          if (widget.branchId != null)
-            SettingsRow(
-              icon: Icons.percent_rounded,
-              title: l10n.taxSettings,
-              onTap: () => showDialog<void>(
-                context: context,
-                builder: (_) => TaxSettingsModal(branchId: widget.branchId!),
-              ),
-            ),
-          // The tax server and data connector URLs, bhfId and MRC: desktop
-          // reaches this from the More menu, phones only from here.
-          SettingsRow(
-            key: const ValueKey('settings-system-configuration'),
-            icon: Icons.settings_outlined,
-            title: l10n.configSystemConfiguration,
-            onTap: () => showSystemConfigModal(context),
-          ),
-          SettingsRow(
-            icon: Icons.credit_card_outlined,
-            title: l10n.paymentMethods,
-            onTap: () => showPaymentSettingsModal(context),
-          ),
-        ],
-      ),
-      SettingsGroup(
-        label: l10n.sales,
-        children: [
-          SettingsSwitchRow(
-            icon: Icons.point_of_sale_outlined,
-            title: l10n.posDefault,
-            subtitle: l10n.setPosAsDefaultApp,
-            value: _defaults.pos,
-            onChanged: _setPosDefault,
-          ),
-          SettingsSwitchRow(
-            icon: Icons.receipt_long_outlined,
-            title: l10n.ordersDefault,
-            subtitle: l10n.setOrdersAsDefaultApp,
-            value: _defaults.orders,
-            onChanged: _setOrdersDefault,
-          ),
-          SettingsRow(
-            icon: Icons.tune_rounded,
-            title: l10n.adminGroupSalesPricing,
-            onTap: () =>
-                _open(l10n.adminGroupSalesPricing, const _SalesSettingsPage()),
-          ),
-          SettingsRow(
-            icon: Icons.local_bar_outlined,
-            title: l10n.barTableServiceTitle,
-            onTap: () =>
-                _open(l10n.barTableServiceTitle, const BarModeAdminSection()),
-          ),
-          SettingsRow(
-            icon: Icons.hotel_outlined,
-            title: l10n.hotelModeTitle,
-            onTap: () =>
-                _open(l10n.hotelModeTitle, const HotelModeAdminSection()),
-          ),
-          if (ref.watch(onlineShopAvailableProvider))
-            SettingsRow(
-              key: const ValueKey('settings-online-shop'),
-              icon: Icons.storefront_outlined,
-              title: l10n.onlineShopTitle,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const OnlineShopPage()),
-              ),
-            ),
-        ],
-      ),
-      SettingsGroup(
-        label: l10n.settingsGroupNotifications,
-        children: [
-          SettingsRow(
-            icon: Icons.sms_outlined,
-            title: l10n.smsNotifications,
-            onTap: () => _open(
-              l10n.smsNotifications,
-              const SmsNotificationsCard(compact: true),
-            ),
-          ),
-          if (ref.watch(whatsAppSetupAvailableProvider))
-            SettingsRow(
-              icon: Icons.chat_outlined,
-              title: l10n.waSetupTitle,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => WhatsAppSetupPage(
-                    branchId: ref.read(onlineShopBranchIdProvider),
-                  ),
+        );
+    }
+    return null;
+  }
+
+  /// Ids [build] knows, for the registry test.
+  static const Set<String> ids = {
+    'account.profile',
+    'account.users',
+    'account.branches',
+    'account.language',
+    'account.switch_to_personal',
+    'money.tax_settings',
+    'money.system_configuration',
+    'money.payment_methods',
+    'sales.pos_default',
+    'sales.orders_default',
+    'sales.decimals',
+    'sales.price_qty_adjustment',
+    'sales.auto_add_search',
+    'sales.ticket_review',
+    'sales.exchange',
+    'sales.own_branches_only',
+    'sales.online_shop',
+    'service.bar',
+    'service.hotel',
+    'notifications.sms',
+    'notifications.whatsapp_setup',
+    'notifications.sms_bridge',
+    'notifications.daily_report_recipients',
+    'devices.print_delegation',
+    'security.admin_pin',
+    'security.reset_admin_pin',
+    'receipts.logo',
+    'danger.cash_reset',
+  };
+}
+
+/// Ids the phone hub has a row for. The registry test compares them with the
+/// catalog's phone entries.
+@visibleForTesting
+Set<String> get mobileSettingsHubIds => _PhoneSettingRows.ids;
+
+/// The toggles of one sub-group ("Sales & pricing", "Workflow") on a page.
+class _TogglePage extends ConsumerStatefulWidget {
+  const _TogglePage({required this.entries, this.branchId});
+
+  final List<SettingsEntry> entries;
+  final String? branchId;
+
+  @override
+  ConsumerState<_TogglePage> createState() => _TogglePageState();
+}
+
+class _TogglePageState extends ConsumerState<_TogglePage> {
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: locator<SettingsService>(),
+      builder: (context, _) {
+        final rows = _PhoneSettingRows(
+          context: context,
+          ref: ref,
+          branchId: widget.branchId,
+          refresh: () => setState(() {}),
+        );
+        return SettingsGroup(
+          children: [for (final entry in widget.entries) ?rows.build(entry)],
+        );
+      },
+    );
+  }
+}
+
+class _SearchField extends StatelessWidget {
+  const _SearchField({
+    required this.controller,
+    required this.count,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final int count;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      key: const ValueKey('settings-search'),
+      controller: controller,
+      onChanged: onChanged,
+      textInputAction: TextInputAction.search,
+      style: const TextStyle(fontSize: 15, color: PosTokens.ink1),
+      decoration: InputDecoration(
+        isDense: true,
+        filled: true,
+        fillColor: PosTokens.surface,
+        hintText: context.flipperL10n.adminSearchSettings(count),
+        hintStyle: const TextStyle(fontSize: 15, color: PosTokens.ink3),
+        prefixIcon: const Icon(Icons.search, size: 20, color: PosTokens.ink3),
+        suffixIcon: ValueListenableBuilder<TextEditingValue>(
+          valueListenable: controller,
+          builder: (context, value, _) => value.text.isEmpty
+              ? const SizedBox.shrink()
+              : IconButton(
+                  tooltip: context.flipperL10n.close,
+                  icon: const Icon(Icons.close, size: 18),
+                  color: PosTokens.ink3,
+                  onPressed: () {
+                    controller.clear();
+                    onChanged('');
+                  },
                 ),
-              ),
-            ),
-          SettingsRow(
-            icon: Icons.phonelink_ring_outlined,
-            title: l10n.smsBridgeTitle,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const SmsBridgePage()),
-            ),
-          ),
-          SettingsRow(
-            icon: Icons.mail_outline_rounded,
-            title: l10n.dailyReportRecipientsTitle,
-            onTap: () => _open(
-              l10n.dailyReportRecipientsTitle,
-              const DailyReportRecipientsSettings(),
-            ),
-          ),
-        ],
-      ),
-      SettingsGroup(
-        label: l10n.settingsGroupDevices,
-        children: [
-          SettingsRow(
-            icon: Icons.print_outlined,
-            title: l10n.printDelegationTitle,
-            onTap: () => _open(
-              l10n.printDelegationTitle,
-              const TransactionDelegationSettings(),
-            ),
-          ),
-        ],
-      ),
-      ListenableBuilder(
-        listenable: _settings,
-        builder: (context, _) => SettingsGroup(
-          label: l10n.security,
-          children: [
-            SettingsSwitchRow(
-              icon: Icons.lock_outline_rounded,
-              title: l10n.administratorPin,
-              subtitle: l10n.adminPinSubtitle,
-              value: _settings.isAdminPinEnabled,
-              onChanged: (value) =>
-                  AdminActions.setAdminPinEnabled(context, value),
-            ),
-            if (_settings.isAdminPinEnabled)
-              SettingsRow(
-                icon: Icons.password_rounded,
-                title: l10n.resetAdministratorPin,
-                onTap: () => AdminActions.resetAdminPin(context),
-              ),
-          ],
+        ),
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(MposTokens.radiusMd),
+          borderSide: const BorderSide(color: PosTokens.line),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(MposTokens.radiusMd),
+          borderSide: const BorderSide(color: PosTokens.line),
         ),
       ),
-      SettingsGroup(
-        label: l10n.settingsGroupReceipts,
+    );
+  }
+}
+
+class _NoMatch extends StatelessWidget {
+  const _NoMatch({required this.title, required this.hint});
+
+  final String title;
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 8),
+      child: Column(
         children: [
-          SettingsRow(
-            icon: Icons.image_outlined,
-            title: l10n.adminReceiptLogo,
-            onTap: () => _open(
-              l10n.adminReceiptLogo,
-              const ReceiptLogoCard(compact: true),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: PosTokens.ink1,
             ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            hint,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 13.5, color: PosTokens.ink3),
           ),
         ],
       ),
-      SettingsGroup(
-        label: l10n.cashResetSectionTitle,
-        children: [
-          SettingsRow(
-            key: const ValueKey('settings-clear-cash-book'),
-            icon: Icons.delete_outline_rounded,
-            title: l10n.cashResetTitle,
-            destructive: true,
-            onTap: () => showCashResetSheet(
-              context,
-              verifyAdmin: AdminActions.verifyAdminPinIfEnabled,
-            ),
-          ),
-        ],
-      ),
-    ];
+    );
   }
 }
 
@@ -385,97 +602,6 @@ class _HeaderCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// The phone-relevant toggles of the desktop "System settings" panel:
-/// pricing and the ticket workflow. Data sync and diagnostics stay on desktop.
-class _SalesSettingsPage extends StatefulWidget {
-  const _SalesSettingsPage();
-
-  @override
-  State<_SalesSettingsPage> createState() => _SalesSettingsPageState();
-}
-
-class _SalesSettingsPageState extends State<_SalesSettingsPage> {
-  final _settings = locator<SettingsService>();
-  late bool _autoAddSearch;
-
-  @override
-  void initState() {
-    super.initState();
-    _autoAddSearch = AdminActions.autoAddSearch();
-    _settings.getPriceQuantityAdjustmentToggleState();
-    _settings.getCurrencyDecimalToggleState();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.flipperL10n;
-    return ListenableBuilder(
-      listenable: _settings,
-      builder: (context, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SettingsGroup(
-            label: l10n.adminGroupSalesPricing,
-            children: [
-              SettingsSwitchRow(
-                icon: Icons.exposure_outlined,
-                title: l10n.decimals,
-                subtitle: l10n.enableFractionalPricing,
-                value: _settings.isCurrencyDecimal,
-                onChanged: AdminActions.setCurrencyDecimal,
-              ),
-              SettingsSwitchRow(
-                icon: Icons.swap_vert_rounded,
-                title: l10n.priceQtyAdjustment,
-                subtitle: l10n.autoAdjustQtyOnPriceChange,
-                value: _settings.enablePriceQuantityAdjustment,
-                onChanged: AdminActions.setPriceQuantityAdjustment,
-              ),
-              SettingsSwitchRow(
-                icon: Icons.manage_search_rounded,
-                title: l10n.autoAddSearch,
-                subtitle: l10n.autoAddItemsWhenOneMatch,
-                value: _autoAddSearch,
-                onChanged: (value) async {
-                  await AdminActions.setAutoAddSearch(value);
-                  if (mounted) setState(() => _autoAddSearch = value);
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          SettingsGroup(
-            label: l10n.adminGroupWorkflow,
-            children: [
-              SettingsSwitchRow(
-                icon: Icons.fact_check_outlined,
-                title: l10n.ticketReviewAndHandover,
-                subtitle: l10n.adminTicketReviewSubtitle,
-                value: _settings.enableTicketReviewWorkflow,
-                onChanged: AdminActions.setTicketReviewWorkflow,
-              ),
-              SettingsSwitchRow(
-                icon: Icons.swap_horiz_rounded,
-                title: l10n.adminSaleExchangeTitle,
-                subtitle: l10n.adminSaleExchangeSubtitle,
-                value: _settings.enableSaleExchange,
-                onChanged: AdminActions.setSaleExchange,
-              ),
-              SettingsSwitchRow(
-                icon: Icons.account_tree_outlined,
-                title: l10n.adminOwnBranchesOnlyTitle,
-                subtitle: l10n.adminOwnBranchesOnlySubtitle,
-                value: _settings.showOnlyOwnBranches,
-                onChanged: AdminActions.setShowOnlyOwnBranches,
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

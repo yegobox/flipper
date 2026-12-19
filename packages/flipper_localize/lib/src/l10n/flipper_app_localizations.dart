@@ -6749,6 +6749,132 @@ abstract class FlipperAppLocalizations {
   /// **'Money'**
   String get settingsGroupMoney;
 
+  /// No description provided for @settingsGroupServiceModes.
+  ///
+  /// In en, this message translates to:
+  /// **'Service modes'**
+  String get settingsGroupServiceModes;
+
+  /// No description provided for @settingsSearchNoMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Try another word, such as VAT, PIN, printer or WhatsApp.'**
+  String get settingsSearchNoMatch;
+
+  /// No description provided for @settingsKwProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'owner, email, phone, name, business'**
+  String get settingsKwProfile;
+
+  /// No description provided for @settingsKwUsers.
+  ///
+  /// In en, this message translates to:
+  /// **'staff, employees, team, roles, permissions, cashier, PIN'**
+  String get settingsKwUsers;
+
+  /// No description provided for @settingsKwBranches.
+  ///
+  /// In en, this message translates to:
+  /// **'shops, stores, locations, outlets'**
+  String get settingsKwBranches;
+
+  /// No description provided for @settingsKwLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'English, French, Kinyarwanda, Swahili, translation'**
+  String get settingsKwLanguage;
+
+  /// No description provided for @settingsKwTax.
+  ///
+  /// In en, this message translates to:
+  /// **'VAT, RRA, TIN, tax rates, receipt header, receipt phone, receipt email'**
+  String get settingsKwTax;
+
+  /// No description provided for @settingsKwSystemConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'EBM, VSDC, tax server, data connector, bhfId, MRC, URL'**
+  String get settingsKwSystemConfig;
+
+  /// No description provided for @settingsKwPayments.
+  ///
+  /// In en, this message translates to:
+  /// **'MoMo, mobile money, cash, card, bank'**
+  String get settingsKwPayments;
+
+  /// No description provided for @settingsKwEbm.
+  ///
+  /// In en, this message translates to:
+  /// **'EBM, RRA, VSDC, initialise, device, MRC'**
+  String get settingsKwEbm;
+
+  /// No description provided for @settingsKwWhatsApp.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp, Meta, messages, receipts, customers'**
+  String get settingsKwWhatsApp;
+
+  /// No description provided for @settingsKwSmsBridge.
+  ///
+  /// In en, this message translates to:
+  /// **'bank SMS, MoMo SMS, Cash Book, pair phone'**
+  String get settingsKwSmsBridge;
+
+  /// No description provided for @settingsKwDailyReport.
+  ///
+  /// In en, this message translates to:
+  /// **'email, daily report, recipients'**
+  String get settingsKwDailyReport;
+
+  /// No description provided for @settingsKwAdminPin.
+  ///
+  /// In en, this message translates to:
+  /// **'PIN, password, lock, protect'**
+  String get settingsKwAdminPin;
+
+  /// No description provided for @settingsKwReceiptLogo.
+  ///
+  /// In en, this message translates to:
+  /// **'logo, branding, receipt, image'**
+  String get settingsKwReceiptLogo;
+
+  /// No description provided for @settingsKwTillHardware.
+  ///
+  /// In en, this message translates to:
+  /// **'printer, receipt printer, ESC/POS, customer display'**
+  String get settingsKwTillHardware;
+
+  /// No description provided for @settingsKwCashReset.
+  ///
+  /// In en, this message translates to:
+  /// **'clear, reset, delete, Cash Book'**
+  String get settingsKwCashReset;
+
+  /// No description provided for @settingsKwBar.
+  ///
+  /// In en, this message translates to:
+  /// **'bar, restaurant, tables, tabs, waiter'**
+  String get settingsKwBar;
+
+  /// No description provided for @settingsKwHotel.
+  ///
+  /// In en, this message translates to:
+  /// **'hotel, rooms, front desk, booking, check-in'**
+  String get settingsKwHotel;
+
+  /// No description provided for @settingsKwPrintDelegation.
+  ///
+  /// In en, this message translates to:
+  /// **'print from phone, another device, remote printing'**
+  String get settingsKwPrintDelegation;
+
+  /// No description provided for @settingsKwOnlineShop.
+  ///
+  /// In en, this message translates to:
+  /// **'online store, website, e-commerce, orders, link'**
+  String get settingsKwOnlineShop;
+
   /// Group label in the phone Settings list
   ///
   /// In en, this message translates to:
