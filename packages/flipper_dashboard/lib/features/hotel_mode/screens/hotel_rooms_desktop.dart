@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flipper_dashboard/widgets/host_chrome.dart';
 import 'package:flipper_dashboard/features/hotel_mode/providers/hotel_mode_providers.dart';
 import 'package:flipper_dashboard/features/hotel_mode/theme/hotel_tokens.dart';
 import 'package:flipper_dashboard/features/hotel_mode/widgets/hotel_room_interactions.dart';
@@ -72,6 +73,7 @@ class _DesktopHeader extends ConsumerWidget {
 
           return Row(
             children: [
+              const HostExitButton(),
               const HotelDeskBrand(),
               const SizedBox(width: 8),
               Flexible(

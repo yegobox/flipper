@@ -3,57 +3,47 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('a page holds the host bar hidden only while it is open', (
-    tester,
-  ) async {
-    final claims = HostChromeClaims();
-    addTearDown(claims.dispose);
-    final navigator = GlobalKey<NavigatorState>();
+  testWidgets('inside a host, the button leaves for the host', (tester) async {
+    var exits = 0;
     await tester.pumpWidget(
-      HostChrome(
-        claims: claims,
-        child: MaterialApp(navigatorKey: navigator, home: const Text('POS')),
-      ),
-    );
-    expect(claims.value, 0);
-
-    navigator.currentState!.push(
-      MaterialPageRoute<void>(
-        builder: (_) => const HostChromeClaim(child: Text('WhatsApp')),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(claims.value, 1);
-
-    navigator.currentState!.pop();
-    await tester.pumpAndSettle();
-    expect(claims.value, 0);
-  });
-
-  testWidgets('without a host a claim changes nothing', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: HostChromeClaim(child: Text('page'))),
-    );
-    expect(find.text('page'), findsOneWidget);
-  });
-
-  testWidgets('a claim released after the host is gone is ignored', (
-    tester,
-  ) async {
-    final claims = HostChromeClaims();
-    await tester.pumpWidget(
-      HostChrome(
-        claims: claims,
-        child: const Directionality(
-          textDirection: TextDirection.ltr,
-          child: HostChromeClaim(child: Text('page')),
+      MaterialApp(
+        home: HostChrome(
+          exitLabel: 'Books',
+          onExit: () => exits++,
+          child: const Scaffold(body: Row(children: [HostExitButton()])),
         ),
       ),
     );
-    await tester.pump();
-    expect(claims.value, 1);
-    claims.dispose();
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump();
+
+    expect(find.text('Books'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('pos-web-back-to-books')));
+    expect(exits, 1);
+  });
+
+  testWidgets('a nested app under the host still sees it', (tester) async {
+    // The web POS runs its own MaterialApp.router below the host.
+    var exits = 0;
+    await tester.pumpWidget(
+      HostChrome(
+        exitLabel: 'Books',
+        onExit: () => exits++,
+        child: const MaterialApp(
+          home: Scaffold(body: Row(children: [HostExitButton()])),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const Key('pos-web-back-to-books')));
+    expect(exits, 1);
+  });
+
+  testWidgets('native apps have no host and show nothing', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: Row(children: [HostExitButton()])),
+      ),
+    );
+
+    expect(find.byKey(const Key('pos-web-back-to-books')), findsNothing);
   });
 }

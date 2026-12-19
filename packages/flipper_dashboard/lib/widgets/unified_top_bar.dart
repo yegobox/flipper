@@ -1,4 +1,5 @@
 import 'package:flipper_dashboard/app_choice_dialog.dart';
+import 'package:flipper_dashboard/widgets/host_chrome.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_routing/app.dialogs.dart';
 import 'package:flipper_routing/app.locator.dart';
@@ -74,6 +75,7 @@ class UnifiedTopBar extends ConsumerWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          const HostExitButton(),
           if (isInventoryShell)
             const Expanded(child: PosDesktopTopLeading())
           else

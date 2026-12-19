@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flipper_dashboard/widgets/host_chrome.dart';
 import 'package:flipper_dashboard/features/bar_mode/providers/bar_mode_providers.dart';
 import 'package:flipper_dashboard/features/bar_mode/theme/bar_tokens.dart';
 import 'package:flipper_dashboard/features/bar_mode/bar_pos_actions.dart';
@@ -73,6 +74,7 @@ class BarFloorDesktopScreen extends ConsumerWidget {
       ),
       child: Row(
         children: [
+          const HostExitButton(),
           const BarFlipperBrand(),
           const SizedBox(width: 8),
           Column(

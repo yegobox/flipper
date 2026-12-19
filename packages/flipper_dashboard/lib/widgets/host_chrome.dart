@@ -1,90 +1,77 @@
-import 'package:flutter/scheduler.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
+import 'package:flutter/material.dart';
 
-/// The host's count of open claims. Safe to change after it is disposed: a
-/// page closing with the host can release its claim a frame late.
-class HostChromeClaims extends ValueNotifier<int> {
-  HostChromeClaims() : super(0);
-
-  bool _disposed = false;
-
-  void _add(int by) {
-    if (_disposed) return;
-    final next = value + by;
-    value = next < 0 ? 0 : next;
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    super.dispose();
-  }
-}
-
-/// The bar of an app that hosts the POS (Books on the web draws
-/// "← Books | POS" above it).
+/// The app that hosts the POS, when there is one: Books on the web opens the
+/// POS inside its own page.
 ///
-/// A full page pushed over the POS (Settings → WhatsApp Business, SMS Bridge,
-/// Online shop) brings its own back button. With the host's bar still showing,
-/// there would be two back controls, one inside the other. While such a page
-/// holds a [HostChromeClaim], the host hides its bar, so the page's own header
-/// is the only navigation. Native apps have no host and nothing changes.
+/// The host draws no bar of its own above the POS. The POS's own headers
+/// carry a [HostExitButton] instead, so the page keeps one top bar and pages
+/// pushed over the POS (Settings → WhatsApp Business, SMS Bridge) keep their
+/// own single back button. Native apps have no host and nothing changes.
 class HostChrome extends InheritedWidget {
-  const HostChrome({super.key, required this.claims, required super.child});
+  const HostChrome({
+    super.key,
+    required this.exitLabel,
+    required this.onExit,
+    required super.child,
+  });
 
-  /// How many pages currently want the host's bar out of the way.
-  final HostChromeClaims claims;
+  /// Where the exit goes, e.g. "Books".
+  final String exitLabel;
 
-  static HostChromeClaims? maybeOf(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<HostChrome>()?.claims;
+  /// Leaves the POS for the host.
+  final VoidCallback onExit;
+
+  static HostChrome? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HostChrome>();
 
   @override
-  bool updateShouldNotify(HostChrome oldWidget) => claims != oldWidget.claims;
+  bool updateShouldNotify(HostChrome oldWidget) =>
+      exitLabel != oldWidget.exitLabel || onExit != oldWidget.onExit;
 }
 
-/// Asks the [HostChrome] above it, if any, to hide its bar for as long as
-/// this widget is mounted.
-class HostChromeClaim extends StatefulWidget {
-  const HostChromeClaim({super.key, required this.child});
+/// "← Books" at the start of a POS header, shown only inside a [HostChrome].
+class HostExitButton extends StatelessWidget {
+  const HostExitButton({super.key, this.trailingGap = 12});
 
-  final Widget child;
-
-  @override
-  State<HostChromeClaim> createState() => _HostChromeClaimState();
-}
-
-class _HostChromeClaimState extends State<HostChromeClaim> {
-  HostChromeClaims? _claims;
+  /// Space after the button, so callers can drop it in a row unchanged.
+  final double trailingGap;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final claims = HostChrome.maybeOf(context);
-    if (identical(claims, _claims)) return;
-    _release();
-    _claims = claims;
-    if (claims != null) _change(claims, 1);
+  Widget build(BuildContext context) {
+    final host = HostChrome.maybeOf(context);
+    if (host == null) return const SizedBox.shrink();
+    return Padding(
+      padding: EdgeInsets.only(right: trailingGap),
+      child: Material(
+        color: PosTokens.surface,
+        shape: const StadiumBorder(side: BorderSide(color: PosTokens.line)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: const Key('pos-web-back-to-books'),
+          onTap: host.onExit,
+          hoverColor: PosTokens.surface2,
+          focusColor: PosTokens.blueTint,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.arrow_back, size: 18, color: PosTokens.ink2),
+                const SizedBox(width: 6),
+                Text(
+                  host.exitLabel,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: PosTokens.ink1,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
-
-  @override
-  void dispose() {
-    _release();
-    super.dispose();
-  }
-
-  void _release() {
-    final claims = _claims;
-    if (claims != null) _change(claims, -1);
-    _claims = null;
-  }
-
-  /// Applied after the frame: the host is an ancestor that may be building
-  /// right now, and a notifier change mid-build would rebuild it mid-frame.
-  static void _change(HostChromeClaims claims, int by) {
-    SchedulerBinding.instance.addPostFrameCallback((_) => claims._add(by));
-    SchedulerBinding.instance.ensureVisualUpdate();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }
