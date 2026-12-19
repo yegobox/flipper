@@ -1,4 +1,5 @@
 import 'package:flipper_dashboard/features/hotel_mode/providers/hotel_mode_providers.dart';
+import 'package:flipper_dashboard/widgets/host_chrome.dart';
 import 'package:flipper_dashboard/features/hotel_mode/screens/hotel_rooms_desktop.dart';
 import 'package:flipper_dashboard/features/hotel_mode/widgets/hotel_shared_widgets.dart';
 import 'package:flipper_models/models/hotel_room.dart';
@@ -42,8 +43,9 @@ Widget _app({
   required HotelModeState state,
   List<HotelRoom> rooms = const [],
   List<HotelStay> stays = const [],
+  bool hosted = false,
 }) {
-  return ProviderScope(
+  final app = ProviderScope(
     overrides: [
       hotelStaffProvider.overrideWith((ref) async => <Tenant>[]),
       hotelRoomsProvider.overrideWith((ref) => Stream.value(rooms)),
@@ -66,6 +68,10 @@ Widget _app({
       ),
     ),
   );
+  // Books on the web hosts the POS and its header gains "← Books".
+  return hosted
+      ? HostChrome(exitLabel: 'Books', onExit: () {}, child: app)
+      : app;
 }
 
 void main() {
@@ -89,8 +95,11 @@ void main() {
       820,
     ];
 
-    for (final width in widths) {
-      testWidgets('at ${width.toInt()}px', (tester) async {
+    for (final (width, hosted) in [
+      for (final w in widths) ...[(w, false), (w, true)],
+    ]) {
+      final where = hosted ? ' inside Books on the web' : '';
+      testWidgets('at ${width.toInt()}px$where', (tester) async {
         tester.view.physicalSize = Size(width, 900);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
@@ -103,6 +112,7 @@ void main() {
               activeClerk: _clerk,
             ),
             rooms: [for (var i = 1; i <= 6; i++) _room(i)],
+            hosted: hosted,
           ),
         );
         await tester.pump();
@@ -110,7 +120,7 @@ void main() {
         expect(
           tester.takeException(),
           isNull,
-          reason: 'header overflowed at ${width}px',
+          reason: 'header overflowed at ${width}px$where',
         );
       });
     }

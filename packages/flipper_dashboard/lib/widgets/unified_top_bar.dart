@@ -1,4 +1,5 @@
 import 'package:flipper_dashboard/app_choice_dialog.dart';
+import 'package:flipper_dashboard/widgets/host_chrome.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_routing/app.dialogs.dart';
 import 'package:flipper_routing/app.locator.dart';
@@ -74,10 +75,29 @@ class UnifiedTopBar extends ConsumerWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          if (isInventoryShell)
-            const Expanded(child: PosDesktopTopLeading())
-          else
-            const Spacer(),
+          // "← Books" inside Books on the web, then the POS title. They get
+          // what the controls leave, the title shrinking first and then the
+          // exit's label, so the row fits at 600 px in every language.
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, slot) => Row(
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: slot.maxWidth),
+                    child: const HostExitButton(),
+                  ),
+                  if (isInventoryShell)
+                    const Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: PosDesktopTopLeading(),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
           const IconRow(),
           _posNoticeBell(context, ref),
           const ConnectedPeersWidget(handoffTopBarStyle: true),

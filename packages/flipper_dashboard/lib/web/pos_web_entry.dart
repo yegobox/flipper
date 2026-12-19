@@ -143,10 +143,6 @@ class _PosWebEntryState extends ConsumerState<PosWebEntry> {
   late Future<bool> _ready;
   VoidCallback? _uninstallSignOutExit;
 
-  /// Pages over the POS that bring their own back button; while any is open
-  /// the "← Books | POS" bar steps aside (see [HostChrome]).
-  final _chromeClaims = HostChromeClaims();
-
   @override
   void initState() {
     super.initState();
@@ -169,7 +165,6 @@ class _PosWebEntryState extends ConsumerState<PosWebEntry> {
   @override
   void dispose() {
     _uninstallSignOutExit?.call();
-    _chromeClaims.dispose();
     super.dispose();
   }
 
@@ -177,48 +172,38 @@ class _PosWebEntryState extends ConsumerState<PosWebEntry> {
 
   @override
   Widget build(BuildContext context) {
+    // No bar of our own: the POS header carries "← Books" (see [HostChrome]).
     return HostChrome(
-      claims: _chromeClaims,
+      exitLabel: context.flipperL10n.dashboardAppBooks,
+      onExit: widget.onExit,
       child: Material(
         color: PosTokens.posBg,
-        child: Column(
-          children: [
-            ValueListenableBuilder<int>(
-              valueListenable: _chromeClaims,
-              builder: (context, claims, bar) =>
-                  claims > 0 ? const SizedBox.shrink() : bar!,
-              child: _PosWebTopBar(onExit: widget.onExit),
-            ),
-            Expanded(
-              child: FutureBuilder<bool>(
-                future: _ready,
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    debugPrint('[POS web] bootstrap failed: ${snapshot.error}');
-                    return _PosWebMessage(
-                      message:
-                          context.flipperL10n.checkoutRecoveryLoadFailedBody,
-                      onRetry: _retry,
-                    );
-                  }
-                  if (snapshot.connectionState != ConnectionState.done) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (snapshot.data != true) {
-                    return _PosWebMessage(
-                      message: context.flipperL10n.checkoutRecoverySelectBranch,
-                      onRetry: widget.onExit,
-                    );
-                  }
-                  // Capella reads go through the same Ditto Books started.
-                  if (!ref.watch(dittoReadyProvider)) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  return const PosWebApp();
-                },
-              ),
-            ),
-          ],
+        child: FutureBuilder<bool>(
+          future: _ready,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              debugPrint('[POS web] bootstrap failed: ${snapshot.error}');
+              return _PosWebMessage(
+                message: context.flipperL10n.checkoutRecoveryLoadFailedBody,
+                onRetry: _retry,
+                onExit: widget.onExit,
+              );
+            }
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const PosWebLoading();
+            }
+            if (snapshot.data != true) {
+              return _PosWebMessage(
+                message: context.flipperL10n.checkoutRecoverySelectBranch,
+                onRetry: widget.onExit,
+              );
+            }
+            // Capella reads go through the same Ditto Books started.
+            if (!ref.watch(dittoReadyProvider)) {
+              return const PosWebLoading();
+            }
+            return const PosWebApp();
+          },
         ),
       ),
     );
@@ -297,50 +282,35 @@ class _SilentRouteInformationProvider extends RouteInformationProvider
   }) {}
 }
 
-class _PosWebTopBar extends StatelessWidget {
-  const _PosWebTopBar({required this.onExit});
-
-  final VoidCallback onExit;
+/// The spinner while the POS gets ready, with "← Books" in the corner: the
+/// POS header that carries the exit is not there yet, and a slow or stuck
+/// start must not trap the user.
+class PosWebLoading extends StatelessWidget {
+  const PosWebLoading({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.flipperL10n;
-    return Container(
-      height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: const BoxDecoration(
-        color: PosTokens.surface,
-        border: Border(bottom: BorderSide(color: PosTokens.line)),
-      ),
-      child: Row(
-        children: [
-          TextButton.icon(
-            key: const Key('pos-web-back-to-books'),
-            onPressed: onExit,
-            icon: const Icon(Icons.arrow_back, size: 18),
-            label: Text(l10n.dashboardAppBooks),
-            style: TextButton.styleFrom(foregroundColor: PosTokens.ink2),
-          ),
-          const SizedBox(width: 8),
-          const Text(
-            'POS',
-            style: const TextStyle(
-              color: PosTokens.ink1,
-              fontWeight: FontWeight.w600,
-              fontSize: 15,
-            ),
-          ),
-        ],
-      ),
+    return const Stack(
+      children: [
+        Center(child: CircularProgressIndicator()),
+        Positioned(top: 12, left: 16, child: HostExitButton()),
+      ],
     );
   }
 }
 
 class _PosWebMessage extends StatelessWidget {
-  const _PosWebMessage({required this.message, required this.onRetry});
+  const _PosWebMessage({
+    required this.message,
+    required this.onRetry,
+    this.onExit,
+  });
 
   final String message;
   final VoidCallback onRetry;
+
+  /// Back to Books, when retrying is not the only way out.
+  final VoidCallback? onExit;
 
   @override
   Widget build(BuildContext context) {
@@ -356,6 +326,13 @@ class _PosWebMessage extends StatelessWidget {
               onPressed: onRetry,
               child: Text(context.flipperL10n.retry),
             ),
+            if (onExit != null) ...[
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: onExit,
+                child: Text(context.flipperL10n.dashboardAppBooks),
+              ),
+            ],
           ],
         ),
       ),

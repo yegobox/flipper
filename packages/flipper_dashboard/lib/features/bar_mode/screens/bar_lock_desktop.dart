@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flipper_dashboard/widgets/host_chrome.dart';
 import 'package:flipper_dashboard/features/bar_mode/providers/bar_mode_providers.dart';
 import 'package:flipper_dashboard/features/bar_mode/theme/bar_tokens.dart';
 import 'package:flipper_dashboard/features/bar_mode/widgets/bar_admin_widgets.dart';
@@ -41,7 +42,12 @@ class _BarLockDesktopScreenState extends ConsumerState<BarLockDesktopScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const BarFlipperBrand(),
+              // "← Books" when Books on the web hosts the POS: a locked
+              // register still needs a way out before a clerk signs in.
+              const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [HostExitButton(), BarFlipperBrand()],
+              ),
               Text(
                 l10n.barModeSharedRegister,
                 style: GoogleFonts.outfit(
