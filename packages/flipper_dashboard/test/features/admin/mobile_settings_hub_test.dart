@@ -30,6 +30,16 @@ class _QuietSettings extends SettingsService {
   void getPriceQuantityAdjustmentToggleState() {}
   @override
   void getCurrencyDecimalToggleState() {}
+
+  bool _pinOn = false;
+  @override
+  bool get isAdminPinEnabled => _pinOn;
+
+  /// What the settings load does when it finds the PIN on.
+  void loadPinOn() {
+    _pinOn = true;
+    notifyListeners();
+  }
 }
 
 void main() {
@@ -273,5 +283,15 @@ void main() {
     ]) {
       expect(find.widgetWithText(SettingsSwitchRow, title), findsOneWidget);
     }
+  });
+
+  testWidgets('Reset admin PIN appears when the PIN loads on', (tester) async {
+    await pump(tester, admin: true);
+    final l10n = FlipperL10n.current;
+    expect(find.text(l10n.resetAdministratorPin), findsNothing);
+
+    (locator<SettingsService>() as _QuietSettings).loadPinOn();
+    await tester.pump();
+    expect(find.text(l10n.resetAdministratorPin), findsOneWidget);
   });
 }
