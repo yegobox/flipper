@@ -133,19 +133,25 @@ class _AdminControlState extends ConsumerState<AdminControl> {
   SettingsCategory _category = SettingsCategory.account;
   String _query = '';
 
-  /// [TillHardwareSection] lists printers (and Windows COM ports) when it
-  /// mounts, and re-running that scan froze tills. It is built the first time
-  /// Devices shows and parked offstage under another category or a search,
-  /// so the scan runs once per screen however often Devices is opened.
-  final _tillHardwareKey = GlobalKey(debugLabel: 'till-hardware');
-  bool _tillHardwareBuilt = false;
+  /// Panels (cards edited in place) stay mounted from the first time their
+  /// category shows until the screen closes, as on the old single-scroll
+  /// screen. Under another category or a search they are parked offstage
+  /// under the same key, so their state survives: the SMS card's pending
+  /// phone save, print delegation's writes, and [TillHardwareSection]'s
+  /// printer scan, which froze tills when it re-ran.
+  final _panelKeys = <String, GlobalKey>{};
 
-  Widget _tillHardware() {
-    return KeyedSubtree(
-      key: _tillHardwareKey,
-      child: const TillHardwareSection(),
-    );
-  }
+  Widget _kept(SettingsEntry entry, Widget child) => KeyedSubtree(
+    key: _panelKeys.putIfAbsent(
+      entry.id,
+      () => GlobalKey(debugLabel: entry.id),
+    ),
+    child: child,
+  );
+
+  /// A deep-linked entry still hidden by its gate (the admin PIN flag loads
+  /// after start), revealed as soon as it becomes visible.
+  SettingsEntry? _revealWhenVisible;
 
   /// The entry search or a deep link just jumped to; flashed briefly.
   String? _highlightId;
@@ -161,9 +167,7 @@ class _AdminControlState extends ConsumerState<AdminControl> {
     _pendingEntryId = null;
     if (pending != null) {
       _category = pending.category;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _reveal(pending);
-      });
+      _revealWhenVisible = pending;
     }
     _readToggles();
   }
@@ -538,11 +542,23 @@ class _AdminControlState extends ConsumerState<AdminControl> {
             ],
           );
 
-    final tillHardwareShown =
-        _query.isEmpty &&
-        _category == SettingsCategory.devices &&
-        entries.any((e) => e.id == 'devices.till_hardware');
-    if (tillHardwareShown) _tillHardwareBuilt = true;
+    final waiting = _revealWhenVisible;
+    if (waiting != null && entries.any((e) => e.id == waiting.id)) {
+      _revealWhenVisible = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _reveal(waiting);
+      });
+    }
+    final shown = _query.isEmpty
+        ? {
+            for (final e in entries)
+              if (e.category == _category) e.id,
+          }
+        : const <String>{};
+    final parked = [
+      for (final e in entries)
+        if (_panelKeys.containsKey(e.id) && !shown.contains(e.id)) e,
+    ];
 
     return CallbackShortcuts(
       bindings: {
@@ -557,12 +573,19 @@ class _AdminControlState extends ConsumerState<AdminControl> {
           children: [
             Positioned.fill(child: body),
             // Positioned, so the 0x0 offstage box never sizes the Stack.
-            if (_tillHardwareBuilt && !tillHardwareShown)
+            if (parked.isNotEmpty)
               Positioned(
                 left: 0,
                 top: 0,
                 right: 0,
-                child: Offstage(child: _tillHardware()),
+                child: Offstage(
+                  child: Column(
+                    children: [
+                      for (final e in parked)
+                        _kept(e, _checked(e, _entryWidget(context, e))!),
+                    ],
+                  ),
+                ),
               ),
           ],
         ),
@@ -601,8 +624,11 @@ class _AdminControlState extends ConsumerState<AdminControl> {
         );
         continue;
       }
-      final widget = _checked(entry, _entryWidget(context, entry));
-      if (widget == null) continue;
+      final built = _checked(entry, _entryWidget(context, entry));
+      if (built == null) continue;
+      final widget = entry.kind == SettingsKind.panel
+          ? _kept(entry, built)
+          : built;
       children.add(
         SettingsEntryAnchor(
           entry: entry,
@@ -1017,7 +1043,7 @@ class _AdminControlState extends ConsumerState<AdminControl> {
         return titled(const TransactionDelegationSettings());
       case 'devices.till_hardware':
         // Desktop only; carries its own header.
-        return _tillHardware();
+        return const TillHardwareSection();
       case 'security.reset_admin_pin':
         return card(
           AdminDashboardSvgs.resetAdministratorPin,

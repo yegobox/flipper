@@ -7,6 +7,7 @@ import 'package:flipper_dashboard/features/settings_registry/settings_catalog.da
 import 'package:flipper_dashboard/features/settings_registry/settings_entry.dart';
 import 'package:flipper_dashboard/features/settings_registry/settings_telemetry.dart';
 import 'package:flipper_dashboard/features/till_hardware_section.dart';
+import 'package:flipper_dashboard/widgets/transaction_delegation_settings.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/db_model_export.dart' show Setting;
 import 'package:flipper_routing/app.locator.dart';
@@ -35,6 +36,16 @@ class _QuietSettings extends SettingsService {
   void getPriceQuantityAdjustmentToggleState() {}
   @override
   void getCurrencyDecimalToggleState() {}
+
+  bool _pinOn = false;
+  @override
+  bool get isAdminPinEnabled => _pinOn;
+
+  /// What the settings load does when it finds the PIN on.
+  void loadPinOn() {
+    _pinOn = true;
+    notifyListeners();
+  }
 }
 
 class _MockRouter extends Mock implements RouterService {}
@@ -164,7 +175,9 @@ void main() {
     );
   });
 
-  testWidgets('till hardware scans printers once per screen', (tester) async {
+  testWidgets('panels stay mounted; till hardware scans once per screen', (
+    tester,
+  ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     var scans = 0;
     debugPrinterLister = () async {
@@ -177,10 +190,15 @@ void main() {
       await tester.pump();
       expect(scans, 1);
       final section = tester.state(find.byType(TillHardwareSection));
+      final delegation = tester.state(
+        find.byType(TransactionDelegationSettings),
+      );
 
       await tester.tap(category(SettingsCategory.sales));
       await tester.pump();
       expect(find.byType(TillHardwareSection), findsNothing);
+      // Parked offstage, not disposed: a pending save still lands.
+      expect(delegation.mounted, isTrue);
       await tester.enterText(
         find.byKey(const ValueKey('admin-settings-search')),
         'printer',
@@ -195,6 +213,10 @@ void main() {
 
       expect(scans, 1);
       expect(tester.state(find.byType(TillHardwareSection)), same(section));
+      expect(
+        tester.state(find.byType(TransactionDelegationSettings)),
+        same(delegation),
+      );
       expect(tester.takeException(), isNull);
       // Print delegation (also under Devices) starts a short timer.
       await tester.pumpWidget(const SizedBox());
@@ -339,6 +361,33 @@ void main() {
     await tester.pump();
     expect(find.text(FlipperL10n.current.administratorPin), findsOneWidget);
     expect(find.text(FlipperL10n.current.userManagement), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('a deep link waits for its gate, then reveals the entry', (
+    tester,
+  ) async {
+    final router = _MockRouter();
+    when(() => router.navigateTo(any())).thenAnswer((_) async => null);
+    await openAdminControl(router: router, entryId: 'security.reset_admin_pin');
+    await pump(tester);
+    await tester.pump();
+    final l10n = FlipperL10n.current;
+    expect(find.text(l10n.resetAdministratorPin), findsNothing);
+
+    // The PIN flag loads after the screen opened, later than a flash lasts.
+    await tester.pump(const Duration(seconds: 2));
+    (locator<SettingsService>() as _QuietSettings).loadPinOn();
+    await tester.pump();
+    await tester.pump();
+    final anchor = tester.widget<SettingsEntryAnchor>(
+      find.byWidgetPredicate(
+        (w) =>
+            w is SettingsEntryAnchor &&
+            w.entry.id == 'security.reset_admin_pin',
+      ),
+    );
+    expect(anchor.highlighted, isTrue);
     await tester.pump(const Duration(seconds: 2));
   });
 

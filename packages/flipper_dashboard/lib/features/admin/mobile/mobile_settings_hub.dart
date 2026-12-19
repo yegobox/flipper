@@ -72,13 +72,21 @@ class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
   @override
   void initState() {
     super.initState();
+    // Entry visibility (Reset admin PIN) reads the settings, so the filter
+    // in build reruns when they change, not only the rows.
+    _settings.addListener(_onSettingsChanged);
     _settings.getAdminPinToggleState();
     _settings.getPriceQuantityAdjustmentToggleState();
     _settings.getCurrencyDecimalToggleState();
   }
 
+  void _onSettingsChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _settings.removeListener(_onSettingsChanged);
     _searchController.dispose();
     _searchReporter.dispose();
     super.dispose();

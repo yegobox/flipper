@@ -170,8 +170,10 @@ class _TransactionDelegationSettingsState
         defaultApp: existing.defaultApp,
         deletedAt: existing.deletedAt,
       );
+      // Read before the await: the panel can be gone once the save lands.
+      final container = ProviderScope.containerOf(context, listen: false);
       await ProxyService.strategy.upsertDevice(updated);
-      ref.invalidate(devicesForBranchProvider(branchId: branchId));
+      container.invalidate(devicesForBranchProvider(branchId: branchId));
       _friendlyNameController.text = trimmed;
 
       if (mounted) {
@@ -201,6 +203,7 @@ class _TransactionDelegationSettingsState
         key: 'selectedDelegationDeviceId',
         value: deviceId,
       );
+      if (!mounted) return;
 
       setState(() {
         _selectedDeviceId = deviceId;
@@ -228,13 +231,17 @@ class _TransactionDelegationSettingsState
       _isLoading = true;
     });
 
+    // Read before the await: the side menu must follow the saved value even
+    // if the panel is gone by then.
+    final enabled = ref.read(transactionDelegationEnabledProvider.notifier);
     try {
       await ProxyService.box.writeBool(
         key: 'enableTransactionDelegation',
         value: value,
       );
 
-      ref.read(transactionDelegationEnabledProvider.notifier).state = value;
+      enabled.state = value;
+      if (!mounted) return;
       setState(() {
         _isEnabled = value;
         _isLoading = false;
@@ -250,16 +257,14 @@ class _TransactionDelegationSettingsState
         );
       }
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
       });
-
-      if (mounted) {
-        showErrorNotification(
-          context,
-          context.flipperL10n.errorMessage(e.toString()),
-        );
-      }
+      showErrorNotification(
+        context,
+        context.flipperL10n.errorMessage(e.toString()),
+      );
     }
   }
 
