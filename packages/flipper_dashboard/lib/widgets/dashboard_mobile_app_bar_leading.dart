@@ -1,8 +1,10 @@
+import 'package:flipper_dashboard/widgets/host_chrome.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Leading row for mobile dashboard shell: gradient ring logo + Flipper wordmark.
+/// Leading row for mobile dashboard shell: gradient ring logo + Flipper wordmark,
+/// then "← Books" inside a [HostChrome].
 class DashboardMobileAppBarLeading extends StatelessWidget {
   const DashboardMobileAppBarLeading({super.key, this.onOpenDrawer});
 
@@ -92,6 +94,10 @@ class DashboardMobileAppBarLeading extends StatelessWidget {
             child: Center(widthFactor: 1, child: child),
           ),
         ),
+        // "← Books" when Books on the web hosts the POS at phone width: the
+        // bottom nav's Books tab is only there for users with the Books
+        // grant, and it opens Books over the POS instead of leaving it.
+        const HostExitButton(),
       ],
     );
   }
