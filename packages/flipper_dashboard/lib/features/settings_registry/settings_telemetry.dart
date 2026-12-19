@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flipper_analytics/flipper_analytics.dart';
 import 'package:flipper_dashboard/features/settings_registry/settings_entry.dart';
+import 'package:flutter/foundation.dart';
 
 /// Usage of each setting, so the ones nobody touches can be found and retired
 /// (see `docs/settings_registry.md`).
@@ -9,9 +10,9 @@ import 'package:flipper_dashboard/features/settings_registry/settings_entry.dart
 /// Everything goes out as `feature_used` with `module: settings`, which the
 /// PostHog module dashboards already break down, plus `settings_search`.
 abstract final class SettingsTelemetry {
-  /// Longest zero-result query sent. Settings searches are a word or two; the
-  /// cap keeps anything pasted by mistake out of analytics.
-  static const int maxQueryLength = 40;
+  /// Receives every event in widget tests, where analytics never starts.
+  @visibleForTesting
+  static ProductAnalytics? debugAnalytics;
 
   /// A switch changed. [value] is sent only when it is a plain bool.
   static void changed(
@@ -22,27 +23,31 @@ abstract final class SettingsTelemetry {
     'settings',
     action: 'changed',
     properties: {'setting_id': entry.id, if (value is bool) 'value': value},
-    analytics: analytics,
+    analytics: analytics ?? debugAnalytics,
   );
 
-  /// A link or panel was opened.
+  /// A link was opened, or a panel (a card edited in place) was shown. The
+  /// desktop screen reports each panel once per screen, when its category or
+  /// a search shows it.
   static void opened(SettingsEntry entry, {ProductAnalytics? analytics}) =>
       trackFeatureUsed(
         'settings',
         action: 'opened',
         properties: {'setting_id': entry.id},
-        analytics: analytics,
+        analytics: analytics ?? debugAnalytics,
       );
 
-  /// A finished search. The text itself is sent only when nothing matched:
-  /// those are the settings people look for and cannot find.
+  /// A finished search: its length and how many settings matched. Never the
+  /// text: a search that finds no setting is often a person's name, phone
+  /// number or email typed into the wrong box.
   static void searched({
     required String query,
     required int resultCount,
     required String surface,
     ProductAnalytics? analytics,
   }) {
-    final target = analytics ?? FlipperAnalytics.maybeInstance;
+    final target =
+        analytics ?? debugAnalytics ?? FlipperAnalytics.maybeInstance;
     final text = query.trim();
     if (target == null || text.isEmpty) return;
     unawaited(
@@ -53,10 +58,6 @@ abstract final class SettingsTelemetry {
               'surface': surface,
               'query_length': text.length,
               'result_count': resultCount,
-              if (resultCount == 0)
-                'query': text.length > maxQueryLength
-                    ? text.substring(0, maxQueryLength)
-                    : text,
             },
           )
           .catchError((Object _) {}),

@@ -106,6 +106,30 @@ class _AdminControlState extends ConsumerState<AdminControl> {
   final _searchFocus = FocusNode(debugLabel: 'admin-settings-search');
   final _paneScroll = ScrollController();
   final _searchReporter = SettingsSearchReporter(surface: 'desktop');
+
+  /// Panels already reported as opened on this screen.
+  final _panelsReported = <String>{};
+
+  /// Panels are edited in place and have no tap of their own to count, so
+  /// each reports `opened` once per screen, after the frame that first shows
+  /// it under its category (picked, searched to or deep-linked).
+  void _reportPanels(List<SettingsEntry> entries) {
+    if (_query.isNotEmpty) return;
+    final shown = [
+      for (final e in entries)
+        if (e.category == _category &&
+            e.kind == SettingsKind.panel &&
+            _panelsReported.add(e.id))
+          e,
+    ];
+    if (shown.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final e in shown) {
+        SettingsTelemetry.opened(e);
+      }
+    });
+  }
+
   SettingsCategory _category = SettingsCategory.account;
   String _query = '';
 
@@ -458,6 +482,7 @@ class _AdminControlState extends ConsumerState<AdminControl> {
     if (!categories.contains(_category) && categories.isNotEmpty) {
       _category = categories.first;
     }
+    _reportPanels(entries);
     final search = _SettingsSearchField(
       key: const ValueKey('admin-settings-search'),
       controller: _searchController,

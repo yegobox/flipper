@@ -65,33 +65,32 @@ void main() {
       });
     });
 
-    test('a miss sends the words, capped', () {
-      final long = 'x' * 60;
-      SettingsTelemetry.searched(
-        query: '  $long  ',
-        resultCount: 0,
-        surface: 'desktop',
-        analytics: analytics,
-      );
-      final props = analytics.events.single.$2;
-      expect(props['query'], 'x' * SettingsTelemetry.maxQueryLength);
-      expect(props['query_length'], 60);
+    test('a miss sends counts too, never the words', () {
+      // A search that finds no setting is often a name, phone or email.
+      for (final query in ['0788123456', 'jane@example.com', 'Jane Doe']) {
+        SettingsTelemetry.searched(
+          query: '  $query  ',
+          resultCount: 0,
+          surface: 'desktop',
+          analytics: analytics,
+        );
+      }
+      expect(analytics.events, hasLength(3));
+      for (final (_, props) in analytics.events) {
+        expect(props.keys, {'surface', 'query_length', 'result_count'});
+        expect(props.values.whereType<String>(), ['desktop']);
+      }
+      expect(analytics.events.first.$2['query_length'], 10);
     });
 
-    test('a short miss is sent whole; an empty query is not sent', () {
-      SettingsTelemetry.searched(
-        query: 'loyalty',
-        resultCount: 0,
-        surface: 'phone',
-        analytics: analytics,
-      );
+    test('an empty query is not sent', () {
       SettingsTelemetry.searched(
         query: '   ',
         resultCount: 0,
         surface: 'phone',
         analytics: analytics,
       );
-      expect(analytics.events.single.$2['query'], 'loyalty');
+      expect(analytics.events, isEmpty);
     });
 
     test('nothing is sent without analytics', () {

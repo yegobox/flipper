@@ -1,9 +1,11 @@
+import 'package:flipper_analytics/flipper_analytics.dart';
 import 'package:flipper_dashboard/AdminControl.dart';
 import 'package:flipper_dashboard/features/admin/sections/admin_settings_nav.dart';
 import 'package:flipper_dashboard/features/admin/widgets/whatsapp_setup_page.dart';
 import 'package:flipper_dashboard/features/online_shop/online_shop_providers.dart';
 import 'package:flipper_dashboard/features/settings_registry/settings_catalog.dart';
 import 'package:flipper_dashboard/features/settings_registry/settings_entry.dart';
+import 'package:flipper_dashboard/features/settings_registry/settings_telemetry.dart';
 import 'package:flipper_dashboard/features/till_hardware_section.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/db_model_export.dart' show Setting;
@@ -37,6 +39,20 @@ class _QuietSettings extends SettingsService {
 
 class _MockRouter extends Mock implements RouterService {}
 
+/// Records analytics events instead of sending them.
+class _Recorder implements ProductAnalytics {
+  final events = <(String, Map<String, Object?>)>[];
+
+  @override
+  Future<void> track(
+    String event, {
+    Map<String, Object?> properties = const {},
+  }) async => events.add((event, Map.of(properties)));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 /// The desktop Management Dashboard: a category sidebar, one category at a
 /// time, and search across every setting.
 void main() {
@@ -52,6 +68,7 @@ void main() {
     when(() => box.stopTaxService()).thenReturn(false);
     when(() => box.switchToCloudSync()).thenReturn(false);
     when(() => box.getUserLoggingEnabled()).thenReturn(false);
+    when(() => box.setUserLoggingEnabled(any())).thenAnswer((_) async {});
     when(() => box.doneDownloadingAsset()).thenReturn(true);
     if (getIt.isRegistered<LocalStorage>()) getIt.unregister<LocalStorage>();
     getIt.registerSingleton<LocalStorage>(box);
@@ -186,6 +203,52 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
       debugResetPrinterDirectory();
     }
+  });
+
+  testWidgets('usage: a switch, each panel once, and a search', (tester) async {
+    final analytics = _Recorder();
+    SettingsTelemetry.debugAnalytics = analytics;
+    addTearDown(() => SettingsTelemetry.debugAnalytics = null);
+    List<String> used(String action) => [
+      for (final (event, props) in analytics.events)
+        if (event == AnalyticsEvents.featureUsed &&
+            props[AnalyticsProperties.action] == action)
+          props['setting_id']! as String,
+    ];
+
+    await pump(tester);
+    await tester.pump();
+    // Account opens first: its panels count as opened, once.
+    expect(used('opened'), containsAll(['account.profile']));
+    final firstOpens = used('opened').length;
+    await tester.tap(category(SettingsCategory.sales));
+    await tester.pump();
+    await tester.tap(category(SettingsCategory.account));
+    await tester.pump();
+    await tester.pump();
+    expect(used('opened'), hasLength(firstOpens));
+
+    final logging = settingsEntryById('data.user_logging')!;
+    await tester.tap(category(SettingsCategory.data));
+    await tester.pump();
+    await tester.tap(find.text(logging.title(FlipperL10n.current)));
+    await tester.pump();
+    expect(used('changed'), ['data.user_logging']);
+    expect(analytics.events.last.$2['value'], isTrue);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('admin-settings-search')),
+      'jane@example.com',
+    );
+    await tester.pump(const Duration(seconds: 2));
+    final search = analytics.events.lastWhere(
+      (e) => e.$1 == AnalyticsEvents.settingsSearch,
+    );
+    expect(search.$2, {
+      'surface': 'desktop',
+      'query_length': 16,
+      'result_count': 0,
+    });
   });
 
   testWidgets('a category shows its switches, grouped', (tester) async {

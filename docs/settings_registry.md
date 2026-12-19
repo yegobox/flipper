@@ -38,9 +38,9 @@ The entry holds no widget. Each screen maps an id to its widget:
 
 ## Finding settings nobody uses
 
-Every switch change and every open sends `feature_used` with `module: settings`, `action: changed|opened` and `setting_id`. Searches send `settings_search` with `surface`, `query_length` and `result_count`. The query text is sent only when nothing matched, capped at 40 characters, so we see what people look for and can't find.
+Every switch change and every open sends `feature_used` with `module: settings`, `action: changed|opened` and `setting_id`. Panels (cards edited in place, such as Till hardware or SMS notifications) send `opened` once per screen when their category or a search shows them, so desktop-only panels don't look unused. Searches send `settings_search` with `surface`, `query_length` and `result_count`, never the text: a search that finds no setting is often a person's name, phone number or email.
 
-Once a quarter, look at `feature_used` where `module = settings`, broken down by `setting_id`, over the last 90 days. For settings stored server-side, also count non-default rows in Supabase or Ditto. A setting that nobody changed in 90 days, where every business is still on the default, is a candidate to retire.
+Once a quarter, look at `feature_used` where `module = settings`, broken down by `setting_id`, over the last 90 days. For settings stored server-side, also count non-default rows in Supabase or Ditto. A setting that nobody changed in 90 days, where every business is still on the default, is a candidate to retire. A panel's `opened` only says people saw it, so check its stored values before retiring one.
 
 ## Retiring a setting
 
