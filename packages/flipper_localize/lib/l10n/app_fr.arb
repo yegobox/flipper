@@ -1129,6 +1129,7 @@
     "settingsGroupMoney": "Argent",
     "settingsGroupServiceModes": "Modes de service",
     "settingsSearchNoMatch": "Essayez un autre mot, par exemple TVA, PIN, imprimante ou WhatsApp.",
+    "settingsBeingRemoved": "Bientôt supprimé",
     "settingsKwProfile": "propriétaire, e-mail, téléphone, nom, entreprise",
     "settingsKwUsers": "personnel, employés, équipe, rôles, permissions, caissier, PIN",
     "settingsKwBranches": "boutiques, magasins, sites, points de vente",

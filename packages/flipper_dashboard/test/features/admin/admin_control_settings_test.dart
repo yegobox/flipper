@@ -3,6 +3,7 @@ import 'package:flipper_dashboard/features/admin/sections/admin_settings_nav.dar
 import 'package:flipper_dashboard/features/admin/widgets/whatsapp_setup_page.dart';
 import 'package:flipper_dashboard/features/online_shop/online_shop_providers.dart';
 import 'package:flipper_dashboard/features/settings_registry/settings_entry.dart';
+import 'package:flipper_dashboard/features/settings_registry/settings_catalog.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/db_model_export.dart' show Setting;
 import 'package:flipper_routing/app.locator.dart';
@@ -201,5 +202,41 @@ void main() {
     await tester.pump();
     expect(find.text(FlipperL10n.current.posDefault), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  group('a deprecated setting', () {
+    setUp(() {
+      debugSettingsCatalogOverride = [
+        for (final e in settingsCatalog)
+          e.id == 'sales.decimals' || e.id == 'account.users'
+              ? e.deprecated(
+                  SettingsDeprecation(
+                    since: DateTime(2026, 12, 1),
+                    removeAfter: DateTime(2027, 2, 1),
+                    reason: 'test',
+                  ),
+                )
+              : e,
+      ];
+    });
+    tearDown(() => debugSettingsCatalogOverride = null);
+
+    testWidgets('shows on desktop with a Being removed tag', (tester) async {
+      await pump(tester);
+      final tag = find.text(FlipperL10n.current.settingsBeingRemoved);
+      // account.users, a card on the Account page.
+      expect(tag, findsOneWidget);
+      await tester.tap(category(SettingsCategory.sales));
+      await tester.pump();
+      // sales.decimals, a row in a group card.
+      expect(tag, findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('admin-settings-search')),
+        'decimals',
+      );
+      await tester.pump();
+      // And in search results.
+      expect(tag, findsOneWidget);
+    });
   });
 }

@@ -3810,6 +3810,9 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       'Jaribu neno lingine, kama VAT, PIN, printa au WhatsApp.';
 
   @override
+  String get settingsBeingRemoved => 'Inaondolewa';
+
+  @override
   String get settingsKwProfile => 'mmiliki, barua pepe, simu, jina, biashara';
 
   @override

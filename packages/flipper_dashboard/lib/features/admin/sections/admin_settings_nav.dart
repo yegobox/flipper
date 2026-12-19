@@ -212,13 +212,23 @@ class SettingsSearchResultRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      entry.title(l10n),
-                      style: GoogleFonts.outfit(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                        color: kAdminTitleText,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            entry.title(l10n),
+                            style: GoogleFonts.outfit(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                              color: kAdminTitleText,
+                            ),
+                          ),
+                        ),
+                        if (entry.isDeprecated) ...[
+                          const SizedBox(width: 8),
+                          const SettingsDeprecatedTag(),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -238,6 +248,32 @@ class SettingsSearchResultRow extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Being removed": the setting is deprecated in the catalog and goes once
+/// its removal date passes (`docs/settings_registry.md`).
+class SettingsDeprecatedTag extends StatelessWidget {
+  const SettingsDeprecatedTag({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('settings-deprecated-tag'),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: kAdminBarOrange.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        context.flipperL10n.settingsBeingRemoved,
+        style: GoogleFonts.outfit(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: kAdminBarOrange,
         ),
       ),
     );

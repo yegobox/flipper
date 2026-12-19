@@ -6761,6 +6761,12 @@ abstract class FlipperAppLocalizations {
   /// **'Try another word, such as VAT, PIN, printer or WhatsApp.'**
   String get settingsSearchNoMatch;
 
+  /// No description provided for @settingsBeingRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Being removed'**
+  String get settingsBeingRemoved;
+
   /// No description provided for @settingsKwProfile.
   ///
   /// In en, this message translates to:

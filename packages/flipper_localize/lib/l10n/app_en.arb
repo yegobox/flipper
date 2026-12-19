@@ -3332,6 +3332,7 @@
     "settingsGroupMoney": "Money",
     "settingsGroupServiceModes": "Service modes",
     "settingsSearchNoMatch": "Try another word, such as VAT, PIN, printer or WhatsApp.",
+    "settingsBeingRemoved": "Being removed",
     "settingsKwProfile": "owner, email, phone, name, business",
     "settingsKwUsers": "staff, employees, team, roles, permissions, cashier, PIN",
     "settingsKwBranches": "shops, stores, locations, outlets",

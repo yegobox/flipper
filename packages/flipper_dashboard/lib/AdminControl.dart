@@ -12,6 +12,7 @@ import 'package:flipper_dashboard/features/daily_report_recipients/daily_report_
 import 'package:flipper_dashboard/features/settings_registry/settings_catalog.dart';
 import 'package:flipper_dashboard/features/settings_registry/settings_entry.dart';
 import 'package:flipper_dashboard/features/settings_registry/settings_search.dart';
+import 'package:flipper_dashboard/features/settings_registry/settings_telemetry.dart';
 import 'package:flipper_dashboard/features/admin/widgets/language_settings_card.dart';
 import 'package:flipper_dashboard/features/admin/widgets/whatsapp_setup_page.dart';
 import 'package:flipper_dashboard/features/admin/widgets/sms_bridge_page.dart';
@@ -104,6 +105,7 @@ class _AdminControlState extends ConsumerState<AdminControl> {
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode(debugLabel: 'admin-settings-search');
   final _paneScroll = ScrollController();
+  final _searchReporter = SettingsSearchReporter(surface: 'desktop');
   SettingsCategory _category = SettingsCategory.account;
   String _query = '';
 
@@ -147,6 +149,7 @@ class _AdminControlState extends ConsumerState<AdminControl> {
     _searchController.dispose();
     _searchFocus.dispose();
     _paneScroll.dispose();
+    _searchReporter.dispose();
     if (serviceModeRevision.value != _serviceModeRevisionAtOpen) {
       // After the frame, once this route is off the stack, so the sync sees
       // the shell underneath rather than Settings.
@@ -366,13 +369,12 @@ class _AdminControlState extends ConsumerState<AdminControl> {
 
   // ── Layout ────────────────────────────────────────────────────────────
 
-  /// Desktop entries that can show right now, in catalog order.
-  List<SettingsEntry> _visibleEntries() => settingsCatalog
+  /// Desktop entries that can show right now, in catalog order. Deprecated
+  /// ones stay, tagged, until they are removed.
+  List<SettingsEntry> _visibleEntries() => activeSettingsCatalog
       .where(
         (e) =>
-            e.platforms.contains(SettingsPlatform.desktop) &&
-            !e.isDeprecated &&
-            e.isVisible(ref),
+            e.platforms.contains(SettingsPlatform.desktop) && e.isVisible(ref),
       )
       .toList();
 
@@ -433,7 +435,18 @@ class _AdminControlState extends ConsumerState<AdminControl> {
       focusNode: _searchFocus,
       hintText: context.flipperL10n.adminSearchSettings(entries.length),
       expand: true,
-      onChanged: (value) => setState(() => _query = value.trim()),
+      onChanged: (value) {
+        setState(() => _query = value.trim());
+        _searchReporter.onQuery(
+          value,
+          searchSettings(
+            entries,
+            value,
+            context.flipperL10n,
+            fallback: lookupFlipperAppLocalizations(const Locale('en')),
+          ).length,
+        );
+      },
     );
     final pane = ListenableBuilder(
       listenable: settingsService,
@@ -519,7 +532,16 @@ class _AdminControlState extends ConsumerState<AdminControl> {
         SettingsEntryAnchor(
           entry: entry,
           highlighted: _highlightId == entry.id,
-          child: widget,
+          child: entry.isDeprecated
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SettingsDeprecatedTag(),
+                    const SizedBox(height: 6),
+                    widget,
+                  ],
+                )
+              : widget,
         ),
       );
     }
@@ -622,12 +644,16 @@ class _AdminControlState extends ConsumerState<AdminControl> {
       ValueChanged<bool> onChanged,
     ) => _SettingItem(
       id: entry.id,
+      deprecated: entry.isDeprecated,
       title: entry.title(context.flipperL10n),
       subtitle: entry.subtitle?.call(context.flipperL10n) ?? '',
       svg: svg,
       tint: tint,
       value: value,
-      onChanged: onChanged,
+      onChanged: (value) {
+        SettingsTelemetry.changed(entry, value);
+        onChanged(value);
+      },
     );
 
     switch (entry.id) {
@@ -755,13 +781,18 @@ class _AdminControlState extends ConsumerState<AdminControl> {
       );
     }
 
+    VoidCallback tracked(VoidCallback onTap) => () {
+      SettingsTelemetry.opened(entry);
+      onTap();
+    };
+
     Widget card(String svg, Color tint, VoidCallback onTap, {Key? key}) =>
         SettingsCard(
           key: key,
           title: entry.title(l10n),
           subtitle: entry.subtitle?.call(l10n) ?? '',
           leading: adminLeadingSvg(svg, tint.withValues(alpha: 0.1)),
-          onTap: onTap,
+          onTap: tracked(onTap),
         );
 
     Widget iconCard(
@@ -781,7 +812,7 @@ class _AdminControlState extends ConsumerState<AdminControl> {
         ),
         child: Icon(icon, color: tint),
       ),
-      onTap: onTap,
+      onTap: tracked(onTap),
     );
 
     /// A card with its own controls, under the entry's title.
@@ -1042,6 +1073,9 @@ class SettingsCard extends StatelessWidget {
 class _SettingItem {
   /// The catalog id, so search can scroll to this row.
   final String id;
+
+  /// Shows the "Being removed" tag.
+  final bool deprecated;
   final String title;
   final String subtitle;
   final String svg;
@@ -1051,6 +1085,7 @@ class _SettingItem {
 
   const _SettingItem({
     required this.id,
+    this.deprecated = false,
     required this.title,
     required this.subtitle,
     required this.svg,
@@ -1245,15 +1280,25 @@ class _SettingRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.outfit(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                        color: kAdminTitleText,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.outfit(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                              color: kAdminTitleText,
+                            ),
+                          ),
+                        ),
+                        if (item.deprecated) ...[
+                          const SizedBox(width: 8),
+                          const SettingsDeprecatedTag(),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 1),
                     Text(
