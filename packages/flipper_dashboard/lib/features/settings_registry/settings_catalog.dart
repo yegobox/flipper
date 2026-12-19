@@ -1,6 +1,11 @@
 import 'package:flipper_dashboard/features/admin/widgets/whatsapp_setup_page.dart';
+import 'package:flipper_dashboard/features/bar_mode/bar_mode_settings.dart';
+import 'package:flipper_dashboard/features/hotel_mode/hotel_mode_settings.dart';
 import 'package:flipper_dashboard/features/online_shop/online_shop_providers.dart';
 import 'package:flipper_dashboard/features/settings_registry/settings_entry.dart';
+import 'package:flipper_dashboard/features/till_hardware_section.dart';
+import 'package:flipper_routing/app.locator.dart';
+import 'package:flipper_services/setting_service.dart';
 import 'package:flipper_web/core/local_mode/local_mode.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -221,6 +226,7 @@ final List<SettingsEntry> settingsCatalog = [
     icon: Icons.tablet_mac_outlined,
     title: (l) => l.serviceModeWhatTerminalOpens,
     platforms: _desktop,
+    visibleWhen: (_) => BarModeSettings.enabled || HotelModeSettings.enabled,
   ),
 
   // Notifications
@@ -278,6 +284,7 @@ final List<SettingsEntry> settingsCatalog = [
     subtitle: (l) => l.tillHardwareSubtitle,
     keywords: (l) => l.settingsKwTillHardware,
     platforms: _desktop,
+    visibleWhen: (_) => TillHardwareSection.isAvailable,
   ),
 
   // Security
@@ -298,6 +305,7 @@ final List<SettingsEntry> settingsCatalog = [
     title: (l) => l.resetAdministratorPin,
     subtitle: (l) => l.updateHighSecurityPin,
     keywords: (l) => l.settingsKwAdminPin,
+    visibleWhen: (_) => locator<SettingsService>().isAdminPinEnabled,
   ),
 
   // Receipts

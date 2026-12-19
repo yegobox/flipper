@@ -2,13 +2,17 @@ import 'package:flipper_dashboard/AdminControl.dart';
 import 'package:flipper_dashboard/features/admin/sections/admin_settings_nav.dart';
 import 'package:flipper_dashboard/features/admin/widgets/whatsapp_setup_page.dart';
 import 'package:flipper_dashboard/features/online_shop/online_shop_providers.dart';
+import 'package:flipper_dashboard/features/settings_registry/settings_catalog.dart';
 import 'package:flipper_dashboard/features/settings_registry/settings_entry.dart';
+import 'package:flipper_dashboard/features/till_hardware_section.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/db_model_export.dart' show Setting;
 import 'package:flipper_routing/app.locator.dart';
 import 'package:flipper_routing/app.router.dart';
 import 'package:flipper_services/locator.dart';
+import 'package:flipper_services/printers/printer_directory.dart';
 import 'package:flipper_services/setting_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -100,6 +104,88 @@ void main() {
     expect(find.text(l10n.userManagement), findsOneWidget);
     expect(find.text(l10n.decimals), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('every desktop entry has a widget', (tester) async {
+    // The screen is built from a switch on the entry id; a catalog entry
+    // with no case would show in search and render nothing.
+    await pump(tester);
+    final state = tester.state<State<AdminControl>>(find.byType(AdminControl));
+    final missing = [
+      for (final e in settingsCatalog)
+        if (e.platforms.contains(SettingsPlatform.desktop) &&
+            !adminControlBuilds(state, e))
+          e.id,
+    ];
+    expect(missing, isEmpty);
+  });
+
+  testWidgets('a hidden setting is neither counted nor found', (tester) async {
+    // Admin PIN off: Reset admin PIN has nothing to show.
+    await pump(tester);
+    final visible = settingsCatalog.where(
+      (e) =>
+          e.platforms.contains(SettingsPlatform.desktop) &&
+          !e.isDeprecated &&
+          (e.id != 'security.reset_admin_pin' &&
+              e.id != 'service.this_device' &&
+              e.id != 'devices.till_hardware' &&
+              e.id != 'notifications.whatsapp_setup'),
+    );
+    expect(
+      find.text(FlipperL10n.current.adminSearchSettings(visible.length)),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('admin-settings-search')),
+      'reset pin',
+    );
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('admin-result-security.reset_admin_pin')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('till hardware scans printers once per screen', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    var scans = 0;
+    debugPrinterLister = () async {
+      scans++;
+      return const [];
+    };
+    try {
+      await pump(tester);
+      await tester.tap(category(SettingsCategory.devices));
+      await tester.pump();
+      expect(scans, 1);
+      final section = tester.state(find.byType(TillHardwareSection));
+
+      await tester.tap(category(SettingsCategory.sales));
+      await tester.pump();
+      expect(find.byType(TillHardwareSection), findsNothing);
+      await tester.enterText(
+        find.byKey(const ValueKey('admin-settings-search')),
+        'printer',
+      );
+      await tester.pump();
+      await tester.tap(
+        find.byKey(const ValueKey('admin-result-devices.till_hardware')),
+      );
+      await tester.pump();
+      await tester.tap(category(SettingsCategory.devices));
+      await tester.pump();
+
+      expect(scans, 1);
+      expect(tester.state(find.byType(TillHardwareSection)), same(section));
+      expect(tester.takeException(), isNull);
+      // Print delegation (also under Devices) starts a short timer.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 2));
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      debugResetPrinterDirectory();
+    }
   });
 
   testWidgets('a category shows its switches, grouped', (tester) async {
