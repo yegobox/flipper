@@ -234,7 +234,7 @@ class SmsNotificationService {
           smsPhoneNumber: smsPhoneNumber,
           enableSms: smsFlag ?? false,
           enableWhatsapp: enableWhatsapp ?? false,
-          whatsappProvider: whatsappProvider ?? WhatsAppChannel.openwa,
+          whatsappProvider: whatsappProvider ?? WhatsAppChannel.meta,
         );
       } else {
         config = BranchSmsConfig(

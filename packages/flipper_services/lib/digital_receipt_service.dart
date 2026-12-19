@@ -32,7 +32,7 @@ class WhatsAppOptInPrompt {
 /// Queues and delivers digital receipts after a receipt PDF is in S3.
 ///
 /// SMS goes through [generateReceiptUrl] + [sendSms]. WhatsApp sends the PDF
-/// via data-connector `send-document` (OpenWA or Meta) and audits a `messages` row.
+/// via data-connector `send-document` (Meta Cloud API) and audits a `messages` row.
 class DigitalReceiptService {
   DigitalReceiptService._();
 

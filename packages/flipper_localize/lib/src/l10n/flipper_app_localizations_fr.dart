@@ -3563,21 +3563,6 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       'Échec de la mise à jour de la configuration SMS';
 
   @override
-  String get adminWhatsappChannel => 'Canal WhatsApp';
-
-  @override
-  String get adminWhatsappChannelHint =>
-      'Choisissez comment envoyer les reçus numériques et les notifications de commande.';
-
-  @override
-  String get adminOpenWaSubtitle =>
-      'Session WhatsApp locale / auto-hébergée (canal 1)';
-
-  @override
-  String get adminMetaSubtitle =>
-      'WhatsApp officiel de Meta (canal 2). Les clients devront peut-être scanner un QR pour accepter avant l\'envoi des reçus.';
-
-  @override
   String get adminUserFallback => 'Utilisateur';
 
   @override
@@ -3666,9 +3651,6 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   @override
   String get adminSmsPhoneHint =>
       'Numéro de téléphone avec l\'indicatif du pays (ex. +250783054874)';
-
-  @override
-  String get adminDefaultWhatsappChannel => 'Canal WhatsApp par défaut';
 
   @override
   String get adminGroupSalesPricing => 'Ventes et prix';
@@ -8331,11 +8313,6 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get balancesExpenses => 'Dépenses';
-
-  @override
-  String adminChannelNumber(String number) {
-    return 'Canal $number';
-  }
 
   @override
   String get adminInvalidSmsPhone =>

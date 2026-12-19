@@ -4,18 +4,15 @@ import 'package:brick_supabase/brick_supabase.dart';
 import 'package:uuid/uuid.dart';
 
 /// WhatsApp delivery backend stored on [BranchSmsConfig.whatsappProvider].
-/// Matches data-connector `provider`: 1 = openwa, 2 = meta.
+///
+/// Meta Cloud API (`2`) is the only backend. OpenWA (`1`) is retired: old rows
+/// were moved to Meta, and data-connector sends `openwa` requests via Meta.
 abstract final class WhatsAppChannel {
-  static const int openwa = 1;
   static const int meta = 2;
 
-  /// API string for data-connector (`openwa` | `meta`).
-  static String toApiProvider(int? code) {
-    if (code == meta) return 'meta';
-    return 'openwa';
-  }
-
-  static bool isMeta(int? code) => code == meta;
+  /// API string for data-connector. Always `meta`, whatever [code] a row
+  /// still holds.
+  static String toApiProvider(int? code) => 'meta';
 }
 
 @ConnectOfflineFirstWithSupabase(
@@ -31,7 +28,7 @@ class BranchSmsConfig extends OfflineFirstWithSupabaseModel {
   bool enableSms;
   bool enableWhatsapp;
 
-  /// `1` = OpenWA, `2` = Meta Cloud API (see [WhatsAppChannel]).
+  /// `2` = Meta Cloud API (see [WhatsAppChannel]).
   int whatsappProvider;
 
   BranchSmsConfig({
@@ -40,7 +37,7 @@ class BranchSmsConfig extends OfflineFirstWithSupabaseModel {
     this.smsPhoneNumber,
     this.enableSms = false,
     this.enableWhatsapp = false,
-    this.whatsappProvider = WhatsAppChannel.openwa,
+    this.whatsappProvider = WhatsAppChannel.meta,
   }) : id = id ?? const Uuid().v4();
 
   /// Derived, never stored. Without these annotations Brick generates a

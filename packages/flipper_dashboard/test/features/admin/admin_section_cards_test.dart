@@ -1,4 +1,5 @@
 import 'package:flipper_dashboard/features/admin/sections/admin_profile_card.dart';
+import 'package:flipper_dashboard/features/admin/sections/admin_style.dart';
 import 'package:flipper_dashboard/features/admin/sections/receipt_logo_card.dart';
 import 'package:flipper_dashboard/features/admin/sections/sms_notifications_card.dart';
 import 'package:flipper_localize/flipper_localize.dart';
@@ -86,6 +87,24 @@ void main() {
     expect(field.top, greaterThan(label.bottom));
     expect(field.width, greaterThan(280));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('SMS card: WhatsApp has no channel picker (Meta only)', (
+    tester,
+  ) async {
+    await pump(tester, const SmsNotificationsCard(), width: 1280);
+    await tester.pump();
+    final whatsapp = find.ancestor(
+      of: find.text(FlipperL10n.current.enableWhatsappNotifications),
+      matching: find.byType(AdminSwitchRow),
+    );
+    await tester.tap(
+      find.descendant(of: whatsapp, matching: find.byType(Switch)),
+    );
+    await tester.pump();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(SegmentedButton<int>), findsNothing);
+    expect(find.textContaining('OpenWA'), findsNothing);
   });
 
   testWidgets('Receipt logo: desktop row, compact stacks the buttons', (

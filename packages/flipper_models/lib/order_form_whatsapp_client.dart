@@ -6,15 +6,14 @@ import 'package:flipper_models/data_connector_http_log.dart';
 import 'package:flipper_models/whatsapp_branch_client.dart';
 import 'package:http/http.dart' as http;
 
-/// WhatsApp delivery backends supported by data-connector.
+/// WhatsApp delivery backend supported by data-connector (OpenWA is retired).
 abstract final class WhatsAppProvider {
-  static const openwa = 'openwa';
   static const meta = 'meta';
 }
 
 /// Sends text / PDF via data-connector WhatsApp routes.
 ///
-/// Pass [provider] per call (or [defaultProvider]) to switch OpenWA vs Meta.
+/// Pass [provider] per call (or [defaultProvider]); Meta is the only backend.
 /// Meta outside the 24h window returns [OrderFormWhatsAppSendResult.needsOptIn]
 /// with [chatUrl] / [qrPngBase64] while the message is queued server-side.
 class OrderFormWhatsAppClient {

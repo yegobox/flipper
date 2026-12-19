@@ -6305,30 +6305,6 @@ abstract class FlipperAppLocalizations {
   /// **'Failed to update SMS configuration'**
   String get adminSmsConfigFailed;
 
-  /// No description provided for @adminWhatsappChannel.
-  ///
-  /// In en, this message translates to:
-  /// **'WhatsApp channel'**
-  String get adminWhatsappChannel;
-
-  /// No description provided for @adminWhatsappChannelHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose how digital receipts and order notifications are sent.'**
-  String get adminWhatsappChannelHint;
-
-  /// No description provided for @adminOpenWaSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Local / self-hosted WhatsApp session (channel 1)'**
-  String get adminOpenWaSubtitle;
-
-  /// No description provided for @adminMetaSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Official Meta WhatsApp (channel 2). Customers may need to scan a QR to opt in before receipts can send.'**
-  String get adminMetaSubtitle;
-
   /// No description provided for @adminUserFallback.
   ///
   /// In en, this message translates to:
@@ -6478,12 +6454,6 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'Phone number with country code (e.g. +250783054874)'**
   String get adminSmsPhoneHint;
-
-  /// No description provided for @adminDefaultWhatsappChannel.
-  ///
-  /// In en, this message translates to:
-  /// **'Default WhatsApp channel'**
-  String get adminDefaultWhatsappChannel;
 
   /// No description provided for @adminGroupSalesPricing.
   ///
@@ -14054,12 +14024,6 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'Expenses'**
   String get balancesExpenses;
-
-  /// Admin screen: numbered WhatsApp provider channel
-  ///
-  /// In en, this message translates to:
-  /// **'Channel {number}'**
-  String adminChannelNumber(String number);
 
   /// Admin SMS configuration: phone validation error
   ///

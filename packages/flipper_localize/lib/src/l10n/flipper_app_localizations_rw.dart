@@ -3548,21 +3548,6 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       'Kuvugurura igenamiterere rya SMS ntibyakunze';
 
   @override
-  String get adminWhatsappChannel => 'Umuyoboro wa WhatsApp';
-
-  @override
-  String get adminWhatsappChannelHint =>
-      'Hitamo uburyo inyemezabwishyu za elegitoroniki n\'ubutumwa bw\'ibyatumijwe byoherezwa.';
-
-  @override
-  String get adminOpenWaSubtitle =>
-      'WhatsApp ikorera kuri seriveri yawe (umuyoboro 1)';
-
-  @override
-  String get adminMetaSubtitle =>
-      'WhatsApp yemewe ya Meta (umuyoboro 2). Abakiriya bashobora gusabwa gusikana QR kugira ngo bemere mbere y\'uko inyemezabwishyu zoherezwa.';
-
-  @override
   String get adminUserFallback => 'Ukoresha';
 
   @override
@@ -3652,9 +3637,6 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   @override
   String get adminSmsPhoneHint =>
       'Nimero ya telefoni irimo kode y\'igihugu (urugero: +250783054874)';
-
-  @override
-  String get adminDefaultWhatsappChannel => 'Umuyoboro wa WhatsApp w\'ibanze';
 
   @override
   String get adminGroupSalesPricing => 'Igurisha n\'ibiciro';
@@ -8261,11 +8243,6 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get balancesExpenses => 'Amafaranga yakoreshejwe';
-
-  @override
-  String adminChannelNumber(String number) {
-    return 'Umuyoboro $number';
-  }
 
   @override
   String get adminInvalidSmsPhone =>

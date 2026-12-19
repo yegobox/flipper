@@ -1,7 +1,7 @@
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_services/proxy.dart';
 
-/// Resolves the data-connector base URL for WhatsApp / OpenWA proxy calls.
+/// Resolves the data-connector base URL for WhatsApp proxy calls.
 ///
 /// **Only** [Ebm.dataConnectorUrl] (column `data_connector_url`) is used.
 /// Never [Ebm.taxServerUrl] / `getServerUrl` — those are the RRA tax host.
