@@ -3,12 +3,17 @@ import 'package:flipper_localize/flipper_localize.dart';
 
 /// Lower-cases [text] and drops the accents French and Swahili users may or
 /// may not type, so "parametres" finds "Paramètres".
+///
+/// Combining marks (U+0300–U+036F) are dropped too, so a decomposed
+/// "espe\u0300ces" (pasted from some keyboards and PDFs) folds like the
+/// precomposed "espèces". Dart has no NFC normaliser built in.
 String foldForSearch(String text) {
   const from = 'àâäáãåçéèêëíìîïñóòôöõúùûüýÿœæ';
   const to = 'aaaaaaceeeeiiiinooooouuuuyyoa';
   final lower = text.toLowerCase();
   final out = StringBuffer();
   for (final rune in lower.runes) {
+    if (rune >= 0x0300 && rune <= 0x036F) continue;
     final ch = String.fromCharCode(rune);
     final i = from.indexOf(ch);
     out.write(i < 0 ? ch : to[i]);

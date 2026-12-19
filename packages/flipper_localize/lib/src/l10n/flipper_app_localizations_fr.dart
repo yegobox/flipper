@@ -3905,7 +3905,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get settingsKwPrintDelegation =>
-      'imprimer depuis le téléphone, autre appareil, impression à distance';
+      'imprimante, imprimer depuis le téléphone, autre appareil, impression à distance';
 
   @override
   String get settingsKwOnlineShop =>

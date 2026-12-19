@@ -3891,7 +3891,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get settingsKwPrintDelegation =>
-      'gucapira kuri telefone, ikindi gikoresho';
+      'icapiro, gucapira kuri telefone, ikindi gikoresho';
 
   @override
   String get settingsKwOnlineShop =>
