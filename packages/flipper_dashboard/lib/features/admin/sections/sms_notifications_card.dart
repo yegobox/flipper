@@ -29,7 +29,6 @@ class _SmsNotificationsCardState extends ConsumerState<SmsNotificationsCard> {
   String? smsPhoneNumber;
   bool enableSmsNotification = false;
   bool enableWhatsappNotification = false;
-  int whatsappProvider = WhatsAppChannel.openwa;
   late final TextEditingController phoneController;
   late final FocusNode _smsPhoneFocusNode;
   Timer? _smsPhoneDebounce;
@@ -95,9 +94,6 @@ class _SmsNotificationsCardState extends ConsumerState<SmsNotificationsCard> {
         if (enableWhatsapp != null) {
           enableWhatsappNotification = enableWhatsapp;
         }
-        if (whatsappProvider != null) {
-          this.whatsappProvider = whatsappProvider;
-        }
         phoneError = null;
       });
     } catch (e) {
@@ -108,94 +104,16 @@ class _SmsNotificationsCardState extends ConsumerState<SmsNotificationsCard> {
     }
   }
 
-  /// When enabling WhatsApp, prompt for OpenWA (1) vs Meta (2).
+  /// WhatsApp goes out through Meta Cloud API only (OpenWA is retired), so
+  /// turning it on also stores Meta as the branch's channel.
   Future<void> _onWhatsappEnabledChanged(bool enabled) async {
     if (!enabled) {
       await _updateSmsConfig(enableWhatsapp: false);
       return;
     }
-    final channel = await _promptWhatsAppChannel(initial: whatsappProvider);
-    if (!mounted || channel == null) return;
-    await _updateSmsConfig(enableWhatsapp: true, whatsappProvider: channel);
-  }
-
-  Future<int?> _promptWhatsAppChannel({required int initial}) {
-    var selected = initial == WhatsAppChannel.meta
-        ? WhatsAppChannel.meta
-        : WhatsAppChannel.openwa;
-    return showDialog<int>(
-      context: context,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setDialogState) {
-            return AlertDialog(
-              title: Text(
-                context.flipperL10n.adminWhatsappChannel,
-                style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.flipperL10n.adminWhatsappChannelHint,
-                    style: GoogleFonts.outfit(
-                      fontSize: 14,
-                      color: const Color(0xFF6B7280),
-                      height: 1.35,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  RadioListTile<int>(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      'OpenWA',
-                      style: GoogleFonts.outfit(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text(
-                      context.flipperL10n.adminOpenWaSubtitle,
-                      style: GoogleFonts.outfit(fontSize: 12),
-                    ),
-                    value: WhatsAppChannel.openwa,
-                    groupValue: selected,
-                    onChanged: (v) {
-                      if (v == null) return;
-                      setDialogState(() => selected = v);
-                    },
-                  ),
-                  RadioListTile<int>(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      'Meta Cloud API',
-                      style: GoogleFonts.outfit(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text(
-                      context.flipperL10n.adminMetaSubtitle,
-                      style: GoogleFonts.outfit(fontSize: 12),
-                    ),
-                    value: WhatsAppChannel.meta,
-                    groupValue: selected,
-                    onChanged: (v) {
-                      if (v == null) return;
-                      setDialogState(() => selected = v);
-                    },
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: Text(context.flipperL10n.cancel),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.of(ctx).pop(selected),
-                  child: Text(context.flipperL10n.save),
-                ),
-              ],
-            );
-          },
-        );
-      },
+    await _updateSmsConfig(
+      enableWhatsapp: true,
+      whatsappProvider: WhatsAppChannel.meta,
     );
   }
 
@@ -222,7 +140,6 @@ class _SmsNotificationsCardState extends ConsumerState<SmsNotificationsCard> {
           smsPhoneNumber = config.smsPhoneNumber;
           enableSmsNotification = config.enableSms;
           enableWhatsappNotification = config.enableWhatsapp;
-          whatsappProvider = config.whatsappProvider;
           phoneController.text = config.smsPhoneNumber ?? '';
         });
       }
@@ -359,57 +276,6 @@ class _SmsNotificationsCardState extends ConsumerState<SmsNotificationsCard> {
               onChanged: _onWhatsappEnabledChanged,
             ),
           ),
-          if (enableWhatsappNotification) ...[
-            Divider(height: 1, thickness: 1, color: kAdminCardBorder),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.flipperL10n.adminDefaultWhatsappChannel,
-                    style: GoogleFonts.outfit(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                      color: kAdminTitleText,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '1 = OpenWA · 2 = Meta Cloud API',
-                    style: GoogleFonts.outfit(
-                      fontSize: 12,
-                      color: kAdminSubtitleText,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  SegmentedButton<int>(
-                    segments: const [
-                      ButtonSegment<int>(
-                        value: WhatsAppChannel.openwa,
-                        label: Text('OpenWA'),
-                        icon: Icon(Icons.smartphone_outlined, size: 16),
-                      ),
-                      ButtonSegment<int>(
-                        value: WhatsAppChannel.meta,
-                        label: Text('Meta'),
-                        icon: Icon(Icons.cloud_outlined, size: 16),
-                      ),
-                    ],
-                    selected: {
-                      whatsappProvider == WhatsAppChannel.meta
-                          ? WhatsAppChannel.meta
-                          : WhatsAppChannel.openwa,
-                    },
-                    onSelectionChanged: (set) {
-                      final v = set.first;
-                      _updateSmsConfig(whatsappProvider: v);
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );

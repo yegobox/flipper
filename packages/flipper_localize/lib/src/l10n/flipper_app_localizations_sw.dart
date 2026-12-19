@@ -3534,21 +3534,6 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get adminSmsConfigFailed => 'Imeshindwa kusasisha usanidi wa SMS';
 
   @override
-  String get adminWhatsappChannel => 'Chaneli ya WhatsApp';
-
-  @override
-  String get adminWhatsappChannelHint =>
-      'Chagua jinsi risiti za kidijitali na arifa za oda zinavyotumwa.';
-
-  @override
-  String get adminOpenWaSubtitle =>
-      'Kipindi cha WhatsApp cha ndani / kinachojiendesha (chaneli 1)';
-
-  @override
-  String get adminMetaSubtitle =>
-      'WhatsApp rasmi ya Meta (chaneli 2). Huenda wateja wakahitaji kuchanganua QR ili kukubali kabla risiti hazijatumwa.';
-
-  @override
   String get adminUserFallback => 'Mtumiaji';
 
   @override
@@ -3637,9 +3622,6 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   @override
   String get adminSmsPhoneHint =>
       'Nambari ya simu yenye msimbo wa nchi (mf. +250783054874)';
-
-  @override
-  String get adminDefaultWhatsappChannel => 'Chaneli ya WhatsApp chaguo-msingi';
 
   @override
   String get adminGroupSalesPricing => 'Mauzo na bei';
@@ -8236,11 +8218,6 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get balancesExpenses => 'Matumizi';
-
-  @override
-  String adminChannelNumber(String number) {
-    return 'Chaneli $number';
-  }
 
   @override
   String get adminInvalidSmsPhone =>

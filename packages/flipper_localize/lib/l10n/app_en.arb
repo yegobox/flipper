@@ -3177,10 +3177,6 @@
     "refundProformaNotRefundable": "Can not refund a proforma",
     "adminPhoneWithCountryCode": "Enter a valid phone number with country code (e.g. +250783054874).",
     "adminSmsConfigFailed": "Failed to update SMS configuration",
-    "adminWhatsappChannel": "WhatsApp channel",
-    "adminWhatsappChannelHint": "Choose how digital receipts and order notifications are sent.",
-    "adminOpenWaSubtitle": "Local / self-hosted WhatsApp session (channel 1)",
-    "adminMetaSubtitle": "Official Meta WhatsApp (channel 2). Customers may need to scan a QR to opt in before receipts can send.",
     "adminUserFallback": "User",
     "adminEnterDisplayName": "Enter a display name.",
     "adminNotSignedIn": "Not signed in.",
@@ -3241,7 +3237,6 @@
     "adminAddEmail": "Add email",
     "adminSmsPhoneNumber": "SMS Phone Number",
     "adminSmsPhoneHint": "Phone number with country code (e.g. +250783054874)",
-    "adminDefaultWhatsappChannel": "Default WhatsApp channel",
     "adminGroupSalesPricing": "Sales & pricing",
     "adminGroupWorkflow": "Workflow",
     "adminTicketReviewSubtitle": "Require reviewer sign-off and stock-manager handover before a paid ticket is fully completed",
@@ -6892,15 +6887,6 @@
     "balancesExpenses": "Expenses",
     "@balancesExpenses": {
         "description": "Balances card label"
-    },
-    "adminChannelNumber": "Channel {number}",
-    "@adminChannelNumber": {
-        "description": "Admin screen: numbered WhatsApp provider channel",
-        "placeholders": {
-            "number": {
-                "type": "String"
-            }
-        }
     },
     "adminInvalidSmsPhone": "Please enter a valid phone number with country code (e.g., +250783054874)",
     "@adminInvalidSmsPhone": {

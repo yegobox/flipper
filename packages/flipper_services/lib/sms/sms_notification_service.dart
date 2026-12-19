@@ -234,7 +234,7 @@ class SmsNotificationService {
           smsPhoneNumber: smsPhoneNumber,
           enableSms: smsFlag ?? false,
           enableWhatsapp: enableWhatsapp ?? false,
-          whatsappProvider: whatsappProvider ?? WhatsAppChannel.openwa,
+          whatsappProvider: whatsappProvider ?? WhatsAppChannel.meta,
         );
       } else {
         config = BranchSmsConfig(
@@ -250,17 +250,14 @@ class SmsNotificationService {
       await _repository.upsert<BranchSmsConfig>(config);
 
       // Conflict on branch_id (unique), not id — local may mint a new UUID.
-      await Supabase.instance.client.from('branch_sms_configs').upsert(
-        {
-          'id': config.id,
-          'branch_id': config.branchId,
-          'sms_phone_number': config.smsPhoneNumber,
-          'enable_sms': config.enableSms,
-          'enable_whatsapp': config.enableWhatsapp,
-          'whatsapp_provider': config.whatsappProvider,
-        },
-        onConflict: 'branch_id',
-      );
+      await Supabase.instance.client.from('branch_sms_configs').upsert({
+        'id': config.id,
+        'branch_id': config.branchId,
+        'sms_phone_number': config.smsPhoneNumber,
+        'enable_sms': config.enableSms,
+        'enable_whatsapp': config.enableWhatsapp,
+        'whatsapp_provider': config.whatsappProvider,
+      }, onConflict: 'branch_id');
     } catch (e) {
       print('Error updating branch SMS config: $e');
       rethrow;
