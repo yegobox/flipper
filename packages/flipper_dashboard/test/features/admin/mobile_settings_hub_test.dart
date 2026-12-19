@@ -64,6 +64,7 @@ void main() {
     required bool admin,
     double width = 360,
     double height = 2600,
+    String? branchId = 'branch-1',
   }) async {
     tester.view.physicalSize = Size(width * 3, height * 3);
     tester.view.devicePixelRatio = 3;
@@ -81,10 +82,10 @@ void main() {
           localizationsDelegates:
               FlipperAppLocalizations.localizationsDelegates,
           supportedLocales: FlipperAppLocalizations.supportedLocales,
-          home: const Scaffold(
+          home: Scaffold(
             body: MobileSettingsHub(
               branchName: 'Kigali Main',
-              branchId: 'branch-1',
+              branchId: branchId,
               userId: _user,
             ),
           ),
@@ -236,6 +237,30 @@ void main() {
       );
       // Results replace the browse list.
       expect(find.text(l10n.cashResetTitle), findsNothing);
+    });
+
+    testWidgets('without a branch, Tax settings is neither counted nor found', (
+      tester,
+    ) async {
+      final l10n = FlipperL10n.current;
+      int counted() {
+        final field = tester.widget<TextField>(
+          find.descendant(
+            of: find.byKey(const ValueKey('settings-search')),
+            matching: find.byType(TextField),
+            matchRoot: true,
+          ),
+        );
+        final hint = field.decoration!.hintText!;
+        return int.parse(RegExp(r'\d+').firstMatch(hint)!.group(0)!);
+      }
+
+      await pump(tester, admin: true);
+      final withBranch = counted();
+      await pump(tester, admin: true, branchId: null);
+      expect(counted(), withBranch - 1);
+      await type(tester, 'VAT');
+      expect(find.text(l10n.taxSettings), findsNothing);
     });
 
     testWidgets('a keyword finds what the title does not say', (tester) async {

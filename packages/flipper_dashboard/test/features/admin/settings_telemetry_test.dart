@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flipper_analytics/flipper_analytics.dart';
 import 'package:flipper_dashboard/features/settings_registry/settings_catalog.dart';
 import 'package:flipper_dashboard/features/settings_registry/settings_telemetry.dart';
@@ -32,6 +34,33 @@ void main() {
       'value': true,
       AnalyticsProperties.module: 'settings',
       AnalyticsProperties.action: 'changed',
+    });
+  });
+
+  group('a switch reports only once its change went through', () {
+    setUp(() => SettingsTelemetry.debugAnalytics = analytics);
+    tearDown(() => SettingsTelemetry.debugAnalytics = null);
+
+    test('a plain handler is reported at once', () {
+      SettingsTelemetry.changedWhenApplied(decimals, true, (_) {});
+      expect(analytics.events, hasLength(1));
+    });
+
+    test('an async handler is reported when it finishes', () async {
+      final done = Completer<void>();
+      SettingsTelemetry.changedWhenApplied(decimals, true, (_) => done.future);
+      expect(analytics.events, isEmpty);
+      done.complete();
+      await pumpEventQueue();
+      expect(analytics.events.single.$2['setting_id'], 'sales.decimals');
+    });
+
+    test('a cancelled change (false) sends nothing', () async {
+      final pin = settingsEntryById('security.admin_pin')!;
+      SettingsTelemetry.changedWhenApplied(pin, false, (_) async => false);
+      SettingsTelemetry.changedWhenApplied(pin, false, (_) => false);
+      await pumpEventQueue();
+      expect(analytics.events, isEmpty);
     });
   });
 
