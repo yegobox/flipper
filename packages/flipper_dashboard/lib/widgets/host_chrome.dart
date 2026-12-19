@@ -59,12 +59,18 @@ class HostExitButton extends StatelessWidget {
               children: [
                 const Icon(Icons.arrow_back, size: 18, color: PosTokens.ink2),
                 const SizedBox(width: 6),
-                Text(
-                  host.exitLabel,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: PosTokens.ink1,
+                // Ellipsized when a narrow header can't fit it in full.
+                Flexible(
+                  child: Text(
+                    host.exitLabel,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: PosTokens.ink1,
+                    ),
                   ),
                 ),
               ],
