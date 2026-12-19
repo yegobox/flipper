@@ -3818,6 +3818,83 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get settingsGroupMoney => 'Amafaranga';
 
   @override
+  String get settingsGroupServiceModes => 'Uburyo bwa serivisi';
+
+  @override
+  String get settingsSearchNoMatch =>
+      'Gerageza irindi jambo, nka TVA, PIN, icapiro cyangwa WhatsApp.';
+
+  @override
+  String get settingsKwProfile =>
+      'nyir\'ubucuruzi, imeri, telefone, izina, ubucuruzi';
+
+  @override
+  String get settingsKwUsers =>
+      'abakozi, itsinda, inshingano, uburenganzira, kasiye, PIN';
+
+  @override
+  String get settingsKwBranches => 'amashami, amaduka, aho ikorera';
+
+  @override
+  String get settingsKwLanguage =>
+      'Icyongereza, Igifaransa, Ikinyarwanda, Igiswahili, ururimi';
+
+  @override
+  String get settingsKwTax =>
+      'TVA, VAT, RRA, TIN, imisoro, umutwe w\'inyemezabuguzi';
+
+  @override
+  String get settingsKwSystemConfig =>
+      'EBM, VSDC, seriveri y\'imisoro, data connector, bhfId, MRC, URL';
+
+  @override
+  String get settingsKwPayments =>
+      'MoMo, mobile money, amafaranga, ikarita, banki';
+
+  @override
+  String get settingsKwEbm => 'EBM, RRA, VSDC, gutangiza, igikoresho, MRC';
+
+  @override
+  String get settingsKwWhatsApp =>
+      'WhatsApp, Meta, ubutumwa, inyemezabuguzi, abakiriya';
+
+  @override
+  String get settingsKwSmsBridge =>
+      'SMS za banki, SMS za MoMo, igitabo cy\'amafaranga, guhuza telefone';
+
+  @override
+  String get settingsKwDailyReport => 'imeri, raporo ya buri munsi, abayakira';
+
+  @override
+  String get settingsKwAdminPin => 'PIN, ijambo ry\'ibanga, gufunga, kurinda';
+
+  @override
+  String get settingsKwReceiptLogo => 'ikirango, inyemezabuguzi, ifoto';
+
+  @override
+  String get settingsKwTillHardware =>
+      'icapiro, printer, ESC/POS, ecran y\'umukiriya';
+
+  @override
+  String get settingsKwCashReset =>
+      'gusiba, gutangira bushya, igitabo cy\'amafaranga';
+
+  @override
+  String get settingsKwBar => 'akabari, resitora, ameza, umuseriveri';
+
+  @override
+  String get settingsKwHotel =>
+      'hoteli, ibyumba, kwakira abashyitsi, gufata icyumba';
+
+  @override
+  String get settingsKwPrintDelegation =>
+      'icapiro, gucapira kuri telefone, ikindi gikoresho';
+
+  @override
+  String get settingsKwOnlineShop =>
+      'iduka kuri interineti, urubuga, ibyatumijwe, ihuza';
+
+  @override
   String get settingsGroupNotifications => 'Imenyesha';
 
   @override

@@ -3832,6 +3832,83 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get settingsGroupMoney => 'Argent';
 
   @override
+  String get settingsGroupServiceModes => 'Modes de service';
+
+  @override
+  String get settingsSearchNoMatch =>
+      'Essayez un autre mot, par exemple TVA, PIN, imprimante ou WhatsApp.';
+
+  @override
+  String get settingsKwProfile =>
+      'propriétaire, e-mail, téléphone, nom, entreprise';
+
+  @override
+  String get settingsKwUsers =>
+      'personnel, employés, équipe, rôles, permissions, caissier, PIN';
+
+  @override
+  String get settingsKwBranches =>
+      'boutiques, magasins, sites, points de vente';
+
+  @override
+  String get settingsKwLanguage =>
+      'anglais, français, kinyarwanda, swahili, langue, traduction';
+
+  @override
+  String get settingsKwTax =>
+      'TVA, RRA, NIF, taux, en-tête du reçu, téléphone du reçu, e-mail du reçu';
+
+  @override
+  String get settingsKwSystemConfig =>
+      'EBM, VSDC, serveur fiscal, connecteur de données, bhfId, MRC, URL';
+
+  @override
+  String get settingsKwPayments => 'MoMo, mobile money, espèces, carte, banque';
+
+  @override
+  String get settingsKwEbm => 'EBM, RRA, VSDC, initialiser, appareil, MRC';
+
+  @override
+  String get settingsKwWhatsApp => 'WhatsApp, Meta, messages, reçus, clients';
+
+  @override
+  String get settingsKwSmsBridge =>
+      'SMS bancaire, SMS MoMo, livre de caisse, associer un téléphone';
+
+  @override
+  String get settingsKwDailyReport =>
+      'e-mail, rapport quotidien, destinataires';
+
+  @override
+  String get settingsKwAdminPin => 'PIN, mot de passe, verrouiller, protéger';
+
+  @override
+  String get settingsKwReceiptLogo => 'logo, image de marque, reçu, image';
+
+  @override
+  String get settingsKwTillHardware =>
+      'imprimante, imprimante de reçus, ESC/POS, afficheur client';
+
+  @override
+  String get settingsKwCashReset =>
+      'effacer, réinitialiser, supprimer, livre de caisse';
+
+  @override
+  String get settingsKwBar => 'bar, restaurant, tables, additions, serveur';
+
+  @override
+  String get settingsKwHotel =>
+      'hôtel, chambres, réception, réservation, arrivée';
+
+  @override
+  String get settingsKwPrintDelegation =>
+      'imprimante, imprimer depuis le téléphone, autre appareil, impression à distance';
+
+  @override
+  String get settingsKwOnlineShop =>
+      'boutique en ligne, site web, e-commerce, commandes, lien';
+
+  @override
   String get settingsGroupNotifications => 'Notifications';
 
   @override

@@ -203,4 +203,75 @@ void main() {
     );
     semantics.dispose();
   });
+
+  group('search', () {
+    Future<void> type(WidgetTester tester, String text) async {
+      await tester.enterText(
+        find.byKey(const ValueKey('settings-search')),
+        text,
+      );
+      await tester.pump();
+    }
+
+    testWidgets('finds a switch that lives on a group page', (tester) async {
+      await pump(tester, admin: true);
+      final l10n = FlipperL10n.current;
+      expect(find.text(l10n.decimals), findsNothing);
+      await type(tester, 'decimals');
+      expect(
+        find.widgetWithText(SettingsSwitchRow, l10n.decimals),
+        findsOneWidget,
+      );
+      // Results replace the browse list.
+      expect(find.text(l10n.cashResetTitle), findsNothing);
+    });
+
+    testWidgets('a keyword finds what the title does not say', (tester) async {
+      await pump(tester, admin: true);
+      await type(tester, 'VAT');
+      expect(find.text(FlipperL10n.current.taxSettings), findsOneWidget);
+    });
+
+    testWidgets('no match says so and suggests words', (tester) async {
+      await pump(tester, admin: true);
+      await type(tester, 'zzzz');
+      final l10n = FlipperL10n.current;
+      expect(find.text(l10n.adminNoSettingMatches('zzzz')), findsOneWidget);
+      expect(find.text(l10n.settingsSearchNoMatch), findsOneWidget);
+    });
+
+    testWidgets('clearing the search brings the list back', (tester) async {
+      await pump(tester, admin: true);
+      await type(tester, 'decimals');
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pump();
+      expect(find.text(FlipperL10n.current.cashResetTitle), findsOneWidget);
+    });
+
+    testWidgets('everyone else only finds their own settings', (tester) async {
+      await pump(tester, admin: false);
+      await type(tester, 'tax');
+      expect(find.text(FlipperL10n.current.taxSettings), findsNothing);
+      await type(tester, 'language');
+      expect(find.text(FlipperL10n.current.language), findsOneWidget);
+    });
+  });
+
+  testWidgets('a sub-group row opens a page with its switches', (tester) async {
+    await pump(tester, admin: true);
+    final l10n = FlipperL10n.current;
+    expect(
+      find.text(l10n.settingsGroupServiceModes.toUpperCase()),
+      findsOneWidget,
+    );
+    await tester.tap(find.text(l10n.adminGroupWorkflow));
+    await tester.pumpAndSettle();
+    for (final title in [
+      l10n.ticketReviewAndHandover,
+      l10n.adminSaleExchangeTitle,
+      l10n.adminOwnBranchesOnlyTitle,
+    ]) {
+      expect(find.widgetWithText(SettingsSwitchRow, title), findsOneWidget);
+    }
+  });
 }

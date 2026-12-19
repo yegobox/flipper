@@ -3779,6 +3779,78 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get settingsGroupMoney => 'Money';
 
   @override
+  String get settingsGroupServiceModes => 'Service modes';
+
+  @override
+  String get settingsSearchNoMatch =>
+      'Try another word, such as VAT, PIN, printer or WhatsApp.';
+
+  @override
+  String get settingsKwProfile => 'owner, email, phone, name, business';
+
+  @override
+  String get settingsKwUsers =>
+      'staff, employees, team, roles, permissions, cashier, PIN';
+
+  @override
+  String get settingsKwBranches => 'shops, stores, locations, outlets';
+
+  @override
+  String get settingsKwLanguage =>
+      'English, French, Kinyarwanda, Swahili, translation';
+
+  @override
+  String get settingsKwTax =>
+      'VAT, RRA, TIN, tax rates, receipt header, receipt phone, receipt email';
+
+  @override
+  String get settingsKwSystemConfig =>
+      'EBM, VSDC, tax server, data connector, bhfId, MRC, URL';
+
+  @override
+  String get settingsKwPayments => 'MoMo, mobile money, cash, card, bank';
+
+  @override
+  String get settingsKwEbm => 'EBM, RRA, VSDC, initialise, device, MRC';
+
+  @override
+  String get settingsKwWhatsApp =>
+      'WhatsApp, Meta, messages, receipts, customers';
+
+  @override
+  String get settingsKwSmsBridge => 'bank SMS, MoMo SMS, Cash Book, pair phone';
+
+  @override
+  String get settingsKwDailyReport => 'email, daily report, recipients';
+
+  @override
+  String get settingsKwAdminPin => 'PIN, password, lock, protect';
+
+  @override
+  String get settingsKwReceiptLogo => 'logo, branding, receipt, image';
+
+  @override
+  String get settingsKwTillHardware =>
+      'printer, receipt printer, ESC/POS, customer display';
+
+  @override
+  String get settingsKwCashReset => 'clear, reset, delete, Cash Book';
+
+  @override
+  String get settingsKwBar => 'bar, restaurant, tables, tabs, waiter';
+
+  @override
+  String get settingsKwHotel => 'hotel, rooms, front desk, booking, check-in';
+
+  @override
+  String get settingsKwPrintDelegation =>
+      'printer, print from phone, another device, remote printing';
+
+  @override
+  String get settingsKwOnlineShop =>
+      'online store, website, e-commerce, orders, link';
+
+  @override
   String get settingsGroupNotifications => 'Notifications';
 
   @override
