@@ -190,7 +190,7 @@ class _PosWebEntryState extends ConsumerState<PosWebEntry> {
               );
             }
             if (snapshot.connectionState != ConnectionState.done) {
-              return const Center(child: CircularProgressIndicator());
+              return const PosWebLoading();
             }
             if (snapshot.data != true) {
               return _PosWebMessage(
@@ -200,7 +200,7 @@ class _PosWebEntryState extends ConsumerState<PosWebEntry> {
             }
             // Capella reads go through the same Ditto Books started.
             if (!ref.watch(dittoReadyProvider)) {
-              return const Center(child: CircularProgressIndicator());
+              return const PosWebLoading();
             }
             return const PosWebApp();
           },
@@ -280,6 +280,23 @@ class _SilentRouteInformationProvider extends RouteInformationProvider
     RouteInformation routeInformation, {
     RouteInformationReportingType type = RouteInformationReportingType.none,
   }) {}
+}
+
+/// The spinner while the POS gets ready, with "← Books" in the corner: the
+/// POS header that carries the exit is not there yet, and a slow or stuck
+/// start must not trap the user.
+class PosWebLoading extends StatelessWidget {
+  const PosWebLoading({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Stack(
+      children: [
+        Center(child: CircularProgressIndicator()),
+        Positioned(top: 12, left: 16, child: HostExitButton()),
+      ],
+    );
+  }
 }
 
 class _PosWebMessage extends StatelessWidget {

@@ -8,6 +8,7 @@ import 'package:flipper_dashboard/features/bar_mode/widgets/bar_shared_widgets.d
 import 'package:flipper_dashboard/logout/pos_switch_user_dialog.dart';
 import 'package:flipper_dashboard/logout/pos_user_switch.dart';
 import 'package:flipper_dashboard/logout/pos_user_switch_lock_provider.dart';
+import 'package:flipper_dashboard/widgets/host_chrome.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/sync/utils/bar_mode_utils.dart';
 import 'package:flipper_routing/app.locator.dart';
@@ -133,7 +134,12 @@ class _PosUserSwitchLockScreenState
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const BarFlipperBrand(),
+              // "← Books" inside Books on the web, in every state of the
+              // card below. It leaves the POS; the lock stays on.
+              const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [HostExitButton(), BarFlipperBrand()],
+              ),
               Text(
                 context.flipperL10n.posSwitchSharedRegister,
                 style: GoogleFonts.outfit(
@@ -254,6 +260,9 @@ class _PosUserSwitchLockScreenState
 
   Widget _buildMobile() {
     final staffAsync = ref.watch(barStaffProvider);
+    // Inside Books on the web "← Books" sits at the top; the roster starts
+    // below it.
+    final hosted = HostChrome.maybeOf(context) != null;
 
     return Container(
       color: BarTokens.bg,
@@ -269,7 +278,7 @@ class _PosUserSwitchLockScreenState
                 onRefresh: _refreshStaff,
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                  padding: EdgeInsets.fromLTRB(20, hosted ? 60 : 12, 20, 16),
                   child: AbsorbPointer(
                     absorbing: _busy,
                     child: Column(
@@ -345,6 +354,10 @@ class _PosUserSwitchLockScreenState
             ),
             if (_busy)
               Positioned.fill(child: _BusyOverlay(name: _selected?.name)),
+            // Over the loading, error and roster states alike. It leaves the
+            // POS; the lock stays on.
+            if (hosted)
+              const Positioned(top: 12, left: 16, child: HostExitButton()),
           ],
         ),
       ),
