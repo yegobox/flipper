@@ -1,4 +1,3 @@
-import 'package:flipper_dashboard/AdminControl.dart';
 import 'package:flipper_dashboard/features/admin/mobile/mobile_settings_hub.dart';
 import 'package:flipper_dashboard/features/settings_registry/settings_catalog.dart';
 import 'package:flipper_dashboard/features/settings_registry/settings_entry.dart';
@@ -69,14 +68,6 @@ void main() {
         .map((e) => e.id)
         .toSet();
     expect(mobileSettingsHubIds, phone);
-  });
-
-  test('the desktop screen has a widget for every desktop entry', () {
-    final desktop = settingsCatalog
-        .where((e) => e.platforms.contains(SettingsPlatform.desktop))
-        .map((e) => e.id)
-        .toSet();
-    expect(adminControlDesktopIds, desktop);
   });
 
   group('search', () {

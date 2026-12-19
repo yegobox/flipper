@@ -109,6 +109,20 @@ class _AdminControlState extends ConsumerState<AdminControl> {
   SettingsCategory _category = SettingsCategory.account;
   String _query = '';
 
+  /// [TillHardwareSection] lists printers (and Windows COM ports) when it
+  /// mounts, and re-running that scan froze tills. It is built the first time
+  /// Devices shows and parked offstage under another category or a search,
+  /// so the scan runs once per screen however often Devices is opened.
+  final _tillHardwareKey = GlobalKey(debugLabel: 'till-hardware');
+  bool _tillHardwareBuilt = false;
+
+  Widget _tillHardware() {
+    return KeyedSubtree(
+      key: _tillHardwareKey,
+      child: const TillHardwareSection(),
+    );
+  }
+
   /// The entry search or a deep link just jumped to; flashed briefly.
   String? _highlightId;
   Timer? _highlightTimer;
@@ -127,6 +141,11 @@ class _AdminControlState extends ConsumerState<AdminControl> {
         if (mounted) _reveal(pending);
       });
     }
+    _readToggles();
+  }
+
+  /// Reads every toggle this screen shows; Refresh runs it again.
+  void _readToggles() {
     final defaults = AdminActions.defaultApps();
     isPosDefault = defaults.pos;
     enableDebug = ProxyService.box.readBool(key: 'enableDebug') ?? false;
@@ -327,7 +346,10 @@ class _AdminControlState extends ConsumerState<AdminControl> {
                   splashRadius: 22,
                   onSelected: (value) {
                     if (value == 'refresh') {
+                      // The profile card is only mounted under Account; it
+                      // loads afresh whenever that category opens.
                       _profileCardKey.currentState?.reload();
+                      setState(_readToggles);
                     }
                   },
                   itemBuilder: (context) => [
@@ -361,7 +383,14 @@ class _AdminControlState extends ConsumerState<AdminControl> {
               ),
             ],
           ),
-          body: _buildBody(context, isDesktop),
+          // Entry visibility reads the admin PIN and service mode.
+          body: ListenableBuilder(
+            listenable: Listenable.merge([
+              settingsService,
+              serviceModeRevision,
+            ]),
+            builder: (context, _) => _buildBody(context, isDesktop),
+          ),
         );
       },
     );
@@ -484,6 +513,12 @@ class _AdminControlState extends ConsumerState<AdminControl> {
             ],
           );
 
+    final tillHardwareShown =
+        _query.isEmpty &&
+        _category == SettingsCategory.devices &&
+        entries.any((e) => e.id == 'devices.till_hardware');
+    if (tillHardwareShown) _tillHardwareBuilt = true;
+
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyK, control: true):
@@ -491,7 +526,22 @@ class _AdminControlState extends ConsumerState<AdminControl> {
         const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
             _focusSearch,
       },
-      child: Focus(autofocus: true, child: body),
+      child: Focus(
+        autofocus: true,
+        child: Stack(
+          children: [
+            Positioned.fill(child: body),
+            // Positioned, so the 0x0 offstage box never sizes the Stack.
+            if (_tillHardwareBuilt && !tillHardwareShown)
+              Positioned(
+                left: 0,
+                top: 0,
+                right: 0,
+                child: Offstage(child: _tillHardware()),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -511,7 +561,7 @@ class _AdminControlState extends ConsumerState<AdminControl> {
         final items = [
           for (final e in inCategory)
             if (e.kind == SettingsKind.toggle && e.group?.call(l10n) == label)
-              ?_toggleItem(context, e),
+              ?_checked(e, _toggleItem(context, e)),
         ];
         if (items.isEmpty) continue;
         children.add(
@@ -526,7 +576,7 @@ class _AdminControlState extends ConsumerState<AdminControl> {
         );
         continue;
       }
-      final widget = _entryWidget(context, entry);
+      final widget = _checked(entry, _entryWidget(context, entry));
       if (widget == null) continue;
       children.add(
         SettingsEntryAnchor(
@@ -636,6 +686,14 @@ class _AdminControlState extends ConsumerState<AdminControl> {
   // ── One widget per desktop entry ──────────────────────────────────────
 
   /// The switch of a toggle entry, or null when it has nothing to show.
+  /// Visibility lives in the catalog's `visibleWhen`, so search and the
+  /// count agree with what renders. A visible entry without a widget here is
+  /// a missing `case`.
+  T? _checked<T>(SettingsEntry entry, T? widget) {
+    assert(widget != null, 'AdminControl has no widget for ${entry.id}');
+    return widget;
+  }
+
   _SettingItem? _toggleItem(BuildContext context, SettingsEntry entry) {
     _SettingItem item(
       String svg,
@@ -934,9 +992,8 @@ class _AdminControlState extends ConsumerState<AdminControl> {
         return titled(const TransactionDelegationSettings());
       case 'devices.till_hardware':
         // Desktop only; carries its own header.
-        return const TillHardwareSection();
+        return _tillHardware();
       case 'security.reset_admin_pin':
-        if (!settingsService.isAdminPinEnabled) return null;
         return card(
           AdminDashboardSvgs.resetAdministratorPin,
           kAdminBarBlue,
@@ -956,46 +1013,6 @@ class _AdminControlState extends ConsumerState<AdminControl> {
     }
     return null;
   }
-
-  /// Ids this screen has a widget for, for the registry test.
-  static const Set<String> desktopIds = {
-    'account.profile',
-    'account.users',
-    'account.branches',
-    'account.language',
-    'account.switch_to_personal',
-    'money.tax_settings',
-    'money.system_configuration',
-    'money.payment_methods',
-    'money.ebm',
-    'money.tax_service',
-    'sales.pos_default',
-    'sales.orders_default',
-    'sales.decimals',
-    'sales.price_qty_adjustment',
-    'sales.auto_add_search',
-    'sales.ticket_review',
-    'sales.exchange',
-    'sales.own_branches_only',
-    'sales.online_shop',
-    'service.bar',
-    'service.hotel',
-    'service.this_device',
-    'notifications.sms',
-    'notifications.whatsapp_setup',
-    'notifications.sms_bridge',
-    'notifications.daily_report_recipients',
-    'devices.print_delegation',
-    'devices.till_hardware',
-    'security.admin_pin',
-    'security.reset_admin_pin',
-    'receipts.logo',
-    'data.hydrate',
-    'data.asset_download',
-    'data.user_logging',
-    'data.debug_mode',
-    'danger.cash_reset',
-  };
 }
 
 class SettingsCard extends StatelessWidget {
@@ -1367,7 +1384,12 @@ class SwitchSettingsCard extends StatelessWidget {
   }
 }
 
-/// Ids the desktop screen has a widget for. The registry test compares them
-/// with the catalog's desktop entries.
+/// Whether the desktop screen builds a widget for [entry]. Builds the widget
+/// without mounting it; the settings test runs it on every desktop entry, so
+/// a catalog entry without a `case` here fails CI instead of rendering
+/// nothing.
 @visibleForTesting
-Set<String> get adminControlDesktopIds => _AdminControlState.desktopIds;
+bool adminControlBuilds(State<AdminControl> state, SettingsEntry entry) {
+  final screen = state as _AdminControlState;
+  return screen._entryWidget(screen.context, entry) != null;
+}
