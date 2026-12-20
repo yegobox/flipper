@@ -63,22 +63,25 @@ abstract final class AdminActions {
       );
 
   /// Turning the PIN on sets one first if there is none; turning it off asks
-  /// for the current one.
-  static Future<void> setAdminPinEnabled(
+  /// for the current one. False when the person cancelled, so nothing changed.
+  static Future<bool> setAdminPinEnabled(
     BuildContext context,
     bool value,
   ) async {
     final settings = _settings;
     final businessId = _box.getBusinessId()!;
     final setting = await settings.settings();
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
     if (value) {
       if (setting?.adminPin == null) {
-        await showAdminPinDialog(context: context, mode: AdminPinMode.set);
-      } else {
-        await settings.toggleAdminPin(enabled: true, businessId: businessId);
+        return await showAdminPinDialog(
+              context: context,
+              mode: AdminPinMode.set,
+            ) ==
+            true;
       }
-      return;
+      await settings.toggleAdminPin(enabled: true, businessId: businessId);
+      return true;
     }
     if (setting?.adminPin != null) {
       final confirmed = await showAdminPinDialog(
@@ -86,9 +89,10 @@ abstract final class AdminActions {
         mode: AdminPinMode.verify,
         expectedPin: setting!.adminPin,
       );
-      if (confirmed != true) return;
+      if (confirmed != true) return false;
     }
     await settings.toggleAdminPin(enabled: false, businessId: businessId);
+    return true;
   }
 
   /// Asks for the current PIN, then for a new one.

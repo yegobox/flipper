@@ -18,6 +18,7 @@ import 'package:flipper_dashboard/features/personal_finance/personal_mode_switch
 import 'package:flipper_dashboard/features/settings_registry/settings_catalog.dart';
 import 'package:flipper_dashboard/features/settings_registry/settings_entry.dart';
 import 'package:flipper_dashboard/features/settings_registry/settings_search.dart';
+import 'package:flipper_dashboard/features/settings_registry/settings_telemetry.dart';
 import 'package:flipper_dashboard/modals/_isBranchEnableForPayment.dart';
 import 'package:flipper_dashboard/theme/mpos_tokens.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
@@ -65,6 +66,7 @@ class MobileSettingsHub extends ConsumerStatefulWidget {
 class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
   final _settings = locator<SettingsService>();
   final _searchController = TextEditingController();
+  final _searchReporter = SettingsSearchReporter(surface: 'phone');
   String _query = '';
 
   @override
@@ -86,6 +88,7 @@ class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
   void dispose() {
     _settings.removeListener(_onSettingsChanged);
     _searchController.dispose();
+    _searchReporter.dispose();
     super.dispose();
   }
 
@@ -100,7 +103,7 @@ class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
                   )
                   .value ??
               false;
-    final entries = settingsCatalog
+    final entries = activeSettingsCatalog
         .where(
           (e) =>
               e.platforms.contains(SettingsPlatform.phone) &&
@@ -123,6 +126,12 @@ class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
               if (mounted) setState(() {});
             },
           );
+          // Only what this phone draws: a row can drop out (no branch for
+          // Tax settings), and the count and search must not see it.
+          final shown = [
+            for (final e in entries)
+              if (rows.build(e) != null) e,
+          ];
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             children: [
@@ -130,13 +139,26 @@ class _MobileSettingsHubState extends ConsumerState<MobileSettingsHub> {
               const SizedBox(height: 16),
               _SearchField(
                 controller: _searchController,
-                count: entries.length,
-                onChanged: (value) => setState(() => _query = value.trim()),
+                count: shown.length,
+                onChanged: (value) {
+                  setState(() => _query = value.trim());
+                  _searchReporter.onQuery(
+                    value,
+                    searchSettings(
+                      shown,
+                      value,
+                      context.flipperL10n,
+                      fallback: lookupFlipperAppLocalizations(
+                        const Locale('en'),
+                      ),
+                    ).length,
+                  );
+                },
               ),
               const SizedBox(height: 24),
               ...(_query.isEmpty
-                      ? _browse(context, entries, rows)
-                      : _results(context, entries, rows))
+                      ? _browse(context, shown, rows)
+                      : _results(context, shown, rows))
                   .expand((g) => [g, const SizedBox(height: 24)]),
             ],
           );
@@ -258,14 +280,17 @@ class _PhoneSettingRows {
     final title = entry.title(l10n);
     final subtitle = entry.subtitle?.call(l10n);
 
-    SettingsSwitchRow toggle(bool value, ValueChanged<bool> onChanged) =>
+    // [onChanged] may return a Future; `false` means the change was declined
+    // (e.g. PIN verification cancelled), so nothing is reported.
+    SettingsSwitchRow toggle(bool value, SettingsApply onChanged) =>
         SettingsSwitchRow(
           key: ValueKey('setting-${entry.id}'),
           icon: entry.icon,
           title: title,
           subtitle: subtitle,
           value: value,
-          onChanged: onChanged,
+          onChanged: (value) =>
+              SettingsTelemetry.changedWhenApplied(entry, value, onChanged),
         );
 
     SettingsRow link(VoidCallback onTap, {Key? key}) => SettingsRow(
@@ -273,7 +298,10 @@ class _PhoneSettingRows {
       icon: entry.icon,
       title: title,
       destructive: entry.destructive,
-      onTap: onTap,
+      onTap: () {
+        SettingsTelemetry.opened(entry);
+        onTap();
+      },
     );
 
     SettingsRow page(Widget child, {Key? key}) =>

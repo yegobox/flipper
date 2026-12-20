@@ -3786,6 +3786,9 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       'Try another word, such as VAT, PIN, printer or WhatsApp.';
 
   @override
+  String get settingsBeingRemoved => 'Being removed';
+
+  @override
   String get settingsKwProfile => 'owner, email, phone, name, business';
 
   @override

@@ -2,6 +2,8 @@ import 'package:flipper_dashboard/features/admin/mobile/mobile_settings_hub.dart
 import 'package:flipper_dashboard/features/admin/mobile/settings_list.dart';
 import 'package:flipper_dashboard/features/admin/widgets/cash_reset_dialog.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
+import 'package:flipper_dashboard/features/settings_registry/settings_catalog.dart';
+import 'package:flipper_dashboard/features/settings_registry/settings_entry.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/db_model_export.dart' show Setting;
 import 'package:flipper_models/providers/access_provider.dart';
@@ -62,6 +64,7 @@ void main() {
     required bool admin,
     double width = 360,
     double height = 2600,
+    String? branchId = 'branch-1',
   }) async {
     tester.view.physicalSize = Size(width * 3, height * 3);
     tester.view.devicePixelRatio = 3;
@@ -79,10 +82,10 @@ void main() {
           localizationsDelegates:
               FlipperAppLocalizations.localizationsDelegates,
           supportedLocales: FlipperAppLocalizations.supportedLocales,
-          home: const Scaffold(
+          home: Scaffold(
             body: MobileSettingsHub(
               branchName: 'Kigali Main',
-              branchId: 'branch-1',
+              branchId: branchId,
               userId: _user,
             ),
           ),
@@ -236,6 +239,30 @@ void main() {
       expect(find.text(l10n.cashResetTitle), findsNothing);
     });
 
+    testWidgets('without a branch, Tax settings is neither counted nor found', (
+      tester,
+    ) async {
+      final l10n = FlipperL10n.current;
+      int counted() {
+        final field = tester.widget<TextField>(
+          find.descendant(
+            of: find.byKey(const ValueKey('settings-search')),
+            matching: find.byType(TextField),
+            matchRoot: true,
+          ),
+        );
+        final hint = field.decoration!.hintText!;
+        return int.parse(RegExp(r'\d+').firstMatch(hint)!.group(0)!);
+      }
+
+      await pump(tester, admin: true);
+      final withBranch = counted();
+      await pump(tester, admin: true, branchId: null);
+      expect(counted(), withBranch - 1);
+      await type(tester, 'VAT');
+      expect(find.text(l10n.taxSettings), findsNothing);
+    });
+
     testWidgets('a keyword finds what the title does not say', (tester) async {
       await pump(tester, admin: true);
       await type(tester, 'VAT');
@@ -283,6 +310,35 @@ void main() {
     ]) {
       expect(find.widgetWithText(SettingsSwitchRow, title), findsOneWidget);
     }
+  });
+
+  group('a deprecated setting', () {
+    setUp(() {
+      debugSettingsCatalogOverride = [
+        for (final e in settingsCatalog)
+          e.id == 'sales.decimals' || e.id == 'account.users'
+              ? e.deprecated(
+                  SettingsDeprecation(
+                    since: DateTime(2026, 12, 1),
+                    removeAfter: DateTime(2027, 2, 1),
+                    reason: 'test',
+                  ),
+                )
+              : e,
+      ];
+    });
+    tearDown(() => debugSettingsCatalogOverride = null);
+
+    testWidgets('is hidden on a phone', (tester) async {
+      await pump(tester, admin: true);
+      expect(find.text(FlipperL10n.current.userManagement), findsNothing);
+      await tester.enterText(
+        find.byKey(const ValueKey('settings-search')),
+        'decimals',
+      );
+      await tester.pump();
+      expect(find.text(FlipperL10n.current.decimals), findsNothing);
+    });
   });
 
   testWidgets('Reset admin PIN appears when the PIN loads on', (tester) async {
