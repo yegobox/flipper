@@ -1,3 +1,4 @@
+import 'package:flipper_ai_feature/src/providers/flo_unread.dart';
 import 'package:flipper_dashboard/ActiveBranch.dart';
 import 'package:flipper_dashboard/BranchSelectionMixin.dart';
 import 'package:flipper_dashboard/app_choice_dialog.dart';
@@ -150,7 +151,15 @@ class _EnhancedSideMenuState extends ConsumerState<EnhancedSideMenu>
       if (!ref.watch(isLocalModeProvider) &&
           signedInUserMayOpen(ref, AppFeature.Flo))
         PosRailItem(
-          iconBuilder: (c) => posRailSvg(PosRailSvgs.aiChat, c),
+          iconBuilder: (c) => Consumer(
+            builder: (context, ref, child) => Badge(
+              key: const ValueKey('flo-unread'),
+              isLabelVisible: ref.watch(floHasUnreadProvider),
+              smallSize: 9,
+              child: child,
+            ),
+            child: posRailSvg(PosRailSvgs.aiChat, c),
+          ),
           isSelected: selectedItem == 1,
           onTap: () {
             ref.read(selectedMenuItemProvider.notifier).state = 1;

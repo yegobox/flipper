@@ -23,6 +23,7 @@ class WhatsAppDittoMessage {
     required this.messageType,
     required this.timestamp,
     required this.outbound,
+    this.imported = false,
     this.contactName,
     this.reactions = const [],
     this.filename,
@@ -40,6 +41,7 @@ class WhatsAppDittoMessage {
   final String messageType;
   final DateTime timestamp;
   final bool outbound;
+  final bool imported;
   final String? contactName;
   final List<WhatsAppReaction> reactions;
   final String? filename;
@@ -85,6 +87,7 @@ class WhatsAppDittoMessage {
       messageType: messageType,
       timestamp: timestamp,
       outbound: outbound,
+      imported: imported,
       contactName: contactName,
       reactions: reactions ?? this.reactions,
       filename: filename,
@@ -124,6 +127,7 @@ class WhatsAppDittoMessage {
       body: display,
       messageType: type,
       timestamp: _parseTs(tsRaw),
+      imported: doc['imported'] == true,
       outbound: direction == 'outbound' || direction == 'out',
       contactName: doc['contactName']?.toString(),
       reactions: _reactionsFromDoc(doc),

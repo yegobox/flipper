@@ -19,6 +19,7 @@ import '../../providers/whatsapp_connection_provider.dart';
 import '../../services/whatsapp_connection_service.dart'
     show WhatsAppConnectionState;
 import '../../providers/whatsapp_message_provider.dart';
+import '../../providers/flo_unread.dart';
 import '../../services/flo_chat_service.dart';
 import '../../theme/flo_theme.dart';
 import 'flo_icons.dart';
@@ -65,6 +66,7 @@ class _FloInboxViewState extends ConsumerState<FloInboxView> {
       return _LockedState(onConnect: widget.onConnect);
     }
 
+    final unread = ref.watch(unreadWhatsAppChatsProvider);
     final threadsAsync = ref.watch(whatsappDittoThreadsProvider);
     return LayoutBuilder(builder: (context, constraints) {
       final isMobile = constraints.maxWidth < FloTheme.mobileBreakpoint;
@@ -107,6 +109,17 @@ class _FloInboxViewState extends ConsumerState<FloInboxView> {
                     orElse: () => null,
                   );
 
+          if (selected != null && unread.contains(selected.waId)) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted ||
+                  _selectedWaId != selected.waId ||
+                  !TickerMode.valuesOf(context).enabled ||
+                  ModalRoute.isCurrentOf(context) == false) return;
+              final current = ref.read(whatsappDittoThreadsProvider).value;
+              if (current != null && current.contains(selected))
+                markWhatsAppRead(ref, selected);
+            });
+          }
           if (isMobile && selected != null) {
             return _ThreadPane(
               thread: selected,
@@ -130,6 +143,7 @@ class _FloInboxViewState extends ConsumerState<FloInboxView> {
                   every: const Duration(seconds: 30),
                   builder: (_) => _ListPane(
                     threads: threads,
+                    unread: unread,
                     search: _search,
                     onRefresh: () =>
                         ref.invalidate(whatsappDittoThreadsProvider),
@@ -421,6 +435,7 @@ class _EmptyThreadHint extends StatelessWidget {
 class _ListPane extends StatelessWidget {
   const _ListPane({
     required this.threads,
+    required this.unread,
     required this.search,
     required this.onRefresh,
     required this.selectedWaId,
@@ -428,6 +443,7 @@ class _ListPane extends StatelessWidget {
   });
 
   final List<WhatsAppDittoThread> threads;
+  final Set<String> unread;
   final TextEditingController search;
   final VoidCallback onRefresh;
   final String? selectedWaId;
@@ -532,7 +548,10 @@ class _ListPane extends StatelessWidget {
                                 ),
                                 child: Row(
                                   children: [
-                                    _Avatar(label: t.displayName),
+                                    Badge(
+                                        isLabelVisible: unread.contains(t.waId),
+                                        smallSize: 9,
+                                        child: _Avatar(label: t.displayName)),
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Column(

@@ -6,6 +6,7 @@
 // Run from `flipper/packages/flipper_dashboard`:
 //   flutter test test/enhanced_side_menu_test.dart --dart-define=FLUTTER_TEST_ENV=true
 
+import 'package:flipper_ai_feature/src/providers/flo_unread.dart';
 import 'package:flipper_dashboard/EnhancedSideMenu.dart';
 import 'package:flipper_dashboard/providers/navigation_providers.dart';
 import 'package:flipper_localize/flipper_localize.dart';
@@ -74,7 +75,11 @@ void main() {
     await getIt.reset();
   });
 
-  Future<void> pumpRail(WidgetTester tester, SideMenuVisibility menu) async {
+  Future<void> pumpRail(
+    WidgetTester tester,
+    SideMenuVisibility menu, {
+    bool unread = false,
+  }) async {
     await tester.binding.setSurfaceSize(const Size(1440, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -82,6 +87,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          floHasUnreadProvider.overrideWithValue(unread),
           sideMenuVisibilityProvider.overrideWithValue(menu),
           activeBranchProvider.overrideWith((ref) => Stream.value(branch)),
           connectivityStreamProvider.overrideWith((ref) => Stream.value(true)),
@@ -105,6 +111,18 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
   }
+
+  testWidgets('Flo rail dot follows unread state', (tester) async {
+    for (final unread in [false, true, false]) {
+      await pumpRail(tester, _allVisible, unread: unread);
+      expect(
+        tester
+            .widget<Badge>(find.byKey(const ValueKey('flo-unread')))
+            .isLabelVisible,
+        unread,
+      );
+    }
+  });
 
   testWidgets('Reports group carries Transactions and Analytics', (
     tester,
@@ -142,6 +160,7 @@ void main() {
     // the picker would stay open for the rest of the session.
     final container = ProviderContainer(
       overrides: [
+        floHasUnreadProvider.overrideWithValue(false),
         sideMenuVisibilityProvider.overrideWithValue(_allVisible),
         activeBranchProvider.overrideWith(
           (ref) => Stream.value(
