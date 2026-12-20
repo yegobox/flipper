@@ -14439,6 +14439,18 @@ abstract class FlipperAppLocalizations {
   /// **'Put {amount} on credit'**
   String barCreditConfirm(String amount);
 
+  /// Bar mode: confirm button when part of the bill is paid now and the rest goes on credit
+  ///
+  /// In en, this message translates to:
+  /// **'Take {paid} · {owed} on credit'**
+  String barCreditSplitConfirm(String paid, String owed);
+
+  /// Bar mode: error when a split bill's cash, MoMo and card already cover the whole bill, so no credit part remains
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is left to put on credit. Settle the bill instead.'**
+  String get barCreditNothingOwed;
+
   /// Bar mode: footnote under the credit confirm button
   ///
   /// In en, this message translates to:

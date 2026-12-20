@@ -8514,6 +8514,15 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   }
 
   @override
+  String barCreditSplitConfirm(String paid, String owed) {
+    return 'Akira $paid · $owed ku ideni';
+  }
+
+  @override
+  String get barCreditNothingOwed =>
+      'Nta mafaranga asigaye yo gushyira ku ideni. Ishyura fagitire bisanzwe.';
+
+  @override
   String get barCreditFootnote =>
       'Ameza ahita aba ubusa. Uzakire amafaranga nyuma muri Ideni ku rupapuro rw\'ameza.';
 

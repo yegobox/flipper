@@ -14,6 +14,7 @@ String barTenderLabel(FlipperAppLocalizations l10n, String method) =>
       kBarCash => l10n.cash,
       kMobileMoney => l10n.barMobileMoney,
       kBarCard => l10n.barCard,
+      kBarCredit => l10n.barCredit,
       _ => method,
     };
 
@@ -149,7 +150,7 @@ class _BarSplitTenderRowsState extends State<BarSplitTenderRows> {
     final next = addSplitTender(
       widget.tenders,
       widget.total,
-      methods: barSettleMethods,
+      methods: barSplitMethods,
     );
     if (next != null) widget.onChanged(next);
   }
@@ -166,7 +167,7 @@ class _BarSplitTenderRowsState extends State<BarSplitTenderRows> {
     final l10n = context.flipperL10n;
     final summary = splitSummary(widget.tenders, widget.total);
     final money = NumberFormat('#,###');
-    final canAdd = unusedSplitMethod(widget.tenders, barSettleMethods) != null;
+    final canAdd = unusedSplitMethod(widget.tenders, barSplitMethods) != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -287,7 +288,7 @@ class _TenderRow extends StatelessWidget {
                 color: BarTokens.ink1,
               ),
               items: [
-                for (final m in {...barSettleMethods, method})
+                for (final m in {...barSplitMethods, method})
                   DropdownMenuItem(
                     value: m,
                     child: Text(barTenderLabel(l10n, m)),

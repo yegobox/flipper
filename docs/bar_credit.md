@@ -13,10 +13,33 @@ There are two ways in, and both ask for a customer and then a due date:
   manager PIN** is on, a non-manager uses Settle → Credit after the PIN.
 - **Credit**: a tender tile on the Settle screen, next to Cash, MoMo, Card and
   Room charge. It needs no receipt phone because the customer's phone is
-  used, and it cannot be part of a split payment.
+  used.
 
-The full bill goes on credit. A part payment is taken later, as an
-installment.
+These put the full bill on credit.
+
+## Part now, the rest on credit
+
+**Split payment** on the Settle screen offers **Credit** as a row beside Cash,
+MoMo and Card, as the POS payment card does. For example, on a 7,000 bill:
+Cash 3,000 and Credit 4,000. Starting the split from the Credit tile gives a
+Credit row and a Cash row.
+
+- Once a Credit row carries money, the screen asks for the customer and due
+  date (the same picker), hides the receipt phone, and the button reads
+  **Take RWF 3,000 · RWF 4,000 on credit** (phone: **Put RWF 4,000 on
+  credit**).
+- It cannot confirm while the split gives change: change is never handed back
+  on a bill left partly owed.
+- The bill is read again from the lines when confirmed. A round added while
+  the screen was open goes onto the credit row, not the cash
+  (`barCreditPayments`). If the cash, MoMo and card rows already cover the
+  bill, nothing is put on credit and the cashier settles instead.
+- The receipt is filed under the first tender that carries money (Cash
+  above), as a POS split sale is. One payment row is written per tender: Cash
+  3,000 and `CREDIT` 4,000.
+- The loan opens with `cashReceived` 3,000 and `remainingBalance` 4,000
+  (`parkBarTabAsLoan(alreadyPaid:)`, the same parameter Hotel uses for
+  advances). The rest is collected later, as an installment.
 
 ## Model
 
@@ -26,8 +49,8 @@ A tab on credit is the same loan the POS parks with **Mark as loan**:
 - `isLoan: true`, with `dueDate`, `customerId`, `customerName` and
   `customerPhone`
 - `paymentType: CREDIT`
-- `originalLoanAmount` and `remainingBalance` are set to the total, and
-  `cashReceived` is 0
+- `originalLoanAmount` is the total. `cashReceived` is what was paid now
+  (0 unless the bill was split), and `remainingBalance` is the rest
 - `ticketName` is the customer's name
 - `note` is `Bar · <table> · Opened by …`, which is how the Credit list labels
   a loan as coming from the Bar
@@ -36,8 +59,8 @@ A tab on credit is the same loan the POS parks with **Mark as loan**:
 So POS Tickets → Loans lists it too, and either till can collect it.
 
 As with a POS credit sale, **the RRA receipt is filed and stock leaves when the
-tab goes on credit**. This goes through `finalizeServiceModeSale` with a single
-`CREDIT` payment row. `taxAmount` is set before the write, because
+tab goes on credit**. This goes through `finalizeServiceModeSale` with a
+`CREDIT` payment row, plus one row per tender paid now on a split. `taxAmount` is set before the write, because
 data-connector books the receivable as soon as it sees a parked loan and splits
 VAT out of revenue by `taxAmount`.
 

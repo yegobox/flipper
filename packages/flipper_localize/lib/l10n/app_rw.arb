@@ -3993,6 +3993,8 @@
   "barCreditDueTitle": "{customer} azishyura ryari?",
   "barCreditOwesBy": "{customer} afite ideni rya {amount} · kugeza {date}",
   "barCreditConfirm": "Shyira {amount} ku ideni",
+  "barCreditSplitConfirm": "Akira {paid} · {owed} ku ideni",
+  "barCreditNothingOwed": "Nta mafaranga asigaye yo gushyira ku ideni. Ishyura fagitire bisanzwe.",
   "barCreditFootnote": "Ameza ahita aba ubusa. Uzakire amafaranga nyuma muri Ideni ku rupapuro rw'ameza.",
   "barCreditParked": "{table} → {customer} · {amount} ku ideni",
   "barCreditCount": "Ideni · {count}",

@@ -8586,6 +8586,15 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   }
 
   @override
+  String barCreditSplitConfirm(String paid, String owed) {
+    return 'Encaisser $paid · $owed à crédit';
+  }
+
+  @override
+  String get barCreditNothingOwed =>
+      'Il ne reste rien à mettre à crédit. Réglez plutôt l\'addition.';
+
+  @override
   String get barCreditFootnote =>
       'La table se libère maintenant. Encaissez plus tard depuis Crédit sur l\'écran des tables.';
 
