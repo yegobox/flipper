@@ -30,11 +30,13 @@ class FloInboxView extends ConsumerStatefulWidget {
   const FloInboxView({
     super.key,
     required this.connected,
+    this.initialWaId,
     required this.onConnect,
     required this.chatService,
   });
 
   final bool connected;
+  final String? initialWaId;
 
   /// Null where WhatsApp setup is not offered (Personal or Local mode).
   final VoidCallback? onConnect;
@@ -45,7 +47,7 @@ class FloInboxView extends ConsumerStatefulWidget {
 }
 
 class _FloInboxViewState extends ConsumerState<FloInboxView> {
-  String? _selectedWaId;
+  late String? _selectedWaId = widget.initialWaId;
   final _search = TextEditingController();
   int _draftRequest = 0;
   String? _draftText;

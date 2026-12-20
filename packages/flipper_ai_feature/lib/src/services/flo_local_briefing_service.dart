@@ -1,3 +1,4 @@
+import 'package:flipper_models/helpers/transaction_report_payment_totals.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/sync/capella/capella_sync.dart';
@@ -39,8 +40,14 @@ class FloLocalBriefingService {
     if ((tx.subTotal ?? 0) <= 0) return false;
     if (tx.isExpense == true) return false;
     final receipt = tx.receiptType?.trim();
-    return receipt != 'Cash In' && receipt != 'Cash Out';
+    return receipt != 'Cash In' &&
+        receipt != 'Cash Out' &&
+        reportTotalsSign(tx) != 0;
   }
+
+  static double netSales(Iterable<ITransaction> rows) =>
+      rows.where(isFloSale).fold<double>(0,
+          (sum, tx) => sum + reportTotalsSign(tx) * reportCountedSubTotal(tx));
 
   static Future<FloDailyBriefing?> buildFromTransactions(
     List<ITransaction> transactions,
@@ -49,67 +56,91 @@ class FloLocalBriefingService {
     DateTime end,
   ) async {
     final sales = transactions.where(isFloSale).toList();
-    if (sales.isEmpty) return null;
+    if (sales.isEmpty) {
+      return FloDailyBriefing(
+        day: FloSalesDay(
+            branchId: branchId, date: start, revenue: 0, sales: 0, units: 0),
+        dateLabel: DateFormat('d MMM').format(start),
+        headline: '',
+        bodyHtml: '',
+        stats: const [],
+        empty: true,
+      );
+    }
 
-    final revenue = sales.fold<double>(
-      0,
-      (sum, tx) => sum + (tx.subTotal ?? 0),
-    );
-    if (revenue < 0.01) return null;
-
+    final revenue = netSales(sales);
     final capella = ProxyService.getStrategy(Strategy.capella) as CapellaSync;
     final items = await capella.fetchTransactionItemsReportScope(
       startDate: start,
       endDate: end,
       branchId: branchId,
     );
-    final units = _countUnits(sales, items);
-    final unitCount = units >= 1 ? units.round() : sales.length;
+    final (units, products) = salesMix(sales, items);
+    final unitCount = NumberFormat("#,##0.###").format(units);
 
     final now = DateTime.now();
     final dateLabel = DateFormat('d MMM').format(now);
-    final txCount = sales.length;
+    final txCount = sales.where((tx) => reportTotalsSign(tx) > 0).length;
     final l10n = FlipperL10n.current;
     final txLabel = l10n.floBriefingTransactions(txCount);
     final rev = _formatRwf(revenue);
 
     return FloDailyBriefing(
+      day: FloSalesDay(
+          branchId: branchId,
+          date: start,
+          revenue: revenue,
+          sales: txCount,
+          units: units,
+          products: products),
       dateLabel: dateLabel,
       headline: l10n.floBriefingSalesComingIn,
-      bodyHtml: l10n.floBriefingBody(rev, txLabel, '$unitCount'),
+      bodyHtml: l10n.floBriefingBody(rev, txLabel, unitCount),
       stats: [
         FloBriefingStat(label: l10n.floStatRevenue, unit: 'RWF', value: rev),
         FloBriefingStat(label: l10n.floStatNetProfit, unit: 'RWF', value: '—'),
-        FloBriefingStat(label: l10n.floStatUnitsSold, value: '$unitCount'),
+        FloBriefingStat(label: l10n.floStatUnitsSold, value: unitCount),
       ],
       empty: false,
     );
   }
 
-  static double _countUnits(
+  static (double, List<({String name, double price})>) salesMix(
     List<ITransaction> sales,
     List<TransactionItem> items,
   ) {
-    final saleIds = sales.map((t) => t.id).toSet();
+    final signs = {
+      for (final tx in sales)
+        tx.id.replaceAll("-", "").toLowerCase(): reportTotalsSign(tx)
+    };
+    final totals = <String, ({double qty, double revenue})>{};
     var units = 0.0;
     for (final item in items) {
       if (item.active == false) continue;
-      if (!_itemMatchesSale(item, saleIds)) continue;
-      units += item.qty.toDouble();
+      final sign = _itemSign(item, signs);
+      final qty = item.qty.toDouble();
+      units += qty * sign;
+      final name = item.name.trim();
+      // A return reverses units but does not establish a selling price.
+      if (sign <= 0 || qty <= 0 || name.isEmpty) continue;
+      final amount = item.totAmt?.toDouble() ?? item.price.toDouble() * qty;
+      if (!amount.isFinite || amount <= 0) continue;
+      final before = totals[name] ?? (qty: 0.0, revenue: 0.0);
+      totals[name] = (qty: before.qty + qty, revenue: before.revenue + amount);
     }
-    return units;
+    final ranked = totals.entries.toList()
+      ..sort((a, b) => b.value.qty.compareTo(a.value.qty));
+    return (
+      units,
+      [
+        for (final e in ranked.take(5))
+          (name: e.key, price: e.value.revenue / e.value.qty)
+      ]
+    );
   }
 
-  static bool _itemMatchesSale(TransactionItem item, Set<String> saleIds) {
-    final tid = item.transactionId?.trim();
-    if (tid == null || tid.isEmpty) return false;
-    if (saleIds.contains(tid)) return true;
-    final compact = tid.replaceAll('-', '').toLowerCase();
-    for (final id in saleIds) {
-      if (id.replaceAll('-', '').toLowerCase() == compact) return true;
-    }
-    return false;
-  }
+  static int _itemSign(TransactionItem item, Map<String, int> signs) =>
+      signs[item.transactionId?.trim().replaceAll('-', '').toLowerCase()] ?? 0;
 
   static Future<Map<String, dynamic>?> todayDeviceSalesContext(
     String branchId,
@@ -158,7 +189,7 @@ class FloLocalBriefingService {
       };
     }
 
-    final revenue = sales.fold<double>(0, (s, tx) => s + (tx.subTotal ?? 0));
+    final revenue = netSales(sales);
     // Item-level breakdown so the model answers "what sold?" from real data
     // instead of inventing product names.
     final topItems = await _topItemsSold(branchId, start, end, sales);
@@ -170,15 +201,15 @@ class FloLocalBriefingService {
     return {
       'period_label': period.label,
       'total_revenue': revenue.round(),
-      'units_sold': units > 0 ? units : sales.length,
-      'transaction_count': sales.length,
-      'top_items': topItems,
+      'units_sold': units,
+      'transaction_count': sales.where((tx) => reportTotalsSign(tx) > 0).length,
+      'top_items': topItems.take(12).toList(),
       'data_source': 'device_ditto',
     };
   }
 
   /// Aggregates today's sold items by name → [{name, qty, revenue}], sorted by
-  /// quantity desc, capped at 12. Empty when there is no item-level data.
+  /// quantity desc. Sum units before capping the prompt at 12. Empty when there is no item-level data.
   static Future<List<Map<String, dynamic>>> _topItemsSold(
     String branchId,
     DateTime start,
@@ -192,22 +223,26 @@ class FloLocalBriefingService {
         endDate: end,
         branchId: branchId,
       );
-      final saleIds = sales.map((t) => t.id).toSet();
+      final signs = {
+        for (final tx in sales)
+          tx.id.replaceAll("-", "").toLowerCase(): reportTotalsSign(tx)
+      };
       final qtyByName = <String, double>{};
       final revByName = <String, double>{};
       for (final it in items) {
         if (it.active == false) continue;
-        if (!_itemMatchesSale(it, saleIds)) continue;
+        final sign = _itemSign(it, signs);
+        if (sign == 0) continue;
         final name = it.name.trim().isEmpty ? 'Unnamed item' : it.name.trim();
         final qty = it.qty.toDouble();
         final rev = it.totAmt?.toDouble() ?? (it.price.toDouble() * qty);
-        qtyByName[name] = (qtyByName[name] ?? 0) + qty;
-        revByName[name] = (revByName[name] ?? 0) + rev;
+        qtyByName[name] = (qtyByName[name] ?? 0) + sign * qty;
+        revByName[name] = (revByName[name] ?? 0) + sign * rev;
       }
       final names = qtyByName.keys.toList()
         ..sort((a, b) => qtyByName[b]!.compareTo(qtyByName[a]!));
       return [
-        for (final n in names.take(12))
+        for (final n in names)
           {
             'name': n,
             'qty': qtyByName[n]! % 1 == 0
@@ -226,6 +261,8 @@ class FloLocalBriefingService {
     FloDailyBriefing? remote,
     FloDailyBriefing? local,
   ) {
+    // A refund or exchange can legitimately lower today's total.
+    if (local?.day != null && !local!.empty) return local;
     if (remote == null || remote.empty) return local;
     if (local == null || local.empty) return remote;
     final remoteRevenue = _parseStat(remote, 'Revenue');

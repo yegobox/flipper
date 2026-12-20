@@ -78,8 +78,12 @@ class _AiScreenState extends ConsumerState<AiScreen>
   List<Message> _messages = [];
   StreamSubscription<List<Message>>? _messageSub;
   StreamSubscription<FloDailyBriefing?>? _localBriefingSub;
+  Timer? _midnight;
+  DateTime? _briefingDate;
+  int _briefingGeneration = 0;
   bool _isLoading = false;
   bool _menuOpen = false;
+  String? _openCustomer;
   FloPanelMode _mode = FloPanelMode.askFlo;
   List<String> _thinkingSteps = [];
   int? _thinkingActiveIndex;
@@ -95,6 +99,7 @@ class _AiScreenState extends ConsumerState<AiScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _loadShopName();
       _subscribeLocalBriefing();
       // After local Ditto briefing has a chance to arrive (~1s), maybe skip remote.
@@ -107,11 +112,28 @@ class _AiScreenState extends ConsumerState<AiScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      if (!DateUtils.isSameDay(_briefingDate, DateTime.now())) _resetDay();
       _loadBriefing();
     }
   }
 
+  void _resetDay() {
+    if (!mounted) return;
+    _briefingGeneration++;
+    setState(() {
+      _briefing = null;
+      _remoteBriefing = null;
+      _briefingLoading = true;
+    });
+    _subscribeLocalBriefing();
+  }
+
   void _subscribeLocalBriefing() {
+    final now = DateTime.now();
+    _briefingDate = now;
+    _midnight?.cancel();
+    _midnight = Timer(
+        DateTime(now.year, now.month, now.day + 1).difference(now), _resetDay);
     final branchId = ProxyService.box.getBranchId();
     if (branchId == null) return;
     _localBriefingSub?.cancel();
@@ -126,6 +148,8 @@ class _AiScreenState extends ConsumerState<AiScreen>
   }
 
   Future<void> _loadBriefing() async {
+    if (!mounted) return;
+    final generation = _briefingGeneration;
     final branchId = ProxyService.box.getBranchId();
     if (branchId == null) {
       if (mounted) setState(() => _briefingLoading = false);
@@ -142,7 +166,7 @@ class _AiScreenState extends ConsumerState<AiScreen>
       final briefing = await _chatService
           .fetchDailyBriefing(branchId: branchId)
           .timeout(const Duration(seconds: 90));
-      if (mounted) {
+      if (mounted && generation == _briefingGeneration) {
         setState(() {
           _remoteBriefing = briefing;
           _briefing = FloLocalBriefingService.merge(briefing, _briefing);
@@ -254,6 +278,7 @@ class _AiScreenState extends ConsumerState<AiScreen>
 
   @override
   void dispose() {
+    _midnight?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _messageSub?.cancel();
     _localBriefingSub?.cancel();
@@ -719,7 +744,10 @@ class _AiScreenState extends ConsumerState<AiScreen>
               FloHeader(
                 mode: _mode,
                 onModeChanged: (m) {
-                  setState(() => _mode = m);
+                  setState(() {
+                    _mode = m;
+                    _openCustomer = null;
+                  });
                   if (m == FloPanelMode.askFlo && _showHome) {
                     _loadBriefing();
                   }
@@ -755,6 +783,8 @@ class _AiScreenState extends ConsumerState<AiScreen>
               _teamOrBody(Expanded(
                 child: _mode == FloPanelMode.messages
                     ? FloInboxView(
+                        key: ValueKey(waState.value?.phoneNumberId),
+                        initialWaId: _openCustomer,
                         connected: waConnected,
                         onConnect: connectWhatsApp,
                         chatService: _chatService,
@@ -769,10 +799,16 @@ class _AiScreenState extends ConsumerState<AiScreen>
                                 ),
                                 child: FloHomeView(
                                   shopName: _shopName,
+                                  currency:
+                                      _currency.isEmpty ? 'RWF' : _currency,
                                   isMobile: _isMobile,
                                   briefing: _briefing,
                                   briefingLoading: _briefingLoading,
                                   onSuggestionTap: _sendMessage,
+                                  openCustomer: (id) => setState(() {
+                                    _openCustomer = id;
+                                    _mode = FloPanelMode.messages;
+                                  }),
                                   whatsAppConnected: waConnected,
                                   onConnectWhatsApp: connectWhatsApp,
                                 ),

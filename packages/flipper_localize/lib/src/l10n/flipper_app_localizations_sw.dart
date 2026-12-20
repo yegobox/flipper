@@ -3870,7 +3870,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get settingsKwHotel => 'hoteli, vyumba, mapokezi, uhifadhi';
 
   @override
-  String get settingsKwPrintDelegation => 'printa, chapisha kutoka simu, kifaa kingine';
+  String get settingsKwPrintDelegation =>
+      'printa, chapisha kutoka simu, kifaa kingine';
 
   @override
   String get settingsKwOnlineShop => 'duka la mtandaoni, tovuti, oda, kiungo';
@@ -29375,4 +29376,54 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get saleNoLineItems => 'Hakuna bidhaa zilizorekodiwa kwa mauzo haya.';
+
+  @override
+  String get floDailyTarget => 'Lengo la mauzo ya kila siku';
+
+  @override
+  String get floSetTarget => 'Weka lengo';
+
+  @override
+  String get floRemaining => 'Bado';
+
+  @override
+  String get floAverageSale => 'Wastani wa kila mauzo';
+
+  @override
+  String get floSalesNeeded => 'Mauzo zaidi kwa wastani huu';
+
+  @override
+  String get floTargetHit => 'Umefikia lengo';
+
+  @override
+  String get floWaiting => 'Wanasubiri jibu';
+
+  @override
+  String get floCopyDay => 'Nakili muhtasari wa leo';
+
+  @override
+  String get floTargetHint =>
+      'Lengo hili linajirudia kila siku kwa tawi hili kwenye kifaa hiki.';
+
+  @override
+  String get floDaySales => 'Mauzo ya leo';
+
+  @override
+  String get floSalesCount => 'Mauzo';
+
+  @override
+  String get floLastDay => 'Saa 24 zilizopita';
+
+  @override
+  String get floPlanSales => 'Panga mauzo yanayofuata';
+
+  @override
+  String get floPlanHint =>
+      'Jaribu idadi kwa bei za wastani za leo. Hakikisha bidhaa zipo kabla ya kuzipendekeza. Haya ni makadirio tu.';
+
+  @override
+  String get floProjected => 'Makadirio ya mauzo';
+
+  @override
+  String get floFillGap => 'Fikia lengo';
 }

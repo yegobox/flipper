@@ -59,8 +59,9 @@ class FloChatResponse {
     return FloChatResponse(
       blocks: blocks,
       modelUsed: json['model_used'] as String? ?? '',
-      thinking: (json['thinking'] as List?)?.map((e) => e.toString()).toList() ??
-          const [],
+      thinking:
+          (json['thinking'] as List?)?.map((e) => e.toString()).toList() ??
+              const [],
     );
   }
 
@@ -119,6 +120,30 @@ class FloBriefingStat {
   final bool negative;
 }
 
+/// Numeric report values for the active branch. Never parse translated KPI text.
+class FloSalesDay {
+  const FloSalesDay(
+      {required this.branchId,
+      required this.date,
+      required this.revenue,
+      required this.sales,
+      this.products = const [],
+      required this.units});
+  final String branchId;
+  final DateTime date;
+  final double revenue;
+  final int sales;
+  final double units;
+  final List<({String name, double price})> products;
+
+  double get average => sales == 0 ? 0 : revenue / sales;
+  int? salesToReach(int target) {
+    if (target <= revenue) return 0;
+    if (average <= 0) return null;
+    return ((target - revenue) / average).ceil();
+  }
+}
+
 class FloDailyBriefing {
   const FloDailyBriefing({
     required this.dateLabel,
@@ -126,6 +151,7 @@ class FloDailyBriefing {
     required this.bodyHtml,
     required this.stats,
     this.empty = false,
+    this.day,
   });
 
   factory FloDailyBriefing.fromJson(Map<String, dynamic> json) {
@@ -147,4 +173,5 @@ class FloDailyBriefing {
   final String bodyHtml;
   final List<FloBriefingStat> stats;
   final bool empty;
+  final FloSalesDay? day;
 }
