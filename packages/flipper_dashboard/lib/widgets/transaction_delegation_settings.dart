@@ -178,32 +178,18 @@ class _TransactionDelegationSettingsState
     setState(() => _isSavingFriendlyName = true);
     try {
       // One save at a time per device, so an older name never lands last.
-      await DeviceNameSaves.run(thisDeviceId, trimmed, () async {
-        final branchDevices = await ProxyService.legacyStrategy
-            .getDevicesByBranch(branchId: branchId);
-        final existing = branchDevices
-            .where((d) => d.id == thisDeviceId)
-            .firstOrNull;
-        if (existing == null) {
-          throw StateError('This device is not registered yet');
-        }
-
-        final updated = Device(
-          id: existing.id,
-          linkingCode: existing.linkingCode,
-          deviceName: existing.deviceName,
+      await DeviceNameSaves.run(
+        thisDeviceId,
+        trimmed,
+        () => DeviceNameSaves.rename(
           friendlyName: trimmed.isEmpty ? null : trimmed,
-          deviceVersion: existing.deviceVersion,
-          pubNubPublished: existing.pubNubPublished,
-          phone: existing.phone,
-          branchId: existing.branchId,
-          businessId: existing.businessId,
-          userId: existing.userId,
-          defaultApp: existing.defaultApp,
-          deletedAt: existing.deletedAt,
-        );
-        await ProxyService.strategy.upsertDevice(updated);
-      });
+          lookup: () async =>
+              (await ProxyService.legacyStrategy.getDevicesByBranch(
+                branchId: branchId,
+              )).where((d) => d.id == thisDeviceId).firstOrNull,
+          write: ProxyService.strategy.upsertDevice,
+        ),
+      );
       container.invalidate(devicesForBranchProvider(branchId: branchId));
 
       if (mounted) {

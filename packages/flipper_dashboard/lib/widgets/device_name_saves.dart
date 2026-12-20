@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:supabase_models/brick/models/device.model.dart';
 
 /// Device-name saves, shared by every open print delegation panel.
 ///
@@ -35,6 +36,61 @@ class DeviceNameSaves {
     });
     return mine;
   }
+
+  /// Writes [friendlyName] onto this device's registration row, keeping every
+  /// other field as the row stands right before the write.
+  ///
+  /// Brick only writes whole rows, and desktop post-login setup can re-register
+  /// the same device id (new branch, business or user) at any time. So the row
+  /// is read again just before writing: if registration changed it, the label
+  /// goes onto the newer row instead, and if the device left this branch
+  /// nothing is written.
+  static Future<void> rename({
+    required String? friendlyName,
+    required Future<Device?> Function() lookup,
+    required Future<void> Function(Device updated) write,
+  }) async {
+    var row = await lookup();
+    for (var check = 0; check < 3; check++) {
+      if (row == null) {
+        throw StateError('This device is not registered on this branch');
+      }
+      final latest = await lookup();
+      if (latest != null && _sameRegistration(row, latest)) {
+        return write(_withLabel(latest, friendlyName));
+      }
+      row = latest;
+    }
+    throw StateError('This device is being registered; try again');
+  }
+
+  static bool _sameRegistration(Device a, Device b) =>
+      a.id == b.id &&
+      a.branchId == b.branchId &&
+      a.businessId == b.businessId &&
+      a.userId == b.userId &&
+      a.linkingCode == b.linkingCode &&
+      a.deviceName == b.deviceName &&
+      a.deviceVersion == b.deviceVersion &&
+      a.phone == b.phone &&
+      a.defaultApp == b.defaultApp &&
+      a.pubNubPublished == b.pubNubPublished &&
+      a.deletedAt == b.deletedAt;
+
+  static Device _withLabel(Device row, String? friendlyName) => Device(
+    id: row.id,
+    linkingCode: row.linkingCode,
+    deviceName: row.deviceName,
+    friendlyName: friendlyName,
+    deviceVersion: row.deviceVersion,
+    pubNubPublished: row.pubNubPublished,
+    phone: row.phone,
+    branchId: row.branchId,
+    businessId: row.businessId,
+    userId: row.userId,
+    defaultApp: row.defaultApp,
+    deletedAt: row.deletedAt,
+  );
 
   /// Completes once no save for [deviceId] is running.
   static Future<void> settled(String deviceId) =>

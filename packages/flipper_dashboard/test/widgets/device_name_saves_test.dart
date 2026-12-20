@@ -5,6 +5,7 @@ import 'package:flipper_services/locator.dart';
 import 'package:flipper_services/setting_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:supabase_models/brick/models/device.model.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
 
 import '../test_helpers/mocks.dart';
@@ -69,6 +70,63 @@ void main() {
     await DeviceNameSaves.run('dev-2', 'B', () async {});
     expect(DeviceNameSaves.saved.value?.deviceId, 'dev-2');
     gate.complete();
+  });
+
+  group('rename writes only the label', () {
+    Device row({required String branch, String? label}) => Device(
+      id: 'dev-1',
+      deviceName: 'MacBook',
+      friendlyName: label,
+      branchId: branch,
+      businessId: 'biz-$branch',
+      userId: 'user-$branch',
+    );
+
+    test(
+      'registration moving the device mid-save keeps the new branch',
+      () async {
+        // Lookup sees the old registration; desktop setup re-registers the same
+        // device id on branch-2 before the write.
+        final reads = [row(branch: 'branch-1'), row(branch: 'branch-2')];
+        var read = 0;
+        final written = <Device>[];
+        await DeviceNameSaves.rename(
+          friendlyName: 'Front till',
+          lookup: () async => reads[read < reads.length - 1 ? read++ : read],
+          write: (d) async => written.add(d),
+        );
+        expect(written.single.friendlyName, 'Front till');
+        expect(written.single.branchId, 'branch-2');
+        expect(written.single.businessId, 'biz-branch-2');
+        expect(written.single.userId, 'user-branch-2');
+      },
+    );
+
+    test('a device that left this branch is not written back', () async {
+      var read = 0;
+      final written = <Device>[];
+      await expectLater(
+        DeviceNameSaves.rename(
+          friendlyName: 'Front till',
+          lookup: () async => read++ == 0 ? row(branch: 'branch-1') : null,
+          write: (d) async => written.add(d),
+        ),
+        throwsStateError,
+      );
+      expect(written, isEmpty);
+    });
+
+    test('an unchanged row keeps every field but the label', () async {
+      final written = <Device>[];
+      await DeviceNameSaves.rename(
+        friendlyName: null,
+        lookup: () async => row(branch: 'branch-1', label: 'Old'),
+        write: (d) async => written.add(d),
+      );
+      expect(written.single.friendlyName, isNull);
+      expect(written.single.deviceName, 'MacBook');
+      expect(written.single.branchId, 'branch-1');
+    });
   });
 
   test(
