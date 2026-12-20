@@ -274,7 +274,7 @@ class _AdminControlState extends ConsumerState<AdminControl> {
     showDialog(context: context, builder: (context) => ReInitializeEbmDialog());
   }
 
-  void enableDebugFunc(bool value) async {
+  Future<void> enableDebugFunc(bool value) async {
     // await DittoSyncCoordinator.instance.hydrate<Stock>();
     await ProxyService.box.writeBool(
       key: 'enableDebug',
@@ -286,27 +286,28 @@ class _AdminControlState extends ConsumerState<AdminControl> {
     });
   }
 
-  void toggleAutoAddSearch(bool value) async {
+  Future<void> toggleAutoAddSearch(bool value) async {
     await AdminActions.setAutoAddSearch(value);
     setState(() {
       enableAutoAddSearch = value;
     });
   }
 
-  void toggleUserLogging(bool value) async {
+  Future<void> toggleUserLogging(bool value) async {
     await ProxyService.box.setUserLoggingEnabled(value);
     setState(() {
       userLoggingEnabled = value;
     });
   }
 
-  void togglePriceQuantityAdjustment(bool value) =>
+  // Return the write, so usage is reported once it has landed.
+  Future<void> togglePriceQuantityAdjustment(bool value) =>
       AdminActions.setPriceQuantityAdjustment(value);
 
-  void toggleCurrencyDecimal(bool value) =>
+  Future<void> toggleCurrencyDecimal(bool value) =>
       AdminActions.setCurrencyDecimal(value);
 
-  void toggleTicketReviewWorkflow(bool value) =>
+  Future<void> toggleTicketReviewWorkflow(bool value) =>
       AdminActions.setTicketReviewWorkflow(value);
 
   @override
@@ -445,6 +446,7 @@ class _AdminControlState extends ConsumerState<AdminControl> {
 
   /// Opens [entry]'s category, scrolls to it and flashes it.
   void _reveal(SettingsEntry entry) {
+    _revealWhenVisible = null;
     _highlightTimer?.cancel();
     _searchController.clear();
     setState(() {
@@ -468,6 +470,8 @@ class _AdminControlState extends ConsumerState<AdminControl> {
   }
 
   void _selectCategory(SettingsCategory category) {
+    // A newer choice wins over a deep link still waiting for its gate.
+    _revealWhenVisible = null;
     _searchController.clear();
     setState(() {
       _query = '';
@@ -494,6 +498,7 @@ class _AdminControlState extends ConsumerState<AdminControl> {
       hintText: context.flipperL10n.adminSearchSettings(entries.length),
       expand: true,
       onChanged: (value) {
+        _revealWhenVisible = null;
         setState(() => _query = value.trim());
         _searchReporter.onQuery(
           value,
@@ -579,11 +584,14 @@ class _AdminControlState extends ConsumerState<AdminControl> {
                 top: 0,
                 right: 0,
                 child: Offstage(
-                  child: Column(
-                    children: [
-                      for (final e in parked)
-                        _kept(e, _checked(e, _entryWidget(context, e))!),
-                    ],
+                  // Parked panels keep their state but never take Tab focus.
+                  child: ExcludeFocus(
+                    child: Column(
+                      children: [
+                        for (final e in parked)
+                          _kept(e, _checked(e, _entryWidget(context, e))!),
+                      ],
+                    ),
                   ),
                 ),
               ),

@@ -394,13 +394,15 @@ class SettingsService with ListenableServiceMixin {
     required String pin,
     required String businessId,
   }) async {
-    await updateSettings(
+    final saved = await updateSettings(
       map: {
         'adminPin': pin,
         'isAdminPinEnabled': true,
         'businessId': businessId,
       },
     );
+    // No signed-in user or business: nothing was written, so say so.
+    if (!saved) throw StateError('Admin PIN was not saved');
     _isAdminPinEnabled.value = true;
     notifyListeners();
   }

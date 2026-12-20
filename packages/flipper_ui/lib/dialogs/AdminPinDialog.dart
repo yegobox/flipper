@@ -129,7 +129,8 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
     });
   }
 
-  void _cancel() => Navigator.of(context).pop(false);
+  /// Closing while the "saved" tick shows still reports the save.
+  void _cancel() => Navigator.of(context).pop(_phase == _Phase.success);
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
