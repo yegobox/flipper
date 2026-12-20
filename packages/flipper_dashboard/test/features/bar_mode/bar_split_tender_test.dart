@@ -373,6 +373,15 @@ void main() {
   });
 
   group('part paid now, the rest on credit', () {
+    test('the credit option and its payment-row tender map both ways', () {
+      expect(barTenderOfMethod(kBarCreditOption), kBarCredit);
+      expect(barMethodOfTender(kBarCredit), kBarCreditOption);
+      for (final method in barSettleMethods) {
+        expect(barTenderOfMethod(method), method);
+        expect(barMethodOfTender(method), method);
+      }
+    });
+
     SplitSummary summary(double cash, double credit, {double total = 7000}) =>
         splitSummary([
           SplitTender(method: kBarCash, amount: cash),

@@ -14,6 +14,7 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/models/bar_table.dart';
+import 'package:flipper_services/payment_methods.dart';
 import 'package:flipper_services/locator.dart';
 import 'package:flipper_services/setting_service.dart';
 import 'package:flutter/material.dart';
@@ -234,7 +235,7 @@ void main() {
 
   tearDown(() async => getIt.reset());
 
-  void expectLoanOwing4000({required _Bar bar}) {
+  void expectLoanOwing4000({required _Bar bar, String paid = 'Cash'}) {
     final park = verify(
       () => _sync.parkBarTabAsLoan(
         transaction: captureAny(named: 'transaction'),
@@ -249,12 +250,12 @@ void main() {
     )..called(1);
     final booked = park.captured.single as ITransaction;
     // Filed with RRA under the first tender with money, as a POS split is.
-    expect(booked.paymentType, 'Cash');
+    expect(booked.paymentType, paid);
     expect(booked.cashReceived, 3000);
 
     verifyInOrder([
       for (final (amount, method, clear) in [
-        (3000.0, 'Cash', true),
+        (3000.0, paid, true),
         (4000.0, 'CREDIT', false),
       ])
         () => _sync.savePaymentType(
@@ -330,6 +331,35 @@ void main() {
     ('desk', const BarSettleDesktopScreen() as Widget, _desk),
     ('phone', const BarSettleMobileScreen() as Widget, _phone),
   ]) {
+    testWidgets('$name: part MoMo, the rest on credit', (tester) async {
+      final bar = await _pump(tester, screen, size);
+
+      // Credit on the second row, then the first row from Cash to MoMo.
+      await tester.ensureVisible(find.byKey(const Key('barSplitPayment')));
+      await tester.tap(find.byKey(const Key('barSplitPayment')));
+      await _settle(tester);
+      await tester.tap(find.text('Mobile Money').last);
+      await _settle(tester);
+      await tester.tap(find.text('Credit').last);
+      await _settle(tester);
+      await tester.tap(find.text('Cash').last);
+      await _settle(tester);
+      await tester.tap(find.text('Mobile Money').last);
+      await _settle(tester);
+      await tester.enterText(find.byType(TextField).first, '3000');
+      await _settle(tester);
+
+      await tester.ensureVisible(find.byType(BarCreditTile));
+      await tester.tap(find.byType(BarCreditTile));
+      await _settle(tester);
+      final confirm = find.textContaining('RWF 4,000 on credit');
+      await tester.ensureVisible(confirm.last);
+      await tester.tap(confirm.last);
+      await _settle(tester);
+      // The loan is filed under MoMo, the first tender with money.
+      expectLoanOwing4000(bar: bar, paid: kMobileMoney);
+    });
+
     testWidgets('$name: a split started from Credit folds back to it', (
       tester,
     ) async {

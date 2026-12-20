@@ -119,12 +119,7 @@ class _BarSettleDesktopScreenState
   /// The bill as tenders: the split rows, or the one method picked.
   List<SplitTender> get _tenders =>
       _split ??
-      [
-        SplitTender(
-          method: _method == BarCredit.method ? kBarCredit : _method,
-          amount: _tender,
-        ),
-      ];
+      [SplitTender(method: barTenderOfMethod(_method), amount: _tender)];
 
   void _startSplit(double total) {
     final next = addSplitTender(_tenders, total, methods: barSplitMethods);
@@ -142,7 +137,7 @@ class _BarSettleDesktopScreenState
         : tenders.first;
     setState(() {
       _split = null;
-      _method = only.method == kBarCredit ? BarCredit.method : only.method;
+      _method = barMethodOfTender(only.method);
     });
     _setTender(splitTenderIsCash(only.method) ? only.amount : 0);
   }

@@ -52,7 +52,7 @@ String barCreditCustomerName(Customer customer) {
 /// record money. The table frees up at once.
 abstract final class BarCredit {
   /// Tender label for the settle screen. The payment row says [tender].
-  static const method = 'Credit';
+  static const method = kBarCreditOption;
 
   /// How the POS spells a credit tender on payment rows and receipts.
   static const tender = kBarCredit;

@@ -14,6 +14,18 @@ const String kBarCard = 'DEBIT&CREDIT CARD';
 /// credit tender on payment rows.
 const String kBarCredit = 'CREDIT';
 
+/// The settle screen's name for the credit option; payment rows say
+/// [kBarCredit].
+const String kBarCreditOption = 'Credit';
+
+/// The payment-row tender for a settle-screen [method].
+String barTenderOfMethod(String method) =>
+    method == kBarCreditOption ? kBarCredit : method;
+
+/// The settle-screen method for a payment-row [tender].
+String barMethodOfTender(String tender) =>
+    tender == kBarCredit ? kBarCreditOption : tender;
+
 /// The tenders a table can be settled with, in picker order.
 const List<String> barSettleMethods = [kBarCash, kMobileMoney, kBarCard];
 
