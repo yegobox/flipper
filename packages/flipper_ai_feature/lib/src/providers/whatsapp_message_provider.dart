@@ -11,7 +11,7 @@ import 'whatsapp_connection_provider.dart';
 /// a branch's own number keeps its inbox on the connector only, so the
 /// device's Ditto copy holds other shops' threads, not this one's.
 ///
-/// Polls only while the inbox is on screen (autoDispose). Quiet inboxes slow
+/// Long-poll while visible. Older connectors without revisions slow
 /// from 5s to 30s, and an unchanged result is not yielded again, so the inbox
 /// does not rebuild for nothing. Until the first result arrives, a failed poll
 /// shows as an error (Flo offers Retry) while polling goes on; after that the
@@ -31,20 +31,24 @@ final whatsappDittoThreadsProvider =
   final pace = ref.watch(whatsappInboxPaceProvider);
   final controller = StreamController<List<WhatsAppDittoThread>>();
   var alive = true;
+  WhatsAppBranchClient? client;
   ref.onDispose(() {
     alive = false;
+    client?.close();
     controller.close();
   });
   unawaited(() async {
-    WhatsAppBranchClient? client;
+    String? revision;
     var wait = pace.fastest;
     var loaded = false;
     int? last;
     try {
       while (alive) {
         try {
-          client ??= await open(connection.branchId);
-          final docs = (await client.inbox(phone))
+          final active = client ??= await open(connection.branchId);
+          if (!alive) return;
+          final docs = (await active.inbox(phone,
+                  after: revision, onRevision: (value) => revision = value))
               .where((row) => !WhatsAppDittoMessage.isDeletedDoc(row))
               .toList();
           if (!alive) return;
@@ -57,7 +61,12 @@ final whatsappDittoThreadsProvider =
           } else {
             wait = _slower(wait, pace.slowest);
           }
+          if (revision != null && revision!.isNotEmpty) {
+            wait = pace.fastest;
+            continue;
+          }
         } catch (e, stack) {
+          revision = null;
           if (!alive) return;
           if (!loaded) controller.addError(e, stack);
           if (e is WhatsAppSetupError && e.terminal) return;

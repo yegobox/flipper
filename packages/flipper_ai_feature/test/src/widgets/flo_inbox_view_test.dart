@@ -91,6 +91,24 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('search finds names, formatted numbers and messages on mobile',
+      (tester) async {
+    await pumpInbox(tester, connected: true, threads: [
+      WhatsAppDittoThread(
+          waId: _waId,
+          displayName: 'Aline',
+          messages: [_pdf(id: 'pdf', outbound: false)]),
+    ]);
+    tester.view.physicalSize = const Size(390, 800);
+    await tester.pumpAndSettle();
+    for (final term in ['missing', 'ALIN', '+250 788', 'invoice']) {
+      await tester.enterText(find.byType(TextField).first, term);
+      await tester.pump();
+      expect(find.text('Aline'),
+          term == 'missing' ? findsNothing : findsOneWidget);
+    }
+  });
+
   testWidgets(
       'locked inbox: the Connect button paints its gradient and calls '
       'onConnect', (tester) async {

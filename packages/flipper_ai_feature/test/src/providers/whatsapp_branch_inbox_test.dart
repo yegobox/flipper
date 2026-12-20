@@ -50,6 +50,7 @@ void main() {
     List<http.Response Function()> reply, {
     WhatsAppConnectionState state = connected,
     int settle = 12,
+    List<String?>? cursors,
   }) async {
     var polls = 0;
     final branches = <String>[];
@@ -69,7 +70,8 @@ void main() {
           return WhatsAppBranchClient(
             branch: branch,
             base: 'https://connector.example/',
-            client: MockClient((_) async {
+            client: MockClient((request) async {
+              cursors?.add(request.url.queryParameters["after"]);
               final i = polls < reply.length ? polls : reply.length - 1;
               polls++;
               return reply[i]();
@@ -98,6 +100,15 @@ void main() {
 
   http.Response ok(List<Map<String, dynamic>> rows) =>
       http.Response(jsonEncode({'messages': rows}), 200);
+
+  test('the next inbox request carries the connector revision', () async {
+    final cursors = <String?>[];
+    await run([
+      () => http.Response('{"revision":"one","messages":[]}', 200),
+      () => http.Response('{"messages":[]}', 200),
+    ], cursors: cursors);
+    expect(cursors.take(2), [null, 'one']);
+  });
 
   test('a failing first poll shows an error, then the threads', () async {
     final result = await run([
