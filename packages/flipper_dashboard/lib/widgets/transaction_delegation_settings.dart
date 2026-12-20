@@ -1,3 +1,4 @@
+import 'package:flipper_dashboard/widgets/device_name_saves.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
@@ -70,8 +71,16 @@ class _TransactionDelegationSettingsState
   bool _isSavingFriendlyName = false;
   bool _friendlyNameLoaded = false;
 
+  /// The name last loaded or saved; the field differs from it only while the
+  /// user has unsaved edits.
+  String _shownName = '';
+
+  /// This till's device id, once [_loadFriendlyName] has read it.
+  String? _deviceId;
+
   @override
   void dispose() {
+    DeviceNameSaves.saved.removeListener(_onNameSaved);
     _friendlyNameController.dispose();
     super.dispose();
   }
@@ -79,6 +88,7 @@ class _TransactionDelegationSettingsState
   @override
   void initState() {
     super.initState();
+    DeviceNameSaves.saved.addListener(_onNameSaved);
     _loadSettings();
     _loadFriendlyName();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -104,8 +114,11 @@ class _TransactionDelegationSettingsState
     final branchId = ProxyService.box.getBranchId();
     final thisDeviceId = ProxyService.box.getThisDeviceId();
     if (branchId == null || thisDeviceId == null) return;
+    _deviceId = thisDeviceId;
 
     try {
+      // A save from an earlier Settings screen may still be running.
+      await DeviceNameSaves.settled(thisDeviceId);
       final devices = await ProxyService.legacyStrategy.getDevicesByBranch(
         branchId: branchId,
       );
@@ -113,11 +126,27 @@ class _TransactionDelegationSettingsState
           .where((device) => device.id == thisDeviceId)
           .firstOrNull;
       if (!mounted) return;
-      _friendlyNameController.text = current?.friendlyName ?? '';
+      _showName(current?.friendlyName ?? '');
       setState(() => _friendlyNameLoaded = true);
     } catch (_) {
       if (mounted) setState(() => _friendlyNameLoaded = true);
     }
+  }
+
+  /// Shows [name] unless the user has typed something not yet saved.
+  void _showName(String name) {
+    final typed = _friendlyNameController.text.trim();
+    if (typed == _shownName.trim() || typed == name) {
+      _friendlyNameController.text = name;
+    }
+    _shownName = name;
+  }
+
+  void _onNameSaved() {
+    final saved = DeviceNameSaves.saved.value;
+    if (saved == null || !mounted) return;
+    if (saved.deviceId != _deviceId) return;
+    _showName(saved.name);
   }
 
   Future<void> _loadSettings() async {
@@ -148,34 +177,36 @@ class _TransactionDelegationSettingsState
     final trimmed = _friendlyNameController.text.trim();
     setState(() => _isSavingFriendlyName = true);
     try {
-      final branchDevices = await ProxyService.legacyStrategy
-          .getDevicesByBranch(branchId: branchId);
-      final existing = branchDevices
-          .where((d) => d.id == thisDeviceId)
-          .firstOrNull;
-      if (existing == null) {
-        throw StateError('This device is not registered yet');
-      }
+      // One save at a time per device, so an older name never lands last.
+      await DeviceNameSaves.run(thisDeviceId, trimmed, () async {
+        final branchDevices = await ProxyService.legacyStrategy
+            .getDevicesByBranch(branchId: branchId);
+        final existing = branchDevices
+            .where((d) => d.id == thisDeviceId)
+            .firstOrNull;
+        if (existing == null) {
+          throw StateError('This device is not registered yet');
+        }
 
-      final updated = Device(
-        id: existing.id,
-        linkingCode: existing.linkingCode,
-        deviceName: existing.deviceName,
-        friendlyName: trimmed.isEmpty ? null : trimmed,
-        deviceVersion: existing.deviceVersion,
-        pubNubPublished: existing.pubNubPublished,
-        phone: existing.phone,
-        branchId: existing.branchId,
-        businessId: existing.businessId,
-        userId: existing.userId,
-        defaultApp: existing.defaultApp,
-        deletedAt: existing.deletedAt,
-      );
-      await ProxyService.strategy.upsertDevice(updated);
+        final updated = Device(
+          id: existing.id,
+          linkingCode: existing.linkingCode,
+          deviceName: existing.deviceName,
+          friendlyName: trimmed.isEmpty ? null : trimmed,
+          deviceVersion: existing.deviceVersion,
+          pubNubPublished: existing.pubNubPublished,
+          phone: existing.phone,
+          branchId: existing.branchId,
+          businessId: existing.businessId,
+          userId: existing.userId,
+          defaultApp: existing.defaultApp,
+          deletedAt: existing.deletedAt,
+        );
+        await ProxyService.strategy.upsertDevice(updated);
+      });
       container.invalidate(devicesForBranchProvider(branchId: branchId));
 
       if (mounted) {
-        _friendlyNameController.text = trimmed;
         showSuccessNotification(
           context,
           context.flipperL10n.printDelegationDeviceNameSaved,
