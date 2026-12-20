@@ -274,7 +274,7 @@ class _AdminControlState extends ConsumerState<AdminControl> {
     showDialog(context: context, builder: (context) => ReInitializeEbmDialog());
   }
 
-  void enableDebugFunc(bool value) async {
+  Future<void> enableDebugFunc(bool value) async {
     // await DittoSyncCoordinator.instance.hydrate<Stock>();
     await ProxyService.box.writeBool(
       key: 'enableDebug',
@@ -286,27 +286,28 @@ class _AdminControlState extends ConsumerState<AdminControl> {
     });
   }
 
-  void toggleAutoAddSearch(bool value) async {
+  Future<void> toggleAutoAddSearch(bool value) async {
     await AdminActions.setAutoAddSearch(value);
     setState(() {
       enableAutoAddSearch = value;
     });
   }
 
-  void toggleUserLogging(bool value) async {
+  Future<void> toggleUserLogging(bool value) async {
     await ProxyService.box.setUserLoggingEnabled(value);
     setState(() {
       userLoggingEnabled = value;
     });
   }
 
-  void togglePriceQuantityAdjustment(bool value) =>
+  // Return the write, so usage is reported once it has landed.
+  Future<void> togglePriceQuantityAdjustment(bool value) =>
       AdminActions.setPriceQuantityAdjustment(value);
 
-  void toggleCurrencyDecimal(bool value) =>
+  Future<void> toggleCurrencyDecimal(bool value) =>
       AdminActions.setCurrencyDecimal(value);
 
-  void toggleTicketReviewWorkflow(bool value) =>
+  Future<void> toggleTicketReviewWorkflow(bool value) =>
       AdminActions.setTicketReviewWorkflow(value);
 
   @override

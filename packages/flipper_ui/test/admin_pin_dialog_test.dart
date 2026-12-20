@@ -76,6 +76,27 @@ void main() {
     expect(await result, isTrue);
   });
 
+  testWidgets('closing during the saved tick still reports the save',
+      (tester) async {
+    final result = await open(
+      tester,
+      mode: AdminPinMode.set,
+      onSavePin: (_) async {},
+    );
+    await enter(tester, '1234');
+    for (final digit in '1234'.split('')) {
+      await tester.tap(find.byKey(ValueKey('admin_pin_key_$digit')));
+      await tester.pump();
+    }
+    // Saved; the tick shows for 450 ms before the dialog closes itself.
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pump();
+
+    expect(await result, isTrue);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('set mode mismatch returns to step 1 without saving',
       (tester) async {
     var saveCalls = 0;
