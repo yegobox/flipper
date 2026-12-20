@@ -7178,6 +7178,22 @@
             }
         }
     },
+    "barCreditSplitConfirm": "Take {paid} · {owed} on credit",
+    "@barCreditSplitConfirm": {
+        "description": "Bar mode: confirm button when part of the bill is paid now and the rest goes on credit",
+        "placeholders": {
+            "paid": {
+                "type": "String"
+            },
+            "owed": {
+                "type": "String"
+            }
+        }
+    },
+    "barCreditNothingOwed": "Nothing is left to put on credit. Settle the bill instead.",
+    "@barCreditNothingOwed": {
+        "description": "Bar mode: error when a split bill's cash, MoMo and card already cover the whole bill, so no credit part remains"
+    },
     "barCreditFootnote": "The table frees up now. Collect the money later from Credit on the tables screen.",
     "@barCreditFootnote": {
         "description": "Bar mode: footnote under the credit confirm button"

@@ -4001,6 +4001,8 @@
   "barCreditDueTitle": "{customer} atalipa lini?",
   "barCreditOwesBy": "{customer} anadaiwa {amount} · tarehe {date}",
   "barCreditConfirm": "Weka {amount} kwa mkopo",
+  "barCreditSplitConfirm": "Pokea {paid} · {owed} kwa mkopo",
+  "barCreditNothingOwed": "Hakuna kilichobaki cha kuweka kwenye mkopo. Lipa bili kawaida.",
   "barCreditFootnote": "Meza inakuwa wazi sasa. Pokea pesa baadaye kutoka Mkopo kwenye skrini ya meza.",
   "barCreditParked": "{table} → {customer} · {amount} kwa mkopo",
   "barCreditCount": "Mkopo · {count}",

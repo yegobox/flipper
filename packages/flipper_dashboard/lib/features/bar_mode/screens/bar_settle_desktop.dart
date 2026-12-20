@@ -18,6 +18,7 @@ import 'package:flipper_dashboard/utils/sale_receipt_settlement.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/helperModels/sale_completion_helpers.dart';
 import 'package:flipper_models/models/hotel_stay.dart';
 import 'package:flipper_models/sync/utils/bar_mode_utils.dart';
 import 'package:flipper_models/sync/utils/hotel_mode_utils.dart';
@@ -117,10 +118,16 @@ class _BarSettleDesktopScreenState
 
   /// The bill as tenders: the split rows, or the one method picked.
   List<SplitTender> get _tenders =>
-      _split ?? [SplitTender(method: _method, amount: _tender)];
+      _split ??
+      [
+        SplitTender(
+          method: _method == BarCredit.method ? kBarCredit : _method,
+          amount: _tender,
+        ),
+      ];
 
   void _startSplit(double total) {
-    final next = addSplitTender(_tenders, total, methods: barSettleMethods);
+    final next = addSplitTender(_tenders, total, methods: barSplitMethods);
     if (next != null) setState(() => _split = next);
   }
 
@@ -135,7 +142,7 @@ class _BarSettleDesktopScreenState
         : tenders.first;
     setState(() {
       _split = null;
-      _method = only.method;
+      _method = only.method == kBarCredit ? BarCredit.method : only.method;
     });
     _setTender(splitTenderIsCash(only.method) ? only.amount : 0);
   }
@@ -171,17 +178,22 @@ class _BarSettleDesktopScreenState
       grouped.putIfAbsent(key, () => []).add(line);
     }
 
-    final isRoomCharge = _method == BarRoomCharge.method;
-    final isCredit = _method == BarCredit.method;
+    final isRoomCharge = _split == null && _method == BarRoomCharge.method;
+    final isCredit = _split == null && _method == BarCredit.method;
     final canChargeRoom = BarRoomCharge.isAvailable(ref);
+    final summary = splitSummary(_tenders, total);
+    // Part paid now, the rest owed: a split with a credit row.
+    final splitOwed = _split == null ? 0.0 : barSplitCreditPart(summary);
+    final onCredit = isCredit || splitOwed > 0;
     final canConfirm =
         !_settling &&
         (isRoomCharge
             ? _roomStay != null
             : isCredit
             ? _credit != null
-            : _receiptPhoneIsValid() &&
-                  splitSummary(_tenders, total).canConfirm);
+            : splitOwed > 0
+            ? _credit != null && barSplitCreditCanConfirm(summary)
+            : _receiptPhoneIsValid() && summary.canConfirm);
     final buttonLooksEnabled = canConfirm || _settling;
     final openedAt = tab.createdAt ?? DateTime.now();
     final openedTime = MaterialLocalizations.of(
@@ -190,6 +202,7 @@ class _BarSettleDesktopScreenState
     final elapsed = barFormatDuration(DateTime.now().difference(openedAt));
     final l10n = context.flipperL10n;
     final totalLabel = 'RWF ${NumberFormat('#,###').format(total)}';
+    final owedLabel = splitOwed > 0 ? barCreditMoney(splitOwed) : totalLabel;
 
     return Container(
       color: BarTokens.posBg,
@@ -322,19 +335,28 @@ class _BarSettleDesktopScreenState
                                   terms: _credit,
                                   onTap: () => _pickCredit(mobile: false),
                                 ),
-                                if (!isRoomCharge && !isCredit) ...[
+                                if (!isRoomCharge) ...[
                                   const SizedBox(height: 6),
                                   BarSplitPaymentLink(
                                     onTap: () => _startSplit(total),
                                   ),
                                 ],
-                              ] else
+                              ] else ...[
                                 BarSplitTenderRows(
                                   tenders: _split!,
                                   total: total,
                                   onChanged: _onSplitChanged,
                                 ),
-                              if (!isRoomCharge && !isCredit) ...[
+                                if (splitOwed > 0) ...[
+                                  const SizedBox(height: 12),
+                                  BarCreditTile(
+                                    selected: _credit != null,
+                                    terms: _credit,
+                                    onTap: () => _pickCredit(mobile: false),
+                                  ),
+                                ],
+                              ],
+                              if (!isRoomCharge && !onCredit) ...[
                                 const SizedBox(height: 20),
                                 _ReceiptPhoneField(
                                   controller: _receiptPhoneController,
@@ -359,14 +381,14 @@ class _BarSettleDesktopScreenState
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
-                              ] else if (isCredit) ...[
+                              ] else if (onCredit) ...[
                                 const SizedBox(height: 24),
                                 Text(
                                   _credit == null
                                       ? l10n.barCreditPickCustomerFirst
                                       : l10n.barCreditOwesBy(
                                           _credit!.customerName,
-                                          totalLabel,
+                                          owedLabel,
                                           barCreditDate(
                                             context,
                                             _credit!.dueDate,
@@ -537,7 +559,15 @@ class _BarSettleDesktopScreenState
                                 type: MaterialType.transparency,
                                 child: InkWell(
                                   onTap: canConfirm
-                                      ? () => _confirm(ref, tab, total, lines)
+                                      ? () => _confirm(
+                                          ref,
+                                          tab,
+                                          total,
+                                          lines,
+                                          creditSplit: splitOwed > 0
+                                              ? summary.paymentLines
+                                              : null,
+                                        )
                                       : null,
                                   borderRadius: BorderRadius.circular(14),
                                   child: Padding(
@@ -563,7 +593,7 @@ class _BarSettleDesktopScreenState
                                           Icon(
                                             isRoomCharge
                                                 ? Icons.hotel_outlined
-                                                : isCredit
+                                                : onCredit
                                                 ? Icons.schedule_outlined
                                                 : Icons.verified_user_outlined,
                                             color: buttonLooksEnabled
@@ -585,6 +615,13 @@ class _BarSettleDesktopScreenState
                                               : isCredit
                                               ? l10n.barCreditConfirm(
                                                   totalLabel,
+                                                )
+                                              : splitOwed > 0
+                                              ? l10n.barCreditSplitConfirm(
+                                                  barCreditMoney(
+                                                    barSplitPaidNow(summary),
+                                                  ),
+                                                  owedLabel,
                                                 )
                                               : l10n.barConfirmPaymentTotal(
                                                   totalLabel,
@@ -617,7 +654,7 @@ class _BarSettleDesktopScreenState
                                   child: Text(
                                     isRoomCharge
                                         ? l10n.barRoomChargeFootnote
-                                        : isCredit
+                                        : onCredit
                                         ? l10n.barCreditFootnote
                                         : l10n.barCloseTableFootnote,
                                     style: GoogleFonts.outfit(
@@ -656,7 +693,7 @@ class _BarSettleDesktopScreenState
 
   /// Asks who owes the bill and by when, and selects the tender on a pick.
   Future<void> _pickCredit({required bool mobile}) async {
-    final terms = await BarCredit.pickTerms(
+    final terms = await ref.read(barCreditTermsPickerProvider)(
       context,
       mobile: mobile,
       current: _credit?.customer,
@@ -664,13 +701,19 @@ class _BarSettleDesktopScreenState
     if (!mounted || terms == null) return;
     setState(() {
       _credit = terms;
-      _method = BarCredit.method;
+      // On a split the credit row is already the tender.
+      if (_split == null) _method = BarCredit.method;
     });
   }
 
   /// Receipts the bill to the debtor and parks it as a loan; the table frees
-  /// up and the money is collected later from the Credit list.
-  Future<void> _putOnCredit(WidgetRef ref, ITransaction tab) async {
+  /// up and the money is collected later from the Credit list. [split] is set
+  /// when part of the bill is paid now: only the credit row is owed.
+  Future<void> _putOnCredit(
+    WidgetRef ref,
+    ITransaction tab, {
+    List<PaymentLineForSaleCompletion>? split,
+  }) async {
     final terms = _credit;
     final table = ref.read(barModeProvider).activeTable;
     if (terms == null || table == null) return;
@@ -683,6 +726,7 @@ class _BarSettleDesktopScreenState
         tab: tab,
         table: table,
         terms: terms,
+        split: split,
       );
     } finally {
       if (mounted) setState(() => _settling = false);
@@ -717,14 +761,19 @@ class _BarSettleDesktopScreenState
     WidgetRef ref,
     ITransaction tab,
     double total,
-    List<TransactionItem> lines,
-  ) async {
+    List<TransactionItem> lines, {
+    List<PaymentLineForSaleCompletion>? creditSplit,
+  }) async {
     if (_settling) return;
-    if (_method == BarRoomCharge.method) {
+    if (creditSplit != null) {
+      await _putOnCredit(ref, tab, split: creditSplit);
+      return;
+    }
+    if (_split == null && _method == BarRoomCharge.method) {
       await _chargeRoom(ref, tab);
       return;
     }
-    if (_method == BarCredit.method) {
+    if (_split == null && _method == BarCredit.method) {
       await _putOnCredit(ref, tab);
       return;
     }

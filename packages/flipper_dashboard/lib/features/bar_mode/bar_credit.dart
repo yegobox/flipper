@@ -1,3 +1,4 @@
+import 'package:flipper_dashboard/features/bar_mode/bar_split_tender.dart';
 import 'package:flipper_dashboard/features/bar_mode/providers/bar_mode_providers.dart';
 import 'package:flipper_dashboard/features/bar_mode/widgets/bar_credit_due_picker.dart';
 import 'package:flipper_dashboard/utils/sale_receipt_settlement.dart';
@@ -22,6 +23,20 @@ class BarCreditTerms {
   String get customerName => barCreditCustomerName(customer);
 }
 
+/// Asks who owes a bill and by when; null when the cashier backs out.
+typedef BarCreditTermsPicker =
+    Future<BarCreditTerms?> Function(
+      BuildContext context, {
+      required bool mobile,
+      Customer? current,
+    });
+
+/// The settle screens' customer and due-date picker. Tests replace it, as the
+/// real one opens the customer sheet.
+final barCreditTermsPickerProvider = Provider<BarCreditTermsPicker>(
+  (ref) => BarCredit.pickTerms,
+);
+
 /// A quick-added customer may have only a phone; that is their name then.
 String barCreditCustomerName(Customer customer) {
   final name = customer.custNm?.trim() ?? '';
@@ -40,7 +55,7 @@ abstract final class BarCredit {
   static const method = 'Credit';
 
   /// How the POS spells a credit tender on payment rows and receipts.
-  static const tender = 'CREDIT';
+  static const tender = kBarCredit;
 
   /// Asks who owes the tab, then by when. Null if either step is cancelled.
   static Future<BarCreditTerms?> pickTerms(
@@ -62,6 +77,11 @@ abstract final class BarCredit {
 
   /// Receipts the tab to the customer and turns it into a loan.
   ///
+  /// [split] is the settle screen's tender rows when part of the bill is paid
+  /// now (cash, MoMo or card) and only the rest is owed; null puts the whole
+  /// tab on credit. The receipt is filed under the first tender that carries
+  /// money, as a POS split sale is.
+  ///
   /// Returns true when the tab went on credit; the caller stays put otherwise.
   static Future<bool> putOnCredit({
     required BuildContext context,
@@ -69,6 +89,7 @@ abstract final class BarCredit {
     required ITransaction tab,
     required BarTable table,
     required BarCreditTerms terms,
+    List<PaymentLineForSaleCompletion>? split,
   }) async {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = context.flipperL10n;
@@ -82,6 +103,10 @@ abstract final class BarCredit {
       if (lines.isEmpty || total <= 0) {
         throw Exception(l10n.barCreditEmptyTab);
       }
+      final payments = barCreditPayments(total: total, split: split);
+      if (payments == null) throw Exception(l10n.barCreditNothingOwed);
+      final owed = payments.last.amount;
+      final paidNow = total - owed;
       final customer = terms.customer;
       final phone = (customer.telNo ?? '').replaceAll(RegExp(r'\D'), '');
 
@@ -92,9 +117,9 @@ abstract final class BarCredit {
       );
       final booked = tab.copyWith(
         subTotal: total,
-        cashReceived: 0,
+        cashReceived: paidNow,
         customerChangeDue: 0,
-        paymentType: tender,
+        paymentType: payments.first.method,
         customerId: customer.id,
         customerName: terms.customerName,
         customerPhone: phone,
@@ -105,7 +130,7 @@ abstract final class BarCredit {
         transaction: booked,
         lines: lines,
         transactionId: tab.id,
-        payments: [PaymentLineForSaleCompletion(amount: total, method: tender)],
+        payments: payments,
         receiptContext: 'credit receipt',
         complete: (invoiced) => sync.parkBarTabAsLoan(
           transaction: invoiced,
@@ -114,6 +139,7 @@ abstract final class BarCredit {
           customerName: terms.customerName,
           customerPhone: phone,
           dueDate: terms.dueDate,
+          alreadyPaid: paidNow,
         ),
       );
 
@@ -125,7 +151,7 @@ abstract final class BarCredit {
             message: l10n.barCreditParked(
               table.name,
               terms.customerName,
-              barCreditMoney(total),
+              barCreditMoney(owed),
             ),
           );
       return true;

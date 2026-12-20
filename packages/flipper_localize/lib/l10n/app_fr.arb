@@ -2408,6 +2408,8 @@
     "barCreditDueTitle": "Échéance pour {customer}",
     "barCreditOwesBy": "{customer} doit {amount} · échéance {date}",
     "barCreditConfirm": "Mettre {amount} à crédit",
+    "barCreditSplitConfirm": "Encaisser {paid} · {owed} à crédit",
+    "barCreditNothingOwed": "Il ne reste rien à mettre à crédit. Réglez plutôt l'addition.",
     "barCreditFootnote": "La table se libère maintenant. Encaissez plus tard depuis Crédit sur l'écran des tables.",
     "barCreditParked": "{table} → {customer} · {amount} à crédit",
     "barCreditCount": "Crédit · {count}",

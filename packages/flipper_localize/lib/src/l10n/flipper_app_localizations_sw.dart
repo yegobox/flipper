@@ -8483,6 +8483,15 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   }
 
   @override
+  String barCreditSplitConfirm(String paid, String owed) {
+    return 'Pokea $paid · $owed kwa mkopo';
+  }
+
+  @override
+  String get barCreditNothingOwed =>
+      'Hakuna kilichobaki cha kuweka kwenye mkopo. Lipa bili kawaida.';
+
+  @override
   String get barCreditFootnote =>
       'Meza inakuwa wazi sasa. Pokea pesa baadaye kutoka Mkopo kwenye skrini ya meza.';
 

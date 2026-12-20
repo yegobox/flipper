@@ -347,6 +347,12 @@ void main() {
         [kBarCash, kMobileMoney, kBarCard],
       );
       expect(changes.last.last.amount, 0);
+
+      // Credit is the last method on offer.
+      await tester.tap(find.byKey(const Key('barSplitAddMethod')));
+      await tester.pumpAndSettle();
+      expect(changes.last.last.method, kBarCredit);
+      expect(find.text('Credit'), findsOneWidget);
       // Every method is on the bill now.
       expect(find.byKey(const Key('barSplitAddMethod')), findsNothing);
     });
@@ -363,6 +369,97 @@ void main() {
 
       expect(changes.last.length, 1);
       expect(changes.last.single.method, kBarCash);
+    });
+  });
+
+  group('part paid now, the rest on credit', () {
+    SplitSummary summary(double cash, double credit, {double total = 7000}) =>
+        splitSummary([
+          SplitTender(method: kBarCash, amount: cash),
+          SplitTender(method: kBarCredit, amount: credit),
+        ], total);
+
+    test('the credit row is what is owed; the rest is paid now', () {
+      final s = summary(3000, 4000);
+      expect(barSplitCreditPart(s), 4000);
+      expect(barSplitPaidNow(s), 3000);
+      expect(barSplitCreditCanConfirm(s), isTrue);
+    });
+
+    test('a split without credit owes nothing', () {
+      expect(barSplitCreditPart(summary(7000, 0)), 0);
+    });
+
+    test('no change is handed back on a bill left partly owed', () {
+      final s = summary(5000, 4000);
+      expect(s.change, 2000);
+      expect(barSplitCreditCanConfirm(s), isFalse);
+    });
+
+    test('a short split cannot be confirmed', () {
+      expect(barSplitCreditCanConfirm(summary(1000, 4000)), isFalse);
+    });
+
+    test('a whole tab on credit is one credit row', () {
+      expect(
+        [for (final l in barCreditPayments(total: 7000)!) (l.method, l.amount)],
+        [(kBarCredit, 7000.0)],
+      );
+    });
+
+    test('credit takes what the paid part leaves', () {
+      final rows = barCreditPayments(
+        total: 7000,
+        split: const [
+          PaymentLineForSaleCompletion(amount: 2000, method: kBarCash),
+          PaymentLineForSaleCompletion(amount: 1000, method: kMobileMoney),
+          PaymentLineForSaleCompletion(amount: 4000, method: kBarCredit),
+        ],
+      );
+      expect(
+        [for (final l in rows!) (l.method, l.amount)],
+        [(kBarCash, 2000.0), (kMobileMoney, 1000.0), (kBarCredit, 4000.0)],
+      );
+    });
+
+    test('a round added on the way lands on the debt, not the cash', () {
+      final rows = barCreditPayments(
+        total: 9000,
+        split: const [
+          PaymentLineForSaleCompletion(amount: 3000, method: kBarCash),
+          PaymentLineForSaleCompletion(amount: 4000, method: kBarCredit),
+        ],
+      );
+      expect(
+        [for (final l in rows!) (l.method, l.amount)],
+        [(kBarCash, 3000.0), (kBarCredit, 6000.0)],
+      );
+    });
+
+    test('nothing to owe when the paid part covers the bill', () {
+      expect(
+        barCreditPayments(
+          total: 3000,
+          split: const [
+            PaymentLineForSaleCompletion(amount: 3000, method: kBarCash),
+            PaymentLineForSaleCompletion(amount: 4000, method: kBarCredit),
+          ],
+        ),
+        isNull,
+      );
+    });
+
+    test('the toast reads Credit', () async {
+      final l10n = await FlipperAppLocalizations.delegate.load(
+        const Locale('en'),
+      );
+      expect(
+        barTendersLabel(l10n, const [
+          PaymentLineForSaleCompletion(amount: 3000, method: kBarCash),
+          PaymentLineForSaleCompletion(amount: 4000, method: kBarCredit),
+        ], kBarCash),
+        'Cash + Credit',
+      );
     });
   });
 
