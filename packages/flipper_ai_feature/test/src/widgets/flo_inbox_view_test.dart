@@ -150,11 +150,18 @@ void main() {
     ]);
     tester.view.physicalSize = const Size(390, 800);
     await tester.pumpAndSettle();
-    for (final term in ['missing', 'ALIN', '+250 788', 'invoice']) {
+    const noMatch = {'missing', 'order 250'};
+    for (final term in [
+      'missing',
+      'ALIN',
+      '+250 788',
+      'invoice',
+      'order 250'
+    ]) {
       await tester.enterText(find.byType(TextField).first, term);
       await tester.pump();
       expect(find.text('Aline'),
-          term == 'missing' ? findsNothing : findsOneWidget);
+          noMatch.contains(term) ? findsNothing : findsOneWidget);
     }
   });
 

@@ -455,7 +455,10 @@ class _ListPane extends StatelessWidget {
       valueListenable: search,
       builder: (context, value, _) {
         final q = value.text.trim().toLowerCase();
-        final digits = q.replaceAll(RegExp(r'[^0-9]'), '');
+        // Match the number only for phone-shaped queries ("+250 788"), so
+        // "order 250" does not pull in every Rwandan contact.
+        final phoneShaped = RegExp(r'^[+0-9\s().-]+$').hasMatch(q);
+        final digits = phoneShaped ? q.replaceAll(RegExp(r'[^0-9]'), '') : '';
         final visible = q.isEmpty
             ? threads
             : threads
