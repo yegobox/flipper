@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flipper_ai_feature/src/providers/flo_unread.dart';
+import 'package:flipper_ai_feature/src/team/flo_team_controller.dart';
 import 'package:flipper_ai_feature/src/providers/whatsapp_message_provider.dart';
 import 'package:flipper_ai_feature/src/services/flo_chat_service.dart';
 import 'package:flipper_ai_feature/src/theme/flo_theme.dart';
@@ -71,8 +74,15 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          inboxReadKeyProvider.overrideWithValue('test.read'),
+          floTeamUnreadProvider.overrideWithValue(0),
           whatsappDittoThreadsProvider.overrideWith(
             (ref) => Stream.value(threads),
+          ),
+          whatsappUnreadSignalProvider.overrideWith(
+            (ref) => Stream.value({
+              for (final t in threads) t.waId: inboundMessageIds(t).toList(),
+            }),
           ),
         ],
         child: MaterialApp(
@@ -90,6 +100,78 @@ void main() {
     );
     await tester.pump();
   }
+
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('opening a chat clears only its inbound unread messages',
+      (tester) async {
+    final chats = WhatsAppDittoInbox.groupThreadsFromDocs([
+      for (final id in ['Aline', 'Eric', 'History', 'Sent'])
+        {
+          '_id': id,
+          'waId': id,
+          'from': id,
+          'contactName': id,
+          'messageBody': 'hi',
+          'timestamp': '1700000000',
+          'messageType': 'text',
+          'direction': id == 'Sent' ? 'outbound' : 'inbound',
+          'imported': id == 'History'
+        },
+    ]);
+    await pumpInbox(tester, connected: true, threads: chats);
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+        tester.element(find.byType(FloInboxView)),
+        listen: false);
+    // The rail keeps its dot listened, as the dashboard does.
+    final dot = container.listen(floHasUnreadProvider, (_, __) {});
+    await tester.pump();
+    expect(container.read(unreadWhatsAppChatsProvider), {'Aline', 'Eric'});
+    expect(dot.read(), isTrue);
+    await tester.tap(find.text('Aline').first);
+    await tester.pumpAndSettle();
+    expect(container.read(unreadWhatsAppChatsProvider), {'Eric'});
+    await tester.tap(find.text('Eric').first);
+    await tester.pumpAndSettle();
+    expect(dot.read(), isFalse);
+    expect((await SharedPreferences.getInstance()).getStringList('test.read'),
+        unorderedEquals(['Aline', 'Eric']));
+  });
+
+  test('a Flo Team mention lights the marker with no WhatsApp chats', () {
+    final container = ProviderContainer(overrides: [
+      floTeamUnreadProvider.overrideWithValue(1),
+      unreadWhatsAppChatCountProvider.overrideWithValue(0),
+    ]);
+    addTearDown(container.dispose);
+    expect(container.read(floHasUnreadProvider), isTrue);
+  });
+
+  testWidgets('search finds names, formatted numbers and messages on mobile',
+      (tester) async {
+    await pumpInbox(tester, connected: true, threads: [
+      WhatsAppDittoThread(
+          waId: _waId,
+          displayName: 'Aline',
+          messages: [_pdf(id: 'pdf', outbound: false)]),
+    ]);
+    tester.view.physicalSize = const Size(390, 800);
+    await tester.pumpAndSettle();
+    const noMatch = {'missing', 'order 250'};
+    for (final term in [
+      'missing',
+      'ALIN',
+      '+250 788',
+      'invoice',
+      'order 250'
+    ]) {
+      await tester.enterText(find.byType(TextField).first, term);
+      await tester.pump();
+      expect(find.text('Aline'),
+          noMatch.contains(term) ? findsNothing : findsOneWidget);
+    }
+  });
 
   testWidgets(
       'locked inbox: the Connect button paints its gradient and calls '

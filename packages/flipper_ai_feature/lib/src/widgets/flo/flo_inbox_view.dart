@@ -19,12 +19,13 @@ import '../../providers/whatsapp_connection_provider.dart';
 import '../../services/whatsapp_connection_service.dart'
     show WhatsAppConnectionState;
 import '../../providers/whatsapp_message_provider.dart';
+import '../../providers/flo_unread.dart';
 import '../../services/flo_chat_service.dart';
 import '../../theme/flo_theme.dart';
 import 'flo_icons.dart';
 import 'flo_mark.dart';
 
-/// WhatsApp Messages inbox — reads Ditto `whatsapp_messages` directly.
+/// WhatsApp Messages inbox — reads the connected branch through the connector.
 class FloInboxView extends ConsumerStatefulWidget {
   const FloInboxView({
     super.key,
@@ -45,6 +46,8 @@ class FloInboxView extends ConsumerStatefulWidget {
 
 class _FloInboxViewState extends ConsumerState<FloInboxView> {
   String? _selectedWaId;
+  final _search = TextEditingController();
+  int _draftRequest = 0;
   String? _draftText;
   final _replyController = TextEditingController();
   bool _draftLoading = false;
@@ -52,6 +55,7 @@ class _FloInboxViewState extends ConsumerState<FloInboxView> {
 
   @override
   void dispose() {
+    _search.dispose();
     _replyController.dispose();
     super.dispose();
   }
@@ -62,107 +66,129 @@ class _FloInboxViewState extends ConsumerState<FloInboxView> {
       return _LockedState(onConnect: widget.onConnect);
     }
 
+    final unread = ref.watch(unreadWhatsAppChatsProvider);
     final threadsAsync = ref.watch(whatsappDittoThreadsProvider);
-    final isMobile =
-        MediaQuery.sizeOf(context).width < FloTheme.mobileBreakpoint;
+    return LayoutBuilder(builder: (context, constraints) {
+      final isMobile = constraints.maxWidth < FloTheme.mobileBreakpoint;
 
-    return threadsAsync.when(
-      loading: () => const Center(
-        child: CircularProgressIndicator(
-          valueColor: AlwaysStoppedAnimation(FloTheme.blue),
-        ),
-      ),
-      error: (e, _) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.error_outline, color: FloTheme.loss, size: 32),
-              const SizedBox(height: 12),
-              Text(
-                context.flipperL10n.aiWhatsappReadInboxFailed(
-                  whatsAppErrorText(context.flipperL10n, e),
-                ),
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: FloTheme.ink2, fontSize: 13),
-              ),
-              const SizedBox(height: 12),
-              TextButton(
-                onPressed: () => ref.invalidate(whatsappDittoThreadsProvider),
-                child: Text(context.flipperL10n.retry),
-              ),
-            ],
+      return threadsAsync.when(
+        loading: () => const Center(
+          child: CircularProgressIndicator(
+            valueColor: AlwaysStoppedAnimation(FloTheme.blue),
           ),
         ),
-      ),
-      data: (threads) {
-        final selected = _selectedWaId == null
-            ? null
-            : threads.cast<WhatsAppDittoThread?>().firstWhere(
-                  (t) => t?.waId == _selectedWaId,
-                  orElse: () => null,
-                );
+        error: (e, _) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline, color: FloTheme.loss, size: 32),
+                const SizedBox(height: 12),
+                Text(
+                  context.flipperL10n.aiWhatsappReadInboxFailed(
+                    whatsAppErrorText(context.flipperL10n, e),
+                  ),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: FloTheme.ink2, fontSize: 13),
+                ),
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: () => ref.invalidate(whatsappDittoThreadsProvider),
+                  child: Text(context.flipperL10n.retry),
+                ),
+              ],
+            ),
+          ),
+        ),
+        data: (threads) {
+          final selected = _selectedWaId == null
+              ? null
+              : threads.cast<WhatsAppDittoThread?>().firstWhere(
+                    (t) => t?.waId == _selectedWaId,
+                    orElse: () => null,
+                  );
 
-        if (isMobile && selected != null) {
-          return _ThreadPane(
-            thread: selected,
-            draftText: _draftText,
-            draftLoading: _draftLoading,
-            sending: _sending,
-            replyController: _replyController,
-            onBack: () => setState(() => _selectedWaId = null),
-            onSend: () => _sendReply(selected),
-            onDraft: () => _loadDraft(selected),
-          );
-        }
+          if (selected != null && unread.contains(selected.waId)) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted ||
+                  _selectedWaId != selected.waId ||
+                  !TickerMode.valuesOf(context).enabled ||
+                  ModalRoute.isCurrentOf(context) == false) return;
+              final current = ref.read(whatsappDittoThreadsProvider).value;
+              if (current != null && current.contains(selected))
+                markWhatsAppRead(ref, selected);
+            });
+          }
+          if (isMobile && selected != null) {
+            return _ThreadPane(
+              thread: selected,
+              draftText: _draftText,
+              draftLoading: _draftLoading,
+              sending: _sending,
+              replyController: _replyController,
+              onBack: () => setState(() => _selectedWaId = null),
+              onSend: () => _sendReply(selected),
+              onDraft: () => _loadDraft(selected),
+            );
+          }
 
-        return Row(
-          children: [
-            SizedBox(
-              width: isMobile ? double.infinity : 340,
-              // Ages the "now" / "5m" labels while the inbox is quiet: an
-              // unchanged poll yields nothing, so nothing else rebuilds it.
-              child: _Ticker(
-                every: const Duration(seconds: 30),
-                builder: (_) => _ListPane(
-                  threads: threads,
-                  selectedWaId: _selectedWaId,
-                  onSelect: (waId) {
-                    setState(() {
-                      _selectedWaId = waId;
-                      _draftText = null;
-                    });
-                    final t = threads.where((x) => x.waId == waId).firstOrNull;
-                    if (t != null) _loadDraft(t);
-                  },
+          return Row(
+            children: [
+              SizedBox(
+                width: isMobile ? constraints.maxWidth : 340,
+                // Ages the "now" / "5m" labels while the inbox is quiet: an
+                // unchanged poll yields nothing, so nothing else rebuilds it.
+                child: _Ticker(
+                  every: const Duration(seconds: 30),
+                  builder: (_) => _ListPane(
+                    threads: threads,
+                    unread: unread,
+                    search: _search,
+                    onRefresh: () =>
+                        ref.invalidate(whatsappDittoThreadsProvider),
+                    selectedWaId: _selectedWaId,
+                    onSelect: (waId) {
+                      if (_selectedWaId == waId) return;
+                      _replyController.clear();
+                      setState(() {
+                        _selectedWaId = waId;
+                        _draftText = null;
+                      });
+                      final t =
+                          threads.where((x) => x.waId == waId).firstOrNull;
+                      if (t != null) _loadDraft(t);
+                    },
+                  ),
                 ),
               ),
-            ),
-            if (!isMobile) ...[
-              const VerticalDivider(width: 1, color: FloTheme.line),
-              Expanded(
-                child: selected == null
-                    ? const _EmptyThreadHint()
-                    : _ThreadPane(
-                        thread: selected,
-                        draftText: _draftText,
-                        draftLoading: _draftLoading,
-                        sending: _sending,
-                        replyController: _replyController,
-                        onBack: null,
-                        onSend: () => _sendReply(selected),
-                        onDraft: () => _loadDraft(selected),
-                      ),
-              ),
+              if (!isMobile) ...[
+                const VerticalDivider(width: 1, color: FloTheme.line),
+                Expanded(
+                  child: selected == null
+                      ? const _EmptyThreadHint()
+                      : _ThreadPane(
+                          thread: selected,
+                          draftText: _draftText,
+                          draftLoading: _draftLoading,
+                          sending: _sending,
+                          replyController: _replyController,
+                          onBack: null,
+                          onSend: () => _sendReply(selected),
+                          onDraft: () => _loadDraft(selected),
+                        ),
+                ),
+              ],
             ],
-          ],
-        );
-      },
-    );
+          );
+        },
+      );
+    });
   }
 
   Future<void> _loadDraft(WhatsAppDittoThread thread) async {
+    final request = ++_draftRequest;
+    final original = _replyController.text;
     setState(() => _draftLoading = true);
     try {
       final branchId = ProxyService.box.getBranchId();
@@ -177,13 +203,17 @@ class _FloInboxViewState extends ConsumerState<FloInboxView> {
         branchId: branchId,
         customerMessage: inbound.body,
       );
-      if (mounted) {
+      if (mounted &&
+          request == _draftRequest &&
+          _selectedWaId == thread.waId &&
+          original == _replyController.text) {
         setState(() => _draftText = draft.draft);
         _replyController.text = draft.draft;
       }
     } catch (_) {
     } finally {
-      if (mounted) setState(() => _draftLoading = false);
+      if (mounted && request == _draftRequest)
+        setState(() => _draftLoading = false);
     }
   }
 
@@ -221,6 +251,8 @@ class _FloInboxViewState extends ConsumerState<FloInboxView> {
       } finally {
         client.close();
       }
+      if (_selectedWaId != thread.waId || _replyController.text.trim() != text)
+        return;
       _replyController.clear();
       setState(() => _draftText = null);
     } catch (e) {
@@ -403,23 +435,51 @@ class _EmptyThreadHint extends StatelessWidget {
 class _ListPane extends StatelessWidget {
   const _ListPane({
     required this.threads,
+    required this.unread,
+    required this.search,
+    required this.onRefresh,
     required this.selectedWaId,
     required this.onSelect,
   });
 
   final List<WhatsAppDittoThread> threads;
+  final Set<String> unread;
+  final TextEditingController search;
+  final VoidCallback onRefresh;
   final String? selectedWaId;
   final ValueChanged<String> onSelect;
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: search,
+      builder: (context, value, _) {
+        final q = value.text.trim().toLowerCase();
+        // Match the number only for phone-shaped queries ("+250 788"), so
+        // "order 250" does not pull in every Rwandan contact.
+        final phoneShaped = RegExp(r'^[+0-9\s().-]+$').hasMatch(q);
+        final digits = phoneShaped ? q.replaceAll(RegExp(r'[^0-9]'), '') : '';
+        final visible = q.isEmpty
+            ? threads
+            : threads
+                .where((t) =>
+                    t.displayName.toLowerCase().contains(q) ||
+                    (digits.isNotEmpty && t.waId.contains(digits)) ||
+                    t.messages.any((m) => m.body.toLowerCase().contains(q)))
+                .toList();
+        return _content(context, visible);
+      },
+    );
+  }
+
+  Widget _content(BuildContext context, List<WhatsAppDittoThread> threads) {
     return ColoredBox(
       color: FloTheme.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 6, 4, 4),
             child: Row(
               children: [
                 FloIcons.whatsApp(size: 16, color: FloTheme.blueDeep),
@@ -439,76 +499,106 @@ class _ListPane extends StatelessWidget {
                   '${threads.length}',
                   style: FloTheme.mono(12).copyWith(color: FloTheme.ink3),
                 ),
+                IconButton(
+                    onPressed: onRefresh,
+                    tooltip: context.flipperL10n.refresh,
+                    icon: const Icon(Icons.refresh, size: 19)),
               ],
             ),
           ),
+          Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: TextField(
+                controller: search,
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: true,
+                  fillColor: FloTheme.blueTint,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none),
+                  prefixIcon: const Icon(Icons.search, size: 20),
+                  hintText: MaterialLocalizations.of(context).searchFieldLabel,
+                  suffixIcon: search.text.isEmpty
+                      ? null
+                      : IconButton(
+                          onPressed: search.clear,
+                          icon: const Icon(Icons.close, size: 18)),
+                ),
+              )),
           const Divider(height: 1, color: FloTheme.line),
           Expanded(
-            child: threads.isEmpty
-                ? const _EmptyCustomerList()
-                : ListView.separated(
-                    itemCount: threads.length,
-                    separatorBuilder: (_, __) =>
-                        const Divider(height: 1, color: FloTheme.lineSoft),
-                    itemBuilder: (context, i) {
-                      final t = threads[i];
-                      final selected = t.waId == selectedWaId;
-                      return Material(
-                        color: selected ? FloTheme.blueTint : FloTheme.surface,
-                        child: InkWell(
-                          onTap: () => onSelect(t.waId),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                            child: Row(
-                              children: [
-                                _Avatar(label: t.displayName),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        t.displayName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                          color: FloTheme.ink1,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        t.lastPreview ?? t.waId,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          color: FloTheme.ink3,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+            child: threads.isEmpty && search.text.isNotEmpty
+                ? Center(child: Text(context.flipperL10n.customersNoneFound))
+                : threads.isEmpty
+                    ? const _EmptyCustomerList()
+                    : ListView.separated(
+                        itemCount: threads.length,
+                        separatorBuilder: (_, __) =>
+                            const Divider(height: 1, color: FloTheme.lineSoft),
+                        itemBuilder: (context, i) {
+                          final t = threads[i];
+                          final selected = t.waId == selectedWaId;
+                          return Material(
+                            color:
+                                selected ? FloTheme.blueTint : FloTheme.surface,
+                            child: InkWell(
+                              onTap: () => onSelect(t.waId),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12,
                                 ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  _relativeTime(t.lastMessageAt),
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: FloTheme.ink4,
-                                  ),
+                                child: Row(
+                                  children: [
+                                    Badge(
+                                        isLabelVisible: unread.contains(t.waId),
+                                        smallSize: 9,
+                                        child: _Avatar(label: t.displayName)),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            t.displayName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600,
+                                              color: FloTheme.ink1,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            t.lastPreview ?? t.waId,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: FloTheme.ink3,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      _relativeTime(t.lastMessageAt),
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: FloTheme.ink4,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+                          );
+                        },
+                      ),
           ),
         ],
       ),

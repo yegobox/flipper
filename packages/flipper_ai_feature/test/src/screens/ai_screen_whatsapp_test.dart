@@ -151,6 +151,8 @@ void main() {
     bool setupAvailable = true,
     WhatsAppConnectionState connection = const WhatsAppConnectionState(),
     Future<WhatsAppBranchClient> Function(String)? open,
+    VoidCallback? onInboxOpen,
+    VoidCallback? onInboxClose,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -170,8 +172,13 @@ void main() {
           whatsAppConnectionStateProvider.overrideWith(
             (ref) => _FixedConnection(connection),
           ),
-          whatsappDittoThreadsProvider.overrideWith(
-            (ref) => Stream.value(const []),
+          whatsappDittoThreadsProvider.overrideWith((ref) {
+            onInboxOpen?.call();
+            if (onInboxClose != null) ref.onDispose(onInboxClose);
+            return Stream.value(const []);
+          }),
+          whatsappUnreadSignalProvider.overrideWith(
+            (ref) => Stream.value(const {}),
           ),
           whatsappBranchOpenerProvider.overrideWithValue(
             open ?? connector(() => http.Response('{"ok":true}', 200)),
@@ -271,6 +278,33 @@ void main() {
       final inbox = tester.widget<FloInboxView>(find.byType(FloInboxView));
       inbox.onConnect!();
       await expectSetupOpenedAndReportsBack(tester);
+    });
+
+    testWidgets('the full inbox is read only while Messages is open',
+        (tester) async {
+      var open = 0;
+      await pumpScreen(
+        tester,
+        connection: const WhatsAppConnectionState(
+          isConnected: true,
+          phoneNumberId: 'pn-1',
+          branchId: '1',
+        ),
+        onInboxOpen: () => open++,
+        onInboxClose: () => open--,
+      );
+      // Ask Flo shows the unread count from the light signal only.
+      expect(open, 0);
+
+      void show(FloPanelMode mode) =>
+          tester.widget<FloHeader>(find.byType(FloHeader)).onModeChanged(mode);
+      show(FloPanelMode.messages);
+      await tester.pumpAndSettle();
+      expect(open, 1);
+
+      show(FloPanelMode.askFlo);
+      await tester.pumpAndSettle();
+      expect(open, 0);
     });
 
     testWidgets('Personal or Local mode offers no WhatsApp setup anywhere',

@@ -17,6 +17,7 @@ import 'package:supabase_models/brick/models/message.model.dart';
 import '../providers/conversation_provider.dart';
 import '../providers/whatsapp_connection_provider.dart';
 import '../providers/whatsapp_message_provider.dart';
+import '../providers/flo_unread.dart';
 import '../models/flo_models.dart';
 import '../claude/claude_cli_runner.dart';
 import '../claude/claude_cli_status.dart';
@@ -726,6 +727,9 @@ class _AiScreenState extends ConsumerState<AiScreen>
                 isMobile: _isMobile,
                 actionsInAppBar: withAppBar,
                 whatsAppConnected: waConnected,
+                unreadCount: waConnected
+                    ? ref.watch(unreadWhatsAppChatCountProvider)
+                    : 0,
                 teamUnreadCount: ref.watch(floTeamUnreadProvider),
                 modelSelector: modelSelector,
                 onNewChat: _newChat,

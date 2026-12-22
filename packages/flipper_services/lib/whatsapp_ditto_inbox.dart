@@ -3,10 +3,7 @@ import 'package:flipper_web/services/ditto_service.dart';
 
 /// One emoji reaction on a WhatsApp message (one per reactor).
 class WhatsAppReaction {
-  const WhatsAppReaction({
-    required this.emoji,
-    required this.from,
-  });
+  const WhatsAppReaction({required this.emoji, required this.from});
 
   final String emoji;
   final String from;
@@ -23,6 +20,7 @@ class WhatsAppDittoMessage {
     required this.messageType,
     required this.timestamp,
     required this.outbound,
+    this.imported = false,
     this.contactName,
     this.reactions = const [],
     this.filename,
@@ -40,6 +38,7 @@ class WhatsAppDittoMessage {
   final String messageType;
   final DateTime timestamp;
   final bool outbound;
+  final bool imported;
   final String? contactName;
   final List<WhatsAppReaction> reactions;
   final String? filename;
@@ -57,8 +56,7 @@ class WhatsAppDittoMessage {
         (mime.isEmpty || mime.contains('pdf') || name.isEmpty);
   }
 
-  bool get isDocument =>
-      messageType.toLowerCase() == 'document' || isPdf;
+  bool get isDocument => messageType.toLowerCase() == 'document' || isPdf;
 
   bool get hasDownloadableMedia =>
       (mediaUrl != null && mediaUrl!.trim().isNotEmpty) ||
@@ -73,9 +71,7 @@ class WhatsAppDittoMessage {
     return 'attachment';
   }
 
-  WhatsAppDittoMessage copyWith({
-    List<WhatsAppReaction>? reactions,
-  }) {
+  WhatsAppDittoMessage copyWith({List<WhatsAppReaction>? reactions}) {
     return WhatsAppDittoMessage(
       id: id,
       phoneNumberId: phoneNumberId,
@@ -85,6 +81,7 @@ class WhatsAppDittoMessage {
       messageType: messageType,
       timestamp: timestamp,
       outbound: outbound,
+      imported: imported,
       contactName: contactName,
       reactions: reactions ?? this.reactions,
       filename: filename,
@@ -103,13 +100,12 @@ class WhatsAppDittoMessage {
     final body = (doc['messageBody'] ?? doc['caption'] ?? '').toString();
     final type = (doc['messageType'] ?? 'text').toString();
     final filename = doc['filename']?.toString();
-    final mimeType =
-        (doc['mimeType'] ?? doc['mime_type'])?.toString();
+    final mimeType = (doc['mimeType'] ?? doc['mime_type'])?.toString();
     final display = body.isNotEmpty
         ? body
         : (filename != null && filename.isNotEmpty)
-            ? filename
-            : (type.isEmpty ? '[attachment]' : '[$type]');
+        ? filename
+        : (type.isEmpty ? '[attachment]' : '[$type]');
 
     final metaTs = (doc['timestamp'] ?? '').toString();
     final createdAt = (doc['createdAt'] ?? '').toString();
@@ -124,6 +120,7 @@ class WhatsAppDittoMessage {
       body: display,
       messageType: type,
       timestamp: _parseTs(tsRaw),
+      imported: doc['imported'] == true,
       outbound: direction == 'outbound' || direction == 'out',
       contactName: doc['contactName']?.toString(),
       reactions: _reactionsFromDoc(doc),
@@ -209,7 +206,7 @@ DateTime _parseTs(String raw) {
 /// Helpers for Flo WhatsApp inbox (HTTP poll is the live source).
 class WhatsAppDittoInbox {
   WhatsAppDittoInbox({DittoService? dittoService})
-      : _dittoService = dittoService ?? DittoService.instance;
+    : _dittoService = dittoService ?? DittoService.instance;
 
   final DittoService _dittoService;
 
@@ -250,8 +247,7 @@ class WhatsAppDittoInbox {
 
   static List<WhatsAppDittoThread> groupThreadsFromDocs(
     List<Map<String, dynamic>> docs,
-  ) =>
-      _groupThreads(docs);
+  ) => _groupThreads(docs);
 
   static List<WhatsAppDittoThread> _groupThreads(
     List<Map<String, dynamic>> docs,
@@ -315,16 +311,16 @@ class WhatsAppDittoInbox {
 
       if (WhatsAppDittoMessage.isReactionDoc(doc)) {
         applyReaction(
-          targetId: (doc['reactionMessageId'] ??
-                  doc['reaction_message_id'] ??
-                  '')
-              .toString(),
+          targetId:
+              (doc['reactionMessageId'] ?? doc['reaction_message_id'] ?? '')
+                  .toString(),
           from: (doc['from'] ?? '').toString(),
-          emoji: (doc['reactionEmoji'] ??
-                  doc['reaction_emoji'] ??
-                  doc['messageBody'] ??
-                  '')
-              .toString(),
+          emoji:
+              (doc['reactionEmoji'] ??
+                      doc['reaction_emoji'] ??
+                      doc['messageBody'] ??
+                      '')
+                  .toString(),
           waId: (doc['waId'] ?? doc['from'])?.toString(),
           contactName: doc['contactName']?.toString(),
         );
@@ -343,8 +339,7 @@ class WhatsAppDittoInbox {
       if (msg.waId.isEmpty && msg.from.isEmpty) continue;
 
       final mid = (doc['messageId'] ?? '').toString();
-      final fromMap =
-          reactionByTarget[msg.id] ?? reactionByTarget[mid];
+      final fromMap = reactionByTarget[msg.id] ?? reactionByTarget[mid];
       if (fromMap != null && fromMap.isNotEmpty) {
         attachedTargets.add(msg.id);
         if (mid.isNotEmpty) attachedTargets.add(mid);
@@ -421,8 +416,9 @@ Future<String?> resolveWhatsAppPhoneNumberId() async {
   final businessId = ProxyService.box.getBusinessId();
   if (businessId != null) {
     try {
-      final business =
-          await ProxyService.strategy.getBusiness(businessId: businessId);
+      final business = await ProxyService.strategy.getBusiness(
+        businessId: businessId,
+      );
       final id = business?.getWhatsAppPhoneNumberId();
       if (id != null && id.isNotEmpty) return id;
     } catch (_) {}

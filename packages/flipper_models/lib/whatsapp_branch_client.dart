@@ -192,11 +192,18 @@ class WhatsAppBranchClient {
   Future<List<Map<String, dynamic>>> inbox(
     String phone, {
     int limit = 1000,
+    String? after,
+    void Function(String?)? onRevision,
   }) async {
     final result = await request(
       'messages',
-      query: {'phone_number_id': phone, 'limit': '$limit'},
+      query: {
+        'phone_number_id': phone,
+        'limit': '$limit',
+        if (after != null) 'after': after,
+      },
     );
+    onRevision?.call(result['revision'] as String?);
     return (result['messages'] as List? ?? const [])
         .whereType<Map>()
         .map((row) => Map<String, dynamic>.from(row))

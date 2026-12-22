@@ -8,6 +8,7 @@ import 'package:flipper_models/whatsapp_branch_client.dart';
 import 'package:flipper_services/whatsapp_ditto_inbox.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -50,6 +51,9 @@ void main() {
     List<http.Response Function()> reply, {
     WhatsAppConnectionState state = connected,
     int settle = 12,
+    List<String?>? cursors,
+    List<Map<String, String>>? queries,
+    ProviderListenable<AsyncValue<Object>>? target,
   }) async {
     var polls = 0;
     final branches = <String>[];
@@ -69,7 +73,9 @@ void main() {
           return WhatsAppBranchClient(
             branch: branch,
             base: 'https://connector.example/',
-            client: MockClient((_) async {
+            client: MockClient((request) async {
+              cursors?.add(request.url.queryParameters["after"]);
+              queries?.add(request.url.queryParameters);
               final i = polls < reply.length ? polls : reply.length - 1;
               polls++;
               return reply[i]();
@@ -80,7 +86,7 @@ void main() {
     );
     final events = <Object>[];
     final sub = container.listen(
-      whatsappDittoThreadsProvider,
+      target ?? whatsappDittoThreadsProvider,
       (_, next) => next.when(
         data: (threads) => events.add(threads),
         error: (e, _) => events.add(e),
@@ -98,6 +104,62 @@ void main() {
 
   http.Response ok(List<Map<String, dynamic>> rows) =>
       http.Response(jsonEncode({'messages': rows}), 200);
+
+  test('the next inbox request carries the connector revision', () async {
+    final cursors = <String?>[];
+    await run([
+      () => http.Response('{"revision":"one","messages":[]}', 200),
+      () => http.Response('{"messages":[]}', 200),
+    ], cursors: cursors);
+    expect(cursors.take(2), [null, 'one']);
+  });
+
+  test(
+      'the unread signal reads a few rows, keeps only inbound ids and never '
+      'long-polls', () async {
+    final queries = <Map<String, String>>[];
+    final result = await run([
+      () => http.Response(
+            jsonEncode({
+              'revision': 'one',
+              'messages': [
+                _row('a'),
+                {..._row('b'), 'direction': 'outbound'},
+              ],
+            }),
+            200,
+          ),
+    ], queries: queries, target: whatsappUnreadSignalProvider);
+    expect(result.events.single, {
+      '250700000001': ['a'],
+    });
+    expect(queries.length, greaterThan(1));
+    for (final query in queries) {
+      expect(query['limit'], '$whatsappUnreadSignalLimit');
+      expect(query.containsKey('after'), isFalse);
+    }
+  });
+
+  test('a refused permission stops the unread signal too', () async {
+    final result = await run(
+      [() => http.Response('', 403)],
+      target: whatsappUnreadSignalProvider,
+    );
+    expect(result.polls, 1);
+    expect(result.events.single, isA<WhatsAppSetupError>());
+  });
+
+  test('not connected: no unread signal, no requests', () async {
+    final result = await run(
+      [
+        () => ok([_row('a')])
+      ],
+      state: const WhatsAppConnectionState(branchId: 'b1'),
+      target: whatsappUnreadSignalProvider,
+    );
+    expect(result.polls, 0);
+    expect(result.events.single, isEmpty);
+  });
 
   test('a failing first poll shows an error, then the threads', () async {
     final result = await run([
