@@ -18,18 +18,63 @@ import 'whatsapp_connection_provider.dart';
 /// last threads stay on screen through transient failures. Errors only the
 /// user can fix (sign in, permission, Local mode) stop the polling.
 final whatsappDittoThreadsProvider =
-    StreamProvider.autoDispose<List<WhatsAppDittoThread>>((ref) {
+    StreamProvider.autoDispose<List<WhatsAppDittoThread>>(
+        (ref) => _pollInbox(ref,
+            limit: 1000,
+            live: true,
+            build: WhatsAppDittoInbox.groupThreadsFromDocs),
+        // The loop retries what is worth retrying. Riverpod's own retry
+        // would rebuild on every published error, restarting polls the user
+        // must fix first (sign in, permission).
+        retry: (_, __) => null);
+
+/// How many of the newest rows the unread signal reads.
+const whatsappUnreadSignalLimit = 50;
+
+/// The navigation rail's unread dot and Flo's Inbox tab count: each chat's
+/// inbound message ids among the newest [whatsappUnreadSignalLimit] rows.
+/// Bodies are dropped once grouped, and it polls at the slow pace without
+/// long-polling, so the full inbox ([whatsappDittoThreadsProvider]) runs only
+/// while Flo's inbox is on screen.
+final whatsappUnreadSignalProvider =
+    StreamProvider.autoDispose<Map<String, List<String>>>(
+        (ref) => _pollInbox(ref,
+            limit: whatsappUnreadSignalLimit,
+            live: false,
+            build: (docs) => {
+                  for (final thread
+                      in WhatsAppDittoInbox.groupThreadsFromDocs(docs))
+                    thread.waId: inboundMessageIds(thread).toList(),
+                }),
+        retry: (_, __) => null);
+
+/// Customer messages a staff member can read: not ours, not imported history.
+Iterable<String> inboundMessageIds(WhatsAppDittoThread thread) =>
+    thread.messages
+        .where((m) => !m.outbound && !m.imported && m.id.isNotEmpty)
+        .map((m) => m.id);
+
+/// Polls the connected branch's newest [limit] rows. [live] long-polls on the
+/// connector's revision and speeds up after a change; otherwise every poll
+/// waits the slowest pace.
+Stream<T> _pollInbox<T>(
+  Ref ref, {
+  required int limit,
+  required bool live,
+  required T Function(List<Map<String, dynamic>> docs) build,
+}) {
   final connection = ref.watch(whatsAppConnectionStateProvider).value;
   final phone = connection?.phoneNumberId;
   if (connection == null ||
       !connection.isConnected ||
       phone == null ||
       phone.isEmpty) {
-    return Stream.value(const []);
+    return Stream.value(build(const []));
   }
   final open = ref.watch(whatsappBranchOpenerProvider);
   final pace = ref.watch(whatsappInboxPaceProvider);
-  final controller = StreamController<List<WhatsAppDittoThread>>();
+  final fastest = live ? pace.fastest : pace.slowest;
+  final controller = StreamController<T>();
   var alive = true;
   WhatsAppBranchClient? client;
   ref.onDispose(() {
@@ -39,7 +84,7 @@ final whatsappDittoThreadsProvider =
   });
   unawaited(() async {
     String? revision;
-    var wait = pace.fastest;
+    var wait = fastest;
     var loaded = false;
     int? last;
     try {
@@ -48,7 +93,9 @@ final whatsappDittoThreadsProvider =
           final active = client ??= await open(connection.branchId);
           if (!alive) return;
           final docs = (await active.inbox(phone,
-                  after: revision, onRevision: (value) => revision = value))
+                  limit: limit,
+                  after: revision,
+                  onRevision: live ? (value) => revision = value : null))
               .where((row) => !WhatsAppDittoMessage.isDeletedDoc(row))
               .toList();
           if (!alive) return;
@@ -56,8 +103,8 @@ final whatsappDittoThreadsProvider =
           if (!loaded || signature != last) {
             loaded = true;
             last = signature;
-            wait = pace.fastest;
-            controller.add(WhatsAppDittoInbox.groupThreadsFromDocs(docs));
+            wait = fastest;
+            controller.add(build(docs));
           } else {
             wait = _slower(wait, pace.slowest);
           }
@@ -80,11 +127,7 @@ final whatsappDittoThreadsProvider =
     }
   }());
   return controller.stream;
-},
-        // The loop above retries what is worth retrying. Riverpod's own retry
-        // would rebuild on every published error, restarting polls the user
-        // must fix first (sign in, permission).
-        retry: (_, __) => null);
+}
 
 /// Opens the branch's connector client; tests swap it for a fake.
 final whatsappBranchOpenerProvider =

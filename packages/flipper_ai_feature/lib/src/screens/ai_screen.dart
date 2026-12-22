@@ -728,7 +728,7 @@ class _AiScreenState extends ConsumerState<AiScreen>
                 actionsInAppBar: withAppBar,
                 whatsAppConnected: waConnected,
                 unreadCount: waConnected
-                    ? ref.watch(unreadWhatsAppChatsProvider).length
+                    ? ref.watch(unreadWhatsAppChatCountProvider)
                     : 0,
                 teamUnreadCount: ref.watch(floTeamUnreadProvider),
                 modelSelector: modelSelector,
