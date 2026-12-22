@@ -79,6 +79,11 @@ void main() {
           whatsappDittoThreadsProvider.overrideWith(
             (ref) => Stream.value(threads),
           ),
+          whatsappUnreadSignalProvider.overrideWith(
+            (ref) => Stream.value({
+              for (final t in threads) t.waId: inboundMessageIds(t).toList(),
+            }),
+          ),
         ],
         child: MaterialApp(
           localizationsDelegates: FlipperLocalizationDelegates.delegates,
@@ -119,14 +124,17 @@ void main() {
     final container = ProviderScope.containerOf(
         tester.element(find.byType(FloInboxView)),
         listen: false);
+    // The rail keeps its dot listened, as the dashboard does.
+    final dot = container.listen(floHasUnreadProvider, (_, __) {});
+    await tester.pump();
     expect(container.read(unreadWhatsAppChatsProvider), {'Aline', 'Eric'});
-    expect(container.read(floHasUnreadProvider), isTrue);
+    expect(dot.read(), isTrue);
     await tester.tap(find.text('Aline').first);
     await tester.pumpAndSettle();
     expect(container.read(unreadWhatsAppChatsProvider), {'Eric'});
     await tester.tap(find.text('Eric').first);
     await tester.pumpAndSettle();
-    expect(container.read(floHasUnreadProvider), isFalse);
+    expect(dot.read(), isFalse);
     expect((await SharedPreferences.getInstance()).getStringList('test.read'),
         unorderedEquals(['Aline', 'Eric']));
   });
@@ -134,7 +142,7 @@ void main() {
   test('a Flo Team mention lights the marker with no WhatsApp chats', () {
     final container = ProviderContainer(overrides: [
       floTeamUnreadProvider.overrideWithValue(1),
-      unreadWhatsAppChatsProvider.overrideWithValue(const {}),
+      unreadWhatsAppChatCountProvider.overrideWithValue(0),
     ]);
     addTearDown(container.dispose);
     expect(container.read(floHasUnreadProvider), isTrue);
@@ -150,11 +158,18 @@ void main() {
     ]);
     tester.view.physicalSize = const Size(390, 800);
     await tester.pumpAndSettle();
-    for (final term in ['missing', 'ALIN', '+250 788', 'invoice']) {
+    const noMatch = {'missing', 'order 250'};
+    for (final term in [
+      'missing',
+      'ALIN',
+      '+250 788',
+      'invoice',
+      'order 250'
+    ]) {
       await tester.enterText(find.byType(TextField).first, term);
       await tester.pump();
       expect(find.text('Aline'),
-          term == 'missing' ? findsNothing : findsOneWidget);
+          noMatch.contains(term) ? findsNothing : findsOneWidget);
     }
   });
 

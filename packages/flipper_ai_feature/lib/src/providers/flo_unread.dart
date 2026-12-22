@@ -9,14 +9,16 @@ import '../team/flo_team_controller.dart';
 import 'whatsapp_connection_provider.dart';
 import 'whatsapp_message_provider.dart';
 
+/// The navigation rail's dot. Reads the light unread signal, never the full
+/// inbox, so the rail does not keep customer messages loaded.
 final floHasUnreadProvider = Provider.autoDispose<bool>((ref) {
   final team = ref.watch(floTeamUnreadProvider);
-  final chats = ref.watch(unreadWhatsAppChatsProvider);
-  return team > 0 || chats.isNotEmpty;
+  return team > 0 || ref.watch(unreadWhatsAppChatCountProvider) > 0;
 });
 
-final _prefs =
-    FutureProvider.autoDispose((ref) => SharedPreferences.getInstance());
+/// Where read ids are kept; tests swap it.
+final floReadPrefsProvider = FutureProvider.autoDispose<SharedPreferences>(
+    (ref) => SharedPreferences.getInstance());
 
 final inboxReadKeyProvider = Provider.autoDispose<String?>((ref) {
   final link = ref.watch(whatsAppConnectionStateProvider).value;
@@ -34,49 +36,65 @@ class _ReadIds extends Notifier<Set<String>?> {
   Set<String>? build() {
     final key = ref.watch(inboxReadKeyProvider);
     if (key == null) return null;
-    final prefs = ref.watch(_prefs).value;
+    final prefs = ref.watch(floReadPrefsProvider).value;
     if (prefs == null) return null;
     return {...?prefs.getStringList(key)};
   }
 
-  void mark(WhatsAppDittoThread thread) {
+  Future<void> _writes = Future.value();
+
+  /// Saves before clearing: a failed write leaves the chat unread, so the
+  /// next mark writes again. Marks run one at a time so none is lost.
+  Future<void> mark(WhatsAppDittoThread thread) =>
+      _writes = _writes.then((_) => _mark(thread));
+
+  Future<void> _mark(WhatsAppDittoThread thread) async {
     final key = ref.read(inboxReadKeyProvider);
     final seen = state;
     if (key == null || seen == null) return;
-    final ids = {...seen, ..._incoming(thread)};
+    final ids = {...seen, ...inboundMessageIds(thread)};
     if (ids.length == seen.length) return;
     // The connector returns up to 1000 rows. Retain read IDs still in view
     // even when old chats are opened after newer ones.
     if (ids.length > 2000) {
       final threads = ref.read(whatsappDittoThreadsProvider).value;
-      if (threads != null) ids.retainAll(threads.expand(_incoming));
+      if (threads != null) ids.retainAll(threads.expand(inboundMessageIds));
     }
-    state = ids;
-    unawaited(ref
-        .read(_prefs)
+    final saved = await ref
+        .read(floReadPrefsProvider)
         .requireValue
         .setStringList(key, ids.toList())
-        .catchError((_) => false));
+        .catchError((_) => false);
+    if (saved && ref.mounted && ref.read(inboxReadKeyProvider) == key) {
+      state = ids;
+    }
   }
 }
-
-Iterable<String> _incoming(WhatsAppDittoThread thread) => thread.messages
-    .where((m) => !m.outbound && !m.imported && m.id.isNotEmpty)
-    .map((m) => m.id);
 
 final _readIds =
     NotifierProvider.autoDispose<_ReadIds, Set<String>?>(_ReadIds.new);
 
+Set<String> _unread(Map<String, Iterable<String>>? inbound, Set<String>? seen) {
+  if (inbound == null || seen == null) return const {};
+  return {
+    for (final chat in inbound.entries)
+      if (chat.value.any((id) => !seen.contains(id))) chat.key,
+  };
+}
+
+/// Unread chats in Flo's open inbox, from its full threads.
 final unreadWhatsAppChatsProvider = Provider.autoDispose<Set<String>>((ref) {
   final threads = ref.watch(whatsappDittoThreadsProvider).value;
-  if (threads == null || threads.isEmpty) return const {};
-  final seen = ref.watch(_readIds);
-  if (seen == null) return const {};
-  return {
-    for (final thread in threads)
-      if (_incoming(thread).any((id) => !seen.contains(id))) thread.waId,
-  };
+  return _unread({
+    for (final thread in threads ?? const <WhatsAppDittoThread>[])
+      thread.waId: inboundMessageIds(thread),
+  }, ref.watch(_readIds));
 });
 
-void markWhatsAppRead(WidgetRef ref, WhatsAppDittoThread thread) =>
+/// Unread chats among the newest rows, for the rail and Flo's Inbox tab.
+final unreadWhatsAppChatCountProvider = Provider.autoDispose<int>((ref) =>
+    _unread(ref.watch(whatsappUnreadSignalProvider).value, ref.watch(_readIds))
+        .length);
+
+Future<void> markWhatsAppRead(WidgetRef ref, WhatsAppDittoThread thread) =>
     ref.read(_readIds.notifier).mark(thread);

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flipper_ai_feature/src/models/flo_models.dart';
 import 'package:flipper_ai_feature/src/providers/whatsapp_connection_provider.dart';
 import 'package:flipper_ai_feature/src/providers/whatsapp_message_provider.dart';
 import 'package:flipper_ai_feature/src/services/flo_chat_service.dart';
@@ -34,6 +35,8 @@ class _FixedConnection
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+class _Chat extends Mock implements FloChatService {}
 
 class _FakeFilePicker extends FilePicker {
   Uint8List? savedBytes;
@@ -128,11 +131,14 @@ void main() {
     VoidCallback? onConnect,
     WhatsAppConnectionState connection = _connected,
     Stream<List<WhatsAppDittoThread>>? threads,
+    List<WhatsAppDittoThread>? everyPoll,
     Future<WhatsAppBranchClient> Function(String)? open,
     VoidCallback? onThreadsBuild,
+    FloChatService? chatService,
+    Size size = const Size(1400, 900),
   }) async {
     requests.clear();
-    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
@@ -144,7 +150,7 @@ void main() {
           ),
           whatsappDittoThreadsProvider.overrideWith((ref) {
             onThreadsBuild?.call();
-            return threads ?? Stream.value(const []);
+            return threads ?? Stream.value(everyPoll ?? const []);
           }),
           whatsappBranchOpenerProvider.overrideWithValue(
             open ??
@@ -161,7 +167,7 @@ void main() {
             body: FloInboxView(
               connected: connected,
               onConnect: onConnect,
-              chatService: FloChatService(),
+              chatService: chatService ?? FloChatService(),
             ),
           ),
         ),
@@ -243,7 +249,132 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  group('list and thread', () {
+    testWidgets('refresh asks again; tapping the open chat keeps it',
+        (tester) async {
+      var builds = 0;
+      await pumpInbox(
+        tester,
+        threads: Stream.value([
+          _thread([_text('m1')])
+        ]),
+        onThreadsBuild: () => builds++,
+      );
+      await tester.pump();
+      await openThread(tester);
+      await tester.enterText(find.byType(TextField).last, 'typed');
+      await openThread(tester);
+      expect(find.text('typed'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.refresh));
+      await tester.pump();
+      expect(builds, 2);
+    });
+
+    testWidgets('a chat that leaves the inbox closes its thread',
+        (tester) async {
+      final threads = StreamController<List<WhatsAppDittoThread>>();
+      addTearDown(threads.close);
+      await pumpInbox(tester, threads: threads.stream);
+      threads.add([
+        _thread([_text('m1')])
+      ]);
+      await tester.pump();
+      await openThread(tester);
+      expect(find.byType(TextField), findsNWidgets(2));
+
+      threads.add(const []);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(TextField), findsOneWidget);
+    });
+
+    testWidgets('on a phone the thread opens full screen and Back returns',
+        (tester) async {
+      await pumpInbox(
+        tester,
+        size: const Size(390, 800),
+        everyPoll: [
+          _thread([_text('m1')]),
+        ],
+      );
+      await tester.pump();
+      await openThread(tester);
+      expect(find.byIcon(Icons.search), findsNothing);
+
+      // Draft and Send work from the full-screen thread too.
+      await tester.tap(find.text(l10n.aiWhatsappDraft));
+      await tester.pump();
+      await send(tester, 'Hello');
+      expect(requests.single.url.path, '/api/whatsapp/send-text');
+
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+      await tester.pump();
+      expect(find.byIcon(Icons.search), findsOneWidget);
+    });
+
+    testWidgets('Flo drafts a reply; Draft asks again', (tester) async {
+      when(() => box.getBranchId()).thenReturn('br-1');
+      final chat = _Chat();
+      final answers = [
+        Completer<FloWhatsAppDraft>(),
+        Completer<FloWhatsAppDraft>()
+      ];
+      var asked = 0;
+      when(
+        () => chat.requestDraft(
+          branchId: any(named: 'branchId'),
+          customerMessage: any(named: 'customerMessage'),
+        ),
+      ).thenAnswer((_) => answers[asked++].future);
+      await pumpInbox(
+        tester,
+        chatService: chat,
+        threads: Stream.value([
+          _thread([_text('m1')])
+        ]),
+      );
+      await tester.pump();
+      await openThread(tester);
+      answers[0].complete(const FloWhatsAppDraft(src: 't', draft: 'We do'));
+      await tester.pump();
+      // On the draft card and in the reply box.
+      expect(find.text('We do'), findsNWidgets(2));
+
+      await tester.tap(find.text(l10n.aiWhatsappDraft));
+      await tester.pump();
+      answers[1].complete(const FloWhatsAppDraft(src: 't', draft: 'Yes'));
+      await tester.pump();
+      expect(find.text('Yes'), findsNWidgets(2));
+      expect(asked, 2);
+    });
+  });
+
   group('reply', () {
+    testWidgets('text typed while sending is kept', (tester) async {
+      final answer = Completer<http.Response>();
+      await pumpInbox(
+        tester,
+        // Sending reloads the inbox, so every load has the chat.
+        everyPoll: [
+          _thread([_text('m1')])
+        ],
+        open: (branch) async => client(branch, (_) => answer.future),
+      );
+      await tester.pump();
+      await openThread(tester);
+      await send(tester, 'Hello');
+      // The box is locked while sending; the text changes underneath it.
+      tester.widget<TextField>(find.byType(TextField).last).controller!.text =
+          'And more';
+      answer.complete(http.Response('{"ok":true}', 200));
+      await tester.pump();
+      await tester.pump();
+
+      expect(requests.single.url.path, '/api/whatsapp/send-text');
+      expect(find.text('And more'), findsOneWidget);
+    });
+
     testWidgets('goes out through the branch that scoped the inbox',
         (tester) async {
       final opened = <String>[];
