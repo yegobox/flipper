@@ -22404,18 +22404,6 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   }
 
   @override
-  String floAskMeAnything(String anything) {
-    return 'Demandez-moi $anything sur votre entreprise.';
-  }
-
-  @override
-  String get floAnything => 'n\'importe quoi';
-
-  @override
-  String get floHomeIntro =>
-      'Je lis vos données connectées en direct et réponds avec des chiffres, des graphiques et des prochaines étapes — en langage clair.';
-
-  @override
   String get floTryAsking => 'Essayez de demander';
 
   @override
@@ -29681,4 +29669,58 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get saleNoLineItems => 'Aucun article enregistré pour cette vente.';
+
+  @override
+  String get floDailyTarget => 'Objectif de vente quotidien';
+
+  @override
+  String get floSetTarget => 'Définir un objectif';
+
+  @override
+  String get floRemaining => 'Reste à faire';
+
+  @override
+  String get floAverageSale => 'Panier moyen';
+
+  @override
+  String get floSalesNeeded => 'Ventes restantes à cette moyenne';
+
+  @override
+  String get floTargetHit => 'Objectif atteint';
+
+  @override
+  String get floWaiting => 'En attente de réponse';
+
+  @override
+  String get floCopyDay => 'Copier le bilan du jour';
+
+  @override
+  String get floTargetHint =>
+      'Cet objectif se répète chaque jour pour cette agence sur cet appareil.';
+
+  @override
+  String get floTargetSaveFailed =>
+      'Impossible d’enregistrer l’objectif. Veuillez réessayer.';
+
+  @override
+  String get floDaySales => 'Ventes du jour';
+
+  @override
+  String get floSalesCount => 'Ventes';
+
+  @override
+  String get floLastDay => 'Dernières 24 heures';
+
+  @override
+  String get floPlanSales => 'Prévoir les prochaines ventes';
+
+  @override
+  String get floPlanHint =>
+      'Essayez des quantités aux prix moyens du jour. Vérifiez le stock avant de proposer ces produits. Ceci est une estimation.';
+
+  @override
+  String get floProjected => 'Ventes prévues';
+
+  @override
+  String get floFillGap => 'Combler l’écart';
 }

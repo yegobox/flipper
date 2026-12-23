@@ -17588,16 +17588,6 @@
             }
         }
     },
-    "floAskMeAnything": "Ask me {anything} about your business.",
-    "@floAskMeAnything": {
-        "placeholders": {
-            "anything": {
-                "type": "String"
-            }
-        }
-    },
-    "floAnything": "anything",
-    "floHomeIntro": "I read live from your connected data and answer with numbers, charts and next steps — in plain language.",
     "floTryAsking": "Try asking",
     "floChannels": "Channels",
     "floManage": "Manage",
@@ -21696,5 +21686,22 @@
         }
     },
     "saleItemsShowLess": "Show less",
-    "saleNoLineItems": "No items recorded for this sale."
+    "saleNoLineItems": "No items recorded for this sale.",
+    "floDailyTarget": "Daily sales target",
+    "floSetTarget": "Set target",
+    "floRemaining": "To go",
+    "floAverageSale": "Average sale",
+    "floSalesNeeded": "More sales at this average",
+    "floTargetHit": "Target reached",
+    "floWaiting": "Waiting for a reply",
+    "floCopyDay": "Copy daily summary",
+    "floTargetHint": "This target repeats daily for this branch on this device.",
+    "floTargetSaveFailed": "Couldn't save the target. Please try again.",
+    "floDaySales": "Sales today",
+    "floSalesCount": "Sales",
+    "floLastDay": "Last 24 hours",
+    "floPlanSales": "Plan the next sales",
+    "floPlanHint": "Try quantities at today’s average selling prices. Check stock before offering products. This is an estimate only.",
+    "floProjected": "Projected sales",
+    "floFillGap": "Fill the gap"
 }

@@ -30,11 +30,13 @@ class FloInboxView extends ConsumerStatefulWidget {
   const FloInboxView({
     super.key,
     required this.connected,
+    this.initialWaId,
     required this.onConnect,
     required this.chatService,
   });
 
   final bool connected;
+  final String? initialWaId;
 
   /// Null where WhatsApp setup is not offered (Personal or Local mode).
   final VoidCallback? onConnect;
@@ -45,7 +47,11 @@ class FloInboxView extends ConsumerStatefulWidget {
 }
 
 class _FloInboxViewState extends ConsumerState<FloInboxView> {
-  String? _selectedWaId;
+  late String? _selectedWaId = widget.initialWaId;
+
+  /// A chat opened from the waiting list gets the AI draft a tap in the list
+  /// loads, once, when its thread first arrives.
+  late bool _initialDraft = widget.initialWaId != null;
   final _search = TextEditingController();
   int _draftRequest = 0;
   String? _draftText;
@@ -109,6 +115,16 @@ class _FloInboxViewState extends ConsumerState<FloInboxView> {
                     orElse: () => null,
                   );
 
+          if (_initialDraft && selected != null) {
+            _initialDraft = false;
+            if (selected.waId == widget.initialWaId) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && _selectedWaId == selected.waId) {
+                  _loadDraft(selected);
+                }
+              });
+            }
+          }
           if (selected != null && unread.contains(selected.waId)) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (!mounted ||

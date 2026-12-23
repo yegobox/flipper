@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show Insets, FontSizes, Corners;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -7,24 +9,30 @@ import '../../theme/flo_theme.dart';
 import 'flo_html_text.dart';
 import 'flo_icons.dart';
 import 'flo_mark.dart';
+import 'flo_sales_day.dart';
+import 'flo_waiting.dart';
 
 class FloHomeView extends StatelessWidget {
   const FloHomeView({
     super.key,
     required this.onSuggestionTap,
     required this.shopName,
+    this.currency = 'RWF',
     this.isMobile = false,
     this.whatsAppConnected = false,
     this.onConnectWhatsApp,
+    this.openCustomer,
     this.briefing,
     this.briefingLoading = false,
   });
 
   final void Function(String question) onSuggestionTap;
   final String shopName;
+  final String currency;
   final bool isMobile;
   final bool whatsAppConnected;
   final VoidCallback? onConnectWhatsApp;
+  final ValueChanged<String>? openCustomer;
   final FloDailyBriefing? briefing;
   final bool briefingLoading;
 
@@ -81,13 +89,6 @@ class FloHomeView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.flipperL10n;
-    // Split around the highlighted word so it keeps its gradient in any
-    // language's word order.
-    const highlightToken = '\u0001';
-    final askParts =
-        l10n.floAskMeAnything(highlightToken).split(highlightToken);
-    final askBefore = askParts.first;
-    final askAfter = askParts.length > 1 ? askParts.sublist(1).join() : '';
     final suggestionCards = [
       for (final s in suggestionsFor(l10n))
         _SuggestCard(
@@ -99,8 +100,8 @@ class FloHomeView extends StatelessWidget {
         ),
     ];
     return Padding(
-      padding:
-          EdgeInsets.fromLTRB(isMobile ? 16 : 28, 26, isMobile ? 16 : 28, 18),
+      padding: EdgeInsets.symmetric(
+          horizontal: isMobile ? Insets.m : Insets.l, vertical: Insets.l),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -127,66 +128,32 @@ class FloHomeView extends StatelessWidget {
                       l10n.floGreetingShop(
                           greetingFor(l10n, DateTime.now().hour), shopName),
                       style: TextStyle(
-                        fontSize: isMobile ? 23 : 27,
+                        fontSize: isMobile ? FontSizes.s20 : FontSizes.s24,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: -0.03 * (isMobile ? 23 : 27),
+                        letterSpacing: -0.5,
                         height: 1.12,
                         color: FloTheme.ink1,
                       ),
-                    ),
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          askBefore,
-                          style: TextStyle(
-                            fontSize: isMobile ? 23 : 27,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.03 * (isMobile ? 23 : 27),
-                            height: 1.12,
-                            color: FloTheme.ink1,
-                          ),
-                        ),
-                        FloGradientText(
-                          l10n.floAnything,
-                          style: TextStyle(
-                            fontSize: isMobile ? 23 : 27,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.03 * (isMobile ? 23 : 27),
-                            height: 1.12,
-                          ),
-                        ),
-                        Text(
-                          askAfter,
-                          style: TextStyle(
-                            fontSize: isMobile ? 23 : 27,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.03 * (isMobile ? 23 : 27),
-                            height: 1.12,
-                            color: FloTheme.ink1,
-                          ),
-                        ),
-                      ],
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            l10n.floHomeIntro,
-            style: const TextStyle(
-              fontSize: 14.5,
-              height: 1.5,
-              color: FloTheme.ink2,
-            ),
-          ),
-          const SizedBox(height: 22),
-          _DailyBriefingCard(
-            briefing: briefing,
-            loading: briefingLoading,
-          ),
+          SizedBox(height: Insets.m),
+          // An empty day still loading the server's total shows the
+          // placeholder, never a "0" card that then swaps.
+          if (briefing?.day case final day?
+              when !(briefingLoading && briefing!.empty))
+            FloSalesCard(
+                day: day,
+                shopName: shopName,
+                currency: currency,
+                onDetails: () => onSuggestionTap(l10n.floSuggestTodayQuestion))
+          else
+            _DailyBriefingCard(briefing: briefing, loading: briefingLoading),
+          if (whatsAppConnected && openCustomer != null)
+            FloWaiting(open: openCustomer!),
           _SectionLabel(l10n.floTryAsking),
           // A one-column grid forces every card to the same fixed ratio and
           // leaves a blank band under short text; stack them instead.
@@ -201,14 +168,27 @@ class FloHomeView extends StatelessWidget {
               ],
             )
           else
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 3.2,
-              children: suggestionCards,
+            // Two per row, each row as tall as its longer card: a fixed
+            // height cut French and Swahili descriptions off.
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < suggestionCards.length; i += 2) ...[
+                  if (i > 0) const SizedBox(height: 10),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (j, card)
+                            in suggestionCards.skip(i).take(2).indexed) ...[
+                          if (j > 0) const SizedBox(width: 10),
+                          Expanded(child: card),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
             ),
           // Personal and Local mode: no WhatsApp Business to set up.
           if (whatsAppConnected || onConnectWhatsApp != null) ...[
@@ -511,20 +491,21 @@ class _SuggestCard extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Container(
                     width: 38,
                     height: 38,
                     decoration: BoxDecoration(
                       color: bg,
-                      borderRadius: BorderRadius.circular(11),
+                      borderRadius: Corners.s10Border,
                     ),
                     child: _icon(fg),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -543,7 +524,7 @@ class _SuggestCard extends StatelessWidget {
                           style: const TextStyle(
                             fontSize: 12,
                             height: 1.4,
-                            color: FloTheme.ink3,
+                            color: FloTheme.ink2,
                           ),
                         ),
                       ],
@@ -595,7 +576,7 @@ class _ChannelCard extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: FloTheme.blueTint,
-              borderRadius: BorderRadius.circular(11),
+              borderRadius: Corners.s10Border,
             ),
             child: FloIcons.whatsApp(size: 21, color: FloTheme.blueDeep),
           ),
@@ -660,14 +641,14 @@ class _ChannelCard extends StatelessWidget {
                     height: 34,
                     decoration: BoxDecoration(
                       gradient: FloTheme.gradBtn,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: Corners.s10Border,
                       boxShadow: const [FloTheme.shBlue],
                     ),
                     child: Material(
                       type: MaterialType.transparency,
                       child: InkWell(
                         onTap: onAction,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: Corners.s10Border,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           child: Row(
@@ -695,14 +676,14 @@ class _ChannelCard extends StatelessWidget {
                   child: Container(
                     height: 34,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: Corners.s10Border,
                       border: Border.all(color: FloTheme.lineStrong),
                     ),
                     child: Material(
                       type: MaterialType.transparency,
                       child: InkWell(
                         onTap: onAction,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: Corners.s10Border,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           child: Center(

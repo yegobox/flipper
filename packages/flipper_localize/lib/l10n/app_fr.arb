@@ -6095,9 +6095,6 @@
     "floGoodAfternoon": "Bon après-midi",
     "floGoodEvening": "Bonsoir",
     "floGreetingShop": "{greeting}, {shop}.",
-    "floAskMeAnything": "Demandez-moi {anything} sur votre entreprise.",
-    "floAnything": "n'importe quoi",
-    "floHomeIntro": "Je lis vos données connectées en direct et réponds avec des chiffres, des graphiques et des prochaines étapes — en langage clair.",
     "floTryAsking": "Essayez de demander",
     "floChannels": "Canaux",
     "floManage": "Gérer",
@@ -8197,5 +8194,22 @@
         }
     },
     "saleItemsShowLess": "Afficher moins",
-    "saleNoLineItems": "Aucun article enregistré pour cette vente."
+    "saleNoLineItems": "Aucun article enregistré pour cette vente.",
+    "floDailyTarget": "Objectif de vente quotidien",
+    "floSetTarget": "Définir un objectif",
+    "floRemaining": "Reste à faire",
+    "floAverageSale": "Panier moyen",
+    "floSalesNeeded": "Ventes restantes à cette moyenne",
+    "floTargetHit": "Objectif atteint",
+    "floWaiting": "En attente de réponse",
+    "floCopyDay": "Copier le bilan du jour",
+    "floTargetHint": "Cet objectif se répète chaque jour pour cette agence sur cet appareil.",
+    "floTargetSaveFailed": "Impossible d’enregistrer l’objectif. Veuillez réessayer.",
+    "floDaySales": "Ventes du jour",
+    "floSalesCount": "Ventes",
+    "floLastDay": "Dernières 24 heures",
+    "floPlanSales": "Prévoir les prochaines ventes",
+    "floPlanHint": "Essayez des quantités aux prix moyens du jour. Vérifiez le stock avant de proposer ces produits. Ceci est une estimation.",
+    "floProjected": "Ventes prévues",
+    "floFillGap": "Combler l’écart"
 }

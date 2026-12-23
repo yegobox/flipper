@@ -7680,9 +7680,6 @@
   "floGoodAfternoon": "Mwiriwe",
   "floGoodEvening": "Mwiriwe",
   "floGreetingShop": "{greeting}, {shop}.",
-  "floAskMeAnything": "Mbaza {anything} ku bucuruzi bwawe.",
-  "floAnything": "icyo ari cyo cyose",
-  "floHomeIntro": "Nsoma amakuru yawe ahujwe ako kanya, nkagusubiza n'imibare, ibishushanyo n'intambwe zikurikira — mu rurimi rworoshye.",
   "floTryAsking": "Gerageza kubaza",
   "floChannels": "Inzira",
   "floManage": "Cunga",
@@ -9782,5 +9779,22 @@
     }
   },
   "saleItemsShowLess": "Erekana bike",
-  "saleNoLineItems": "Nta bicuruzwa byanditswe kuri uku kugurisha."
+  "saleNoLineItems": "Nta bicuruzwa byanditswe kuri uku kugurisha.",
+    "floDailyTarget": "Intego y’ibyacurujwe ku munsi",
+    "floSetTarget": "Shyiraho intego",
+    "floRemaining": "Asigaye",
+    "floAverageSale": "Impuzandengo kuri buri gurisha",
+    "floSalesNeeded": "Inshuro usigaje kugurisha kuri iyi mpuzandengo",
+    "floTargetHit": "Wageze ku ntego",
+    "floWaiting": "Bategereje igisubizo",
+    "floCopyDay": "Koporora incamake y’umunsi",
+    "floTargetHint": "Iyi ntego ikoreshwa buri munsi kuri iri shami kuri iki gikoresho.",
+    "floTargetSaveFailed": "Ntibyashobotse kubika intego. Ongera ugerageze.",
+    "floDaySales": "Ibyacurujwe uyu munsi",
+    "floSalesCount": "Inshuro wagurishije",
+    "floLastDay": "Amasaha 24 ashize",
+    "floPlanSales": "Tegura ibindi ugurisha",
+    "floPlanHint": "Gerageza ingano ku mpuzandengo y’ibiciro by’uyu munsi. Banza urebe ibiri mu bubiko. Iyi ni imibare igereranyijwe gusa.",
+    "floProjected": "Ibyacuruzwa biteganyijwe",
+    "floFillGap": "Uzuza asigaye"
 }

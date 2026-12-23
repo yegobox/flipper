@@ -43,9 +43,17 @@ import 'package:flipper_dashboard/features/admin/widgets/whatsapp_setup_page.dar
 
 /// Flo — redesigned AI business assistant (Ask Flo + Messages).
 class AiScreen extends ConsumerStatefulWidget {
-  const AiScreen({super.key, this.onPurchaseCredits});
+  const AiScreen({super.key, this.onPurchaseCredits, this.chatService});
 
   final VoidCallback? onPurchaseCredits;
+
+  /// Tests pass a connector stand-in; the app uses the real one.
+  @visibleForTesting
+  final FloChatService? chatService;
+
+  /// The screen's clock for the briefing day; tests move it past midnight.
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
 
   @override
   ConsumerState<AiScreen> createState() => _AiScreenState();
@@ -55,7 +63,7 @@ class _AiScreenState extends ConsumerState<AiScreen>
     with WidgetsBindingObserver {
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
-  final _chatService = FloChatService();
+  late final _chatService = widget.chatService ?? FloChatService();
   final _localFloService = const LocalFloService();
   final _claudeFloService = const ClaudeFloService();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
@@ -78,8 +86,16 @@ class _AiScreenState extends ConsumerState<AiScreen>
   List<Message> _messages = [];
   StreamSubscription<List<Message>>? _messageSub;
   StreamSubscription<FloDailyBriefing?>? _localBriefingSub;
+  Timer? _midnight;
+  Timer? _remoteFallback;
+
+  /// The briefing day whose server request is running, if any.
+  int? _remoteInFlight;
+  DateTime? _briefingDate;
+  int _briefingGeneration = 0;
   bool _isLoading = false;
   bool _menuOpen = false;
+  String? _openCustomer;
   FloPanelMode _mode = FloPanelMode.askFlo;
   List<String> _thinkingSteps = [];
   int? _thinkingActiveIndex;
@@ -88,6 +104,7 @@ class _AiScreenState extends ConsumerState<AiScreen>
   String _currency = '';
   FloDailyBriefing? _briefing;
   FloDailyBriefing? _remoteBriefing;
+  FloDailyBriefing? _localBriefing;
   bool _briefingLoading = true;
 
   @override
@@ -95,10 +112,10 @@ class _AiScreenState extends ConsumerState<AiScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _loadShopName();
       _subscribeLocalBriefing();
-      // After local Ditto briefing has a chance to arrive (~1s), maybe skip remote.
-      Future<void>.delayed(const Duration(milliseconds: 800), _loadBriefing);
+      _scheduleRemoteBriefing();
       _loadDefaultModel();
       _detectClaude();
     });
@@ -107,11 +124,42 @@ class _AiScreenState extends ConsumerState<AiScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _loadBriefing();
+      // A new day schedules its own fetch in _resetDay.
+      if (!DateUtils.isSameDay(_briefingDate, AiScreen.clock())) {
+        _resetDay();
+      } else {
+        _loadBriefing();
+      }
     }
   }
 
+  /// After the local Ditto briefing has had a moment to arrive, fetch the
+  /// server's only if it is still empty.
+  void _scheduleRemoteBriefing() {
+    _remoteFallback?.cancel();
+    _remoteFallback =
+        Timer(const Duration(milliseconds: 800), () => _loadBriefing());
+  }
+
+  void _resetDay() {
+    if (!mounted) return;
+    _briefingGeneration++;
+    setState(() {
+      _briefing = null;
+      _remoteBriefing = null;
+      _localBriefing = null;
+      _briefingLoading = true;
+    });
+    _subscribeLocalBriefing();
+    _scheduleRemoteBriefing();
+  }
+
   void _subscribeLocalBriefing() {
+    final now = AiScreen.clock();
+    _briefingDate = now;
+    _midnight?.cancel();
+    _midnight = Timer(
+        DateTime(now.year, now.month, now.day + 1).difference(now), _resetDay);
     final branchId = ProxyService.box.getBranchId();
     if (branchId == null) return;
     _localBriefingSub?.cancel();
@@ -119,6 +167,7 @@ class _AiScreenState extends ConsumerState<AiScreen>
         FloLocalBriefingService.watchToday(branchId).listen((local) {
       if (!mounted) return;
       setState(() {
+        _localBriefing = local;
         _briefing = FloLocalBriefingService.merge(_remoteBriefing, local);
         if (local != null) _briefingLoading = false;
       });
@@ -126,6 +175,8 @@ class _AiScreenState extends ConsumerState<AiScreen>
   }
 
   Future<void> _loadBriefing() async {
+    if (!mounted) return;
+    final generation = _briefingGeneration;
     final branchId = ProxyService.box.getBranchId();
     if (branchId == null) {
       if (mounted) setState(() => _briefingLoading = false);
@@ -137,21 +188,25 @@ class _AiScreenState extends ConsumerState<AiScreen>
       if (mounted) setState(() => _briefingLoading = false);
       return;
     }
+    // One server request per day: a resume while it runs waits for it.
+    if (_remoteInFlight == generation) return;
+    _remoteInFlight = generation;
     if (mounted) setState(() => _briefingLoading = true);
+    FloDailyBriefing? briefing;
     try {
-      final briefing = await _chatService
+      briefing = await _chatService
           .fetchDailyBriefing(branchId: branchId)
           .timeout(const Duration(seconds: 90));
-      if (mounted) {
-        setState(() {
-          _remoteBriefing = briefing;
-          _briefing = FloLocalBriefingService.merge(briefing, _briefing);
-          _briefingLoading = false;
-        });
+    } catch (_) {}
+    if (_remoteInFlight == generation) _remoteInFlight = null;
+    if (!mounted || generation != _briefingGeneration) return;
+    setState(() {
+      if (briefing != null) {
+        _remoteBriefing = briefing;
+        _briefing = FloLocalBriefingService.merge(briefing, _localBriefing);
       }
-    } catch (_) {
-      if (mounted) setState(() => _briefingLoading = false);
-    }
+      _briefingLoading = false;
+    });
   }
 
   Future<void> _loadDefaultModel() async {
@@ -254,6 +309,8 @@ class _AiScreenState extends ConsumerState<AiScreen>
 
   @override
   void dispose() {
+    _midnight?.cancel();
+    _remoteFallback?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _messageSub?.cancel();
     _localBriefingSub?.cancel();
@@ -719,7 +776,10 @@ class _AiScreenState extends ConsumerState<AiScreen>
               FloHeader(
                 mode: _mode,
                 onModeChanged: (m) {
-                  setState(() => _mode = m);
+                  setState(() {
+                    _mode = m;
+                    _openCustomer = null;
+                  });
                   if (m == FloPanelMode.askFlo && _showHome) {
                     _loadBriefing();
                   }
@@ -755,6 +815,8 @@ class _AiScreenState extends ConsumerState<AiScreen>
               _teamOrBody(Expanded(
                 child: _mode == FloPanelMode.messages
                     ? FloInboxView(
+                        key: ValueKey(waState.value?.phoneNumberId),
+                        initialWaId: _openCustomer,
                         connected: waConnected,
                         onConnect: connectWhatsApp,
                         chatService: _chatService,
@@ -769,10 +831,16 @@ class _AiScreenState extends ConsumerState<AiScreen>
                                 ),
                                 child: FloHomeView(
                                   shopName: _shopName,
+                                  currency:
+                                      _currency.isEmpty ? 'RWF' : _currency,
                                   isMobile: _isMobile,
                                   briefing: _briefing,
                                   briefingLoading: _briefingLoading,
                                   onSuggestionTap: _sendMessage,
+                                  openCustomer: (id) => setState(() {
+                                    _openCustomer = id;
+                                    _mode = FloPanelMode.messages;
+                                  }),
                                   whatsAppConnected: waConnected,
                                   onConnectWhatsApp: connectWhatsApp,
                                 ),

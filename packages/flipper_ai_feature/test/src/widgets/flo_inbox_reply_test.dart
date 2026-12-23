@@ -136,6 +136,7 @@ void main() {
     VoidCallback? onThreadsBuild,
     FloChatService? chatService,
     Size size = const Size(1400, 900),
+    String? initialWaId,
   }) async {
     requests.clear();
     tester.view.physicalSize = size;
@@ -165,6 +166,7 @@ void main() {
           supportedLocales: FlipperLocalizationDelegates.supportedLocales,
           home: Scaffold(
             body: FloInboxView(
+              initialWaId: initialWaId,
               connected: connected,
               onConnect: onConnect,
               chatService: chatService ?? FloChatService(),
@@ -347,6 +349,43 @@ void main() {
       await tester.pump();
       expect(find.text('Yes'), findsNWidgets(2));
       expect(asked, 2);
+    });
+
+    testWidgets('a chat opened from the waiting list gets its draft too',
+        (tester) async {
+      when(() => box.getBranchId()).thenReturn('br-1');
+      final chat = _Chat();
+      final asked = <String>[];
+      when(
+        () => chat.requestDraft(
+          branchId: any(named: 'branchId'),
+          customerMessage: any(named: 'customerMessage'),
+        ),
+      ).thenAnswer((i) async {
+        asked.add(i.namedArguments[#customerMessage] as String);
+        return const FloWhatsAppDraft(src: 't', draft: 'We do');
+      });
+      await pumpInbox(
+        tester,
+        chatService: chat,
+        initialWaId: _waId,
+        size: const Size(400, 900),
+        threads: Stream.value([
+          _thread([_text('m1')])
+        ]),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      // The thread itself is open on the phone, not the list.
+      expect(find.text('Do you have rice?'), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
+      expect(asked, ['Do you have rice?']);
+      expect(find.text('We do'), findsNWidgets(2));
+
+      // Only once: later rebuilds do not ask again.
+      await tester.pump(const Duration(seconds: 1));
+      expect(asked, hasLength(1));
     });
   });
 

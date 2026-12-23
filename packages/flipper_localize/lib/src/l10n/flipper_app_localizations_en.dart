@@ -22058,18 +22058,6 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   }
 
   @override
-  String floAskMeAnything(String anything) {
-    return 'Ask me $anything about your business.';
-  }
-
-  @override
-  String get floAnything => 'anything';
-
-  @override
-  String get floHomeIntro =>
-      'I read live from your connected data and answer with numbers, charts and next steps — in plain language.';
-
-  @override
   String get floTryAsking => 'Try asking';
 
   @override
@@ -29231,4 +29219,58 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get saleNoLineItems => 'No items recorded for this sale.';
+
+  @override
+  String get floDailyTarget => 'Daily sales target';
+
+  @override
+  String get floSetTarget => 'Set target';
+
+  @override
+  String get floRemaining => 'To go';
+
+  @override
+  String get floAverageSale => 'Average sale';
+
+  @override
+  String get floSalesNeeded => 'More sales at this average';
+
+  @override
+  String get floTargetHit => 'Target reached';
+
+  @override
+  String get floWaiting => 'Waiting for a reply';
+
+  @override
+  String get floCopyDay => 'Copy daily summary';
+
+  @override
+  String get floTargetHint =>
+      'This target repeats daily for this branch on this device.';
+
+  @override
+  String get floTargetSaveFailed =>
+      'Couldn\'t save the target. Please try again.';
+
+  @override
+  String get floDaySales => 'Sales today';
+
+  @override
+  String get floSalesCount => 'Sales';
+
+  @override
+  String get floLastDay => 'Last 24 hours';
+
+  @override
+  String get floPlanSales => 'Plan the next sales';
+
+  @override
+  String get floPlanHint =>
+      'Try quantities at today’s average selling prices. Check stock before offering products. This is an estimate only.';
+
+  @override
+  String get floProjected => 'Projected sales';
+
+  @override
+  String get floFillGap => 'Fill the gap';
 }

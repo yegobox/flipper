@@ -22248,18 +22248,6 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   }
 
   @override
-  String floAskMeAnything(String anything) {
-    return 'Mbaza $anything ku bucuruzi bwawe.';
-  }
-
-  @override
-  String get floAnything => 'icyo ari cyo cyose';
-
-  @override
-  String get floHomeIntro =>
-      'Nsoma amakuru yawe ahujwe ako kanya, nkagusubiza n\'imibare, ibishushanyo n\'intambwe zikurikira — mu rurimi rworoshye.';
-
-  @override
   String get floTryAsking => 'Gerageza kubaza';
 
   @override
@@ -29485,4 +29473,58 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get saleNoLineItems => 'Nta bicuruzwa byanditswe kuri uku kugurisha.';
+
+  @override
+  String get floDailyTarget => 'Intego y’ibyacurujwe ku munsi';
+
+  @override
+  String get floSetTarget => 'Shyiraho intego';
+
+  @override
+  String get floRemaining => 'Asigaye';
+
+  @override
+  String get floAverageSale => 'Impuzandengo kuri buri gurisha';
+
+  @override
+  String get floSalesNeeded => 'Inshuro usigaje kugurisha kuri iyi mpuzandengo';
+
+  @override
+  String get floTargetHit => 'Wageze ku ntego';
+
+  @override
+  String get floWaiting => 'Bategereje igisubizo';
+
+  @override
+  String get floCopyDay => 'Koporora incamake y’umunsi';
+
+  @override
+  String get floTargetHint =>
+      'Iyi ntego ikoreshwa buri munsi kuri iri shami kuri iki gikoresho.';
+
+  @override
+  String get floTargetSaveFailed =>
+      'Ntibyashobotse kubika intego. Ongera ugerageze.';
+
+  @override
+  String get floDaySales => 'Ibyacurujwe uyu munsi';
+
+  @override
+  String get floSalesCount => 'Inshuro wagurishije';
+
+  @override
+  String get floLastDay => 'Amasaha 24 ashize';
+
+  @override
+  String get floPlanSales => 'Tegura ibindi ugurisha';
+
+  @override
+  String get floPlanHint =>
+      'Gerageza ingano ku mpuzandengo y’ibiciro by’uyu munsi. Banza urebe ibiri mu bubiko. Iyi ni imibare igereranyijwe gusa.';
+
+  @override
+  String get floProjected => 'Ibyacuruzwa biteganyijwe';
+
+  @override
+  String get floFillGap => 'Uzuza asigaye';
 }

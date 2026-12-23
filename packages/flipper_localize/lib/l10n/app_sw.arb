@@ -7688,9 +7688,6 @@
   "floGoodAfternoon": "Habari za mchana",
   "floGoodEvening": "Habari za jioni",
   "floGreetingShop": "{greeting}, {shop}.",
-  "floAskMeAnything": "Niulize {anything} kuhusu biashara yako.",
-  "floAnything": "chochote",
-  "floHomeIntro": "Nasoma data yako iliyounganishwa moja kwa moja na kujibu kwa takwimu, chati na hatua zinazofuata — kwa lugha rahisi.",
   "floTryAsking": "Jaribu kuuliza",
   "floChannels": "Njia",
   "floManage": "Simamia",
@@ -9790,5 +9787,22 @@
     }
   },
   "saleItemsShowLess": "Onyesha chache",
-  "saleNoLineItems": "Hakuna bidhaa zilizorekodiwa kwa mauzo haya."
+  "saleNoLineItems": "Hakuna bidhaa zilizorekodiwa kwa mauzo haya.",
+    "floDailyTarget": "Lengo la mauzo ya kila siku",
+    "floSetTarget": "Weka lengo",
+    "floRemaining": "Bado",
+    "floAverageSale": "Wastani wa kila mauzo",
+    "floSalesNeeded": "Mauzo zaidi kwa wastani huu",
+    "floTargetHit": "Umefikia lengo",
+    "floWaiting": "Wanasubiri jibu",
+    "floCopyDay": "Nakili muhtasari wa leo",
+    "floTargetHint": "Lengo hili linajirudia kila siku kwa tawi hili kwenye kifaa hiki.",
+    "floTargetSaveFailed": "Imeshindwa kuhifadhi lengo. Tafadhali jaribu tena.",
+    "floDaySales": "Mauzo ya leo",
+    "floSalesCount": "Mauzo",
+    "floLastDay": "Saa 24 zilizopita",
+    "floPlanSales": "Panga mauzo yanayofuata",
+    "floPlanHint": "Jaribu idadi kwa bei za wastani za leo. Hakikisha bidhaa zipo kabla ya kuzipendekeza. Haya ni makadirio tu.",
+    "floProjected": "Makadirio ya mauzo",
+    "floFillGap": "Fikia lengo"
 }

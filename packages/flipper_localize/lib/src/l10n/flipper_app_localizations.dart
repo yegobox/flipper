@@ -36540,24 +36540,6 @@ abstract class FlipperAppLocalizations {
   /// **'{greeting}, {shop}.'**
   String floGreetingShop(String greeting, String shop);
 
-  /// No description provided for @floAskMeAnything.
-  ///
-  /// In en, this message translates to:
-  /// **'Ask me {anything} about your business.'**
-  String floAskMeAnything(String anything);
-
-  /// No description provided for @floAnything.
-  ///
-  /// In en, this message translates to:
-  /// **'anything'**
-  String get floAnything;
-
-  /// No description provided for @floHomeIntro.
-  ///
-  /// In en, this message translates to:
-  /// **'I read live from your connected data and answer with numbers, charts and next steps — in plain language.'**
-  String get floHomeIntro;
-
   /// No description provided for @floTryAsking.
   ///
   /// In en, this message translates to:
@@ -48824,6 +48806,108 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'No items recorded for this sale.'**
   String get saleNoLineItems;
+
+  /// No description provided for @floDailyTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily sales target'**
+  String get floDailyTarget;
+
+  /// No description provided for @floSetTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Set target'**
+  String get floSetTarget;
+
+  /// No description provided for @floRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'To go'**
+  String get floRemaining;
+
+  /// No description provided for @floAverageSale.
+  ///
+  /// In en, this message translates to:
+  /// **'Average sale'**
+  String get floAverageSale;
+
+  /// No description provided for @floSalesNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'More sales at this average'**
+  String get floSalesNeeded;
+
+  /// No description provided for @floTargetHit.
+  ///
+  /// In en, this message translates to:
+  /// **'Target reached'**
+  String get floTargetHit;
+
+  /// No description provided for @floWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a reply'**
+  String get floWaiting;
+
+  /// No description provided for @floCopyDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy daily summary'**
+  String get floCopyDay;
+
+  /// No description provided for @floTargetHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This target repeats daily for this branch on this device.'**
+  String get floTargetHint;
+
+  /// No description provided for @floTargetSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save the target. Please try again.'**
+  String get floTargetSaveFailed;
+
+  /// No description provided for @floDaySales.
+  ///
+  /// In en, this message translates to:
+  /// **'Sales today'**
+  String get floDaySales;
+
+  /// No description provided for @floSalesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Sales'**
+  String get floSalesCount;
+
+  /// No description provided for @floLastDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 24 hours'**
+  String get floLastDay;
+
+  /// No description provided for @floPlanSales.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan the next sales'**
+  String get floPlanSales;
+
+  /// No description provided for @floPlanHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Try quantities at today’s average selling prices. Check stock before offering products. This is an estimate only.'**
+  String get floPlanHint;
+
+  /// No description provided for @floProjected.
+  ///
+  /// In en, this message translates to:
+  /// **'Projected sales'**
+  String get floProjected;
+
+  /// No description provided for @floFillGap.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill the gap'**
+  String get floFillGap;
 }
 
 class _FlipperAppLocalizationsDelegate
