@@ -23,6 +23,7 @@ import 'package:flipper_dashboard/hooks/use_tenant_names_realtime.dart';
 import 'package:flipper_dashboard/logout/pos_user_switch_lock_screen.dart';
 import 'package:flipper_dashboard/pos_layout_breakpoints.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
+import 'package:flipper_dashboard/widgets/adaptive_dashboard_shell.dart';
 import 'package:flipper_dashboard/widgets/pos_handoff_icon.dart';
 import 'package:flipper_dashboard/widgets/pos_side_rail.dart';
 import 'package:flipper_dashboard/widgets/pos_system_status_strip.dart';
@@ -81,20 +82,13 @@ class DashboardLayout extends HookConsumerWidget {
               // Silently prevent back navigation.
             },
             child: PosUserSwitchGate(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  // Handle the case when constraints are not yet available
-                  if (constraints.maxWidth == 0 || constraints.maxHeight == 0) {
-                    return const SizedBox.shrink();
-                  }
-                  if (constraints.maxWidth <
-                      PosLayoutBreakpoints.mobileLayoutMaxWidth) {
-                    return MobileView(
-                      isBigScreen: false,
-                      controller: searchController,
-                      model: model,
-                    );
-                  }
+              child: AdaptiveDashboardShell(
+                mobile: (context) => MobileView(
+                  isBigScreen: false,
+                  controller: searchController,
+                  model: model,
+                ),
+                desktop: (context) {
                   // Desktop: header row spans logo column + top bar so the logo aligns
                   // with FLIPPER; a compact system-status strip sits under it;
                   // body row is sidebar + content.
