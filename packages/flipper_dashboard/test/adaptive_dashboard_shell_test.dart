@@ -64,6 +64,18 @@ void main() {
     expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
+  testWidgets('600dp is the first desktop width', (tester) async {
+    addTearDown(tester.view.reset);
+    final search = TextEditingController();
+    addTearDown(search.dispose);
+
+    await _pump(tester, const Size(599, 900), search);
+    expect(find.text('mobile'), findsOneWidget);
+
+    await _pump(tester, const Size(600, 900), search);
+    expect(find.text('desktop'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   testWidgets('on Android the desktop shell stays clear of the system bars', (
     tester,
   ) async {

@@ -8,6 +8,7 @@ import 'package:flipper_dashboard/features/bar_mode/widgets/bar_shared_widgets.d
 import 'package:flipper_dashboard/logout/pos_switch_user_dialog.dart';
 import 'package:flipper_dashboard/logout/pos_user_switch.dart';
 import 'package:flipper_dashboard/logout/pos_user_switch_lock_provider.dart';
+import 'package:flipper_dashboard/widgets/adaptive_dashboard_shell.dart';
 import 'package:flipper_dashboard/widgets/host_chrome.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/sync/utils/bar_mode_utils.dart';
@@ -120,7 +121,15 @@ class _PosUserSwitchLockScreenState
     final width = MediaQuery.sizeOf(context).width;
     final isMobile = BarLayoutBreakpoints.isBarMobileLayout(width);
 
-    return isMobile ? _buildMobile() : _buildDesktop();
+    if (isMobile) return _buildMobile();
+    // An unfolded phone or a tablet gets this desktop card edge-to-edge:
+    // keep it clear of the system bars, with the background still full
+    // bleed. Desktop and web are unchanged.
+    if (!AdaptiveDashboardShell.padsSystemBars) return _buildDesktop();
+    return ColoredBox(
+      color: BarTokens.bg,
+      child: SafeArea(child: _buildDesktop()),
+    );
   }
 
   Widget _buildDesktop() {
