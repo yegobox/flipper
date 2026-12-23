@@ -168,15 +168,27 @@ class FloHomeView extends StatelessWidget {
               ],
             )
           else
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              mainAxisExtent:
-                  72 + 32 * MediaQuery.textScalerOf(context).scale(1),
-              children: suggestionCards,
+            // Two per row, each row as tall as its longer card: a fixed
+            // height cut French and Swahili descriptions off.
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < suggestionCards.length; i += 2) ...[
+                  if (i > 0) const SizedBox(height: 10),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (j, card)
+                            in suggestionCards.skip(i).take(2).indexed) ...[
+                          if (j > 0) const SizedBox(width: 10),
+                          Expanded(child: card),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
             ),
           // Personal and Local mode: no WhatsApp Business to set up.
           if (whatsAppConnected || onConnectWhatsApp != null) ...[

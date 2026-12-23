@@ -65,8 +65,7 @@ FloDailyBriefing _remote(String revenue,
       'empty': empty,
     });
 
-FloDailyBriefing _local(double revenue,
-        {bool moneyBack = false, int sales = 2, bool empty = false}) =>
+FloDailyBriefing _local(double revenue, {int sales = 2, bool empty = false}) =>
     FloDailyBriefing(
       dateLabel: '22 Dec',
       headline: '',
@@ -79,7 +78,6 @@ FloDailyBriefing _local(double revenue,
         revenue: revenue,
         sales: sales,
         units: 3,
-        moneyBack: moneyBack,
         products: const [(name: 'Tea', price: 2500.0)],
       ),
     );
@@ -121,7 +119,6 @@ void main() {
       expect(day.units, 30);
       expect(day.branchId, 'b1');
       expect(day.date, _start);
-      expect(day.moneyBack, isFalse);
       // The planner keeps this device's selling prices.
       expect(day.products.single.name, 'Tea');
     });
@@ -134,12 +131,12 @@ void main() {
       expect(merged.day!.sales, 12);
     });
 
-    test('a refund or exchange today lets the lower local total win', () {
-      final local = _local(5000, moneyBack: true);
-      expect(
-        FloLocalBriefingService.merge(_remote('300,000'), local),
-        same(local),
-      );
+    test('a refund on this till never replaces a higher branch total', () {
+      // This device reads only its own agent's sales: 5,000 sold, 100
+      // returned. The server's 300,000 already counts the return.
+      final merged =
+          FloLocalBriefingService.merge(_remote('300,000'), _local(4900))!;
+      expect(merged.day!.revenue, 300000);
     });
 
     test('a server body without a count keeps the local count', () {
@@ -149,16 +146,16 @@ void main() {
       expect(merged.day!.revenue, 1000);
     });
 
-    test('a negative server total reads negative', () {
-      final local = _local(0, sales: 0);
+    test('a negative server total stays negative over an empty local day', () {
+      final local = _local(0, sales: 0, empty: true);
+      for (final loss in ['\u22125,000', '-5,000']) {
+        final merged = FloLocalBriefingService.merge(_remote(loss), local)!;
+        expect(merged.day!.revenue, -5000);
+      }
+      // A local day with sales above the loss is newer than the server.
+      final sold = _local(1000, sales: 1);
       expect(
-        FloLocalBriefingService.merge(_remote('\u22125,000'), local),
-        same(local),
-      );
-      expect(
-        FloLocalBriefingService.merge(_remote('-5,000'), local),
-        same(local),
-      );
+          FloLocalBriefingService.merge(_remote('-5,000'), sold), same(sold));
     });
 
     test('a single transaction parses too', () {
@@ -217,7 +214,6 @@ void main() {
       expect(briefing.day!.revenue, 0);
       expect(briefing.day!.sales, 0);
       expect(briefing.day!.date, _start);
-      expect(briefing.day!.moneyBack, isFalse);
       verifyNever(() => capella.fetchTransactionItemsReportScope(
             startDate: any(named: 'startDate'),
             endDate: any(named: 'endDate'),
@@ -225,15 +221,14 @@ void main() {
           ));
     });
 
-    test('a day whose only sale was refunded whole is empty but money back',
-        () async {
+    test('a day whose only sale was refunded whole is empty', () async {
       final briefing = await FloLocalBriefingService.buildFromTransactions(
           [_txn(status: 'refunded')], 'b1', _start, _end);
       expect(briefing!.empty, isTrue);
-      expect(briefing.day!.moneyBack, isTrue);
+      expect(briefing.day!.revenue, 0);
     });
 
-    test('a day with sales carries numbers, mix and money back', () async {
+    test('a day with sales carries numbers and mix', () async {
       final sale = _txn(subTotal: 3000);
       final partly = _txn(
           subTotal: 2000, status: 'partially_refunded', refundedAmount: 500);
@@ -248,7 +243,6 @@ void main() {
       expect(day.revenue, 4500);
       expect(day.sales, 2);
       expect(day.units, 3);
-      expect(day.moneyBack, isTrue);
       expect(day.products.map((p) => p.name), ['Tea', 'Bread']);
       expect(briefing.stats.first.value, '4,500');
       expect(briefing.stats.last.value, '3');

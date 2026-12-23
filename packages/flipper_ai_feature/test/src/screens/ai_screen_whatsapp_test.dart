@@ -546,6 +546,20 @@ void main() {
       expect(find.text(l10n.floBriefingTransactions(12)), findsOneWidget);
     });
 
+    testWidgets('a failed server request leaves this device\'s day',
+        (tester) async {
+      AiScreen.clock = () => DateTime(2026, 12, 22, 10);
+      branchId = '1';
+      final connector = _Connector();
+      await pumpScreen(tester, chatService: connector);
+      expect(find.byType(FloSalesCard), findsNothing);
+
+      connector.briefings.single.completeError(Exception('offline'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('0 RWF'), findsOneWidget);
+    });
+
     testWidgets('at midnight the day resets and a late briefing is dropped',
         (tester) async {
       var now = DateTime(2026, 12, 22, 23, 59);
@@ -557,14 +571,26 @@ void main() {
 
       now = DateTime(2026, 12, 23, 0, 0, 1);
       await tester.pump(const Duration(seconds: 60));
-      // The new day starts from this device's empty day.
-      expect(find.text('0 RWF'), findsOneWidget);
+      // The new day's device total is empty, so the server's is asked for
+      // again, and the placeholder shows meanwhile.
+      expect(connector.briefings, hasLength(2));
+      expect(find.byType(FloSalesCard), findsNothing);
+
+      // A resume while it runs does not ask a second time.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(seconds: 1));
+      expect(connector.briefings, hasLength(2));
 
       // Yesterday's total arrives after midnight: it must not show.
-      connector.briefings.single.complete(_serverBriefing('300,000'));
+      connector.briefings.first.complete(_serverBriefing('300,000'));
       await tester.pump();
       expect(find.text('300,000 RWF'), findsNothing);
-      expect(find.text('0 RWF'), findsOneWidget);
+
+      connector.briefings.last.complete(_serverBriefing('120,000'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('120,000 RWF'), findsOneWidget);
     });
 
     testWidgets('resuming on a new day fetches again and keeps only the new',
@@ -579,7 +605,13 @@ void main() {
       now = DateTime(2026, 12, 23, 9);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(connector.briefings, hasLength(2));
+
+      // Resuming again the same day waits for the request already running.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(seconds: 1));
       expect(connector.briefings, hasLength(2));
 
       connector.briefings.first.complete(_serverBriefing('300,000'));

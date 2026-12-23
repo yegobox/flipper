@@ -56,17 +56,10 @@ class FloLocalBriefingService {
     DateTime end,
   ) async {
     final sales = transactions.where(isFloSale).toList();
-    final moneyBack =
-        transactions.any((tx) => isMoneyBackRow(tx) || isRefundedSale(tx));
     if (sales.isEmpty) {
       return FloDailyBriefing(
         day: FloSalesDay(
-            branchId: branchId,
-            date: start,
-            revenue: 0,
-            sales: 0,
-            units: 0,
-            moneyBack: moneyBack),
+            branchId: branchId, date: start, revenue: 0, sales: 0, units: 0),
         dateLabel: DateFormat('d MMM').format(start),
         headline: '',
         bodyHtml: '',
@@ -99,8 +92,7 @@ class FloLocalBriefingService {
           revenue: revenue,
           sales: txCount,
           units: units,
-          products: products,
-          moneyBack: moneyBack),
+          products: products),
       dateLabel: dateLabel,
       headline: l10n.floBriefingSalesComingIn,
       bodyHtml: l10n.floBriefingBody(rev, txLabel, unitCount),
@@ -264,11 +256,12 @@ class FloLocalBriefingService {
     }
   }
 
-  /// The briefing the home shows. Local wins when there is no server
-  /// briefing, when it already holds at least the server's total, or when
-  /// money went back today (a refund or exchange can lower the total).
-  /// Otherwise the server's branch total wins (other tills sold more than
-  /// this device has synced) and carries a numeric day, so the target card
+  /// The briefing the home shows. This device reads only its own agent's
+  /// sales (`transactionsStream` filters by agentId), so a lower local total
+  /// never proves the branch total wrong, even after a refund. Local wins
+  /// only with no server briefing, or when it has sales and already holds at
+  /// least the server's total (the server is behind). Otherwise the server's
+  /// signed branch total wins and carries a numeric day, so the target card
   /// stays.
   static FloDailyBriefing? merge(
     FloDailyBriefing? remote,
@@ -278,7 +271,7 @@ class FloLocalBriefingService {
     final day = local?.day;
     if (day == null) return remote;
     final remoteRevenue = _parseStat(remote, 'Revenue');
-    if (day.revenue >= remoteRevenue - 0.01 || day.moneyBack) return local;
+    if (!local!.empty && day.revenue >= remoteRevenue - 0.01) return local;
     return FloDailyBriefing(
       dateLabel: remote.dateLabel,
       headline: remote.headline,

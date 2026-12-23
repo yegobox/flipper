@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
@@ -34,8 +35,11 @@ class _CorruptStore extends SharedPreferencesStorePlatform {
 
 /// Reads work; every write is refused.
 class _ReadOnlyStore extends SharedPreferencesStorePlatform {
+  _ReadOnlyStore([this.stored = const {}]);
+  final Map<String, Object> stored;
+
   @override
-  Future<Map<String, Object>> getAll() async => {};
+  Future<Map<String, Object>> getAll() async => Map.of(stored);
 
   @override
   Future<bool> clear() async => false;
@@ -114,9 +118,12 @@ Widget home(double width, ValueChanged<String> open) => ProviderScope(
 
 /// The home alone, with [briefing] and no WhatsApp.
 Widget dayHome(FloDailyBriefing? briefing,
-        {bool loading = false, ValueChanged<String>? onSuggestionTap}) =>
+        {bool loading = false,
+        ValueChanged<String>? onSuggestionTap,
+        Locale? locale}) =>
     ProviderScope(
       child: MaterialApp(
+        locale: locale,
         theme: FlipperTheme.light(),
         localizationsDelegates: FlipperLocalizationDelegates.delegates,
         supportedLocales: FlipperLocalizationDelegates.supportedLocales,
@@ -417,5 +424,107 @@ void main() {
     await tester.tap(find.text('Show less'));
     await tester.pumpAndSettle();
     expect(find.byType(ListTile), findsNWidgets(3));
+  });
+
+  testWidgets('a refused save or removal never shows after reopening',
+      (tester) async {
+    await sizeTo(tester, 860);
+    SharedPreferences.resetStatic();
+    SharedPreferencesStorePlatform.instance = _ReadOnlyStore();
+    addTearDown(() {
+      SharedPreferences.resetStatic();
+      SharedPreferences.setMockInitialValues({});
+    });
+    await tester.pumpWidget(dayHome(withDay(day)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Set target'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '400000');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(dayHome(withDay(day)));
+    await tester.pumpAndSettle();
+    expect(find.text('Set target'), findsOneWidget);
+
+    // A stored target the store refuses to delete stays shown.
+    SharedPreferences.resetStatic();
+    SharedPreferencesStorePlatform.instance =
+        _ReadOnlyStore({'flutter.flo.salesTarget.b1.RWF': 500000});
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(dayHome(withDay(day)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Daily sales target · 500,000 RWF'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't save the target. Please try again."),
+        findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(dayHome(withDay(day)));
+    await tester.pumpAndSettle();
+    expect(find.text('Daily sales target · 500,000 RWF'), findsOneWidget);
+  });
+
+  testWidgets('numbers use the app language separators', (tester) async {
+    await sizeTo(tester, 860);
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(dayHome(withDay(day), locale: const Locale('fr')));
+    await tester.pumpAndSettle();
+    final french = NumberFormat('#,##0', 'fr').format(375000);
+    expect(french, isNot('375,000'));
+    expect(find.text('$french RWF'), findsOneWidget);
+    expect(find.text('375,000 RWF'), findsNothing);
+
+    // intl has no Kinyarwanda data: English separators, never a crash.
+    await tester.pumpWidget(dayHome(withDay(day), locale: const Locale('rw')));
+    await tester.pumpAndSettle();
+    expect(find.text('375,000 RWF'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('a reaction stub is not a reply', () {
+    final asked = chat('Eric', 2);
+    // groupThreadsFromDocs adds this, stamped now, for a reaction on a
+    // message it never stored.
+    final stub = WhatsAppDittoMessage(
+        id: 'wamid.old',
+        phoneNumberId: '',
+        waId: 'Eric',
+        from: 'business',
+        body: '(message)',
+        messageType: 'text',
+        timestamp: now,
+        outbound: true);
+    final reply = WhatsAppDittoMessage(
+        id: 'r1',
+        phoneNumberId: 'shop',
+        waId: 'Eric',
+        from: 'shop',
+        body: 'Yes',
+        messageType: 'text',
+        timestamp: now.subtract(const Duration(minutes: 1)),
+        outbound: true);
+    final waiting = waitingForReply([
+      WhatsAppDittoThread(
+          waId: 'Eric',
+          displayName: 'Eric',
+          messages: [...asked.messages, stub]),
+      WhatsAppDittoThread(
+          waId: 'Stub only', displayName: 'Stub only', messages: [stub]),
+    ], now.add(const Duration(seconds: 1)));
+    expect(waiting.map((t) => t.waId), ['Eric']);
+    // The row shows the customer's message, not the stub.
+    expect(waiting.single.lastPreview, 'Can you deliver this afternoon?');
+    // A real reply still closes the chat.
+    expect(
+        waitingForReply([
+          WhatsAppDittoThread(
+              waId: 'Eric',
+              displayName: 'Eric',
+              messages: [...asked.messages, reply, stub]),
+        ], now.add(const Duration(seconds: 1))),
+        isEmpty);
   });
 }

@@ -128,7 +128,6 @@ class FloSalesDay {
       required this.revenue,
       required this.sales,
       this.products = const [],
-      this.moneyBack = false,
       required this.units});
   final String branchId;
   final DateTime date;
@@ -136,10 +135,6 @@ class FloSalesDay {
   final int sales;
   final double units;
   final List<({String name, double price})> products;
-
-  /// Money went back to a customer today (a refund or an exchange return),
-  /// so a total below the server's can be the right one.
-  final bool moneyBack;
 
   double get average => sales == 0 ? 0 : revenue / sales;
   int? salesToReach(int target) {

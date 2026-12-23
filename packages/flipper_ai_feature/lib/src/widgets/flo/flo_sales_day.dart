@@ -18,6 +18,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/flo_models.dart';
 import '../../theme/flo_theme.dart';
 
+/// Numbers with the separators of the app's language. intl has no
+/// Kinyarwanda data, so rw falls back to English.
+NumberFormat _numbers(BuildContext context, String pattern) => NumberFormat(
+    pattern,
+    Intl.verifiedLocale(
+        context.flipperL10n.localeName, NumberFormat.localeExists,
+        onFailure: (_) => 'en'));
+
 class FloSalesCard extends StatefulWidget {
   const FloSalesCard(
       {super.key,
@@ -39,7 +47,7 @@ class _FloSalesCardState extends State<FloSalesCard> {
   String get _key =>
       'flo.salesTarget.${widget.day.branchId}.${widget.currency}';
   String _amount(num value) =>
-      NumberFormat(widget.currency == 'RWF' ? '#,##0' : '#,##0.##')
+      _numbers(context, widget.currency == 'RWF' ? '#,##0' : '#,##0.##')
           .format(value);
 
   @override
@@ -82,14 +90,16 @@ class _FloSalesCardState extends State<FloSalesCard> {
 
   /// Saves [value] (0 removes the target); a failure offers to save again.
   Future<void> _save(String key, int value) async {
-    bool saved;
+    SharedPreferences? prefs;
+    var saved = false;
     try {
-      final prefs = await SharedPreferences.getInstance();
+      prefs = await SharedPreferences.getInstance();
       saved =
           value == 0 ? await prefs.remove(key) : await prefs.setInt(key, value);
-    } catch (_) {
-      saved = false;
-    }
+    } catch (_) {}
+    // shared_preferences changes its cache before the store answers: read
+    // the store again so a reopened card never shows an unsaved target.
+    if (!saved) await prefs?.reload().catchError((_) {});
     if (!mounted || key != _key) return;
     if (saved) {
       setState(() => _target = value == 0 ? null : value);
@@ -109,7 +119,7 @@ class _FloSalesCardState extends State<FloSalesCard> {
       '${widget.shopName} · ${DateFormat('yyyy-MM-dd').format(d.date)}',
       '${l.floStatRevenue}: ${_amount(d.revenue)} ${widget.currency}',
       '${l.floSalesCount}: ${d.sales}',
-      '${l.floStatUnitsSold}: ${NumberFormat('#,##0.###').format(d.units)}',
+      '${l.floStatUnitsSold}: ${_numbers(context, '#,##0.###').format(d.units)}',
       if (d.sales > 0)
         '${l.floAverageSale}: ${_amount(d.average)} ${widget.currency}',
       if (_target != null)
@@ -129,16 +139,17 @@ class _FloSalesCardState extends State<FloSalesCard> {
     final remaining = target == null ? null : d.salesToReach(target);
     final muted = captionStyle.copyWith(color: FloTheme.ink2);
     final accent = remaining == 0 ? FloTheme.gainInk : FloTheme.blueDeep;
-    return Material(
-      color: FlipperColors.surface,
-      borderRadius: Corners.s16Border,
-      child: Ink(
-          decoration: BoxDecoration(
-            gradient: FloTheme.briefingGrad,
-            borderRadius: Corners.s16Border,
-            border: Border.all(color: FloTheme.line),
-            boxShadow: const [FloTheme.sh1],
-          ),
+    // Container > transparent Material, not Ink: some Windows tills never
+    // draw the ink layer.
+    return Container(
+      decoration: BoxDecoration(
+        gradient: FloTheme.briefingGrad,
+        borderRadius: Corners.s16Border,
+        border: Border.all(color: FloTheme.line),
+        boxShadow: const [FloTheme.sh1],
+      ),
+      child: Material(
+          type: MaterialType.transparency,
           child: Padding(
               padding: EdgeInsets.fromLTRB(Insets.m + Insets.sm, Insets.sm,
                   Insets.m + Insets.sm, Insets.m),
@@ -191,7 +202,7 @@ class _FloSalesCardState extends State<FloSalesCard> {
                               '${l.floAverageSale} · ${_amount(d.average)} ${widget.currency}',
                               style: muted),
                         Text(
-                            '${l.floStatUnitsSold} · ${NumberFormat('#,##0.###').format(d.units)}',
+                            '${l.floStatUnitsSold} · ${_numbers(context, '#,##0.###').format(d.units)}',
                             style: muted),
                       ]),
                       const SizedBox(height: 16),
@@ -341,7 +352,7 @@ class _SalesPlan extends StatefulWidget {
 class _SalesPlanState extends State<_SalesPlan> {
   final _qty = <String, int>{};
   String money(num n) =>
-      '${NumberFormat(widget.currency == "RWF" ? "#,##0" : "#,##0.##").format(n)} ${widget.currency}';
+      '${_numbers(context, widget.currency == "RWF" ? "#,##0" : "#,##0.##").format(n)} ${widget.currency}';
 
   @override
   Widget build(BuildContext context) {
