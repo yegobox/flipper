@@ -113,7 +113,8 @@ Widget home(double width, ValueChanged<String> open) => ProviderScope(
         ));
 
 /// The home alone, with [briefing] and no WhatsApp.
-Widget dayHome(FloDailyBriefing? briefing, {bool loading = false}) =>
+Widget dayHome(FloDailyBriefing? briefing,
+        {bool loading = false, ValueChanged<String>? onSuggestionTap}) =>
     ProviderScope(
       child: MaterialApp(
         theme: FlipperTheme.light(),
@@ -123,7 +124,7 @@ Widget dayHome(FloDailyBriefing? briefing, {bool loading = false}) =>
           body: SingleChildScrollView(
             child: FloHomeView(
               shopName: 'Kigali Market',
-              onSuggestionTap: (_) {},
+              onSuggestionTap: onSuggestionTap ?? (_) {},
               briefing: briefing,
               briefingLoading: loading,
             ),
@@ -322,5 +323,99 @@ void main() {
     expect(find.text("Couldn't save the target. Please try again."),
         findsOneWidget);
     expect(find.text('Set target'), findsOneWidget);
+  });
+
+  testWidgets('the total asks Flo about today; the planner steps one sale',
+      (tester) async {
+    await sizeTo(tester, 860);
+    SharedPreferences.setMockInitialValues({'flo.salesTarget.b1.RWF': 500000});
+    String? asked;
+    await tester
+        .pumpWidget(dayHome(withDay(day), onSuggestionTap: (q) => asked = q));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('375,000 RWF'));
+    expect(asked, isNotEmpty);
+
+    await tester.tap(find.text('Plan the next sales'));
+    await tester.pumpAndSettle();
+    final remove = find.ancestor(
+        of: find.byTooltip('Remove · Tea · 250 g'),
+        matching: find.byType(IconButton));
+    expect(tester.widget<IconButton>(remove).onPressed, isNull);
+    await tester.tap(find.byTooltip('Add · Tea · 250 g'));
+    await tester.pumpAndSettle();
+    expect(find.text('380,000 RWF'), findsOneWidget);
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(find.text('380,000 RWF'), findsNothing);
+    expect(tester.widget<IconButton>(remove).onPressed, isNull);
+  });
+
+  testWidgets('another branch drops the old target and reads its own',
+      (tester) async {
+    await sizeTo(tester, 860);
+    SharedPreferences.setMockInitialValues({
+      'flo.salesTarget.b1.RWF': 500000,
+      'flo.salesTarget.b2.RWF': 200000,
+    });
+    await tester.pumpWidget(dayHome(withDay(day)));
+    await tester.pumpAndSettle();
+    expect(find.text('Daily sales target · 500,000 RWF'), findsOneWidget);
+
+    await tester.pumpWidget(dayHome(withDay(FloSalesDay(
+        branchId: 'b2', date: now, revenue: 1000, sales: 1, units: 1))));
+    await tester.pumpAndSettle();
+    expect(find.text('Daily sales target · 500,000 RWF'), findsNothing);
+    expect(find.text('Daily sales target · 200,000 RWF'), findsOneWidget);
+  });
+
+  testWidgets('the keyboard done key saves a target, never an empty one',
+      (tester) async {
+    await sizeTo(tester, 860);
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(dayHome(withDay(day)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Set target'));
+    await tester.pumpAndSettle();
+
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField), '300000');
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Daily sales target · 300,000 RWF'), findsOneWidget);
+  });
+
+  testWidgets('more than three waiting chats fold behind View All',
+      (tester) async {
+    await sizeTo(tester, 860);
+    final many = [for (var i = 1; i <= 5; i++) chat('Customer $i', i)];
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        whatsappRecentThreadsProvider.overrideWith((ref) => Stream.value(many)),
+      ],
+      child: MaterialApp(
+        theme: FlipperTheme.light(),
+        localizationsDelegates: FlipperLocalizationDelegates.delegates,
+        supportedLocales: FlipperLocalizationDelegates.supportedLocales,
+        home: Scaffold(
+            body: SingleChildScrollView(child: FloWaiting(open: (_) {}))),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(ListTile), findsNWidgets(3));
+
+    await tester.tap(find.text('View All'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ListTile), findsNWidgets(5));
+
+    await tester.tap(find.text('Show less'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ListTile), findsNWidgets(3));
   });
 }

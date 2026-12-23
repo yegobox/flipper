@@ -287,4 +287,21 @@ void main() {
       expect(context['top_items'], isEmpty);
     });
   });
+
+  test('a chat reply keeps the model and its thinking steps', () {
+    final reply = FloChatResponse.fromJson({
+      'blocks': [
+        {'type': 'text', 'text': 'Hi'},
+        'not a block',
+      ],
+      'model_used': 'flo',
+      'thinking': ['Read today', 3],
+    });
+    expect(reply.blocks, [
+      {'type': 'text', 'text': 'Hi'}
+    ]);
+    expect(reply.modelUsed, 'flo');
+    expect(reply.thinking, ['Read today', '3']);
+    expect(FloChatResponse.fromJson(const {}).thinking, isEmpty);
+  });
 }
