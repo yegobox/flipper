@@ -36540,24 +36540,6 @@ abstract class FlipperAppLocalizations {
   /// **'{greeting}, {shop}.'**
   String floGreetingShop(String greeting, String shop);
 
-  /// No description provided for @floAskMeAnything.
-  ///
-  /// In en, this message translates to:
-  /// **'Ask me {anything} about your business.'**
-  String floAskMeAnything(String anything);
-
-  /// No description provided for @floAnything.
-  ///
-  /// In en, this message translates to:
-  /// **'anything'**
-  String get floAnything;
-
-  /// No description provided for @floHomeIntro.
-  ///
-  /// In en, this message translates to:
-  /// **'I read live from your connected data and answer with numbers, charts and next steps — in plain language.'**
-  String get floHomeIntro;
-
   /// No description provided for @floTryAsking.
   ///
   /// In en, this message translates to:
@@ -48878,6 +48860,12 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'This target repeats daily for this branch on this device.'**
   String get floTargetHint;
+
+  /// No description provided for @floTargetSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save the target. Please try again.'**
+  String get floTargetSaveFailed;
 
   /// No description provided for @floDaySales.
   ///

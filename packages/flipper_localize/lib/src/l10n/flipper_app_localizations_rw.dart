@@ -22248,18 +22248,6 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   }
 
   @override
-  String floAskMeAnything(String anything) {
-    return 'Mbaza $anything ku bucuruzi bwawe.';
-  }
-
-  @override
-  String get floAnything => 'icyo ari cyo cyose';
-
-  @override
-  String get floHomeIntro =>
-      'Nsoma amakuru yawe ahujwe ako kanya, nkagusubiza n\'imibare, ibishushanyo n\'intambwe zikurikira — mu rurimi rworoshye.';
-
-  @override
   String get floTryAsking => 'Gerageza kubaza';
 
   @override
@@ -29513,6 +29501,10 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   @override
   String get floTargetHint =>
       'Iyi ntego ikoreshwa buri munsi kuri iri shami kuri iki gikoresho.';
+
+  @override
+  String get floTargetSaveFailed =>
+      'Ntibyashobotse kubika intego. Ongera ugerageze.';
 
   @override
   String get floDaySales => 'Ibyacurujwe uyu munsi';

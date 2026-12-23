@@ -31,22 +31,39 @@ final whatsappDittoThreadsProvider =
 /// How many of the newest rows the unread signal reads.
 const whatsappUnreadSignalLimit = 50;
 
-/// The navigation rail's unread dot and Flo's Inbox tab count: each chat's
-/// inbound message ids among the newest [whatsappUnreadSignalLimit] rows.
-/// Bodies are dropped once grouped, and it polls at the slow pace without
-/// long-polling, so the full inbox ([whatsappDittoThreadsProvider]) runs only
-/// while Flo's inbox is on screen.
-final whatsappUnreadSignalProvider =
-    StreamProvider.autoDispose<Map<String, List<String>>>(
+/// The newest [whatsappUnreadSignalLimit] rows as chats, polled at the slow
+/// pace without long-polling. The unread signal and Ask Flo's "Waiting for a
+/// reply" list share this one poll, so the full inbox
+/// ([whatsappDittoThreadsProvider]) runs only while Flo's inbox is on screen.
+final whatsappRecentThreadsProvider =
+    StreamProvider.autoDispose<List<WhatsAppDittoThread>>(
         (ref) => _pollInbox(ref,
             limit: whatsappUnreadSignalLimit,
             live: false,
-            build: (docs) => {
-                  for (final thread
-                      in WhatsAppDittoInbox.groupThreadsFromDocs(docs))
-                    thread.waId: inboundMessageIds(thread).toList(),
-                }),
+            build: WhatsAppDittoInbox.groupThreadsFromDocs),
         retry: (_, __) => null);
+
+/// The navigation rail's unread dot and Flo's Inbox tab count: each chat's
+/// inbound message ids among the newest rows ([whatsappRecentThreadsProvider]).
+final whatsappUnreadSignalProvider =
+    StreamProvider.autoDispose<Map<String, List<String>>>((ref) {
+  final signal = StreamController<Map<String, List<String>>>();
+  ref.onDispose(signal.close);
+  // Listen, not watch: each poll is one event, and a rebuild would replay it.
+  ref.listen<AsyncValue<List<WhatsAppDittoThread>>>(
+      whatsappRecentThreadsProvider,
+      (_, next) => switch (next) {
+            AsyncData(:final value) => signal.add({
+                for (final thread in value)
+                  thread.waId: inboundMessageIds(thread).toList(),
+              }),
+            AsyncError(:final error, :final stackTrace) =>
+              signal.addError(error, stackTrace),
+            _ => null,
+          },
+      fireImmediately: true);
+  return signal.stream;
+}, retry: (_, __) => null);
 
 /// Customer messages a staff member can read: not ours, not imported history.
 Iterable<String> inboundMessageIds(WhatsAppDittoThread thread) =>

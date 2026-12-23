@@ -43,9 +43,17 @@ import 'package:flipper_dashboard/features/admin/widgets/whatsapp_setup_page.dar
 
 /// Flo — redesigned AI business assistant (Ask Flo + Messages).
 class AiScreen extends ConsumerStatefulWidget {
-  const AiScreen({super.key, this.onPurchaseCredits});
+  const AiScreen({super.key, this.onPurchaseCredits, this.chatService});
 
   final VoidCallback? onPurchaseCredits;
+
+  /// Tests pass a connector stand-in; the app uses the real one.
+  @visibleForTesting
+  final FloChatService? chatService;
+
+  /// The screen's clock for the briefing day; tests move it past midnight.
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
 
   @override
   ConsumerState<AiScreen> createState() => _AiScreenState();
@@ -55,7 +63,7 @@ class _AiScreenState extends ConsumerState<AiScreen>
     with WidgetsBindingObserver {
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
-  final _chatService = FloChatService();
+  late final _chatService = widget.chatService ?? FloChatService();
   final _localFloService = const LocalFloService();
   final _claudeFloService = const ClaudeFloService();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
@@ -92,6 +100,7 @@ class _AiScreenState extends ConsumerState<AiScreen>
   String _currency = '';
   FloDailyBriefing? _briefing;
   FloDailyBriefing? _remoteBriefing;
+  FloDailyBriefing? _localBriefing;
   bool _briefingLoading = true;
 
   @override
@@ -112,7 +121,7 @@ class _AiScreenState extends ConsumerState<AiScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (!DateUtils.isSameDay(_briefingDate, DateTime.now())) _resetDay();
+      if (!DateUtils.isSameDay(_briefingDate, AiScreen.clock())) _resetDay();
       _loadBriefing();
     }
   }
@@ -123,13 +132,14 @@ class _AiScreenState extends ConsumerState<AiScreen>
     setState(() {
       _briefing = null;
       _remoteBriefing = null;
+      _localBriefing = null;
       _briefingLoading = true;
     });
     _subscribeLocalBriefing();
   }
 
   void _subscribeLocalBriefing() {
-    final now = DateTime.now();
+    final now = AiScreen.clock();
     _briefingDate = now;
     _midnight?.cancel();
     _midnight = Timer(
@@ -141,6 +151,7 @@ class _AiScreenState extends ConsumerState<AiScreen>
         FloLocalBriefingService.watchToday(branchId).listen((local) {
       if (!mounted) return;
       setState(() {
+        _localBriefing = local;
         _briefing = FloLocalBriefingService.merge(_remoteBriefing, local);
         if (local != null) _briefingLoading = false;
       });
@@ -169,7 +180,7 @@ class _AiScreenState extends ConsumerState<AiScreen>
       if (mounted && generation == _briefingGeneration) {
         setState(() {
           _remoteBriefing = briefing;
-          _briefing = FloLocalBriefingService.merge(briefing, _briefing);
+          _briefing = FloLocalBriefingService.merge(briefing, _localBriefing);
           _briefingLoading = false;
         });
       }

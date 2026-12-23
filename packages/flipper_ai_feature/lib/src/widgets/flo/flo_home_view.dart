@@ -141,7 +141,10 @@ class FloHomeView extends StatelessWidget {
             ],
           ),
           SizedBox(height: Insets.m),
-          if (briefing?.day case final day?)
+          // An empty day still loading the server's total shows the
+          // placeholder, never a "0" card that then swaps.
+          if (briefing?.day case final day?
+              when !(briefingLoading && briefing!.empty))
             FloSalesCard(
                 day: day,
                 shopName: shopName,

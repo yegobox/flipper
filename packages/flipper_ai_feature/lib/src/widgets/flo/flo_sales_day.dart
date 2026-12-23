@@ -58,10 +58,17 @@ class _FloSalesCardState extends State<FloSalesCard> {
     }
   }
 
+  // Prefs can throw on a Windows till whose prefs file is corrupt: the card
+  // then works without a saved target instead of failing.
   Future<void> _load() async {
     final key = _key;
-    final prefs = await SharedPreferences.getInstance();
-    if (mounted && key == _key) setState(() => _target = prefs.getInt(key));
+    int? target;
+    try {
+      target = (await SharedPreferences.getInstance()).getInt(key);
+    } catch (_) {
+      return;
+    }
+    if (mounted && key == _key) setState(() => _target = target);
   }
 
   Future<void> _edit() async {
@@ -70,16 +77,29 @@ class _FloSalesCardState extends State<FloSalesCard> {
         context: context,
         builder: (_) => _TargetDialog(_target, widget.currency));
     if (value == null || !mounted || key != _key) return;
-    final prefs = await SharedPreferences.getInstance();
-    final saved =
-        value == 0 ? await prefs.remove(key) : await prefs.setInt(key, value);
+    await _save(key, value);
+  }
+
+  /// Saves [value] (0 removes the target); a failure offers to save again.
+  Future<void> _save(String key, int value) async {
+    bool saved;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      saved =
+          value == 0 ? await prefs.remove(key) : await prefs.setInt(key, value);
+    } catch (_) {
+      saved = false;
+    }
     if (!mounted || key != _key) return;
     if (saved) {
       setState(() => _target = value == 0 ? null : value);
-    } else {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(context.flipperL10n.retry)));
+      return;
     }
+    final l = context.flipperL10n;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(l.floTargetSaveFailed),
+        action: SnackBarAction(
+            label: l.retry, onPressed: () => _save(key, value))));
   }
 
   Future<void> _copy() async {

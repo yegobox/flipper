@@ -22166,18 +22166,6 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   }
 
   @override
-  String floAskMeAnything(String anything) {
-    return 'Niulize $anything kuhusu biashara yako.';
-  }
-
-  @override
-  String get floAnything => 'chochote';
-
-  @override
-  String get floHomeIntro =>
-      'Nasoma data yako iliyounganishwa moja kwa moja na kujibu kwa takwimu, chati na hatua zinazofuata — kwa lugha rahisi.';
-
-  @override
   String get floTryAsking => 'Jaribu kuuliza';
 
   @override
@@ -29404,6 +29392,10 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   @override
   String get floTargetHint =>
       'Lengo hili linajirudia kila siku kwa tawi hili kwenye kifaa hiki.';
+
+  @override
+  String get floTargetSaveFailed =>
+      'Imeshindwa kuhifadhi lengo. Tafadhali jaribu tena.';
 
   @override
   String get floDaySales => 'Mauzo ya leo';

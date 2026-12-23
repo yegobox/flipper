@@ -56,10 +56,17 @@ class FloLocalBriefingService {
     DateTime end,
   ) async {
     final sales = transactions.where(isFloSale).toList();
+    final moneyBack =
+        transactions.any((tx) => isMoneyBackRow(tx) || isRefundedSale(tx));
     if (sales.isEmpty) {
       return FloDailyBriefing(
         day: FloSalesDay(
-            branchId: branchId, date: start, revenue: 0, sales: 0, units: 0),
+            branchId: branchId,
+            date: start,
+            revenue: 0,
+            sales: 0,
+            units: 0,
+            moneyBack: moneyBack),
         dateLabel: DateFormat('d MMM').format(start),
         headline: '',
         bodyHtml: '',
@@ -92,7 +99,8 @@ class FloLocalBriefingService {
           revenue: revenue,
           sales: txCount,
           units: units,
-          products: products),
+          products: products,
+          moneyBack: moneyBack),
       dateLabel: dateLabel,
       headline: l10n.floBriefingSalesComingIn,
       bodyHtml: l10n.floBriefingBody(rev, txLabel, unitCount),
@@ -256,33 +264,59 @@ class FloLocalBriefingService {
     }
   }
 
-  /// Prefer local when revenue matches or beats remote and units are at least as high.
+  /// The briefing the home shows. Local wins when there is no server
+  /// briefing, when it already holds at least the server's total, or when
+  /// money went back today (a refund or exchange can lower the total).
+  /// Otherwise the server's branch total wins (other tills sold more than
+  /// this device has synced) and carries a numeric day, so the target card
+  /// stays.
   static FloDailyBriefing? merge(
     FloDailyBriefing? remote,
     FloDailyBriefing? local,
   ) {
-    // A refund or exchange can legitimately lower today's total.
-    if (local?.day != null && !local!.empty) return local;
     if (remote == null || remote.empty) return local;
-    if (local == null || local.empty) return remote;
+    final day = local?.day;
+    if (day == null) return remote;
     final remoteRevenue = _parseStat(remote, 'Revenue');
-    final localRevenue = _parseStat(local, 'Revenue');
-    final remoteUnits = _parseStat(remote, 'Units sold');
-    final localUnits = _parseStat(local, 'Units sold');
-    if (localRevenue >= remoteRevenue - 0.01 && localUnits >= remoteUnits) {
-      return local;
-    }
-    if (localRevenue > remoteRevenue) return local;
-    return remote;
+    if (day.revenue >= remoteRevenue - 0.01 || day.moneyBack) return local;
+    return FloDailyBriefing(
+      dateLabel: remote.dateLabel,
+      headline: remote.headline,
+      bodyHtml: remote.bodyHtml,
+      stats: remote.stats,
+      day: FloSalesDay(
+        branchId: day.branchId,
+        date: day.date,
+        revenue: remoteRevenue,
+        sales: _remoteSales(remote) ?? day.sales,
+        units: _parseStat(remote, 'Units sold'),
+        products: day.products,
+      ),
+    );
   }
 
+  /// The server's stats are English wire values ("375,000", "−5,000"), never
+  /// translated text.
   static double _parseStat(FloDailyBriefing briefing, String label) {
     for (final stat in briefing.stats) {
       if (stat.label != label) continue;
-      final digits = stat.value.replaceAll(RegExp(r'[^0-9.]'), '');
-      return double.tryParse(digits) ?? 0;
+      final value =
+          double.tryParse(stat.value.replaceAll(RegExp(r'[^0-9.]'), '')) ?? 0;
+      return stat.value.trimLeft().startsWith(RegExp('[-\u2212]'))
+          ? -value
+          : value;
     }
     return 0;
+  }
+
+  /// The server's sale count, from its English body ("across 15
+  /// transactions"). Null when the body does not say.
+  static int? _remoteSales(FloDailyBriefing briefing) {
+    final match =
+        RegExp(r'([0-9][0-9,]*) transactions?').firstMatch(briefing.bodyHtml);
+    return match == null
+        ? null
+        : int.tryParse(match.group(1)!.replaceAll(',', ''));
   }
 
   static String _formatRwf(double value) {

@@ -73,6 +73,7 @@ dev_dependencies:
   mocktail: any
   stacked_services: any
   sqflite_common_ffi: any
+  shared_preferences_platform_interface: any
   visibility_detector: any
 
 dependency_overrides:

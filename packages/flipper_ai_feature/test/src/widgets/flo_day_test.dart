@@ -3,13 +3,50 @@ import 'package:flipper_design_system/flipper_design_system.dart'
 import 'package:flipper_ai_feature/src/models/flo_models.dart';
 import 'package:flipper_ai_feature/src/providers/whatsapp_message_provider.dart';
 import 'package:flipper_ai_feature/src/widgets/flo/flo_home_view.dart';
+import 'package:flipper_ai_feature/src/widgets/flo/flo_sales_day.dart';
 import 'package:flipper_ai_feature/src/widgets/flo/flo_waiting.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_services/whatsapp_ditto_inbox.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+
+/// A Windows till whose prefs file is NUL-filled: every read and write throws.
+class _CorruptStore extends SharedPreferencesStorePlatform {
+  Never _fail() => throw const FormatException('Unexpected character');
+
+  @override
+  Future<Map<String, Object>> getAll() async => _fail();
+
+  @override
+  Future<bool> clear() async => _fail();
+
+  @override
+  Future<bool> remove(String key) async => _fail();
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async =>
+      _fail();
+}
+
+/// Reads work; every write is refused.
+class _ReadOnlyStore extends SharedPreferencesStorePlatform {
+  @override
+  Future<Map<String, Object>> getAll() async => {};
+
+  @override
+  Future<bool> clear() async => false;
+
+  @override
+  Future<bool> remove(String key) async => false;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async =>
+      false;
+}
 
 final now = DateTime.now();
 final day = FloSalesDay(
@@ -49,7 +86,7 @@ final chats = [
 
 Widget home(double width, ValueChanged<String> open) => ProviderScope(
         overrides: [
-          whatsappDittoThreadsProvider
+          whatsappRecentThreadsProvider
               .overrideWith((ref) => Stream.value(chats)),
         ],
         child: MaterialApp(
@@ -74,6 +111,42 @@ Widget home(double width, ValueChanged<String> open) => ProviderScope(
                         stats: const [])),
               )),
         ));
+
+/// The home alone, with [briefing] and no WhatsApp.
+Widget dayHome(FloDailyBriefing? briefing, {bool loading = false}) =>
+    ProviderScope(
+      child: MaterialApp(
+        theme: FlipperTheme.light(),
+        localizationsDelegates: FlipperLocalizationDelegates.delegates,
+        supportedLocales: FlipperLocalizationDelegates.supportedLocales,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: FloHomeView(
+              shopName: 'Kigali Market',
+              onSuggestionTap: (_) {},
+              briefing: briefing,
+              briefingLoading: loading,
+            ),
+          ),
+        ),
+      ),
+    );
+
+FloDailyBriefing withDay(FloSalesDay day, {bool empty = false}) =>
+    FloDailyBriefing(
+        day: day,
+        dateLabel: '',
+        headline: '',
+        bodyHtml: '',
+        stats: const [],
+        empty: empty);
+
+Future<void> sizeTo(WidgetTester tester, double width) async {
+  tester.view.physicalSize = Size(width, 1024);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
 void main() {
   test('use whole sales to cover a gap, with no projection at zero', () {
     expect(day.salesToReach(500001), 6);
@@ -123,4 +196,131 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('an empty day shows the placeholder while the server loads',
+      (tester) async {
+    await sizeTo(tester, 860);
+    SharedPreferences.setMockInitialValues({});
+    final empty = withDay(
+        FloSalesDay(branchId: 'b1', date: now, revenue: 0, sales: 0, units: 0),
+        empty: true);
+    await tester.pumpWidget(dayHome(empty, loading: true));
+    await tester.pump();
+    expect(find.byType(FloSalesCard), findsNothing);
+
+    await tester.pumpWidget(dayHome(empty));
+    await tester.pumpAndSettle();
+    expect(find.byType(FloSalesCard), findsOneWidget);
+    expect(find.text('0 RWF'), findsOneWidget);
+    // No average and no sales-needed estimate on a day with no sales.
+    expect(find.textContaining('Average sale'), findsNothing);
+  });
+
+  testWidgets('a saved target can be removed', (tester) async {
+    await sizeTo(tester, 860);
+    SharedPreferences.setMockInitialValues({'flo.salesTarget.b1.RWF': 500000});
+    await tester.pumpWidget(dayHome(withDay(day)));
+    await tester.pumpAndSettle();
+    expect(find.text('Daily sales target · 500,000 RWF'), findsOneWidget);
+
+    await tester.tap(find.text('Daily sales target · 500,000 RWF'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    expect(find.text('Set target'), findsOneWidget);
+    expect(
+        (await SharedPreferences.getInstance())
+            .containsKey('flo.salesTarget.b1.RWF'),
+        isFalse);
+  });
+
+  testWidgets('copy puts the whole day on the clipboard', (tester) async {
+    await sizeTo(tester, 860);
+    SharedPreferences.setMockInitialValues({'flo.salesTarget.b1.RWF': 500000});
+    String? copied;
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.pumpWidget(dayHome(withDay(day)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Copy daily summary'));
+    await tester.pump();
+    final date =
+        '${now.year}-${'${now.month}'.padLeft(2, '0')}-${'${now.day}'.padLeft(2, '0')}';
+    expect(
+        copied,
+        [
+          'Kigali Market · $date',
+          'Revenue: 375,000 RWF',
+          'Sales: 15',
+          'Units sold: 42',
+          'Average sale: 25,000 RWF',
+          'Daily sales target: 500,000 RWF',
+        ].join('\n'));
+    expect(find.byType(SnackBar), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a corrupt prefs file never breaks the card', (tester) async {
+    await sizeTo(tester, 860);
+    SharedPreferences.resetStatic();
+    SharedPreferencesStorePlatform.instance = _CorruptStore();
+    addTearDown(() {
+      SharedPreferences.resetStatic();
+      SharedPreferences.setMockInitialValues({});
+    });
+    await tester.pumpWidget(dayHome(withDay(day)));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Set target'), findsOneWidget);
+
+    await tester.tap(find.text('Set target'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '400000');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't save the target. Please try again."),
+        findsOneWidget);
+    expect(find.text('Set target'), findsOneWidget);
+
+    // The store is readable again: Retry saves what was typed.
+    SharedPreferences.setMockInitialValues({});
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Daily sales target · 400,000 RWF'), findsOneWidget);
+    expect(
+        (await SharedPreferences.getInstance())
+            .getInt('flo.salesTarget.b1.RWF'),
+        400000);
+  });
+
+  testWidgets('a refused write says so', (tester) async {
+    await sizeTo(tester, 860);
+    SharedPreferences.resetStatic();
+    SharedPreferencesStorePlatform.instance = _ReadOnlyStore();
+    addTearDown(() {
+      SharedPreferences.resetStatic();
+      SharedPreferences.setMockInitialValues({});
+    });
+    await tester.pumpWidget(dayHome(withDay(day)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Set target'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '400000');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't save the target. Please try again."),
+        findsOneWidget);
+    expect(find.text('Set target'), findsOneWidget);
+  });
 }

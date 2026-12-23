@@ -59,7 +59,7 @@ class _FloWaitingState extends ConsumerState<FloWaiting> {
   @override
   Widget build(BuildContext context) {
     final rows = waitingForReply(
-        ref.watch(whatsappDittoThreadsProvider).value ?? const [],
+        ref.watch(whatsappRecentThreadsProvider).value ?? const [],
         DateTime.now());
     if (rows.isEmpty) return const SizedBox.shrink();
     final l = context.flipperL10n;
