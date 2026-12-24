@@ -139,4 +139,40 @@ void main() {
       }
     });
   });
+
+  group('rraCustomerMobile', () {
+    test('a Rwandan mobile always goes out as 07XXXXXXXX', () {
+      for (final phone in [
+        '788123456',
+        '0788123456',
+        '250788123456',
+        '+250788123456',
+        '+250 788 123 456',
+        '2500788123456',
+        '00250788123456',
+      ]) {
+        expect(rraCustomerMobile(phone), '0788123456', reason: phone);
+      }
+      for (final prefix in ['72', '73', '78', '79']) {
+        expect(rraCustomerMobile('${prefix}1234567'), '0${prefix}1234567');
+      }
+    });
+
+    test('anything else is returned exactly as it came in', () {
+      expect(rraCustomerMobile(null), isNull);
+      for (final phone in [
+        '',
+        ' ',
+        '+254 712 345 678',
+        '254712345678',
+        '0252123456',
+        '710123456',
+        '78812',
+        '07881234567',
+        'Walk-in Customer',
+      ]) {
+        expect(rraCustomerMobile(phone), phone);
+      }
+    });
+  });
 }
