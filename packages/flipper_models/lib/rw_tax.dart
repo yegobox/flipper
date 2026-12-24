@@ -1819,7 +1819,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
         "adrs": business?.adrs ?? "",
         "topMsg": topMessage,
         "btmMsg": "THANK YOU COME BACK AGAIN",
-        "custMblNo": custMblNo,
+        "custMblNo": rraCustomerMobile(custMblNo),
       },
       "itemList": itemsList,
     };

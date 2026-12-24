@@ -83,6 +83,23 @@ bool partyPhonesMatch(String? a, String? b) {
 /// nine digits, so they pass a plain length check for a TIN.
 final _rwMobileWithoutZero = RegExp(r'^7[2389]\d{7}$');
 
+/// A Rwandan mobile number however it was typed or saved: with or without the
+/// leading 0, `250`, `+250` or `00250`.
+final _rwMobileAnyForm = RegExp(r'^(?:\+?250|00250)?0?(7[2389]\d{7})$');
+
+/// The buyer phone as saveSales sends it (`receipt.custMblNo`).
+///
+/// A Rwandan mobile always goes out as `07XXXXXXXX`: RRA's VAT reward goes to
+/// the phone on the invoice, and the printed receipt already shows the 0, so a
+/// phone sent without it looked right on paper only. Anything else (null,
+/// empty, foreign, landline, unfinished) is returned exactly as it came in.
+String? rraCustomerMobile(String? phone) {
+  if (phone == null) return null;
+  final compact = phone.replaceAll(RegExp(r'[\s\-().]'), '');
+  final local = _rwMobileAnyForm.firstMatch(compact)?.group(1);
+  return local == null ? phone : '0$local';
+}
+
 /// The buyer's TIN when [tin] is one RRA will accept, else null.
 ///
 /// Customers made through `PartyDraft` used to get `tin ?? phone`, so many
