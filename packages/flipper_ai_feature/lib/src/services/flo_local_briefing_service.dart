@@ -256,33 +256,60 @@ class FloLocalBriefingService {
     }
   }
 
-  /// Prefer local when revenue matches or beats remote and units are at least as high.
+  /// The briefing the home shows. This device reads only its own agent's
+  /// sales (`transactionsStream` filters by agentId), so a lower local total
+  /// never proves the branch total wrong, even after a refund. Local wins
+  /// only with no server briefing, or when it has sales and already holds at
+  /// least the server's total (the server is behind). Otherwise the server's
+  /// signed branch total wins and carries a numeric day, so the target card
+  /// stays.
   static FloDailyBriefing? merge(
     FloDailyBriefing? remote,
     FloDailyBriefing? local,
   ) {
-    // A refund or exchange can legitimately lower today's total.
-    if (local?.day != null && !local!.empty) return local;
     if (remote == null || remote.empty) return local;
-    if (local == null || local.empty) return remote;
+    final day = local?.day;
+    if (day == null) return remote;
     final remoteRevenue = _parseStat(remote, 'Revenue');
-    final localRevenue = _parseStat(local, 'Revenue');
-    final remoteUnits = _parseStat(remote, 'Units sold');
-    final localUnits = _parseStat(local, 'Units sold');
-    if (localRevenue >= remoteRevenue - 0.01 && localUnits >= remoteUnits) {
-      return local;
-    }
-    if (localRevenue > remoteRevenue) return local;
-    return remote;
+    if (!local!.empty && day.revenue >= remoteRevenue - 0.01) return local;
+    return FloDailyBriefing(
+      dateLabel: remote.dateLabel,
+      headline: remote.headline,
+      bodyHtml: remote.bodyHtml,
+      stats: remote.stats,
+      day: FloSalesDay(
+        branchId: day.branchId,
+        date: day.date,
+        revenue: remoteRevenue,
+        sales: _remoteSales(remote) ?? day.sales,
+        units: _parseStat(remote, 'Units sold'),
+        products: day.products,
+      ),
+    );
   }
 
+  /// The server's stats are English wire values ("375,000", "−5,000"), never
+  /// translated text.
   static double _parseStat(FloDailyBriefing briefing, String label) {
     for (final stat in briefing.stats) {
       if (stat.label != label) continue;
-      final digits = stat.value.replaceAll(RegExp(r'[^0-9.]'), '');
-      return double.tryParse(digits) ?? 0;
+      final value =
+          double.tryParse(stat.value.replaceAll(RegExp(r'[^0-9.]'), '')) ?? 0;
+      return stat.value.trimLeft().startsWith(RegExp('[-\u2212]'))
+          ? -value
+          : value;
     }
     return 0;
+  }
+
+  /// The server's sale count, from its English body ("across 15
+  /// transactions"). Null when the body does not say.
+  static int? _remoteSales(FloDailyBriefing briefing) {
+    final match =
+        RegExp(r'([0-9][0-9,]*) transactions?').firstMatch(briefing.bodyHtml);
+    return match == null
+        ? null
+        : int.tryParse(match.group(1)!.replaceAll(',', ''));
   }
 
   static String _formatRwf(double value) {

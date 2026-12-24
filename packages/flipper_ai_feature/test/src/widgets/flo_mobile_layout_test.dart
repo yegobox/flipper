@@ -5,7 +5,8 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Widget _app(Widget body) => MaterialApp(
+Widget _app(Widget body, {Locale? locale}) => MaterialApp(
+      locale: locale,
       localizationsDelegates: FlipperLocalizationDelegates.delegates,
       supportedLocales: FlipperLocalizationDelegates.supportedLocales,
       home: Scaffold(body: body),
@@ -59,15 +60,29 @@ void main() {
     expect(find.byType(GridView), findsNothing);
   });
 
-  testWidgets('desktop suggestions keep the two-column grid', (tester) async {
-    tester.view.physicalSize = const Size(1280, 900);
+  testWidgets('desktop suggestions keep two columns, rows as tall as needed',
+      (tester) async {
+    tester.view.physicalSize = const Size(860, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(_app(SingleChildScrollView(
-      child: FloHomeView(shopName: 'Shop', onSuggestionTap: (_) {}),
-    )));
+    await tester.pumpWidget(_app(
+      SingleChildScrollView(
+        child: FloHomeView(shopName: 'Shop', onSuggestionTap: (_) {}),
+      ),
+      locale: const Locale('fr'),
+    ));
+    await tester.pumpAndSettle();
 
-    expect(find.byType(GridView), findsOneWidget);
+    // French descriptions wrap further and must never be cut off.
+    expect(tester.takeException(), isNull);
+    final rows = find.byType(IntrinsicHeight);
+    expect(rows, findsNWidgets(2));
+    final cards =
+        find.descendant(of: rows.first, matching: find.byType(InkWell));
+    expect(cards, findsNWidgets(2));
+    expect(
+        tester.getSize(cards.first).height, tester.getSize(cards.last).height);
+    expect(tester.getTopLeft(cards.first).dy, tester.getTopLeft(cards.last).dy);
   });
 
   test('greeting switches at noon and 5 pm', () {

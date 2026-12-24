@@ -19,19 +19,31 @@ import '../../providers/whatsapp_message_provider.dart';
 import '../../theme/flo_theme.dart';
 import 'flo_icons.dart';
 
-/// A read chat can still need a reply. A send from either app closes it.
+/// The display stub `groupThreadsFromDocs` adds for a reaction on a message
+/// it never stored: outbound, stamped now, but nothing was sent.
+bool _isReactionStub(WhatsAppDittoMessage m) =>
+    m.outbound &&
+    m.phoneNumberId.isEmpty &&
+    m.from == 'business' &&
+    m.body == '(message)';
+
+/// A read chat can still need a reply. A send from either app closes it;
+/// a reaction stub does not, and is left out of the returned chats so each
+/// row shows the customer's last message and time.
 List<WhatsAppDittoThread> waitingForReply(
     List<WhatsAppDittoThread> threads, DateTime now) {
   final cutoff = now.subtract(const Duration(hours: 24));
-  return threads.where((thread) {
-    if (thread.messages.isEmpty) return false;
-    final last = thread.messages.last;
-    return !last.outbound &&
-        !last.imported &&
-        last.timestamp.isAfter(cutoff) &&
-        !last.timestamp.isAfter(now);
-  }).toList()
-    ..sort((a, b) => a.lastMessageAt.compareTo(b.lastMessageAt));
+  return [
+    for (final thread in threads)
+      if (thread.messages.where((m) => !_isReactionStub(m)).toList()
+          case [..., final last] && final real
+          when !last.outbound &&
+              !last.imported &&
+              last.timestamp.isAfter(cutoff) &&
+              !last.timestamp.isAfter(now))
+        WhatsAppDittoThread(
+            waId: thread.waId, displayName: thread.displayName, messages: real)
+  ]..sort((a, b) => a.lastMessageAt.compareTo(b.lastMessageAt));
 }
 
 class FloWaiting extends ConsumerStatefulWidget {
@@ -59,7 +71,7 @@ class _FloWaitingState extends ConsumerState<FloWaiting> {
   @override
   Widget build(BuildContext context) {
     final rows = waitingForReply(
-        ref.watch(whatsappDittoThreadsProvider).value ?? const [],
+        ref.watch(whatsappRecentThreadsProvider).value ?? const [],
         DateTime.now());
     if (rows.isEmpty) return const SizedBox.shrink();
     final l = context.flipperL10n;

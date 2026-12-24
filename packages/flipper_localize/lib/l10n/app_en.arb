@@ -17588,16 +17588,6 @@
             }
         }
     },
-    "floAskMeAnything": "Ask me {anything} about your business.",
-    "@floAskMeAnything": {
-        "placeholders": {
-            "anything": {
-                "type": "String"
-            }
-        }
-    },
-    "floAnything": "anything",
-    "floHomeIntro": "I read live from your connected data and answer with numbers, charts and next steps — in plain language.",
     "floTryAsking": "Try asking",
     "floChannels": "Channels",
     "floManage": "Manage",
@@ -21706,6 +21696,7 @@
     "floWaiting": "Waiting for a reply",
     "floCopyDay": "Copy daily summary",
     "floTargetHint": "This target repeats daily for this branch on this device.",
+    "floTargetSaveFailed": "Couldn't save the target. Please try again.",
     "floDaySales": "Sales today",
     "floSalesCount": "Sales",
     "floLastDay": "Last 24 hours",

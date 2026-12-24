@@ -215,6 +215,20 @@ void main() {
       },
     );
 
+    test('inbox sends the last revision and reports the next one', () async {
+      final connector = _Connector(
+        (_) => _json({'revision': 'two', 'messages': []}),
+      );
+      final revisions = <String?>[];
+      await connector.client().inbox(
+        '321',
+        after: 'one',
+        onRevision: revisions.add,
+      );
+      expect(connector.requests.single.url.queryParameters['after'], 'one');
+      expect(revisions, ['two']);
+    });
+
     test('inboundMedia returns bytes, or null on any failure', () async {
       final connector = _Connector(
         (request) => switch (request.url.queryParameters['message_id']) {

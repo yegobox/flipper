@@ -22404,18 +22404,6 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   }
 
   @override
-  String floAskMeAnything(String anything) {
-    return 'Demandez-moi $anything sur votre entreprise.';
-  }
-
-  @override
-  String get floAnything => 'n\'importe quoi';
-
-  @override
-  String get floHomeIntro =>
-      'Je lis vos données connectées en direct et réponds avec des chiffres, des graphiques et des prochaines étapes — en langage clair.';
-
-  @override
   String get floTryAsking => 'Essayez de demander';
 
   @override
@@ -29709,6 +29697,10 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   @override
   String get floTargetHint =>
       'Cet objectif se répète chaque jour pour cette agence sur cet appareil.';
+
+  @override
+  String get floTargetSaveFailed =>
+      'Impossible d’enregistrer l’objectif. Veuillez réessayer.';
 
   @override
   String get floDaySales => 'Ventes du jour';
