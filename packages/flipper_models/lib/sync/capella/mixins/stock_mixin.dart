@@ -20,6 +20,7 @@ import 'package:brick_offline_first/brick_offline_first.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:supabase_models/brick/repository.dart';
+import 'package:synchronized/synchronized.dart';
 import 'package:talker/talker.dart';
 import 'package:supabase_models/sync/shared_sync_subscriptions.dart';
 
@@ -728,6 +729,10 @@ mixin CapellaStockMixin implements StockInterface {
     }
   }
 
+  /// One deduction of a stock at a time: two at once would both read the same
+  /// quantity, and together take more than there is.
+  static final Map<String, Lock> _deductLocks = {};
+
   @override
   Future<Map<String, double>> batchDeductStocks(
     Map<String, double> deltaByStockId,
@@ -772,15 +777,31 @@ mixin CapellaStockMixin implements StockInterface {
       );
     }
 
+    Object? failure;
+    StackTrace? failedAt;
+    Future<void> deduct(MapEntry<String, double> entry) async {
+      try {
+        await _deductLocks
+            .putIfAbsent(entry.key, Lock.new)
+            .synchronized(() => deductOne(entry.key, entry.value));
+      } catch (e, s) {
+        failure ??= e;
+        failedAt ??= s;
+      }
+    }
+
     final entries = deltaByStockId.entries.toList();
     for (var i = 0; i < entries.length; i += _batchUpdateStocksConcurrency) {
       final end = (i + _batchUpdateStocksConcurrency < entries.length)
           ? i + _batchUpdateStocksConcurrency
           : entries.length;
-      await Future.wait([
-        for (var j = i; j < end; j++)
-          deductOne(entries[j].key, entries[j].value),
-      ], eagerError: true);
+      await Future.wait([for (var j = i; j < end; j++) deduct(entries[j])]);
+    }
+    if (failure case final cause?) {
+      Error.throwWithStackTrace(
+        StockDeductionException(taken: taken, cause: cause),
+        failedAt!,
+      );
     }
     return taken;
   }
