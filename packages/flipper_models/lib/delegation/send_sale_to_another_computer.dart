@@ -3,6 +3,7 @@ import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/delegation/receipt_snapshot.dart';
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
 import 'package:flipper_models/mixins/TaxController.dart';
+import 'package:flipper_services/event_bus.dart';
 import 'package:flipper_services/proxy.dart';
 
 /// Hands [transaction] to the computer chosen in settings, which signs it with
@@ -27,10 +28,11 @@ Future<ReceiptHandleResult> sendSaleToAnotherComputer({
     );
   }
 
+  final toDeviceId = ProxyService.box.selectedDelegationDeviceId();
   await ProxyService.getStrategy(Strategy.capella).createDelegation(
     transactionId: transaction.id,
     branchId: transaction.branchId!,
-    selectedDelegationDeviceId: ProxyService.box.selectedDelegationDeviceId(),
+    selectedDelegationDeviceId: toDeviceId,
     receiptType: receiptType,
     customerName: transaction.customerName,
     customerTin: transaction.customerTin,
@@ -47,6 +49,10 @@ Future<ReceiptHandleResult> sendSaleToAnotherComputer({
       ...await receiptSnapshot(transaction, transactionItems),
       'senderCompletesSale': true,
     },
+  );
+
+  EventBus().fire(
+    ReceiptSentAwayEvent(jobId: transaction.id, toDeviceId: toDeviceId),
   );
 
   // Nothing was signed here, so there is no receipt to hand back.

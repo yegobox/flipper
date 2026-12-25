@@ -13,6 +13,7 @@ import 'package:supabase_models/brick/models/transaction.model.dart';
 import 'package:supabase_models/brick/models/transactionItem.model.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:uuid/uuid.dart';
+import 'package:flipper_models/delegation/print_elsewhere.dart';
 import 'package:flipper_models/delegation/send_sale_to_another_computer.dart';
 import 'package:flipper_models/helpers/deferred_sale_receipt_persist.dart';
 import 'package:flipper_models/helpers/receipt_signed_not_printed.dart';
@@ -144,7 +145,14 @@ Future<String?> nonFiscalReceiptCustomerTin(ITransaction transaction) async {
 }
 
 class TaxController<OBJ> {
-  TaxController({this.object, Print? printer}) : _printer = printer ?? Print();
+  TaxController({
+    this.object,
+    Print? printer,
+    this.printElsewhere = const PrintElsewhere(),
+  }) : _printer = printer ?? Print();
+
+  /// Where receipts go when another computer prints for this one.
+  final PrintElsewhere printElsewhere;
 
   /// Lays out and presents receipts; tests pass a fake.
   final Print _printer;
@@ -650,6 +658,31 @@ class TaxController<OBJ> {
       );
     }
 
+    // A digital receipt is not printed, so nothing is sent for it.
+    final elsewhere = skipPresentation
+        ? null
+        : printElsewhere.deviceFor(transaction);
+    if (elsewhere != null) {
+      final sent = await printElsewhere.send(
+        toDeviceId: elsewhere,
+        transaction: transaction,
+        transactionItems: transactionItems,
+        receiptType: receiptType,
+        reply: responses,
+        receipt: receipt,
+        originalInvoiceNumber: originalInvoiceNumber,
+      );
+      onSuccess?.call();
+      if (sent) {
+        await _markPrinted(
+          transaction,
+          receiptType,
+          persist: persistReceiptTransactionFields,
+        );
+      }
+      return null;
+    }
+
     double totalB = 0;
     double totalC = 0;
     double totalA = 0;
@@ -824,21 +857,31 @@ class TaxController<OBJ> {
       ),
     );
 
-    transaction.receiptPrinted = true;
-    if (persistReceiptTransactionFields) {
-      try {
-        await ProxyService.getStrategy(Strategy.capella).updateTransaction(
-          transactionId: transaction.id,
-          receiptPrinted: true,
-        );
-      } catch (e, s) {
-        // The receipt has printed: for a copy or refund this must not read as
-        // "did not print" (see ReceiptSignedNotPrintedException).
-        if (!printFailureFollowsSigning(receiptType)) rethrow;
-        talker.error('$receiptType printed, but not marked printed: $e', s);
-      }
-    }
+    await _markPrinted(
+      transaction,
+      receiptType,
+      persist: persistReceiptTransactionFields,
+    );
     return bytes;
+  }
+
+  Future<void> _markPrinted(
+    ITransaction transaction,
+    String receiptType, {
+    bool persist = true,
+  }) async {
+    transaction.receiptPrinted = true;
+    if (!persist) return;
+    try {
+      await ProxyService.getStrategy(
+        Strategy.capella,
+      ).updateTransaction(transactionId: transaction.id, receiptPrinted: true);
+    } catch (e, s) {
+      // The receipt has printed: for a copy or refund this must not read as
+      // "did not print" (see ReceiptSignedNotPrintedException).
+      if (!printFailureFollowsSigning(receiptType)) rethrow;
+      talker.error('$receiptType printed, but not marked printed: $e', s);
+    }
   }
 
   /// Builds and prints a plain (non-fiscal) receipt for branches that are not
@@ -857,6 +900,19 @@ class TaxController<OBJ> {
     /// False on a computer that only prints: the sale is not its own.
     bool markPrinted = true,
   }) async {
+    final elsewhere = printElsewhere.deviceFor(transaction);
+    if (elsewhere != null) {
+      final sent = await printElsewhere.send(
+        toDeviceId: elsewhere,
+        transaction: transaction,
+        transactionItems: transactionItems,
+        receiptType: TransactionReceptType.NS,
+      );
+      onSuccess?.call();
+      if (sent) await _markPrinted(transaction, TransactionReceptType.NS);
+      return null;
+    }
+
     final businessId = ProxyService.box.getBusinessId();
     if (businessId == null) return null;
 
@@ -973,11 +1029,7 @@ class TaxController<OBJ> {
       ),
     );
 
-    if (!markPrinted) return bytes;
-    transaction.receiptPrinted = true;
-    await ProxyService.getStrategy(
-      Strategy.capella,
-    ).updateTransaction(transactionId: transaction.id, receiptPrinted: true);
+    if (markPrinted) await _markPrinted(transaction, TransactionReceptType.NS);
     return bytes;
   }
 

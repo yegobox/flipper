@@ -26,6 +26,23 @@ class DelegationReceivedEvent {
   });
 }
 
+/// Fired when this computer hands a receipt to another one, so the till can
+/// follow it until it is printed.
+class ReceiptSentAwayEvent {
+  /// The `transaction_delegations` id, or null when it could not be sent.
+  final String? jobId;
+  final String? toDeviceId;
+
+  /// Tries again; only when it could not be sent.
+  final Future<void> Function()? sendAgain;
+
+  const ReceiptSentAwayEvent({
+    required this.jobId,
+    required this.toDeviceId,
+    this.sendAgain,
+  });
+}
+
 /// Fired when a POS branch stock transfer completes (source) or arrives (dest).
 /// Same banner path as [DelegationReceivedEvent] on desktop + mobile.
 class StockTransferNotificationEvent {

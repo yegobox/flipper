@@ -21,6 +21,9 @@ Future<DelegationJob> sendReceiptToPrint({
   required String receiptType,
   RwApiResponse? reply,
   int? originalInvoiceNumber,
+
+  /// The row this receipt was signed for, when that is not the sale itself.
+  String? receiptRowId,
   DateTime? now,
 }) async {
   if (transactionItems.isEmpty) {
@@ -53,6 +56,7 @@ Future<DelegationJob> sendReceiptToPrint({
       ...await receiptSnapshot(transaction, transactionItems),
     },
     ...DelegationJob.freshStep(sentAt),
+    'receiptRowId': receiptRowId,
   };
   if (reply != null) {
     doc.addAll(DelegationJob(doc).signedFields(reply, at: at));

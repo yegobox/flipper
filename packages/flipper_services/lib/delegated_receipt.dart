@@ -181,7 +181,10 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
     final lines = await _lines(job);
     final controller = controllerFor(sale);
     final ownRow = printFailureFollowsSigning(job.receiptType);
-    final rowId = ownRow ? receiptRowId(job) : sale.id;
+    // A print-only job says which row the sender signed it for.
+    final rowId =
+        (job.isPrintOnly ? job.receiptRowId : null) ??
+        (ownRow ? receiptRowId(job) : sale.id);
     if (reply == null) {
       return _printPdf(
         await controller.buildNonFiscalReceiptPdfBytes(
