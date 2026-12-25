@@ -107,6 +107,10 @@ class CronService {
     return Platform.isAndroid || Platform.isIOS;
   }
 
+  /// A test has no open Ditto, and answers for it.
+  @visibleForTesting
+  bool get dittoReady => ProxyService.ditto.isReady();
+
   /// Polls for this device's own stable id. Desktop self-registration
   /// (which sets it) runs later in the login flow than this cron setup, so
   /// give it a bounded window to finish before giving up for this session.
@@ -136,7 +140,7 @@ class CronService {
       return;
     }
 
-    if (!ProxyService.ditto.isReady()) {
+    if (!dittoReady) {
       talker.warning('Skipping delegation monitoring: Ditto is not ready yet.');
       return;
     }
@@ -163,7 +167,7 @@ class CronService {
         'branchId=$branchId '
         'thisDeviceId(onDeviceId)=$deviceId '
         'selectedDelegationDeviceId(setting)=${ProxyService.box.selectedDelegationDeviceId()} '
-        'dittoReady=${ProxyService.ditto.isReady()} '
+        'dittoReady=$dittoReady '
         'dittoDeviceName=${ProxyService.ditto.dittoInstance?.deviceName} '
         'status=delegated '
         'compare SQL: SELECT * FROM transaction_delegations WHERE branchId = '
@@ -192,14 +196,10 @@ class CronService {
   }
 
   /// Signs and prints other tills' receipts, one at a time.
-  late final DelegationReceiver _delegationReceiver =
-      debugDelegationReceiver ?? _buildReceiver();
+  late final DelegationReceiver _delegationReceiver = buildReceiver();
 
-  /// Stands in for the real one, which needs an open Ditto.
   @visibleForTesting
-  DelegationReceiver? debugDelegationReceiver;
-
-  DelegationReceiver _buildReceiver() => buildDelegationReceiver(
+  DelegationReceiver buildReceiver() => buildDelegationReceiver(
     box: ProxyService.box,
     capella: ProxyService.getStrategy(Strategy.capella),
     store: DittoDelegationJobStore(() => ProxyService.ditto.dittoInstance),

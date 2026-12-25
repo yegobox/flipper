@@ -92,6 +92,7 @@ void main() {
     expect(job.originalInvoiceNumber, 12);
     expect(job.senderTill.refundReason, '06');
     expect(job.receiptRowId, 'row');
+    expect((job.transactionId, job.branchId), ('sale-1', 'b1'));
 
     final bare = DelegationJob({'transactionId': 'sale-2'});
     expect(bare.id, 'sale-2');

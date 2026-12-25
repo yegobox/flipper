@@ -324,23 +324,20 @@ mixin TransactionMixinOld {
           // Print before heavy Ditto writes (createReceipt/updateCounters) so PDF
           // generation is not stuck behind a congested store queue.
           final printSw = Stopwatch()..start();
-          // A delegated receipt prints on the other computer; there is no
-          // signed receipt here to lay out.
-          if (!response.delegated)
-            try {
-              await _presentReceiptAfterSale(
-                formKey: formKey,
-                context: context,
-                transaction: transaction,
-                signedResponse: response,
-                purchaseCode: purchaseCode,
-                sendDigitalReceipt: sendDigitalReceipt,
-                transactionItems: preloadedLineItemsForCollectPayment,
-                presentationReceipt: signOutcome.presentationReceipt,
-              );
-            } catch (e, s) {
-              talker.error('Receipt print after sale failed: $e', s);
-            }
+          try {
+            await _presentReceiptAfterSale(
+              formKey: formKey,
+              context: context,
+              transaction: transaction,
+              signedResponse: response,
+              purchaseCode: purchaseCode,
+              sendDigitalReceipt: sendDigitalReceipt,
+              transactionItems: preloadedLineItemsForCollectPayment,
+              presentationReceipt: signOutcome.presentationReceipt,
+            );
+          } catch (e, s) {
+            talker.error('Receipt print after sale failed: $e', s);
+          }
           logSaleCompletionStage(
             'present_receipt',
             printSw.elapsedMilliseconds,
@@ -538,7 +535,7 @@ mixin TransactionMixinOld {
       if (response.resultCd != "000") {
         throw Exception(response.resultMsg);
       }
-      if (!response.delegated && context.mounted) {
+      if (context.mounted) {
         await _presentReceiptAfterSale(
           formKey: formKey,
           context: context,
@@ -956,6 +953,8 @@ mixin TransactionMixinOld {
     List<TransactionItem>? transactionItems,
     Receipt? presentationReceipt,
   }) async {
+    // It prints on the computer that signs it; there is nothing here to lay out.
+    if (signedResponse.delegated) return;
     try {
       final responseFrom = await TaxController(object: transaction)
           .handleReceipt(

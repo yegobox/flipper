@@ -414,6 +414,36 @@ void main() {
       expect(addedRows.single.id, _rowId);
     });
 
+    test('a copy made here takes the stored lines, each a new one, and the '
+        'name this till has for a nameless sale', () async {
+      when(() => box.customerName()).thenReturn('Walk-in Jo');
+      when(
+        () => capella.transactionItems(
+          branchId: any(named: 'branchId'),
+          transactionId: any(named: 'transactionId'),
+        ),
+      ).thenAnswer((_) async => [_line]);
+      await sign('CS', from: _sale()..customerName = null);
+      await sign('CS', from: _sale()..customerName = null);
+      expect(addedRows.first.customerName, 'Walk-in Jo');
+      expect(lineIds.toSet(), hasLength(2));
+    });
+
+    test('a nameless buyer is looked up', () async {
+      final jo = Customer(
+        id: 'c1',
+        custNm: 'Jo',
+        branchId: 'b1',
+        customerType: 'Individual',
+      );
+      when(() => box.purchaseCode()).thenReturn(null);
+      when(() => capella.customerById('c1')).thenAnswer((_) async => jo);
+      final sale = _sale()
+        ..customerId = 'c1'
+        ..customerName = null;
+      expect(await resolveCustomerForReceipt(transaction: sale), same(jo));
+    });
+
     test('a receipt signed before a restart is saved without asking RRA, '
         'over the first try', () async {
       final told = <RwApiResponse>[];

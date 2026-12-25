@@ -1094,7 +1094,8 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
         resultMsg: "Skipped localhost call on mobile",
       );
     }
-    final repository = Repository();
+    // Only the stock sync after signing needs it.
+    late final repository = Repository();
     // Get business details
     final capella = ProxyService.getStrategy(Strategy.capella);
     Business? business = await capella.getBusiness(
