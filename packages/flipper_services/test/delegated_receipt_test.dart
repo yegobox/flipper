@@ -656,6 +656,28 @@ void main() {
     expect(paper, isEmpty);
     expect(tax.calls, 0);
     expect(store.onSale, isEmpty);
+    // Signed on the computer that could not print it: only looked at, so the
+    // sale is not marked as printed.
+    final signedHere = job(
+      'NS',
+      doc: {
+        ...DelegationJob.freshStep('2026-12-25T08:00:00'),
+        'step': 'printFailed',
+        ...DelegationJob({
+          'receiptType': 'NS',
+        }).signedFields(_signed(), at: DateTime.utc(2026, 12, 25)),
+      },
+    );
+    await pdfOfSentReceipt(
+      signedHere,
+      capella: capella,
+      store: store,
+      controllerFor: (tx) =>
+          TaxController<ITransaction>(object: tx, printer: printer),
+    );
+    expect(printer.printedSignatures, hasLength(2));
+    expect(tax.calls, 0);
+    expect([...paper, ...store.onSale], isEmpty);
     // One that still has to be signed has nothing to show.
     await expectLater(
       pdfOfSentReceipt(job('NS'), capella: capella, store: store),

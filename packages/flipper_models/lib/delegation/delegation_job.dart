@@ -84,6 +84,9 @@ class DelegationJob {
   /// A small page to see that printing there works. Belongs to no sale.
   bool get isTest => isPrintOnly && doc['test'] == true;
 
+  /// The receipt is finished, so it can be shown as well as printed.
+  bool get hasPdf => isPrintOnly ? !isTest : signedReply != null;
+
   /// Newly sent, or someone asked for it again.
   bool get isAskedFor =>
       status == (isPrintOnly ? printQueued : DelegationStep.sent.status);

@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:flipper_dashboard/features/delegations/open_sent_receipt.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_helpers.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_list_screen.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_measure.dart';
@@ -159,6 +161,7 @@ void main() {
       WidgetTester tester,
       List<TransactionDelegation> jobs, {
       DittoDelegationJobStore? store,
+      Future<Uint8List> Function(DelegationJob)? layOut,
     }) async {
       desktop(tester);
       await tester.pumpWidget(
@@ -166,6 +169,8 @@ void main() {
           overrides: [
             delegationsProvider.overrideWith((ref) => Stream.value(jobs)),
             if (store != null) delegationStoreProvider.overrideWithValue(store),
+            if (layOut != null)
+              sentReceiptPdfProvider.overrideWithValue(layOut),
           ],
           child: app(const DelegationListScreen()),
         ),
@@ -223,6 +228,46 @@ void main() {
       await tester.tap(find.byIcon(Icons.refresh_rounded));
       await tester.pumpAndSettle(const Duration(seconds: 5));
       verify(() => store.read('failed')).called(1);
+      verifyNever(() => store.retry(any()));
+    });
+
+    testWidgets('no printer here: a finished receipt opens as a PDF', (
+      tester,
+    ) async {
+      final store = _Store();
+      final signed = DelegationJob({'_id': 'completed'});
+      final answers = <DelegationJob?>[signed, null];
+      when(
+        () => store.read('completed'),
+      ).thenAnswer((_) async => answers.removeAt(0));
+      final laidOut = <DelegationJob>[];
+      await pump(
+        tester,
+        [
+          _job('completed', 'Eric', 3, step: 'printFailed'),
+          // Nothing to show: not signed, or only a person says it is.
+          _job('failed', 'Aline', 2, step: 'signFailed'),
+          _job('delegated', 'Alice', 1, step: 'confirmed'),
+        ],
+        store: store,
+        layOut: (job) async {
+          laidOut.add(job);
+          throw Exception('no font');
+        },
+      );
+      final button = find.text(l10n.delegationOpenPdf);
+      expect(button, findsOneWidget);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(laidOut, [signed]);
+      expect(find.text('no font'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+
+      // The job is gone.
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(laidOut, hasLength(1));
+      expect(tester.takeException(), isNull);
       verifyNever(() => store.retry(any()));
     });
 

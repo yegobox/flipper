@@ -1,42 +1,24 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flipper_dashboard/features/delegations/delegation_computer_picker.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_measure.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_list_screen.dart'
     show delegationStoreProvider;
 import 'package:flipper_dashboard/features/delegations/delegation_rra_check.dart';
+import 'package:flipper_dashboard/features/delegations/open_sent_receipt.dart';
 import 'package:flipper_dashboard/features/delegations/sent_receipt_state.dart';
-import 'package:flipper_dashboard/services/pdf_presentation_service.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_localize/flipper_localize.dart';
-import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/helperModels/talker.dart';
-import 'package:flipper_models/helpers/receipt_pdf_filename.dart';
-import 'package:flipper_models/helpers/receipts_directory.dart';
 import 'package:flipper_models/providers/device_provider.dart';
-import 'package:flipper_services/delegated_receipt.dart';
 import 'package:flipper_services/event_bus.dart';
 import 'package:flipper_services/locator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_models/brick/models/device.model.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
-
-/// Lays out a receipt that was sent away, for "Save as PDF".
-final sentReceiptPdfProvider =
-    Provider<Future<Uint8List> Function(DelegationJob)>((ref) {
-      final store = ref.watch(delegationStoreProvider);
-      return (job) => pdfOfSentReceipt(
-        job,
-        store: store,
-        capella: getIt<SyncStrategy>(
-          instanceName: 'strategy',
-        ).getStrategy(Strategy.capella),
-      );
-    });
 
 /// Follows one receipt sent to another computer until it is printed. When it
 /// is not, says why, with the one or two things that help.
@@ -62,6 +44,7 @@ class _SentReceiptCardState extends ConsumerState<SentReceiptCard> {
   Timer? _closing;
   DelegationJob? _latest;
   late SentReceiptState _state;
+  final _opener = SentReceiptOpener();
   bool _busy = false;
 
   /// What went wrong with the button just pressed.
@@ -228,18 +211,9 @@ class _SentReceiptCardState extends ConsumerState<SentReceiptCard> {
     return null;
   });
 
-  Future<void> _savePdf() => _do(() async {
-    final job = _latest!;
-    final layOut = ref.read(sentReceiptPdfProvider);
+  Future<void> _openPdf() => _do(() async {
     // Its own message says what went wrong.
-    await PdfPresentationService(saveDirectory: receiptsDirectory).present(
-      context,
-      mode: PdfPresentationMode.download,
-      build: () => layOut(job),
-      filename: () => buildReceiptPdfFilename(
-        customerName: job.doc['customerName'] as String?,
-      ),
-    );
+    await _opener.open(context, ref, _latest!.id);
     return null;
   });
 
@@ -271,10 +245,13 @@ class _SentReceiptCardState extends ConsumerState<SentReceiptCard> {
       SentReceiptState.notSent => (l10n.delegationTillNotSent, null),
     };
     final buttons = switch (_state) {
-      SentReceiptState.notPrinted => [(l10n.delegationPrintAgain, _printAgain)],
+      SentReceiptState.notPrinted => [
+        (l10n.delegationPrintAgain, _printAgain),
+        if (_latest?.hasPdf ?? false) (l10n.delegationOpenPdf, _openPdf),
+      ],
       SentReceiptState.noAnswer when canMove => [
         (l10n.delegationSendOther, _sendElsewhere),
-        (l10n.delegationSavePdf, _savePdf),
+        (l10n.delegationOpenPdf, _openPdf),
       ],
       SentReceiptState.notSigned when canMove => [
         (l10n.delegationSendOther, _sendElsewhere),

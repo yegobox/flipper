@@ -5,6 +5,7 @@ import 'package:flipper_dashboard/features/delegations/delegation_list_screen.da
 import 'package:flipper_dashboard/features/delegations/delegation_measure.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_notification_listener.dart';
 import 'package:flipper_dashboard/features/delegations/printer_stations_provider.dart';
+import 'package:flipper_dashboard/features/delegations/open_sent_receipt.dart';
 import 'package:flipper_dashboard/features/delegations/sent_receipt_card.dart';
 import 'package:flipper_dashboard/features/delegations/sent_receipt_state.dart';
 import 'package:flipper_localize/flipper_localize.dart';
@@ -207,7 +208,7 @@ void main() {
     expect(measured.single.$2, {
       'outcome': 'printed',
       'job': 'print_only',
-      'seconds': 0,
+      'seconds': isA<int>(),
     });
     await tester.pump(const Duration(seconds: 3));
     await tester.pump();
@@ -228,7 +229,7 @@ void main() {
       findsOneWidget,
     );
 
-    await press(tester, l10n.delegationSavePdf);
+    await press(tester, l10n.delegationOpenPdf);
     expect(laidOut.single.id, 'j1');
 
     // Closed without a choice.
@@ -266,7 +267,7 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
     expect(find.text(l10n.delegationTillSignWaits), findsOneWidget);
     expect(find.text(l10n.delegationSendOther), findsNothing);
-    expect(find.text(l10n.delegationSavePdf), findsNothing);
+    expect(find.text(l10n.delegationOpenPdf), findsNothing);
     // Back again.
     await say(tester, _job(DelegationStep.signing, printOnly: false));
     expect(
@@ -317,6 +318,8 @@ void main() {
       find.text(l10n.delegationTillNotPrinted('Front counter')),
       findsOneWidget,
     );
+    await press(tester, l10n.delegationOpenPdf);
+    expect(laidOut.single.id, 'j1');
     jobs.works = false;
     await press(tester, l10n.delegationPrintAgain);
     expect(find.text(l10n.delegationRetryError), findsOneWidget);

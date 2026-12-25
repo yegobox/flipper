@@ -29556,7 +29556,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get delegationSendOther => 'Indi mudasobwa';
 
   @override
-  String get delegationSavePdf => 'Bika nka PDF';
+  String get delegationOpenPdf => 'Fungura PDF';
 
   @override
   String get delegationCheck => 'Suzuma';

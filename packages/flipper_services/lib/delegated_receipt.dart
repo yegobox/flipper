@@ -63,8 +63,8 @@ DelegationReceiver buildDelegationReceiver({
   );
 }
 
-/// The PDF of a receipt this device sent away to be printed. Changes nothing
-/// and never asks RRA.
+/// The PDF of a finished receipt, on the computer that sent it or the one that
+/// prints it. Changes nothing and never asks RRA.
 Future<Uint8List> pdfOfSentReceipt(
   DelegationJob job, {
   required dynamic capella,
@@ -72,7 +72,7 @@ Future<Uint8List> pdfOfSentReceipt(
   @visibleForTesting
   TaxController<ITransaction> Function(ITransaction)? controllerFor,
 }) async {
-  if (!job.isPrintOnly || job.isTest) {
+  if (!job.hasPdf) {
     throw ArgumentError('Only a finished receipt has a PDF.');
   }
   Uint8List? pdf;
@@ -80,6 +80,7 @@ Future<Uint8List> pdfOfSentReceipt(
     capella: capella,
     store: store,
     printUnattended: (bytes) async => pdf = bytes,
+    marksPrinted: false,
     controllerFor: controllerFor ?? TaxControllerReceiptWork._controller,
   ).print(job, job.signedReply);
   return pdf!;
@@ -96,6 +97,7 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
     required this.store,
     required this.printUnattended,
     this.printTestPage,
+    this.marksPrinted = true,
     this.controllerFor = _controller,
   });
 
@@ -108,6 +110,9 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
 
   /// Prints a small page with these lines.
   final Future<void> Function(List<String> lines)? printTestPage;
+
+  /// Whether the sale is marked as printed; not when it is only looked at.
+  final bool marksPrinted;
   final TaxController<ITransaction> Function(ITransaction) controllerFor;
 
   static TaxController<ITransaction> _controller(ITransaction transaction) =>
@@ -254,7 +259,7 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
     );
     await _printPdf(result.bytes);
     // The computer that signed it keeps the sale up to date itself.
-    if (!ownRow && !job.isPrintOnly) {
+    if (marksPrinted && !ownRow && !job.isPrintOnly) {
       try {
         await store.recordOnSale(
           transactionId: job.transactionId,

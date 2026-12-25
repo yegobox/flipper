@@ -9815,7 +9815,7 @@
   "delegationPrintAgain": "Chapisha tena",
   "delegationSendAgain": "Tuma tena",
   "delegationSendOther": "Kompyuta nyingine",
-  "delegationSavePdf": "Hifadhi kama PDF",
+  "delegationOpenPdf": "Fungua PDF",
   "delegationCheck": "Kagua",
   "delegationOfflineBeforePay": "{name} haipo mtandaoni. Risiti zinasubiri irudi.",
   "delegationToPrintHere": "Za kuchapisha hapa",

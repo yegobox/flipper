@@ -48969,11 +48969,11 @@ abstract class FlipperAppLocalizations {
   /// **'Another computer'**
   String get delegationSendOther;
 
-  /// Button: save the receipt as a PDF here
+  /// Button: open the receipt in the computer's PDF app
   ///
   /// In en, this message translates to:
-  /// **'Save as PDF'**
-  String get delegationSavePdf;
+  /// **'Open PDF'**
+  String get delegationOpenPdf;
 
   /// Button: opens Print Delegation to sort out a receipt
   ///

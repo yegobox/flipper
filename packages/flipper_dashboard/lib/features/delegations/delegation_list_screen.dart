@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flipper_dashboard/features/delegations/delegation_helpers.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_rra_check.dart';
+import 'package:flipper_dashboard/features/delegations/open_sent_receipt.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_localize/flipper_localize.dart';
@@ -174,6 +175,7 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
   /// A device that sends its receipts away looks for those first.
   late bool _sentFromHere =
       DelegationMode.of(getIt<LocalStorage>()) != DelegationMode.printHere;
+  final _opener = SentReceiptOpener();
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
   String _searchQuery = '';
@@ -197,6 +199,16 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
+  }
+
+  /// Opens [delegation] in the PDF app; null when there is no receipt yet.
+  VoidCallback? _openPdfFor(TransactionDelegation delegation) {
+    final step = DelegationStep.parse(delegation.step);
+    final isFinished =
+        delegation.status.startsWith('print_') ||
+        // A person said RRA has that one; its reply never came back.
+        (step?.isSigned ?? false) && step != DelegationStep.confirmed;
+    return isFinished ? () => _opener.open(context, ref, delegation.id) : null;
   }
 
   /// What the refresh button of [delegation] does; null shows none.
@@ -457,6 +469,7 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
                                     _DelegationCard(
                                       delegation: visible[index],
                                       onRetry: _retryFor(visible[index]),
+                                      onOpenPdf: _openPdfFor(visible[index]),
                                     ),
                               ),
                       ),
@@ -761,10 +774,15 @@ class _FilterChipState extends State<_FilterChip> {
 }
 
 class _DelegationCard extends StatefulWidget {
-  const _DelegationCard({required this.delegation, this.onRetry});
+  const _DelegationCard({
+    required this.delegation,
+    this.onRetry,
+    this.onOpenPdf,
+  });
 
   final TransactionDelegation delegation;
   final VoidCallback? onRetry;
+  final VoidCallback? onOpenPdf;
 
   @override
   State<_DelegationCard> createState() => _DelegationCardState();
@@ -878,6 +896,21 @@ class _DelegationCardState extends State<_DelegationCard> {
               Text(
                 reason,
                 style: PosTokens.body.copyWith(color: PosTokens.lossInk),
+              ),
+            ],
+            if (widget.onOpenPdf != null) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: widget.onOpenPdf,
+                  style: TextButton.styleFrom(
+                    foregroundColor: PosTokens.blue,
+                    textStyle: PosTokens.bodyStrong,
+                  ),
+                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                  label: Text(context.flipperL10n.delegationOpenPdf),
+                ),
               ),
             ],
             const SizedBox(height: 16),

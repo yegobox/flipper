@@ -8222,7 +8222,7 @@
     "delegationPrintAgain": "Réimprimer",
     "delegationSendAgain": "Renvoyer",
     "delegationSendOther": "Un autre ordinateur",
-    "delegationSavePdf": "Enregistrer en PDF",
+    "delegationOpenPdf": "Ouvrir le PDF",
     "delegationCheck": "Vérifier",
     "delegationOfflineBeforePay": "{name} est hors ligne. Les reçus attendent son retour.",
     "delegationToPrintHere": "À imprimer ici",

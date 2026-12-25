@@ -9807,7 +9807,7 @@
   "delegationPrintAgain": "Ongera usohore",
   "delegationSendAgain": "Ongera wohereze",
   "delegationSendOther": "Indi mudasobwa",
-  "delegationSavePdf": "Bika nka PDF",
+  "delegationOpenPdf": "Fungura PDF",
   "delegationCheck": "Suzuma",
   "delegationOfflineBeforePay": "{name} ntiri ku murongo. Inyemezabwishyu zirategereza igaruke.",
   "delegationToPrintHere": "Ibisohorerwa hano",

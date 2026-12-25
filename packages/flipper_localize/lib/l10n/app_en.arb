@@ -21779,9 +21779,9 @@
     "@delegationSendOther": {
         "description": "Button: print on a different computer"
     },
-    "delegationSavePdf": "Save as PDF",
-    "@delegationSavePdf": {
-        "description": "Button: save the receipt as a PDF here"
+    "delegationOpenPdf": "Open PDF",
+    "@delegationOpenPdf": {
+        "description": "Button: open the receipt in the computer's PDF app"
     },
     "delegationCheck": "Check",
     "@delegationCheck": {

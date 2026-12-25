@@ -77,3 +77,7 @@ the customer.
 
 Print only with the internet off relies on Ditto syncing directly between the
 two computers. That has not been tested on real machines.
+
+**Open PDF** (both lists, and the till's card when nothing was printed) lays out a
+finished receipt from the job and opens it in the computer's own PDF app. It
+never asks RRA, and the receipt still counts as not printed.

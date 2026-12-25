@@ -29751,7 +29751,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get delegationSendOther => 'Un autre ordinateur';
 
   @override
-  String get delegationSavePdf => 'Enregistrer en PDF';
+  String get delegationOpenPdf => 'Ouvrir le PDF';
 
   @override
   String get delegationCheck => 'Vérifier';
