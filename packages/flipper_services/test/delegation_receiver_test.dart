@@ -832,12 +832,31 @@ void main() {
   test('a waiting retry is dropped when it stops', () async {
     work.signErrors.add(RequestNotSentException('no route'));
     store.send('s1');
-    final r = await run(delays: [const Duration(milliseconds: 60)]);
+    // Long enough that a slow machine cannot reach it before the stop.
+    final r = await run(delays: [const Duration(seconds: 1)]);
     await r.stop();
-    await Future<void>.delayed(const Duration(milliseconds: 80));
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
     expect(work.signed, isEmpty);
 
     // Started again, it does not wait for someone to press Retry.
+    await r.listen(branchId: 'b1', deviceId: 'd1');
+    await settle(r);
+    expect(work.printed, ['s1#1']);
+  });
+
+  test('a job that fails after the stop is not tried again', () async {
+    final r = receiver(delays: [const Duration(milliseconds: 2)]);
+    work
+      ..signErrors.add(RequestNotSentException('no route'))
+      ..onWayToRra = () => unawaited(r.stop());
+    store.send('s1');
+    await r.listen(branchId: 'b1', deviceId: 'd1');
+    await settle(r);
+    expect(work.signErrors, isEmpty, reason: 'it was tried once');
+    expect(work.signed, isEmpty);
+
+    // Listening again finds it.
+    work.onWayToRra = null;
     await r.listen(branchId: 'b1', deviceId: 'd1');
     await settle(r);
     expect(work.printed, ['s1#1']);

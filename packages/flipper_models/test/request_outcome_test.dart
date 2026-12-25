@@ -68,7 +68,6 @@ void main() {
 
   for (final type in [
     DioExceptionType.connectionTimeout,
-    DioExceptionType.connectionError,
     DioExceptionType.badCertificate,
   ]) {
     test('${type.name}: it never got there', () async {
@@ -79,12 +78,89 @@ void main() {
   for (final type in [
     DioExceptionType.sendTimeout,
     DioExceptionType.receiveTimeout,
+    DioExceptionType.connectionError,
     DioExceptionType.unknown,
   ]) {
     test('${type.name}: it may have', () async {
       expect(await failing(type), isA<RequestOutcomeUnknownException>());
     });
   }
+
+  const sent = 'Connection reset by peer';
+  for (final (message, code, neverGotThere) in [
+    ('Connection refused', 61, true),
+    ('Connection refused', 111, true),
+    ('Connection refused', 10061, true),
+    ('Network is unreachable', 101, true),
+    ('No route to host', 65, true),
+    ("Failed host lookup: 'vsdc'", 8, true),
+    (sent, 54, false),
+    (sent, 104, false),
+    (sent, 10054, false),
+    ('Broken pipe', 32, false),
+    ('Software caused connection abort', 103, false),
+  ]) {
+    test(
+      '$message ($code): ${neverGotThere ? 'not sent' : 'may be'}',
+      () async {
+        final error = SocketException(message, osError: OSError(message, code));
+        expect(
+          await failing(DioExceptionType.connectionError, error: error),
+          neverGotThere
+              ? isA<RequestNotSentException>()
+              : isA<RequestOutcomeUnknownException>(),
+        );
+      },
+    );
+  }
+
+  test('nothing listens there: it never got there', () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final port = server.port;
+    await server.close();
+    await expectLater(
+      _RealClient().sendPostRequest('http://127.0.0.1:$port/x', {'a': 1}),
+      throwsA(isA<RequestNotSentException>()),
+    );
+  });
+
+  test('reset by peer after the body was read: it may have', () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    var gotBody = false;
+    server.listen((socket) {
+      // Closing with SO_LINGER 0 resets the connection.
+      final mac = Platform.isMacOS;
+      socket.setRawOption(
+        RawSocketOption(
+          mac ? 0xffff : 1,
+          mac ? 0x80 : 13,
+          Uint8List.view(Int32List.fromList([1, 0]).buffer),
+        ),
+      );
+      final received = StringBuffer();
+      socket.listen((bytes) {
+        received.write(String.fromCharCodes(bytes));
+        if ('$received'.contains('{"a":1}')) {
+          gotBody = true;
+          socket.destroy();
+        }
+      }, onError: (_) {});
+    });
+    await expectLater(
+      _RealClient().sendPostRequest('http://127.0.0.1:${server.port}/x', {
+        'a': 1,
+      }),
+      throwsA(
+        isA<RequestOutcomeUnknownException>().having(
+          (e) => '$e',
+          'cause',
+          contains('reset by peer'),
+        ),
+      ),
+    );
+    expect(gotBody, isTrue);
+  });
 
   test('the server hung up after it got the request: it may have', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

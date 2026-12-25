@@ -1,8 +1,22 @@
 import 'dart:convert';
-import 'dart:io' show HttpException;
+import 'dart:io' show SocketException;
 
 import 'package:dio/dio.dart';
 import 'package:flipper_models/helpers/request_outcome.dart';
+
+/// Whether [error] says that no connection was ever made. Any other connection
+/// error (reset by peer, broken pipe, the server hanging up) can come after the
+/// server got the request, so it must not count as "not sent".
+bool _neverConnected(Object? error) {
+  if (error is! SocketException) return false;
+  // Dart's own wording; the code under it differs on every system.
+  if (error.message.startsWith('Failed host lookup')) return true;
+  return const {
+    61, 111, 10061, // connection refused: macOS, Linux/Android, Windows
+    51, 101, 10051, // network unreachable
+    65, 113, 10065, // no route to host: that computer is off
+  }.contains(error.osError?.errorCode);
+}
 
 mixin NetworkHelper {
   Dio? get dioInstance;
@@ -65,10 +79,8 @@ mixin NetworkHelper {
         }
         throw RequestRefusedException(message);
       } else if (e.type == DioExceptionType.badCertificate ||
-          // Newer versions of dio also call it a connection error when the
-          // server hangs up after it got the request.
           (e.type == DioExceptionType.connectionError &&
-              e.error is! HttpException)) {
+              _neverConnected(e.error))) {
         talkerInstance?.error(s);
         throw RequestNotSentException('Unexpected error occurred: $detail');
       } else {
