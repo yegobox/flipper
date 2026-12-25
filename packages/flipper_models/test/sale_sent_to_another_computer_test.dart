@@ -71,6 +71,8 @@ void main() {
     when(() => box.getBranchId()).thenReturn('b1');
     when(() => box.bhfId()).thenAnswer((_) async => '00');
     when(() => box.stopTaxService()).thenReturn(false);
+    when(() => box.isProformaMode()).thenReturn(false);
+    when(() => box.isTrainingMode()).thenReturn(false);
     when(
       () => box.writeString(
         key: any(named: 'key'),
@@ -94,39 +96,66 @@ void main() {
   });
   tearDown(getIt.reset);
 
-  testWidgets('nothing is laid out here', (tester) async {
-    late BuildContext context;
-    await tester.pumpWidget(
-      Builder(
-        builder: (c) {
-          context = c;
-          return const SizedBox();
-        },
-      ),
-    );
-    final reply =
-        await _Pay(
-          RwApiResponse(resultCd: '000', resultMsg: 'ok', delegated: true),
-        ).finalizeSaleForHandover(
-          transaction: ITransaction(
-            id: 'sale-1',
-            branchId: 'b1',
-            agentId: 'a1',
-            status: 'completed',
-            transactionType: 'sale',
-            paymentType: 'CASH',
-            cashReceived: 1,
-            customerChangeDue: 0,
-            updatedAt: DateTime(2026),
-            isIncome: true,
-            isExpense: false,
+  for (final delegated in [true, false]) {
+    testWidgets(
+      delegated ? 'nothing is laid out here' : 'signed here: it is laid out',
+      (tester) async {
+        late BuildContext context;
+        await tester.pumpWidget(
+          Builder(
+            builder: (c) {
+              context = c;
+              return const SizedBox();
+            },
           ),
-          context: context,
-          items: const [],
         );
+        // Laying a receipt out starts by reading its lines; far enough.
+        when(
+          () => capella.activeBranch(branchId: any(named: 'branchId')),
+        ).thenThrow(StateError('laid out'));
+        Object? error;
+        RwApiResponse? reply;
+        try {
+          reply =
+              await _Pay(
+                RwApiResponse(
+                  resultCd: '000',
+                  resultMsg: 'ok',
+                  delegated: delegated,
+                ),
+              ).finalizeSaleForHandover(
+                transaction: ITransaction(
+                  id: 'sale-1',
+                  branchId: 'b1',
+                  agentId: 'a1',
+                  status: 'completed',
+                  transactionType: 'sale',
+                  paymentType: 'CASH',
+                  cashReceived: 1,
+                  customerChangeDue: 0,
+                  updatedAt: DateTime(2026),
+                  isIncome: true,
+                  isExpense: false,
+                ),
+                context: context,
+                items: const [],
+              );
+        } catch (e) {
+          error = e;
+        }
 
-    expect(reply.delegated, isTrue);
-    // Laying a receipt out starts by reading its lines.
-    verifyNever(() => capella.activeBranch(branchId: any(named: 'branchId')));
-  });
+        if (delegated) {
+          expect(error, isNull);
+          expect(reply!.delegated, isTrue);
+          verifyNever(
+            () => capella.activeBranch(branchId: any(named: 'branchId')),
+          );
+        } else {
+          verify(
+            () => capella.activeBranch(branchId: any(named: 'branchId')),
+          ).called(greaterThan(0));
+        }
+      },
+    );
+  }
 }

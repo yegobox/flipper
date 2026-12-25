@@ -158,9 +158,13 @@ void main() {
         DelegationStep.signUnknown,
         fields: {'errorMessage': 'check'},
       );
-      expect(await store.answerUnknown(id, hasIt: hasIt), isTrue);
-      expect(await store.answerUnknown(id, hasIt: hasIt), isFalse);
+      final asked = (await store.read(id))!;
+      // Not a retry: that could sign it twice.
+      expect(await store.retry(id), isFalse);
+      expect(await store.answerUnknown(asked, hasIt: hasIt), isTrue);
+      expect(await store.answerUnknown(asked, hasIt: hasIt), isFalse);
       final job = (await store.read(id))!;
+      expect(await store.answerUnknown(job, hasIt: hasIt), isFalse);
       expect(
         (job.step, job.status),
         hasIt
@@ -168,8 +172,62 @@ void main() {
             : (DelegationStep.received, 'delegated'),
       );
       expect(job.doc['errorMessage'], isNull);
+      expect(
+        job.doc['confirmedNS'],
+        hasIt ? {'subTotal': job.doc['subTotal']} : null,
+      );
     }
   });
+
+  test('an answer about an earlier try does not count', skip: skip, () async {
+    await send('NS');
+    Future<DelegationJob> unknown() async {
+      await store.saveStep(
+        (await store.read('sale-1'))!,
+        DelegationStep.signUnknown,
+      );
+      return (await store.read('sale-1'))!;
+    }
+
+    final asked = await unknown();
+    // Someone else said "not there"; it was signed again and cut off again.
+    expect(await store.answerUnknown(asked, hasIt: false), isTrue);
+    await unknown();
+    expect(await store.answerUnknown(asked, hasIt: false), isFalse);
+    expect((await store.read('sale-1'))!.step, DelegationStep.signUnknown);
+  });
+
+  test('retry only wakes one that ended', skip: skip, () async {
+    expect(await store.retry('nothing'), isFalse);
+    await send('NS');
+    expect(await store.retry('sale-1'), isFalse);
+    for (final step in [
+      DelegationStep.signFailed,
+      DelegationStep.printFailed,
+    ]) {
+      await store.saveStep((await store.read('sale-1'))!, step);
+      expect(await store.retry('sale-1'), isTrue);
+      final job = (await store.read('sale-1'))!;
+      expect((job.step, job.status), (step, 'delegated'));
+    }
+    await store.saveStep((await store.read('sale-1'))!, DelegationStep.printed);
+    expect(await store.retry('sale-1'), isFalse);
+  });
+
+  test(
+    'no longer wanted before it started: nothing is watched',
+    skip: skip,
+    () async {
+      var heard = false;
+      final sub = store
+          .watch(branchId: 'b1', deviceId: 'd1')
+          .listen((_) => heard = true);
+      await sub.cancel();
+      await send('NS');
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(heard, isFalse);
+    },
+  );
 
   test('what RRA signed outlives the job it was for', skip: skip, () async {
     final reply = RwApiResponse(

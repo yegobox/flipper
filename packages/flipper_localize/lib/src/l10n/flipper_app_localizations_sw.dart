@@ -10670,7 +10670,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get delegationCheckRraBody =>
-      'Muunganisho na RRA ulikatika wakati risiti hii ikisainiwa. Kwanza tafuta mauzo haya kwenye rekodi zako za EBM. Kama RRA tayari inayo na ukisaini tena, mauzo yatahesabiwa mara mbili.';
+      'Muunganisho na RRA ulikatika wakati risiti hii ikisainiwa. Kwanza tafuta risiti hii hasa kwenye rekodi zako za EBM. Kama ni ya kurejesha pesa, kupata mauzo ya awali hakutoshi: tafuta risiti ya kurejesha yenyewe. Kama RRA tayari inayo na ukisaini tena, itahesabiwa mara mbili.';
 
   @override
   String get delegationCheckRraHasIt => 'RRA inayo';

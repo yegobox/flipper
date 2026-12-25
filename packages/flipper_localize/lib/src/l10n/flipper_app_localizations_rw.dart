@@ -10706,7 +10706,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get delegationCheckRraBody =>
-      'Itumanaho na RRA ryacitse iyi nyemezabuguzi irimo gusinywa. Banza urebe iri gurisha muri EBM yawe. Niba RRA isanzwe iyifite ukongera kuyisinyisha, igurisha rizabarwa kabiri.';
+      'Itumanaho na RRA ryacitse iyi nyemezabuguzi irimo gusinywa. Banza urebe iyi nyemezabuguzi nyirizina muri EBM yawe. Niba ari iyo gusubiza amafaranga, kubona igurisha rya mbere ntibihagije: shaka iyo gusubiza ubwayo. Niba RRA isanzwe iyifite ukongera kuyisinyisha, izabarwa kabiri.';
 
   @override
   String get delegationCheckRraHasIt => 'RRA irayifite';

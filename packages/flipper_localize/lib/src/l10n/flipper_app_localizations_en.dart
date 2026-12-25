@@ -10628,7 +10628,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get delegationCheckRraBody =>
-      'The connection to RRA was lost while this receipt was being signed. Look for the sale in your EBM records first. If RRA already has it and you sign it again, the sale counts twice.';
+      'The connection to RRA was lost while this receipt was being signed. Look for this exact receipt in your EBM records first. For a refund, finding the original sale is not enough: look for the refund itself. If RRA already has it and you sign it again, it counts twice.';
 
   @override
   String get delegationCheckRraHasIt => 'RRA has it';

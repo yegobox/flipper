@@ -58,6 +58,7 @@ class DittoDelegationJobStore implements DelegationJobStore {
     required String deviceId,
   }) {
     dynamic observer;
+    var cancelled = false;
     late final StreamController<List<DelegationJob>> controller;
     controller = StreamController<List<DelegationJob>>(
       onListen: () async {
@@ -67,7 +68,7 @@ class DittoDelegationJobStore implements DelegationJobStore {
             ditto: ditto,
             branchId: branchId,
           );
-          if (controller.isClosed) return;
+          if (cancelled) return;
           observer = registerTrackedObserver(
             ditto: ditto,
             name: 'delegation_jobs',
@@ -92,7 +93,10 @@ class DittoDelegationJobStore implements DelegationJobStore {
           if (!controller.isClosed) controller.addError(e, s);
         }
       },
-      onCancel: () => cancelDittoStoreObserver(observer),
+      onCancel: () {
+        cancelled = true;
+        return cancelDittoStoreObserver(observer);
+      },
     );
     return controller.stream;
   }
@@ -149,22 +153,55 @@ class DittoDelegationJobStore implements DelegationJobStore {
     );
   }
 
-  /// Someone checked RRA for a receipt whose signing was cut off. With
-  /// [hasIt] the job is over; without, it is signed. Only while it still
-  /// waits for that answer. Returns whether it did.
-  Future<bool> answerUnknown(String id, {required bool hasIt}) async {
+  /// Someone checked RRA for the receipt of [job], whose signing was cut off.
+  /// With [hasIt] the job is over; without, it is signed. Only for the very
+  /// try they looked at. Returns whether it was still waiting for that.
+  Future<bool> answerUnknown(DelegationJob job, {required bool hasIt}) async {
+    if (job.step != DelegationStep.signUnknown) return false;
     final step = hasIt ? DelegationStep.confirmed : DelegationStep.received;
+    return _updateIfUnchanged(job, {
+      'step': step.name,
+      // "delegated" wakes the receiving computer.
+      'status': hasIt ? step.status : 'delegated',
+      'errorMessage': null,
+      // Also after a copy or refund reused the document.
+      if (hasIt && DelegationJob.signedOnce(job.receiptType))
+        DelegationJob.confirmedKey(job.receiptType): {
+          'subTotal': job.doc['subTotal'],
+        },
+    });
+  }
+
+  /// Asks the receiving computer to try [id] again: to print it when it was
+  /// signed, else to sign it. Never one that RRA may already have. Returns
+  /// whether it was asked.
+  Future<bool> retry(String id) async {
+    final job = await read(id);
+    if (job == null || job.step == DelegationStep.signUnknown) return false;
+    if (job.status != 'failed' && job.step != DelegationStep.printFailed) {
+      return false;
+    }
+    return _updateIfUnchanged(job, {'status': 'delegated'});
+  }
+
+  /// Writes [fields] unless the job was replaced, or moved on, since it was
+  /// read. Every write changes `updatedAt`.
+  Future<bool> _updateIfUnchanged(
+    DelegationJob job,
+    Map<String, dynamic> fields,
+  ) async {
+    final seen = job.doc['updatedAt'];
+    final values = {...fields, 'updatedAt': DateTime.now().toIso8601String()};
     final result = await _open.store.execute(
-      'UPDATE $_collection SET step = :step, status = :status, '
-      'errorMessage = :none, updatedAt = :now '
-      "WHERE _id = :id AND step = 'signUnknown'",
+      'UPDATE $_collection SET '
+      '${values.keys.map((k) => '$k = :$k').join(', ')} '
+      'WHERE _id = :id AND delegatedAt = :sentAt'
+      '${seen == null ? '' : ' AND updatedAt = :seen'}',
       arguments: {
-        'step': step.name,
-        // "delegated" wakes the receiving computer.
-        'status': hasIt ? step.status : 'delegated',
-        'none': null,
-        'now': DateTime.now().toIso8601String(),
-        'id': id,
+        ...values,
+        'id': job.id,
+        'sentAt': job.sentAt,
+        if (seen != null) 'seen': seen,
       },
     );
     return result.mutatedDocumentIDs().isNotEmpty;

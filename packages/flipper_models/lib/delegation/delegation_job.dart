@@ -127,6 +127,9 @@ class DelegationJob {
   /// reuses the document.
   static String _signedKey(String type) => 'signed$type';
 
+  /// Where a person's answer that RRA has this [signedOnce] receipt is kept.
+  static String confirmedKey(String type) => 'confirmed$type';
+
   /// The [signedFields] of an earlier sending of this same receipt.
   Map<String, dynamic>? signedEarlier([String? type]) {
     final kept = doc[_signedKey(type ?? receiptType)];
@@ -211,9 +214,16 @@ DelegationResend delegationResend({
       : null;
   if (signed != null) return alreadySent(signed['subTotal']);
 
+  if (existing.doc[DelegationJob.confirmedKey(type)] case final Map checked) {
+    return alreadySent(checked['subTotal']);
+  }
+
   final sentTotal = existing.doc['subTotal'];
   // A copy that failed can simply be made again, and is in nobody's way.
   final matters = DelegationJob.signedOnce(existing.receiptType);
+  // Signed, but the other computer is still saving it: replacing it now would
+  // leave the sale without its receipt.
+  if (!same && matters && existing.isUnsaved) return DelegationResend.busy;
   if (existing.step == DelegationStep.signUnknown) {
     if (!matters) return DelegationResend.send;
     return same ? DelegationResend.unknown : DelegationResend.busy;

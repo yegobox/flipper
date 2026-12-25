@@ -22,6 +22,10 @@ class _Store implements DelegationJobStore {
   final steps = <String>[];
   final _changes = StreamController<List<DelegationJob>>.broadcast();
   DelegationStep? failStep;
+  int watching = 0;
+
+  /// How many times saving "saved" fails.
+  int failSaved = 0;
   Object? cancelError;
   Object? keepError;
 
@@ -74,10 +78,12 @@ class _Store implements DelegationJobStore {
     StreamSubscription<List<DelegationJob>>? sub;
     out = StreamController(
       onListen: () {
+        watching++;
         out.add(open);
         sub = _changes.stream.listen(out.add, onError: out.addError);
       },
       onCancel: () async {
+        watching--;
         await sub?.cancel();
         if (cancelError != null) throw cancelError!;
       },
@@ -99,6 +105,11 @@ class _Store implements DelegationJobStore {
   }) async {
     if (failStep == step) {
       failStep = null;
+      throw StateError('store busy');
+    }
+    if (failSaved > 0 &&
+        (step == DelegationStep.saved || step == DelegationStep.signed)) {
+      failSaved--;
       throw StateError('store busy');
     }
     final doc = docs[job.id];
@@ -286,6 +297,37 @@ void main() {
       expect(work.printed, ['first#1', 'second#2', 'late#3']);
     },
   );
+
+  test('an older one that arrives later still goes first', () async {
+    work.whileSigning = () {
+      work.whileSigning = null;
+      store
+        ..send('last', at: '2026-12-25T08:00:03')
+        ..notify()
+        ..send('older', at: '2026-12-25T08:00:02')
+        ..notify();
+    };
+    store.send('s1');
+    await run();
+    expect(work.printed, ['s1#1', 'older#2', 'last#3']);
+  });
+
+  test('stopped, or moved, while starting: only the latest counts', () async {
+    final r = receiver();
+    store.send('s1');
+    final starting = r.listen(branchId: 'b1', deviceId: 'd1');
+    await r.stop();
+    await starting;
+    await settle(r);
+    expect(work.signed, isEmpty);
+
+    final first = r.listen(branchId: 'b1', deviceId: 'd1');
+    final second = r.listen(branchId: 'b1', deviceId: 'd1');
+    await Future.wait([first, second]);
+    await settle(r);
+    expect(store.watching, 1);
+    expect(work.signed, ['s1']);
+  });
 
   test('one that arrives while another is handled waits its turn', () async {
     store.send('s1');
@@ -662,7 +704,7 @@ void main() {
 
     for (final keeps in [true, false]) {
       test(
-        'replaced while RRA signed it${keeps ? '' : ', not kept'}',
+        'replaced while RRA signed it${keeps ? '' : ', not kept at first'}',
         () async {
           work.whileSigning = () {
             work.whileSigning = null;
@@ -670,14 +712,55 @@ void main() {
           };
           if (!keeps) store.keepError = StateError('store busy');
           store.send('s1');
-          final r = await run();
+          final r = await run(delays: [const Duration(milliseconds: 5)]);
           store.notify();
           await settle(r);
-          expect(work.signed, hasLength(keeps ? 1 : 2));
-          expect(work.printed, hasLength(1));
+          expect(work.signed, ['s1']);
+          store.keepError = null;
+          await settle(r);
+          expect(work.signed, ['s1']);
+          expect(work.printed, ['s1#1']);
         },
       );
     }
+
+    test('RRA signed it, and saving fails for a while: signed once', () async {
+      store
+        ..failStep = DelegationStep.signed
+        ..failSaved = 4;
+      store.send('s1');
+      final r = await run(delays: [const Duration(milliseconds: 2)]);
+      await settle(r);
+      await settle(r);
+      expect(work.signed, ['s1']);
+      expect(work.printed, ['s1#1']);
+      expect(store.docs['s1']!['step'], 'printed');
+    });
+
+    test('printed, but not noted: not printed again', () async {
+      store.failStep = DelegationStep.printed;
+      store.send('s1');
+      final r = await run(delays: [const Duration(milliseconds: 2)]);
+      await settle(r);
+      expect(work.printed, ['s1#1']);
+      expect(store.docs['s1']!['step'], 'printed');
+    });
+
+    test('a receipt is saved again until it works, printed once', () async {
+      work
+        ..afterSigning = StateError('disk')
+        ..saveError = StateError('disk')
+        ..printErrors.add(TimeoutException('spooler'));
+      store.send('s1');
+      final r = await run(delays: [const Duration(milliseconds: 2)]);
+      await settle(r);
+      expect(work.savedAgain.length, greaterThan(1));
+      work.saveError = null;
+      await settle(r);
+      expect(store.docs['s1']!['unsaved'], isFalse);
+      expect(work.signed, ['s1']);
+      expect(work.printed, isEmpty);
+    });
 
     test('a person said RRA has it: left alone', () async {
       store.send('s1', fields: {'step': 'confirmed'});

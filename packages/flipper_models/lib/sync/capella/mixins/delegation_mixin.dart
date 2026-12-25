@@ -110,6 +110,12 @@ mixin CapellaDelegationMixin implements DelegationInterface {
       final sentAt = DateTime.now();
       final now = sentAt.toIso8601String();
 
+      // Before the look at what is there, so nothing waits between that and
+      // the write.
+      await ensureBranchDelegationCloudSubscription(
+        ditto: ditto,
+        branchId: branchId,
+      );
       final existing = await ditto.store.execute(
         'SELECT * FROM $_collectionName WHERE _id = :id',
         arguments: {'id': transactionId},
@@ -157,11 +163,6 @@ mixin CapellaDelegationMixin implements DelegationInterface {
         'selectedDelegationDeviceId': selectedDelegationDeviceId,
         ...DelegationJob.freshStep(now),
       };
-
-      await ensureBranchDelegationCloudSubscription(
-        ditto: ditto,
-        branchId: branchId,
-      );
 
       // Use DQL INSERT with conflict resolution (upsert)
       await ditto.store.execute(

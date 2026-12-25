@@ -1234,6 +1234,15 @@ class TaxController<OBJ> {
             final items = stored.isEmpty && signedRowId != null
                 ? (transactionItems ?? const <TransactionItem>[])
                 : stored;
+            // Lines an earlier try saved; adding one twice fails.
+            final done = alreadySigned == null
+                ? const <String>{}
+                : {
+                    for (final line in await ProxyService.getStrategy(
+                      Strategy.capella,
+                    ).transactionItems(transactionId: newTransaction.id))
+                      line.id,
+                  };
             // copy TransactionItem
             for (TransactionItem item in items) {
               final copy = item.copyWith(
@@ -1245,6 +1254,7 @@ class TaxController<OBJ> {
                 transactionId: newTransaction.id, // Update transactionId
                 variantId: item.variantId,
               );
+              if (done.contains(copy.id)) continue;
               // get variant
               Variant? variant = await ProxyService.getStrategy(
                 Strategy.capella,
@@ -1331,13 +1341,20 @@ class TaxController<OBJ> {
           });
 
           /// Ensure all counters of the same branch are synchronized
-          await afterSigning(
-            () => ProxyService.getStrategy(Strategy.capella).updateCounters(
-              counters: counters,
-              receiptSignature: receiptSignature,
-              consumedInvcNo: usedInvcNo,
-            ),
-          );
+          // Unless RRA has signed newer receipts since this one.
+          final total = receiptSignature.data?.totRcptNo ?? 0;
+          final isOld =
+              alreadySigned != null &&
+              counters.any((c) => (c.totRcptNo ?? 0) > total);
+          if (!isOld) {
+            await afterSigning(
+              () => ProxyService.getStrategy(Strategy.capella).updateCounters(
+                counters: counters,
+                receiptSignature: receiptSignature,
+                consumedInvcNo: usedInvcNo,
+              ),
+            );
+          }
         }
       } catch (e, s) {
         if (!signedRow) rethrow;

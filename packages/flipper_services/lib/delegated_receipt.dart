@@ -5,6 +5,7 @@ import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
+import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/helpers/deferred_sale_receipt_persist.dart';
 import 'package:flipper_models/helpers/receipt_signed_not_printed.dart';
 import 'package:flipper_models/helpers/rra_signing_watch.dart';
@@ -89,7 +90,10 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
   }) => _forSender(job, () async {
     final sale = await _sale(job);
     final lines = await _lines(job);
-    final now = DateTime.now();
+    // Saved again later, it keeps the time RRA signed it.
+    final now = alreadySigned == null
+        ? DateTime.now()
+        : job.signedAt?.toLocal() ?? DateTime.now();
     sale
       ..lastPaymentDate = now
       ..createdAt = now
@@ -102,11 +106,6 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
     );
     final ownRow = printFailureFollowsSigning(job.receiptType);
     final rowId = ownRow ? receiptRowId(job) : null;
-    if (alreadySigned != null && rowId != null) {
-      final saved = await capella.transactions(id: rowId) as List;
-      // The row is written after its lines, so it was saved in full.
-      if (saved.isNotEmpty) return _storedReceipt(rowId);
-    }
     final signed = await controllerFor(sale).generateRRAReceiptSignature(
       receiptType: job.receiptType,
       transaction: sale,
@@ -114,7 +113,7 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
       salesSttsCd: job.data['salesSttsCd'] as String? ?? SalesSttsCd.approved,
       sarTyCd: job.data['sarTyCd'] as String?,
       originalInvoiceNumber: job.originalInvoiceNumber ?? sale.invoiceNumber,
-      custMblNo: sale.customerPhone?.replaceAll(RegExp(r'\D'), ''),
+      custMblNo: _customerPhone(sale)?.replaceAll(RegExp(r'\D'), ''),
       customerName: _customerName(sale),
       customer: customer,
       transactionItems: lines,
@@ -201,11 +200,16 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
     if (pdf == null) throw StateError('The receipt could not be laid out.');
     await printUnattended(pdf);
     if (!ownRow) {
-      await store.recordOnSale(
-        transactionId: job.transactionId,
-        branchId: job.branchId!,
-        fields: {'receiptPrinted': true},
-      );
+      try {
+        await store.recordOnSale(
+          transactionId: job.transactionId,
+          branchId: job.branchId!,
+          fields: {'receiptPrinted': true},
+        );
+      } catch (e, s) {
+        // It is on paper; failing here would print it a second time.
+        talker.error('[delegation] ${job.key} printed, not noted: $e', s);
+      }
     }
   });
 
@@ -262,8 +266,21 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
   }
 
   static String _customerName(ITransaction sale) {
-    final name = sale.customerName?.trim() ?? '';
-    return name.isEmpty ? 'Walk-in Customer' : name;
+    // The sale's own, else what the sending till had, as when it signs itself.
+    for (final name in [
+      sale.customerName,
+      TillFallbacks.current.customerName,
+    ]) {
+      if (name != null && name.trim().isNotEmpty) return name.trim();
+    }
+    return 'Walk-in Customer';
+  }
+
+  static String? _customerPhone(ITransaction sale) {
+    final own = sale.customerPhone;
+    return own != null && own.isNotEmpty
+        ? own
+        : TillFallbacks.current.customerPhone;
   }
 
   /// This computer's copy of the sale, else the one sent with the job, with

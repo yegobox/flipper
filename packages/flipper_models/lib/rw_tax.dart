@@ -1199,6 +1199,8 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
       );
     }
 
+    // RRA's clear no, while the next try is being prepared.
+    RequestRefusedException? refused;
     try {
       // Send request
       final url = Uri.parse(
@@ -1212,6 +1214,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
         // bound a hung tax server held the till for up to six minutes before it
         // reported anything; RRA answers a healthy saveSales in seconds.
         await watch?.beforeSend();
+        refused = null;
         final response = await sendPostRequest(
           url,
           requestData,
@@ -1235,6 +1238,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
         if (data.resultCd != "000") {
           final msg = data.resultMsg;
           final bcdTooLong = isRraBcdSizeError(msg);
+          if (!data.isNoReply) refused = RequestRefusedException(msg);
           if (saveAttempt < 2 &&
               (bcdTooLong || _rwTaxIsQtyUnitCdCodeValueError(msg))) {
             if (bcdTooLong) {
@@ -1317,7 +1321,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
               ? RequestOutcomeUnknownException(msg)
               : RequestRefusedException(msg);
 
-          if (msg == "Invoice number already exists.") {
+          if (!data.isNoReply && msg == "Invoice number already exists.") {
             exception = RequestRefusedException(
               "Error occurred, please try again. If the problem persists, contact support.",
             );
@@ -1375,6 +1379,9 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     } catch (e, s) {
       _talker?.error(e);
       _talker?.error(s);
+      // Nothing went out since RRA said no, so the receipt is not signed.
+      final no = refused;
+      if (no != null && e is! RequestRefusedException) throw no;
       rethrow;
     }
   }

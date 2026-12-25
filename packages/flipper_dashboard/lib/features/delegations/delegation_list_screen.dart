@@ -8,7 +8,6 @@ import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_models/helperModels/talker.dart';
-import 'package:flipper_models/isolateHandelr.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:flipper_web/services/ditto_service.dart';
@@ -32,11 +31,9 @@ Future<String?> _waitForThisDeviceId({
   return ProxyService.box.getThisDeviceId();
 }
 
-/// Saves a person's answer to "does RRA have this receipt?".
-final delegationAnswerProvider = Provider(
-  (ref) => DittoDelegationJobStore(
-    () => DittoService.instance.dittoInstance,
-  ).answerUnknown,
+/// The jobs as this branch's computers share them.
+final delegationStoreProvider = Provider(
+  (ref) => DittoDelegationJobStore(() => DittoService.instance.dittoInstance),
 );
 
 final delegationsProvider = StreamProvider.autoDispose<List<TransactionDelegation>>((
@@ -132,6 +129,19 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
   /// Nobody here knows whether RRA signed it, so the person decides.
   Future<void> _checkWithRra(TransactionDelegation delegation) async {
     final l10n = context.flipperL10n;
+    final store = ref.read(delegationStoreProvider);
+    // The answer counts only for the try they are asked about.
+    DelegationJob? job;
+    try {
+      job = await store.read(delegation.id);
+    } catch (e, s) {
+      talker.error('[delegation-ui] job not read: $e', s);
+    }
+    if (!mounted) return;
+    if (job == null) {
+      showCustomSnackBarUtil(context, l10n.delegationRetryError);
+      return;
+    }
     final hasIt = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -160,8 +170,7 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
     if (hasIt == null || !mounted) return;
     var message = l10n.delegationRetryError;
     try {
-      final answer = ref.read(delegationAnswerProvider);
-      if (await answer(delegation.id, hasIt: hasIt)) {
+      if (await store.answerUnknown(job, hasIt: hasIt)) {
         message = hasIt
             ? l10n.delegationCheckRraConfirmed
             : l10n.delegationRetryQueued;
@@ -174,21 +183,16 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
 
   Future<void> _retryDelegation(TransactionDelegation delegation) async {
     final l10n = context.flipperL10n;
+    var message = l10n.delegationRetryError;
     try {
-      final updatedDelegation = delegation.copyWith(
-        status: 'delegated',
-        updatedAt: DateTime.now().toUtc(),
-      );
-      await repository.upsert<TransactionDelegation>(updatedDelegation);
-
-      if (mounted) {
-        showCustomSnackBarUtil(context, l10n.delegationRetryQueued);
+      final store = ref.read(delegationStoreProvider);
+      if (await store.retry(delegation.id)) {
+        message = l10n.delegationRetryQueued;
       }
-    } catch (e) {
-      if (mounted) {
-        showCustomSnackBarUtil(context, l10n.delegationRetryError);
-      }
+    } catch (e, s) {
+      talker.error('[delegation-ui] retry not saved: $e', s);
     }
+    if (mounted) showCustomSnackBarUtil(context, message);
   }
 
   List<TransactionDelegation> _filterBySearch(
