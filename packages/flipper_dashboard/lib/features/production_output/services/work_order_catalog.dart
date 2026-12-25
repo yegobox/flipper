@@ -1,4 +1,5 @@
 import 'package:flipper_dashboard/features/branch_location/branch_services.dart';
+import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -50,7 +51,9 @@ class WorkOrderCatalog {
   Future<Variant?> variant(String id) => _db().getVariant(id: id);
 
   /// The recipe of a combo made in production; empty for any other product.
-  /// Components whose variant is gone are left out.
+  ///
+  /// A component this device has no item for is still listed, as "Unknown":
+  /// left out, the order would be saved without it and its stock never move.
   Future<List<RecipeLine>> recipe(Variant product) async {
     final productId = product.productId;
     final branchId = _branchId();
@@ -80,8 +83,16 @@ class WorkOrderCatalog {
     final variants = await db.batchGetVariantsByIds(perUnit.keys.toList());
     return [
       for (final MapEntry(key: id, value: qty) in perUnit.entries)
-        if (variants[id] case final variant?)
-          (variant: variant, qtyPerUnit: qty),
+        (
+          variant:
+              variants[id] ??
+              Variant(
+                id: id,
+                name: FlipperL10n.current.itemsTypeUnknown,
+                branchId: branchId,
+              ),
+          qtyPerUnit: qty,
+        ),
     ];
   }
 

@@ -13,6 +13,7 @@ import 'dart:io';
 import 'package:ditto_live/ditto_live.dart';
 import 'package:flipper_models/sync/capella/mixins/sale_line_claim_mixin.dart';
 import 'package:flipper_models/sync/capella/mixins/stock_mixin.dart';
+import 'package:flipper_models/sync/interfaces/stock_interface.dart';
 import 'package:flipper_models/sync/utils/stock_qty_milli.dart';
 import 'package:flipper_web/services/ditto_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -204,6 +205,47 @@ void main() {
     expect(await sync.batchDeductStocks({'s1': 1}), {'s1': 0});
     expect(await sync.batchDeductStocks({}), isEmpty);
   });
+
+  test(
+    'two deductions at once never take more than there is',
+    skip: skip,
+    () async {
+      await seed(2);
+      final taken = await Future.wait([
+        sync.batchDeductStocks({'s1': 2}),
+        sync.batchDeductStocks({'s1': 2}),
+      ]);
+      expect(taken, [
+        {'s1': 2},
+        {'s1': 0},
+      ]);
+      expect((await read()).counter, 0);
+    },
+  );
+
+  test(
+    'one stock failing does not hide what the others gave',
+    skip: skip,
+    () async {
+      await seed(10);
+      await ditto.store.execute(
+        'INSERT INTO stocks DOCUMENTS (:doc)',
+        arguments: {
+          'doc': {'_id': 's2', 'id': 's2', 'currentStock': 3, 'rsdQty': 3},
+        },
+      );
+      await expectLater(
+        // Not a quantity: this one cannot be written.
+        sync.batchDeductStocks({'s1': 4, 's2': double.nan}),
+        throwsA(
+          isA<StockDeductionException>()
+              .having((e) => e.taken, 'taken', {'s1': 4, 's2': 0})
+              .having((e) => '$e', 'text', contains('not fully deducted')),
+        ),
+      );
+      expect((await read()).counter, 6);
+    },
+  );
 
   test(
     'two operator edits in a row each apply their own change',

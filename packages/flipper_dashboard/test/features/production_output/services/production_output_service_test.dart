@@ -5,6 +5,7 @@ import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
 import 'package:flipper_models/services/purchase_approval_deps.dart';
+import 'package:flipper_models/sync/interfaces/stock_interface.dart';
 import 'package:flipper_models/sync/utils/combo_cost.dart';
 import 'package:flipper_models/tax_api.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -394,6 +395,50 @@ void main() {
         // Only the 3 of flour that left stock are reported as used.
         expect(tax.ioCalls.map((c) => c.sarTyCd), ['05', '14']);
         expect(tax.ioQtys.last, [3.0]);
+      },
+    );
+
+    test(
+      'one material failing still reports the others that were used',
+      () async {
+        when(() => db.batchGetVariantsByIds(any())).thenAnswer(
+          (_) async => {
+            for (final id in ['flour', 'sugar'])
+              id: Variant(
+                id: id,
+                name: id,
+                branchId: 'b1',
+                stockId: '$id-s',
+                itemTyCd: '1',
+                itemCd: 'RW1NTU$id',
+              ),
+          },
+        );
+        when(() => db.batchDeductStocks(any())).thenThrow(
+          StockDeductionException(
+            taken: const {'flour-s': 5, 'sugar-s': 0},
+            cause: StateError('store busy'),
+          ),
+        );
+        when(() => db.batchGetStocksByIds(any())).thenAnswer((_) async => {});
+
+        final result = await postProductionOutput(
+          workOrder: _order(status: 'in_progress').copyWith(
+            materials: const [
+              WorkOrderMaterial(variantId: 'flour', name: 'F', qtyPerUnit: 0.5),
+              WorkOrderMaterial(variantId: 'sugar', name: 'S', qtyPerUnit: 2),
+            ],
+          ),
+          qty: 10,
+          deps: PurchaseApprovalDeps(strategy: db, capella: db, tax: tax),
+          resolveEbm: (_) async => _ebmOn(),
+          nextBranchSar: (branchId) async => Sar(sarNo: 1, branchId: branchId),
+        );
+
+        expect(tax.ioCalls.map((c) => c.sarTyCd), ['05', '14']);
+        expect(tax.ioQtys.last, [5.0]);
+        expect(result.rraMessage, contains('sugar (0 of 20)'));
+        expect(result.rraMessage, contains('store busy'));
       },
     );
 

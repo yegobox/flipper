@@ -6,6 +6,7 @@ import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/services/purchase_approval_deps.dart';
+import 'package:flipper_models/sync/interfaces/stock_interface.dart';
 import 'package:flipper_models/sync/utils/combo_cost.dart';
 import 'package:flipper_models/sync/utils/purchase_stock_rra.dart';
 import 'package:flipper_services/constants.dart';
@@ -140,7 +141,7 @@ Future<ProductionStockResult> postProductionOutput({
       componentVariants = await capella.batchGetVariantsByIds(componentIds);
     }
 
-    final (:used, :short) = await _useUpComponents(
+    final (:used, :short, :failure) = await _useUpComponents(
       components,
       componentVariants,
       qty: qty,
@@ -148,7 +149,11 @@ Future<ProductionStockResult> postProductionOutput({
       capella: capella,
     );
     if (short.isNotEmpty) {
-      shortMessage = materialsShortMessage(productName, short);
+      shortMessage = materialsShortMessage(
+        productName,
+        short,
+        failure: failure,
+      );
     }
     if (used.isNotEmpty) {
       final usedRra = await reportPurchaseStockInToRra(
@@ -224,10 +229,14 @@ String componentsNotDeductedMessage(String productName, Object error) =>
 
 /// What the user is told when the product was stocked but less of its
 /// [materials] was taken than it needed ("Flour (3 of 5)").
-String materialsShortMessage(String productName, List<String> materials) =>
+String materialsShortMessage(
+  String productName,
+  List<String> materials, {
+  Object? failure,
+}) =>
     '$productName is in stock, but not all of its materials could be '
-    'deducted: ${materials.join(', ')}. Check the stock of these materials; '
-    'do not record this output again.';
+    'deducted: ${materials.join(', ')}.${failure == null ? '' : ' $failure.'} '
+    'Check the stock of these materials; do not record this output again.';
 
 /// Takes [qty] units' worth of each component out of stock in one counter
 /// decrement per stock (concurrent sales on other tills merge).
@@ -236,7 +245,11 @@ String materialsShortMessage(String productName, List<String> materials) =>
 /// afterwards, for RRA: stock stops at zero, so it can be less than needed.
 /// `short` names every component that wasn't fully taken, also one that is
 /// gone from the catalogue or has no stock record. Services hold no stock.
-Future<({List<PurchaseStockInLine> used, List<String> short})> _useUpComponents(
+///
+/// A stock that could not be written comes back as `failure`, beside what did
+/// leave stock: that still has to reach RRA.
+Future<({List<PurchaseStockInLine> used, List<String> short, Object? failure})>
+_useUpComponents(
   List<Composite> components,
   Map<String, Variant> variants, {
   required double qty,
@@ -261,10 +274,19 @@ Future<({List<PurchaseStockInLine> used, List<String> short})> _useUpComponents(
     variantByStock[stockId] = v;
   }
   if (neededByStock.isEmpty) {
-    return (used: const <PurchaseStockInLine>[], short: short);
+    return (used: const <PurchaseStockInLine>[], short: short, failure: null);
   }
 
-  final taken = await capella.batchDeductStocks(neededByStock);
+  Object? failure;
+  Map<String, double> taken;
+  try {
+    taken = await capella.batchDeductStocks(neededByStock);
+  } on StockDeductionException catch (e) {
+    if (e.taken.values.every((qty) => qty <= 0)) rethrow;
+    talker.error('Production: some materials not deducted', e.cause);
+    failure = e;
+    taken = e.taken;
+  }
   for (final MapEntry(key: stockId, value: needed) in neededByStock.entries) {
     final got = taken[stockId] ?? 0;
     // Stock is counted in thousandths; less than that isn't a shortage.
@@ -287,6 +309,7 @@ Future<({List<PurchaseStockInLine> used, List<String> short})> _useUpComponents(
           ),
     ],
     short: short,
+    failure: failure,
   );
 }
 
