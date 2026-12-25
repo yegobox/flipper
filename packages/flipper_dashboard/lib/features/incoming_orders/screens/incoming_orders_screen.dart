@@ -54,12 +54,40 @@ String ordersEmptyMessage(
     ? l10n.incomingOrdersNothingToReceiveHint
     : l10n.incomingOrdersNothingToShow;
 
-class IncomingOrdersScreen extends HookConsumerWidget {
+class IncomingOrdersScreen extends StatelessWidget {
   const IncomingOrdersScreen({Key? key, this.showTitle = true})
     : super(key: key);
 
   /// False when a [CustomAppBar] above already names the screen (mobile).
   final bool showTitle;
+
+  /// Measured here, once, for both the layout and what it loads. The window
+  /// is wider than this screen (it has a side rail), so asking `MediaQuery`
+  /// instead could load a desktop list behind the phone inbox.
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _IncomingOrdersBody(
+      showTitle: showTitle,
+      empty: constraints.maxWidth == 0 || constraints.maxHeight == 0,
+      compact: constraints.maxWidth < OmTokens.compactBreakpoint,
+    ),
+  );
+}
+
+class _IncomingOrdersBody extends HookConsumerWidget {
+  const _IncomingOrdersBody({
+    required this.showTitle,
+    required this.empty,
+    required this.compact,
+  });
+
+  final bool showTitle;
+
+  /// No room yet: show nothing, but keep the picked tab.
+  final bool empty;
+
+  /// The phone inbox instead of the desktop or tablet layout.
+  final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -84,10 +112,7 @@ class IncomingOrdersScreen extends HookConsumerWidget {
     );
     // Phones have their own inbox and never show this tab, so they don't pay
     // for a second list.
-    final toReceiveAsync =
-        MediaQuery.sizeOf(context).width < OmTokens.compactBreakpoint
-        ? null
-        : ref.watch(toReceiveProvider);
+    final toReceiveAsync = compact ? null : ref.watch(toReceiveProvider);
     final branchAsync = ref.watch(activeBranchProvider);
     // Finish this device's transfer receives (credits cut short, duplicates
     // another device already received), then re-send this branch's RRA legs
@@ -129,176 +154,163 @@ class IncomingOrdersScreen extends HookConsumerWidget {
     final toReceiveCount = toReceiveAsync?.value?.length ?? 0;
     final l10n = context.flipperL10n;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth == 0 || constraints.maxHeight == 0) {
-          return const SizedBox.shrink();
-        }
+    if (empty) return const SizedBox.shrink();
 
-        final compact = constraints.maxWidth < OmTokens.compactBreakpoint;
+    void onStatusChanged(OrderStatus newStatus) {
+      ref.read(orderStatusProvider.notifier).state = newStatus;
+      ref.read(requestStatusProvider.notifier).state = switch (newStatus) {
+        OrderStatus.pending => RequestStatus.pending,
+        OrderStatus.approved => RequestStatus.approved,
+        OrderStatus.inTransit => RequestStatus.inTransit,
+        OrderStatus.fulfilled => RequestStatus.fulfilled,
+      };
+    }
 
-        void onStatusChanged(OrderStatus newStatus) {
-          ref.read(orderStatusProvider.notifier).state = newStatus;
-          ref.read(requestStatusProvider.notifier).state = switch (newStatus) {
-            OrderStatus.pending => RequestStatus.pending,
-            OrderStatus.approved => RequestStatus.approved,
-            OrderStatus.inTransit => RequestStatus.inTransit,
-            OrderStatus.fulfilled => RequestStatus.fulfilled,
-          };
-        }
+    final listStatus = isToReceive ? RequestStatus.inTransit : status;
+    final incomingProvider = stockRequestsProvider(
+      status: status,
+      search: search,
+    );
+    final outgoingProvider = outgoingStockRequestsProvider(
+      status: listStatus,
+      search: search,
+    );
+    void reload() => isIncoming
+        ? ref.invalidate(incomingProvider)
+        : ref.invalidate(outgoingProvider);
+    void loadMore() => isIncoming
+        ? ref.read(incomingProvider.notifier).loadMore()
+        : ref.read(outgoingProvider.notifier).loadMore();
 
-        final listStatus = isToReceive ? RequestStatus.inTransit : status;
-        final incomingProvider = stockRequestsProvider(
-          status: status,
-          search: search,
-        );
-        final outgoingProvider = outgoingStockRequestsProvider(
-          status: listStatus,
-          search: search,
-        );
-        void reload() => isIncoming
-            ? ref.invalidate(incomingProvider)
-            : ref.invalidate(outgoingProvider);
-        void loadMore() => isIncoming
-            ? ref.read(incomingProvider.notifier).loadMore()
-            : ref.read(outgoingProvider.notifier).loadMore();
+    // Phones: an inbox by what happens next (Needs you, Waiting, Done),
+    // each request on its own page with its actions pinned to the bottom.
+    if (compact) {
+      return OrdersPhoneInbox(
+        shopAvailable: shopAvailable,
+        newOnline: newOnline,
+        search: search,
+      );
+    }
 
-        // Phones: an inbox by what happens next (Needs you, Waiting, Done),
-        // each request on its own page with its actions pinned to the bottom.
-        if (compact) {
-          return OrdersPhoneInbox(
-            shopAvailable: shopAvailable,
-            newOnline: newOnline,
-            search: search,
-          );
-        }
+    // Desktop: toolbar + request table + detail pane. The mobile shell on
+    // a tablet (it names the page in its own app bar) keeps the card
+    // list below.
+    if (showTitle) {
+      return OrdersDesktopView(
+        direction: direction,
+        onDirection: (v) => picked.value = v,
+        shopAvailable: shopAvailable,
+        newOnline: newOnline,
+        incomingCount: incomingRequestsAsync.value?.length,
+        outgoingCount: outgoingRequestsAsync.value?.length,
+        toReceiveCount: toReceiveAsync?.value?.length,
+        orderStatus: orderStatus,
+        onStatusChanged: onStatusChanged,
+        onRefresh: reload,
+        requestsAsync: requestsAsync,
+        branchAsync: branchAsync,
+        status: listStatus,
+        onLoadMore: loadMore,
+        onRetryRequests: reload,
+        onRetryBranch: () => ref.invalidate(activeBranchProvider),
+      );
+    }
 
-        // Desktop: toolbar + request table + detail pane. The mobile shell on
-        // a tablet (it names the page in its own app bar) keeps the card
-        // list below.
-        if (showTitle) {
-          return OrdersDesktopView(
-            direction: direction,
-            onDirection: (v) => picked.value = v,
-            shopAvailable: shopAvailable,
-            newOnline: newOnline,
-            incomingCount: incomingRequestsAsync.value?.length,
-            outgoingCount: outgoingRequestsAsync.value?.length,
-            toReceiveCount: toReceiveAsync?.value?.length,
-            orderStatus: orderStatus,
-            onStatusChanged: onStatusChanged,
-            onRefresh: reload,
-            requestsAsync: requestsAsync,
-            branchAsync: branchAsync,
-            status: listStatus,
-            onLoadMore: loadMore,
-            onRetryRequests: reload,
-            onRetryBranch: () => ref.invalidate(activeBranchProvider),
-          );
-        }
+    final hPad = compact ? 16.0 : 32.0;
+    final vPad = compact ? 20.0 : 36.0;
 
-        final hPad = compact ? 16.0 : 32.0;
-        final vPad = compact ? 20.0 : 36.0;
-
-        return Stack(
-          children: [
-            ColoredBox(
-              color: OmTokens.canvas,
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: OmTokens.maxContentWidth,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(hPad, vPad, hPad, 0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _OmHeader(
-                              showTitle: showTitle,
-                              showStatus: !isOnline && !isToReceive,
-                              compact: compact,
-                              orderStatus: orderStatus,
-                              onStatusChanged: onStatusChanged,
+    return Stack(
+      children: [
+        ColoredBox(
+          color: OmTokens.canvas,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: OmTokens.maxContentWidth,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(hPad, vPad, hPad, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _OmHeader(
+                          showTitle: showTitle,
+                          showStatus: !isOnline && !isToReceive,
+                          compact: compact,
+                          orderStatus: orderStatus,
+                          onStatusChanged: onStatusChanged,
+                        ),
+                        SizedBox(height: compact ? 16 : 22),
+                        OmSegmented<OmDirection>(
+                          value: direction,
+                          large: true,
+                          onChanged: (v) => picked.value = v,
+                          options: [
+                            OmSegOption(
+                              value: OmDirection.incoming,
+                              label: l10n.incomingOrdersIncoming,
+                              icon: Icons.move_to_inbox_outlined,
                             ),
-                            SizedBox(height: compact ? 16 : 22),
-                            OmSegmented<OmDirection>(
-                              value: direction,
-                              large: true,
-                              onChanged: (v) => picked.value = v,
-                              options: [
-                                OmSegOption(
-                                  value: OmDirection.incoming,
-                                  label: l10n.incomingOrdersIncoming,
-                                  icon: Icons.move_to_inbox_outlined,
-                                ),
-                                OmSegOption(
-                                  value: OmDirection.outgoing,
-                                  label: l10n.incomingOrdersOutgoing,
-                                  icon: Icons.outbox_outlined,
-                                ),
-                                OmSegOption(
-                                  value: OmDirection.toReceive,
-                                  label: toReceiveCount > 0
-                                      ? '${l10n.incomingOrdersToReceive} · ${pagedCountLabel(toReceiveCount)}'
-                                      : l10n.incomingOrdersToReceive,
-                                  icon: Icons.local_shipping_outlined,
-                                ),
-                                if (shopAvailable)
-                                  OmSegOption(
-                                    value: OmDirection.online,
-                                    label: newOnline > 0
-                                        ? '${l10n.onlineOrdersTab} · $newOnline'
-                                        : l10n.onlineOrdersTab,
-                                    icon: Icons.storefront_outlined,
-                                  ),
-                              ],
+                            OmSegOption(
+                              value: OmDirection.outgoing,
+                              label: l10n.incomingOrdersOutgoing,
+                              icon: Icons.outbox_outlined,
                             ),
+                            OmSegOption(
+                              value: OmDirection.toReceive,
+                              label: toReceiveCount > 0
+                                  ? '${l10n.incomingOrdersToReceive} · ${pagedCountLabel(toReceiveCount)}'
+                                  : l10n.incomingOrdersToReceive,
+                              icon: Icons.local_shipping_outlined,
+                            ),
+                            if (shopAvailable)
+                              OmSegOption(
+                                value: OmDirection.online,
+                                label: newOnline > 0
+                                    ? '${l10n.onlineOrdersTab} · $newOnline'
+                                    : l10n.onlineOrdersTab,
+                                icon: Icons.storefront_outlined,
+                              ),
                           ],
                         ),
-                      ),
-                      Expanded(
-                        child: isOnline
-                            ? OnlineOrdersView(
-                                padding: EdgeInsets.fromLTRB(
-                                  hPad,
-                                  compact ? 16 : 22,
-                                  hPad,
-                                  80,
-                                ),
-                              )
-                            : _buildBody(
-                                l10n: l10n,
-                                ref: ref,
-                                requestsAsync: requestsAsync,
-                                branchAsync: branchAsync,
-                                direction: direction,
-                                status: listStatus,
-                                onLoadMore: loadMore,
-                                onRetry: reload,
-                                compact: compact,
-                                hPad: hPad,
-                                loadMoreGate: loadMoreGate,
-                              ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+                  Expanded(
+                    child: isOnline
+                        ? OnlineOrdersView(
+                            padding: EdgeInsets.fromLTRB(
+                              hPad,
+                              compact ? 16 : 22,
+                              hPad,
+                              80,
+                            ),
+                          )
+                        : _buildBody(
+                            l10n: l10n,
+                            ref: ref,
+                            requestsAsync: requestsAsync,
+                            branchAsync: branchAsync,
+                            direction: direction,
+                            status: listStatus,
+                            onLoadMore: loadMore,
+                            onRetry: reload,
+                            compact: compact,
+                            hPad: hPad,
+                            loadMoreGate: loadMoreGate,
+                          ),
+                  ),
+                ],
               ),
             ),
-            const Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: BulkActionBar(),
-            ),
-          ],
-        );
-      },
+          ),
+        ),
+        const Positioned(bottom: 0, left: 0, right: 0, child: BulkActionBar()),
+      ],
     );
   }
 

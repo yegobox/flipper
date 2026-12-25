@@ -23,6 +23,9 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 List<InventoryRequest> _incoming = const [];
 List<InventoryRequest> _onTheWay = const [];
 
+/// Statuses the outgoing list was opened for.
+final _outgoingStatuses = <String>[];
+
 class _Incoming extends StockRequests {
   @override
   Stream<List<InventoryRequest>> build({
@@ -36,7 +39,12 @@ class _Outgoing extends OutgoingStockRequests {
   Stream<List<InventoryRequest>> build({
     required String status,
     String? search,
-  }) => Stream.value(status == RequestStatus.inTransit ? _onTheWay : const []);
+  }) {
+    _outgoingStatuses.add(status);
+    return Stream.value(
+      status == RequestStatus.inTransit ? _onTheWay : const [],
+    );
+  }
 }
 
 TransactionItem _item(String id, String name, int requested) => TransactionItem(
@@ -84,6 +92,7 @@ Future<void> _pump(
   WidgetTester tester, {
   Size size = const Size(1440, 900),
   bool showTitle = true,
+  double railWidth = 0,
 }) async {
   _surface(tester, size);
   await tester.pumpWidget(
@@ -105,7 +114,14 @@ Future<void> _pump(
         locale: const Locale('en'),
         localizationsDelegates: FlipperAppLocalizations.localizationsDelegates,
         supportedLocales: FlipperAppLocalizations.supportedLocales,
-        home: Scaffold(body: IncomingOrdersScreen(showTitle: showTitle)),
+        home: Scaffold(
+          body: Row(
+            children: [
+              SizedBox(width: railWidth),
+              Expanded(child: IncomingOrdersScreen(showTitle: showTitle)),
+            ],
+          ),
+        ),
       ),
     ),
   );
@@ -412,6 +428,22 @@ void main() {
       find.ancestor(of: approve, matching: find.byType(Material)).first,
     );
     expect(material.color, PosTokens.blue);
+  });
+
+  testWidgets('the phone inbox beside a side rail loads no desktop list', (
+    tester,
+  ) async {
+    // A 900 px window whose rail leaves the screen 844: phone layout.
+    _outgoingStatuses.clear();
+    await _pump(tester, size: const Size(900, 900), railWidth: 56);
+    expect(find.byType(OrdersInboxView), findsOneWidget);
+    expect(_outgoingStatuses, isNot(contains(RequestStatus.inTransit)));
+
+    // Without the rail the same window is a desktop, which does need it.
+    await tester.pumpWidget(const SizedBox());
+    await _pump(tester, size: const Size(900, 900));
+    expect(find.byType(OrdersDesktopView), findsOneWidget);
+    expect(_outgoingStatuses, contains(RequestStatus.inTransit));
   });
 
   testWidgets('narrow windows get the phone inbox', (tester) async {
