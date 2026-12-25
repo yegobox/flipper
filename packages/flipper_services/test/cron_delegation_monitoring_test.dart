@@ -7,8 +7,11 @@ import 'package:flipper_services/delegated_receipt.dart';
 import 'package:flipper_services/delegation_receiver.dart';
 import 'package:flipper_services/event_bus.dart';
 import 'package:flipper_services/locator.dart';
+import 'package:flipper_services/printer_station_announcer.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flipper_services/printers/printer_directory.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:printing/printing.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
 
 // flutter test test/cron_delegation_monitoring_test.dart
@@ -40,8 +43,20 @@ class _Receiver extends Fake implements DelegationReceiver {
   Future<void> stop() async => calls.add('stop');
 }
 
+class _Announcer extends Fake implements PrinterStationAnnouncer {
+  final calls = <String>[];
+  @override
+  void start({required String branchId, required String deviceId}) =>
+      calls.add('$branchId/$deviceId');
+  @override
+  void stop() => calls.add('stop');
+}
+
 class _Cron extends CronService {
   final receiver = _Receiver();
+  final announcer = _Announcer();
+  @override
+  PrinterStationAnnouncer buildAnnouncer() => announcer;
 
   @override
   bool get dittoReady => true;
@@ -78,6 +93,7 @@ void main() {
     cron.dispose();
     cron.dispose();
     expect(cron.receiver.calls, ['b1/d1', 'b2/d1', 'stop']);
+    expect(cron.announcer.calls, ['b1/d1', 'b2/d1', 'stop']);
   });
 
   test('a start that failed is tried again', () async {
@@ -108,6 +124,17 @@ void main() {
     await cron.followDelegationBranch();
     expect(cron.receiver.calls, ['b1/d1', 'b2/d1', 'b2/d1']);
     cron.dispose();
+  });
+
+  test('the real announcer looks for this computer\'s saved printer', () async {
+    debugPrinterLister = () async => [const Printer(url: 'u', name: 'POS-80')];
+    addTearDown(debugResetPrinterDirectory);
+    when(() => box.readString(key: any(named: 'key'))).thenReturn(null);
+    when(() => box.readString(key: 'defaultPrinter')).thenReturn('POS-80');
+    final announcer = CronService().buildAnnouncer();
+    expect(await announcer.findPrinter(), 'POS-80');
+    when(() => box.readString(key: 'defaultPrinter')).thenReturn('Gone');
+    expect(await announcer.findPrinter(), isNull);
   });
 
   test('without Ditto it waits for the next try', () async {

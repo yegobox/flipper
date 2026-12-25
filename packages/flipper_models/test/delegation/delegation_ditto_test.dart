@@ -12,6 +12,7 @@ import 'package:ditto_live/ditto_live.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/delegation/delegation_job_store.dart';
+import 'package:flipper_models/delegation/printer_station.dart';
 import 'package:flipper_models/delegation/send_receipt_to_print.dart';
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
 import 'package:flipper_models/helpers/till_fallbacks.dart';
@@ -252,6 +253,35 @@ void main() {
       expect(await next((j) => j.isEmpty), isEmpty);
     },
   );
+
+  test('computers that print say so, per branch', skip: skip, () async {
+    final stations = PrinterStationStore(() => ditto);
+    PrinterStation said(String id, String branch, String at) => PrinterStation(
+      deviceId: id,
+      branchId: branch,
+      printer: 'POS-80',
+      at: at,
+    );
+    await stations.announce(said('d1', 'b1', 'first'));
+    await stations.announce(said('d2', 'b2', 'first'));
+    final seen = StreamIterator(stations.watch('b1'));
+    addTearDown(seen.cancel);
+    await seen.moveNext();
+    expect(seen.current.single.deviceId, 'd1');
+    await stations.announce(said('d1', 'b1', 'second'));
+    while (seen.current.single.at != 'second') {
+      await seen.moveNext();
+    }
+    expect(seen.current.single.printer, 'POS-80');
+  });
+
+  test('computers cannot be watched without Ditto', () async {
+    final stations = PrinterStationStore(() => null);
+    await stations.announce(
+      const PrinterStation(deviceId: 'd1', branchId: 'b1', at: ''),
+    );
+    await expectLater(stations.watch('b1'), emitsError(isA<StateError>()));
+  });
 
   group('print only', () {
     final sale = ITransaction(

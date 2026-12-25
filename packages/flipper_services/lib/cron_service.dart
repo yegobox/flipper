@@ -8,7 +8,11 @@ import 'package:flipper_models/isolateHandelr.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_services/delegated_receipt.dart';
+import 'package:flipper_models/delegation/printer_station.dart';
 import 'package:flipper_services/delegation_receiver.dart';
+import 'package:flipper_services/locator.dart';
+import 'package:flipper_services/printer_station_announcer.dart';
+import 'package:flipper_services/printers/unattended_receipt_printer.dart';
 import 'package:flipper_services/drive_service.dart';
 import 'package:flipper_services/log_service.dart';
 import 'package:flipper_services/proxy.dart';
@@ -18,7 +22,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/firebase_messaging.dart';
 import 'package:flipper_services/notifications/notification_handler.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' hide LocalStorage;
+import 'package:supabase_models/brick/repository/storage.dart';
 import 'package:flutter/foundation.dart' hide Category;
 // ignore_for_file: invalid_use_of_visible_for_testing_member
 
@@ -187,6 +192,7 @@ class CronService {
       _delegationMonitoring = monitoring;
       _delegationDitto = ditto;
       await _delegationReceiver.listen(branchId: branchId, deviceId: deviceId);
+      _stationAnnouncer.start(branchId: branchId, deviceId: deviceId);
     } catch (e, stackTrace) {
       // Not listening, but [followDelegationBranch] tries again.
       _delegationMonitoring = '';
@@ -229,6 +235,20 @@ class CronService {
 
   /// Signs and prints other tills' receipts, one at a time.
   late final DelegationReceiver _delegationReceiver = buildReceiver();
+
+  /// Tells the other tills this computer can print for them.
+  late final PrinterStationAnnouncer _stationAnnouncer = buildAnnouncer();
+
+  @visibleForTesting
+  PrinterStationAnnouncer buildAnnouncer() {
+    final box = getIt<LocalStorage>();
+    return PrinterStationAnnouncer(
+      announce: PrinterStationStore(() => openDitto as Ditto?).announce,
+      findPrinter: UnattendedReceiptPrinter(
+        defaultPrinterName: () => box.readString(key: 'defaultPrinter'),
+      ).findPrinter,
+    );
+  }
 
   @visibleForTesting
   DelegationReceiver buildReceiver() => buildDelegationReceiver(
@@ -596,7 +616,10 @@ class CronService {
     _activeTimers.clear();
 
     // Cancel delegation stream subscription
-    if (_delegationMonitoring != null) unawaited(_delegationReceiver.stop());
+    if (_delegationMonitoring != null) {
+      unawaited(_delegationReceiver.stop());
+      _stationAnnouncer.stop();
+    }
     _delegationMonitoring = null;
 
     talker.info("CronService disposed");

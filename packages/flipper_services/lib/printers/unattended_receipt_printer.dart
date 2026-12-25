@@ -31,6 +31,24 @@ class UnattendedReceiptPrinter {
         onLayout: (_) async => pdf,
       );
 
+  Future<Printer?> _printer(String? saved) async {
+    final printers = await listPrinters(refresh: true);
+    final printer = printers.where((p) => p.name == saved).firstOrNull;
+    // A saved printer that is gone is a fault to report, not a reason to
+    // print a customer's receipt somewhere else.
+    if (printer != null || (saved != null && saved.isNotEmpty)) return printer;
+    return pickAutoReceiptPrinter(printers);
+  }
+
+  /// The printer a receipt would go to now, or null when there is none.
+  /// Prints nothing.
+  Future<String?> findPrinter() async {
+    final builtin = _builtin.savedTarget;
+    if (builtin != null) return builtin.label;
+    final printer = await _printer(defaultPrinterName());
+    return printer != null && printer.isAvailable ? printer.name : null;
+  }
+
   /// Tries what this computer prints its own receipts on: its built-in
   /// printer, then the saved printer, then the only one attached. Throws when
   /// none of them took the receipt.
@@ -39,13 +57,7 @@ class UnattendedReceiptPrinter {
     if (escpos != null && await _builtin.tryPrint(escpos)) return;
 
     final saved = defaultPrinterName();
-    final printers = await listPrinters(refresh: true);
-    var printer = printers.where((p) => p.name == saved).firstOrNull;
-    // A saved printer that is gone is a fault to report, not a reason to
-    // print a customer's receipt somewhere else.
-    if (printer == null && (saved == null || saved.isEmpty)) {
-      printer = pickAutoReceiptPrinter(printers);
-    }
+    final printer = await _printer(saved);
     if (printer != null) {
       if (await printPdf(printer, pdf).timeout(submitTimeout)) return;
       throw Exception('${printer.name} did not take the receipt.');

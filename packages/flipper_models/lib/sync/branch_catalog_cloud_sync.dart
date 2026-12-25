@@ -133,20 +133,21 @@ Future<void> ensureBranchSarCloudSubscription({
 
 /// Registers a branch-scoped delegation subscription once per branch.
 /// Ensures `transaction_delegations` rows replicate across the Ditto mesh;
-/// each desktop filters locally by [selectedDelegationDeviceId].
+/// each desktop filters locally by [selectedDelegationDeviceId]. Also used for
+/// the computers that print for others (`printer_stations`).
 Future<void> ensureBranchDelegationCloudSubscription({
   required Ditto ditto,
   required String branchId,
+  String collection = 'transaction_delegations',
 }) async {
   if (branchId.isEmpty) return;
 
-  final key = 'transaction_delegations|$branchId';
+  final key = '$collection|$branchId';
   if (!_branchDelegationSubscriptionKeys.add(key)) {
     return;
   }
 
-  const sql =
-      'SELECT * FROM transaction_delegations WHERE branchId = :branchId';
+  final sql = 'SELECT * FROM $collection WHERE branchId = :branchId';
   final args = <String, dynamic>{'branchId': branchId};
 
   try {
@@ -214,7 +215,8 @@ Future<void> ensureBranchCatalogCloudSubscriptions({
   if (businessId != null && businessId.isNotEmpty) {
     entries.add((
       key: 'skus|$branchId|$businessId',
-      sql: 'SELECT * FROM skus WHERE branchId = :branchId AND businessId = :businessId',
+      sql:
+          'SELECT * FROM skus WHERE branchId = :branchId AND businessId = :businessId',
       args: {'branchId': branchId, 'businessId': businessId},
     ));
   }

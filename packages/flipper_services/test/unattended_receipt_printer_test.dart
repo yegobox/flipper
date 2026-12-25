@@ -12,6 +12,8 @@ import 'package:printing/printing.dart';
 // there to answer.
 
 class _Builtin extends Fake implements BuiltinPrinterService {
+  @override
+  PrinterTarget? savedTarget;
   bool found = false;
   bool foundByProbing = false;
   final probes = <bool>[];
@@ -91,6 +93,30 @@ void main() {
       );
     }
   });
+
+  test(
+    'says which printer a receipt would go to, and prints nothing',
+    () async {
+      Future<String?> find(String? saved, List<Printer> attached) =>
+          UnattendedReceiptPrinter(
+            defaultPrinterName: () => saved,
+            builtin: builtin,
+            listPrinters: ({bool refresh = false}) async => attached,
+          ).findPrinter();
+      expect(await find('POS-80', [office, till]), 'POS-80');
+      expect(await find(null, [toFile, till]), 'POS-80');
+      expect(await find('POS-80', [office]), isNull);
+      expect(
+        await find('POS-80', [
+          const Printer(url: 'till', name: 'POS-80', isAvailable: false),
+        ]),
+        isNull,
+      );
+      builtin.savedTarget = PrinterTarget.parallel('LPT1');
+      expect(await find(null, []), builtin.savedTarget!.label);
+      expect(builtin.probes, isEmpty);
+    },
+  );
 
   test('a printer that refuses the receipt is a failure', () {
     accepts = false;
