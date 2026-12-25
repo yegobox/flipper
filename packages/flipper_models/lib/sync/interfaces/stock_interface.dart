@@ -2,6 +2,17 @@ import 'dart:async';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_services/constants.dart';
 
+/// Taking stock failed for at least one item. [taken] already left stock.
+class StockDeductionException implements Exception {
+  const StockDeductionException({required this.taken, required this.cause});
+
+  final Map<String, double> taken;
+  final Object cause;
+
+  @override
+  String toString() => 'Stock was not fully deducted: $cause';
+}
+
 abstract class StockInterface {
   Future<Stock?> getStockById({required String id});
 
@@ -38,8 +49,10 @@ abstract class StockInterface {
   /// Prefer this for sale deducts so concurrent tills merge increments. Falls back
   /// to absolute updates on non-Capella strategies.
   ///
-  /// Never goes below zero, so it returns what was really taken from each
-  /// stock: less than asked when too little was held, 0 with no stock record.
+  /// Stops at zero as this device sees the stock, so it returns what was
+  /// really taken: less than asked when too little was held, 0 with no stock
+  /// record. Every stock is tried even if one fails; then it throws
+  /// [StockDeductionException], which says what was taken.
   Future<Map<String, double>> batchDeductStocks(
     Map<String, double> deltaByStockId,
   );

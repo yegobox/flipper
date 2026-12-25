@@ -129,28 +129,33 @@ void main() {
           ),
         );
 
-    test('sums repeated components and skips the ones that are gone', () async {
-      product(isComposite: true);
-      when(() => db.composites(productId: 'Bread-p')).thenAnswer(
-        (_) async => [
-          Composite(variantId: 'flour', qty: 0.5),
-          Composite(variantId: 'flour', qty: 0.25),
-          Composite(variantId: 'sugar'),
-          Composite(variantId: 'gone', qty: 1),
-          Composite(variantId: null, qty: 1),
-        ],
-      );
-      when(
-        () => db.batchGetVariantsByIds(['flour', 'sugar', 'gone']),
-      ).thenAnswer(
-        (_) async => {'flour': _item('flour'), 'sugar': _item('sugar')},
-      );
-      final recipe = await catalog.recipe(_item('Bread', type: '2'));
-      expect(recipe.map((l) => (l.variant.id, l.qtyPerUnit)), [
-        ('flour', 0.75),
-        ('sugar', 1.0),
-      ]);
-    });
+    test(
+      'sums repeated components and still lists the ones that are gone',
+      () async {
+        product(isComposite: true);
+        when(() => db.composites(productId: 'Bread-p')).thenAnswer(
+          (_) async => [
+            Composite(variantId: 'flour', qty: 0.5),
+            Composite(variantId: 'flour', qty: 0.25),
+            Composite(variantId: 'sugar'),
+            Composite(variantId: 'gone', qty: 1),
+            Composite(variantId: null, qty: 1),
+          ],
+        );
+        when(
+          () => db.batchGetVariantsByIds(['flour', 'sugar', 'gone']),
+        ).thenAnswer(
+          (_) async => {'flour': _item('flour'), 'sugar': _item('sugar')},
+        );
+        final recipe = await catalog.recipe(_item('Bread', type: '2'));
+        expect(recipe.map((l) => (l.variant.id, l.qtyPerUnit)), [
+          ('flour', 0.75),
+          ('sugar', 1.0),
+          ('gone', 1.0),
+        ]);
+        expect(recipe.last.variant.name, 'Unknown');
+      },
+    );
 
     test('a plain product, or an empty combo, has none', () async {
       product(isComposite: false);
