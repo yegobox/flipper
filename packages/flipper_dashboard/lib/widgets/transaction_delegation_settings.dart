@@ -1,20 +1,18 @@
 import 'package:flipper_dashboard/widgets/device_name_saves.dart';
 import 'package:flipper_localize/flipper_localize.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kDebugMode, kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:flipper_dashboard/pos_layout_breakpoints.dart';
 import 'package:flipper_dashboard/providers/navigation_providers.dart';
-import 'package:flipper_dashboard/widgets/admin_dashboard_svgs.dart';
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/providers/device_provider.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:supabase_models/brick/models/device.model.dart';
-import 'dart:io';
 
 const _desktopOperatingSystems = {'windows', 'macos', 'linux'};
 
@@ -55,7 +53,13 @@ String _emptyTargetDevicesMessage({
 /// Allows users to enable/disable the feature where mobile devices
 /// delegate transaction completion to desktop machines
 class TransactionDelegationSettings extends ConsumerStatefulWidget {
-  const TransactionDelegationSettings({super.key});
+  const TransactionDelegationSettings({
+    super.key,
+    @visibleForTesting this.debugDittoName,
+  });
+
+  /// Stands in for the open Ditto's device name, which a test cannot fake.
+  final String? debugDittoName;
 
   @override
   ConsumerState<TransactionDelegationSettings> createState() =>
@@ -286,11 +290,15 @@ class _TransactionDelegationSettingsState
 
   bool _isDesktopPlatform() {
     return !kIsWeb &&
-        (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+        (defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.macOS ||
+            defaultTargetPlatform == TargetPlatform.linux);
   }
 
   bool _isMobilePlatform() {
-    return !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+    return !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
   }
 
   bool _showDebugDeviceActions() {
@@ -345,14 +353,12 @@ class _TransactionDelegationSettingsState
 
   @override
   Widget build(BuildContext context) {
-    const borderColor = Color(0xFFE5E7EB);
-
     if (_isLoading) {
       return Container(
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: borderColor),
+          color: PosTokens.surface,
+          borderRadius: BorderRadius.circular(PosTokens.radiusLg),
+          border: Border.all(color: PosTokens.line),
         ),
         padding: const EdgeInsets.all(20),
         child: const Center(child: CircularProgressIndicator()),
@@ -361,9 +367,9 @@ class _TransactionDelegationSettingsState
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: borderColor),
+        color: PosTokens.surface,
+        borderRadius: BorderRadius.circular(PosTokens.radiusLg),
+        border: Border.all(color: PosTokens.line),
       ),
       padding: const EdgeInsets.all(18),
       child: Column(
@@ -375,13 +381,13 @@ class _TransactionDelegationSettingsState
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0D9488).withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
+                  color: PosTokens.blueTint,
+                  borderRadius: BorderRadius.circular(PosTokens.radiusMd),
                 ),
-                child: SvgPicture.string(
-                  AdminDashboardSvgs.transactionDelegation,
-                  width: 24,
-                  height: 24,
+                child: const Icon(
+                  Icons.print_outlined,
+                  size: 24,
+                  color: PosTokens.blue,
                 ),
               ),
               const SizedBox(width: 12),
@@ -391,19 +397,14 @@ class _TransactionDelegationSettingsState
                   children: [
                     Text(
                       context.flipperL10n.printDelegationTitle,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 16,
-                        color: Color(0xFF111827),
-                      ),
+                      style: PosTokens.sectionTitle,
                     ),
                     const SizedBox(height: 4),
                     Text(
                       _getPlatformDescription(),
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Color(0xFF6B7280),
-                        height: 1.35,
+                      style: PosTokens.body.copyWith(
+                        height: 1.4,
+                        color: PosTokens.ink3,
                       ),
                     ),
                   ],
@@ -412,8 +413,8 @@ class _TransactionDelegationSettingsState
               Switch(
                 value: _isEnabled,
                 onChanged: _toggleDelegation,
-                activeTrackColor: PosLayoutBreakpoints.posAccentBlue,
-                inactiveTrackColor: const Color(0xFFE5E7EB),
+                activeTrackColor: PosTokens.blue,
+                inactiveTrackColor: PosTokens.lineStrong,
                 inactiveThumbColor: Colors.white,
                 activeThumbColor: Colors.white,
               ),
@@ -448,7 +449,8 @@ class _TransactionDelegationSettingsState
 
   Widget _buildThisDeviceSection(BuildContext context) {
     final thisDeviceId = ProxyService.box.getThisDeviceId();
-    final dittoName = ProxyService.ditto.dittoInstance?.deviceName;
+    final dittoName =
+        widget.debugDittoName ?? ProxyService.ditto.dittoInstance?.deviceName;
     final branchId = ProxyService.box.getBranchId();
 
     talker.info(
@@ -458,8 +460,8 @@ class _TransactionDelegationSettingsState
     );
 
     return Material(
-      color: const Color(0xFFEFF6FF),
-      borderRadius: BorderRadius.circular(12),
+      color: PosTokens.surface2,
+      borderRadius: BorderRadius.circular(PosTokens.radiusMd),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -471,12 +473,12 @@ class _TransactionDelegationSettingsState
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
+                    color: PosTokens.surface,
+                    borderRadius: BorderRadius.circular(PosTokens.radiusMd),
                   ),
                   child: const Icon(
                     Icons.computer_rounded,
-                    color: Color(0xFF0078D4),
+                    color: PosTokens.blue,
                     size: 22,
                   ),
                 ),
@@ -484,11 +486,7 @@ class _TransactionDelegationSettingsState
                 Expanded(
                   child: Text(
                     context.flipperL10n.printDelegationThisDevice,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF111827),
-                    ),
+                    style: PosTokens.sectionTitle,
                   ),
                 ),
               ],
@@ -496,40 +494,28 @@ class _TransactionDelegationSettingsState
             const SizedBox(height: 10),
             Text(
               context.flipperL10n.printDelegationThisDeviceHint,
-              style: const TextStyle(
-                fontSize: 12,
-                color: Color(0xFF4B5563),
+              style: PosTokens.body.copyWith(
                 height: 1.4,
+                color: PosTokens.ink2,
               ),
             ),
             const SizedBox(height: 12),
             if (thisDeviceId == null)
               Text(
                 context.flipperL10n.printDelegationDeviceIdMissing,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Colors.orange[800],
-                  fontStyle: FontStyle.italic,
-                ),
+                style: PosTokens.body.copyWith(color: PosTokens.warnInk),
               )
             else ...[
               if (dittoName != null) ...[
                 Text(
                   context.flipperL10n.printDelegationDeviceName(dittoName),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF6B7280),
-                  ),
+                  style: PosTokens.body.copyWith(color: PosTokens.ink3),
                 ),
                 const SizedBox(height: 6),
               ],
               Text(
                 context.flipperL10n.printDelegationFriendlyName,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF374151),
-                ),
+                style: PosTokens.bodyStrong.copyWith(color: PosTokens.ink2),
               ),
               const SizedBox(height: 6),
               FlowyTextField(
@@ -540,27 +526,24 @@ class _TransactionDelegationSettingsState
                 keyboardType: TextInputType.text,
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _saveFriendlyName(),
-                enableBorderColor: const Color(0xFFD1D5DB),
-                borderRadius: Corners.s8Border,
+                enableBorderColor: PosTokens.lineStrong,
+                borderRadius: PosTokens.cardRadius,
                 decoration: InputDecoration(
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: PosTokens.surface,
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 12,
                   ),
                   enabledBorder: OutlineInputBorder(
-                    borderRadius: Corners.s8Border,
-                    borderSide: const BorderSide(color: Color(0xFFD1D5DB)),
+                    borderRadius: PosTokens.cardRadius,
+                    borderSide: const BorderSide(color: PosTokens.lineStrong),
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius: Corners.s8Border,
-                    borderSide: BorderSide(color: FlipperColors.primary),
+                    borderRadius: PosTokens.cardRadius,
+                    borderSide: BorderSide(color: PosTokens.blue),
                   ),
-                  hintStyle: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF9CA3AF),
-                  ),
+                  hintStyle: PosTokens.body.copyWith(color: PosTokens.ink4),
                 ),
               ),
               const SizedBox(height: 10),
@@ -570,7 +553,8 @@ class _TransactionDelegationSettingsState
                   text: context.flipperL10n.save,
                   width: 108,
                   height: 40,
-                  radius: 10,
+                  radius: PosTokens.radiusMd,
+                  color: PosTokens.blue,
                   isLoading: _isSavingFriendlyName,
                   onPressed: _friendlyNameLoaded && !_isSavingFriendlyName
                       ? _saveFriendlyName
@@ -588,17 +572,13 @@ class _TransactionDelegationSettingsState
 
   Widget _buildMobileTargetHintSection(BuildContext context) {
     return Material(
-      color: const Color(0xFFF5F5F5),
-      borderRadius: BorderRadius.circular(12),
+      color: PosTokens.surface2,
+      borderRadius: BorderRadius.circular(PosTokens.radiusMd),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Text(
           context.flipperL10n.printDelegationMobileTargetHint,
-          style: const TextStyle(
-            fontSize: 13,
-            color: Color(0xFF4B5563),
-            height: 1.4,
-          ),
+          style: PosTokens.body.copyWith(height: 1.4, color: PosTokens.ink2),
         ),
       ),
     );
@@ -616,8 +596,8 @@ class _TransactionDelegationSettingsState
     );
 
     return Material(
-      color: const Color(0xFFF5F5F5),
-      borderRadius: BorderRadius.circular(12),
+      color: PosTokens.surface2,
+      borderRadius: BorderRadius.circular(PosTokens.radiusMd),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -629,22 +609,19 @@ class _TransactionDelegationSettingsState
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
+                    color: PosTokens.surface,
+                    borderRadius: BorderRadius.circular(PosTokens.radiusMd),
                   ),
                   child: const Icon(
                     Icons.devices_rounded,
-                    color: Color(0xFF0078D4),
+                    color: PosTokens.blue,
                     size: 22,
                   ),
                 ),
                 const SizedBox(width: 12),
                 Text(
                   context.flipperL10n.printDelegationDelegateToDesktop,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: PosTokens.sectionTitle,
                 ),
               ],
             ),
@@ -675,10 +652,7 @@ class _TransactionDelegationSettingsState
                         thisDeviceId: thisDeviceId,
                         l10n: context.flipperL10n,
                       ),
-                      style: TextStyle(
-                        color: Colors.grey[600],
-                        fontStyle: FontStyle.italic,
-                      ),
+                      style: PosTokens.body.copyWith(color: PosTokens.ink3),
                     ),
                   );
                 }
@@ -700,9 +674,7 @@ class _TransactionDelegationSettingsState
                             Expanded(
                               child: Text(
                                 device.displayLabel,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w500,
-                                ),
+                                style: PosTokens.body,
                               ),
                             ),
                             if (_showDebugDeviceActions())
@@ -717,7 +689,7 @@ class _TransactionDelegationSettingsState
                                 icon: Icon(
                                   Icons.delete_outline,
                                   size: 18,
-                                  color: Colors.red[700],
+                                  color: PosTokens.lossInk,
                                 ),
                                 onPressed: () => _deleteDevice(device),
                               ),
@@ -743,7 +715,7 @@ class _TransactionDelegationSettingsState
                           ],
                         ),
                         value: device.id,
-                        activeColor: const Color(0xFF0078D4),
+                        activeColor: PosTokens.blue,
                       );
                     }).toList(),
                   ),
@@ -761,7 +733,7 @@ class _TransactionDelegationSettingsState
                   context.flipperL10n.printDelegationLoadDevicesError(
                     error.toString(),
                   ),
-                  style: const TextStyle(color: Colors.red),
+                  style: PosTokens.body.copyWith(color: PosTokens.lossInk),
                 ),
               ),
             ),
@@ -772,36 +744,28 @@ class _TransactionDelegationSettingsState
   }
 
   Widget _buildInfoSection(BuildContext context) {
-    const infoBlue = Color(0xFF2563EB);
-    const infoBg = Color(0xFFEFF6FF);
-    const infoBorder = Color(0xFFBFDBFE);
     final l10n = context.flipperL10n;
 
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: infoBg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: infoBorder),
+        color: PosTokens.blueTint,
+        borderRadius: BorderRadius.circular(PosTokens.radiusMd),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              SvgPicture.string(
-                AdminDashboardSvgs.infoCircle,
-                width: 16,
-                height: 16,
+              const Icon(
+                Icons.info_outline_rounded,
+                size: PosTokens.iconSm,
+                color: PosTokens.blue,
               ),
               const SizedBox(width: 8),
               Text(
                 l10n.printDelegationHowItWorks,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                  color: infoBlue,
-                ),
+                style: PosTokens.sectionTitle.copyWith(color: PosTokens.blue),
               ),
             ],
           ),
@@ -828,11 +792,7 @@ class _TransactionDelegationSettingsState
       padding: const EdgeInsets.only(top: 4),
       child: Text(
         text,
-        style: const TextStyle(
-          fontSize: 13,
-          color: Color(0xFF1D4ED8),
-          height: 1.4,
-        ),
+        style: PosTokens.body.copyWith(height: 1.4, color: PosTokens.ink2),
       ),
     );
   }
@@ -858,7 +818,7 @@ class _DeviceIdRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final idStyle = FlipperFonts.mono(
       fontSize: compact ? 11 : 12,
-      color: const Color(0xFF111827),
+      color: PosTokens.ink1,
     );
 
     return Row(
@@ -873,7 +833,7 @@ class _DeviceIdRow extends StatelessWidget {
           icon: Icon(
             Icons.copy,
             size: compact ? 16 : 18,
-            color: Colors.grey[700],
+            color: PosTokens.ink2,
           ),
           onPressed: () => _copy(context),
         ),

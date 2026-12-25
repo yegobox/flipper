@@ -1,3 +1,4 @@
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -9,7 +10,7 @@ abstract final class OmTokens {
 
   static const Color green = Color(0xFF1F9D55);
   static const Color greenStrong = Color(0xFF178045);
-  static const Color greenWash = Color(0xFFE7F6EE);
+  static const Color greenWash = PosTokens.gainTint;
 
   static const Color red = Color(0xFFE5484D);
   static const Color redStrong = Color(0xFFD23A3F);
@@ -42,17 +43,17 @@ abstract final class OmTokens {
   static const double compactBreakpoint = 880;
 
   static List<BoxShadow> get shadowSm => [
-        BoxShadow(
-          color: const Color(0xFF141E3C).withValues(alpha: 0.05),
-          blurRadius: 2,
-          offset: const Offset(0, 1),
-        ),
-        BoxShadow(
-          color: const Color(0xFF141E3C).withValues(alpha: 0.04),
-          blurRadius: 1,
-          offset: const Offset(0, 1),
-        ),
-      ];
+    BoxShadow(
+      color: const Color(0xFF141E3C).withValues(alpha: 0.05),
+      blurRadius: 2,
+      offset: const Offset(0, 1),
+    ),
+    BoxShadow(
+      color: const Color(0xFF141E3C).withValues(alpha: 0.04),
+      blurRadius: 1,
+      offset: const Offset(0, 1),
+    ),
+  ];
 
   /// Typography for this screen — uses bundled Outfit (same as FlipperTheme).
   /// Handoff specifies Inter; Inter is not in app assets and runtime fetch is disabled.

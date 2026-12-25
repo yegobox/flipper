@@ -42,10 +42,14 @@ abstract final class PosTokens {
   // Semantic
   static const Color gain = Color(0xFF16A34A);
   static const Color gainInk = Color(0xFF15803D);
+  static const Color gainTint = Color(0xFFE7F6EE);
   static const Color loss = Color(0xFFE5484D);
   static const Color lossInk = Color(0xFFB42318);
   static const Color lossTint = Color(0xFFFEE4E2);
   static const Color warnAmber = Color(0xFFE08600);
+
+  /// Amber dark enough to read as text on [warnTint].
+  static const Color warnInk = Color(0xFF98690A);
   static const Color warnTint = Color(0xFFFFF4E2);
 
   /// Neutral product thumb (no per-product colour; image wins when present).
@@ -72,6 +76,9 @@ abstract final class PosTokens {
   static const double radiusSm = 6;
   static const double radiusMd = 8;
   static const double radiusLg = 10;
+
+  /// Fully round ends: count badges and status pills.
+  static const double radiusPill = 999;
 
   /// Catalog card shape.
   static const BorderRadius cardRadius = BorderRadius.all(

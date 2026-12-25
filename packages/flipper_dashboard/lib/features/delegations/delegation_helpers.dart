@@ -1,39 +1,9 @@
-import 'package:flipper_design_system/flipper_design_system.dart';
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 abstract final class DelegationHelpers {
-  /// Platform / theme fonts only — no Google Fonts runtime fetch (see FlipperTheme).
-  static TextStyle sans({
-    double? fontSize,
-    FontWeight? fontWeight,
-    Color? color,
-    double? letterSpacing,
-    double? height,
-  }) => TextStyle(
-    fontSize: fontSize,
-    fontWeight: fontWeight,
-    color: color,
-    letterSpacing: letterSpacing,
-    height: height,
-  );
-
-  /// Display-style text (Spectral in the handoff); uses the same bundled font with stronger weight.
-  static TextStyle serif({
-    double? fontSize,
-    FontWeight? fontWeight,
-    Color? color,
-    double? letterSpacing,
-    double? height,
-  }) => TextStyle(
-    fontSize: fontSize,
-    fontWeight: fontWeight ?? FontWeight.w700,
-    color: color,
-    letterSpacing: letterSpacing,
-    height: height,
-  );
-
   static String formatWhen(DateTime dateTime) =>
       DateFormat('MMM dd, yyyy · HH:mm').format(dateTime.toLocal());
 
@@ -56,15 +26,20 @@ abstract final class DelegationHelpers {
     _ => Icons.info_outline_rounded,
   };
 
-  static TextStyle mono({
-    double? fontSize,
-    FontWeight? fontWeight,
-    Color? color,
-  }) => FlipperFonts.mono(
-    fontSize: fontSize,
-    fontWeight: fontWeight,
-    color: color,
-  );
+  /// Tint behind a status icon or badge. Amber is only for "not done yet".
+  static Color statusTint(String status) => switch (status) {
+    'completed' => PosTokens.gainTint,
+    'delegated' => PosTokens.warnTint,
+    'failed' => PosTokens.lossTint,
+    _ => PosTokens.surface2,
+  };
+
+  static Color statusColor(String status) => switch (status) {
+    'completed' => PosTokens.gainInk,
+    'delegated' => PosTokens.warnInk,
+    'failed' => PosTokens.lossInk,
+    _ => PosTokens.ink2,
+  };
 
   static String displayName(String? customerName, String transactionId) {
     if (customerName != null && customerName.trim().isNotEmpty) {

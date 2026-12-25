@@ -1,4 +1,3 @@
-import 'package:flipper_dashboard/features/incoming_orders/om_tokens.dart';
 import 'package:flipper_dashboard/features/incoming_orders/widgets/status_delivery_info.dart'
     show requestStatusLabel;
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
@@ -19,12 +18,12 @@ class OrdersStatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final value = status ?? RequestStatus.pending;
     final (bg, fg) = switch (value) {
-      RequestStatus.pending => (PosTokens.warnTint, OmTokens.amber),
+      RequestStatus.pending => (PosTokens.warnTint, PosTokens.warnInk),
       RequestStatus.processing ||
       RequestStatus.partiallyApproved ||
       RequestStatus.inTransit => (PosTokens.blueTint, PosTokens.blue),
       RequestStatus.approved ||
-      RequestStatus.fulfilled => (OmTokens.greenWash, PosTokens.gainInk),
+      RequestStatus.fulfilled => (PosTokens.gainTint, PosTokens.gainInk),
       RequestStatus.rejected ||
       RequestStatus.voided => (PosTokens.lossTint, PosTokens.lossInk),
       _ => (PosTokens.surface2, PosTokens.ink2),

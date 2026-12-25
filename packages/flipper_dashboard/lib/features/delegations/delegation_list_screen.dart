@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flipper_dashboard/features/delegations/delegation_helpers.dart';
-import 'package:flipper_dashboard/features/delegations/delegation_tokens.dart';
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
+import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/helperModels/talker.dart';
@@ -12,6 +13,9 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_models/brick/models/transaction_delegation.model.dart';
+
+/// Widest the list grows on a large screen.
+const double _maxContentWidth = 1080;
 
 Future<String?> _waitForThisDeviceId({
   int maxAttempts = 10,
@@ -162,9 +166,9 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: DelegationTokens.card,
+        backgroundColor: PosTokens.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(DelegationTokens.radiusCard),
+          borderRadius: BorderRadius.circular(PosTokens.radiusLg),
         ),
         title: Row(
           children: [
@@ -172,14 +176,12 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: DelegationTokens.greenTint,
-                borderRadius: BorderRadius.circular(
-                  DelegationTokens.radiusIcon,
-                ),
+                color: PosTokens.blueTint,
+                borderRadius: BorderRadius.circular(PosTokens.radiusMd),
               ),
               child: const Icon(
                 Icons.print_outlined,
-                color: DelegationTokens.green,
+                color: PosTokens.blue,
                 size: 22,
               ),
             ),
@@ -187,32 +189,21 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
             Expanded(
               child: Text(
                 context.flipperL10n.delegationAboutTitle,
-                style: DelegationHelpers.serif(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w600,
-                  color: DelegationTokens.ink,
-                ),
+                style: PosTokens.sectionTitle,
               ),
             ),
           ],
         ),
         content: Text(
           context.flipperL10n.delegationAboutBody,
-          style: DelegationHelpers.sans(
-            fontSize: 14,
-            height: 1.5,
-            color: DelegationTokens.text2,
-          ),
+          style: PosTokens.body.copyWith(height: 1.5, color: PosTokens.ink2),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: Text(
               context.flipperL10n.delegationGotIt,
-              style: DelegationHelpers.sans(
-                fontWeight: FontWeight.w700,
-                color: DelegationTokens.green,
-              ),
+              style: PosTokens.bodyStrong.copyWith(color: PosTokens.blue),
             ),
           ),
         ],
@@ -225,11 +216,11 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
     final branchId = ProxyService.box.getBranchId();
     if (branchId == null) {
       return Scaffold(
-        backgroundColor: DelegationTokens.page,
+        backgroundColor: PosTokens.posBg,
         body: Center(
           child: Text(
             context.flipperL10n.noBranchSelected,
-            style: DelegationHelpers.sans(color: DelegationTokens.text2),
+            style: PosTokens.body.copyWith(color: PosTokens.ink2),
           ),
         ),
       );
@@ -238,7 +229,7 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
     final delegationsAsync = ref.watch(delegationsProvider);
 
     return Scaffold(
-      backgroundColor: DelegationTokens.page,
+      backgroundColor: PosTokens.posBg,
       body: delegationsAsync.when(
         data: (delegations) {
           final bySearch = _filterBySearch(delegations);
@@ -248,11 +239,9 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
           return SingleChildScrollView(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: DelegationTokens.maxContentWidth,
-                ),
+                constraints: const BoxConstraints(maxWidth: _maxContentWidth),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(32, 40, 32, 64),
+                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 64),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -310,12 +299,12 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
           );
         },
         loading: () => const Center(
-          child: CircularProgressIndicator(color: DelegationTokens.green),
+          child: CircularProgressIndicator(color: PosTokens.blue),
         ),
         error: (error, stack) => Center(
           child: Text(
             context.flipperL10n.errorWithValue(error.toString()),
-            style: DelegationHelpers.sans(color: DelegationTokens.red),
+            style: PosTokens.body.copyWith(color: PosTokens.lossInk),
           ),
         ),
       ),
@@ -349,32 +338,16 @@ class _Header extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                l10n.delegationTitle,
-                style: DelegationHelpers.serif(
-                  fontSize: 30,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: -0.015 * 30,
-                  height: 1.08,
-                  color: DelegationTokens.ink,
-                ),
-              ),
+              Text(l10n.delegationTitle, style: PosTokens.pageTitle),
               const SizedBox(height: 6),
               Text.rich(
                 TextSpan(
-                  style: DelegationHelpers.sans(
-                    fontSize: 13.5,
-                    color: DelegationTokens.text2,
-                  ),
+                  style: PosTokens.body.copyWith(color: PosTokens.ink2),
                   children: [
                     TextSpan(text: subtitleBefore),
                     TextSpan(
                       text: '$visibleCount',
-                      style: DelegationHelpers.sans(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: DelegationTokens.ink,
-                      ),
+                      style: PosTokens.bodyStrong,
                     ),
                     TextSpan(text: subtitleAfter),
                   ],
@@ -408,29 +381,23 @@ class _IconButtonState extends State<_IconButton> {
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
       child: Material(
-        color: _hovering
-            ? DelegationTokens.iconBtnHoverBg
-            : DelegationTokens.card,
+        color: _hovering ? PosTokens.surface2 : PosTokens.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(DelegationTokens.radiusIconBtn),
+          borderRadius: BorderRadius.circular(PosTokens.radiusMd),
           side: BorderSide(
-            color: _hovering
-                ? DelegationTokens.hoverBorder
-                : DelegationTokens.border,
+            color: _hovering ? PosTokens.lineStrong : PosTokens.line,
           ),
         ),
         child: InkWell(
           onTap: widget.onPressed,
-          borderRadius: BorderRadius.circular(DelegationTokens.radiusIconBtn),
+          borderRadius: BorderRadius.circular(PosTokens.radiusMd),
           child: SizedBox(
             width: 40,
             height: 40,
             child: Icon(
               Icons.info_outline_rounded,
               size: 19,
-              color: _hovering
-                  ? DelegationTokens.green
-                  : DelegationTokens.text2,
+              color: _hovering ? PosTokens.blue : PosTokens.ink2,
             ),
           ),
         ),
@@ -460,52 +427,42 @@ class _SearchField extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(DelegationTokens.radiusInput),
+        borderRadius: BorderRadius.circular(PosTokens.radiusMd),
         boxShadow: focused
-            ? const [
-                BoxShadow(color: DelegationTokens.focusRing, spreadRadius: 3),
-              ]
+            ? const [BoxShadow(color: PosTokens.blueTint, spreadRadius: 3)]
             : null,
       ),
       child: TextField(
         controller: controller,
         focusNode: focusNode,
         onChanged: onChanged,
-        style: DelegationHelpers.sans(
-          fontSize: 15,
-          fontWeight: FontWeight.w500,
-          color: DelegationTokens.ink,
-        ),
+        style: PosTokens.body,
         decoration: InputDecoration(
           hintText: context.flipperL10n.delegationSearchHint,
-          hintStyle: DelegationHelpers.sans(
-            fontSize: 15,
-            fontWeight: FontWeight.w500,
-            color: DelegationTokens.muted,
-          ),
+          hintStyle: PosTokens.body.copyWith(color: PosTokens.ink3),
           filled: true,
-          fillColor: focused ? DelegationTokens.card : DelegationTokens.tint,
-          contentPadding: const EdgeInsets.fromLTRB(48, 16, 18, 16),
+          fillColor: focused ? PosTokens.surface : PosTokens.surface2,
+          contentPadding: const EdgeInsets.fromLTRB(48, 12, 18, 12),
           prefixIcon: const Icon(
             Icons.search_rounded,
             size: 19,
-            color: DelegationTokens.green,
+            color: PosTokens.blue,
           ),
           prefixIconConstraints: const BoxConstraints(minWidth: 48),
           suffixIcon: showClear
               ? IconButton(
                   icon: const Icon(Icons.close_rounded, size: 18),
-                  color: DelegationTokens.muted,
+                  color: PosTokens.ink3,
                   onPressed: onClear,
                 )
               : null,
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(DelegationTokens.radiusInput),
-            borderSide: const BorderSide(color: DelegationTokens.border),
+            borderRadius: BorderRadius.circular(PosTokens.radiusMd),
+            borderSide: const BorderSide(color: PosTokens.line),
           ),
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(DelegationTokens.radiusInput),
-            borderSide: const BorderSide(color: DelegationTokens.green),
+            borderRadius: BorderRadius.circular(PosTokens.radiusMd),
+            borderSide: const BorderSide(color: PosTokens.blue),
           ),
         ),
       ),
@@ -539,16 +496,12 @@ class _FilterRow extends StatelessWidget {
             const Icon(
               Icons.filter_list_rounded,
               size: 17,
-              color: DelegationTokens.text2,
+              color: PosTokens.ink2,
             ),
             const SizedBox(width: 8),
             Text(
               context.flipperL10n.delegationFilter,
-              style: DelegationHelpers.sans(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-                color: DelegationTokens.text2,
-              ),
+              style: PosTokens.bodyStrong.copyWith(color: PosTokens.ink2),
             ),
             const SizedBox(width: 2),
           ],
@@ -593,20 +546,18 @@ class _FilterChipState extends State<_FilterChip> {
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
       child: Material(
-        color: active ? DelegationTokens.green : DelegationTokens.card,
+        color: active ? PosTokens.blue : PosTokens.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(DelegationTokens.radiusChip),
+          borderRadius: BorderRadius.circular(PosTokens.radiusMd),
           side: BorderSide(
             color: active
-                ? DelegationTokens.green
-                : (_hovering
-                      ? DelegationTokens.hoverBorder
-                      : DelegationTokens.border),
+                ? PosTokens.blue
+                : (_hovering ? PosTokens.lineStrong : PosTokens.line),
           ),
         ),
         child: InkWell(
           onTap: widget.onTap,
-          borderRadius: BorderRadius.circular(DelegationTokens.radiusChip),
+          borderRadius: BorderRadius.circular(PosTokens.radiusMd),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
             child: Row(
@@ -614,10 +565,8 @@ class _FilterChipState extends State<_FilterChip> {
               children: [
                 Text(
                   widget.label,
-                  style: DelegationHelpers.sans(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: active ? Colors.white : DelegationTokens.text2,
+                  style: PosTokens.bodyStrong.copyWith(
+                    color: active ? Colors.white : PosTokens.ink2,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -629,19 +578,16 @@ class _FilterChipState extends State<_FilterChip> {
                   ),
                   decoration: BoxDecoration(
                     color: active
-                        ? const Color(0x38FFFFFF)
-                        : DelegationTokens.hairline,
-                    borderRadius: BorderRadius.circular(
-                      DelegationTokens.radiusBadge,
-                    ),
+                        ? Colors.white.withValues(alpha: 0.22)
+                        : PosTokens.line,
+                    borderRadius: BorderRadius.circular(PosTokens.radiusPill),
                   ),
                   child: Text(
                     '${widget.count}',
                     textAlign: TextAlign.center,
-                    style: DelegationHelpers.sans(
-                      fontSize: 11.5,
+                    style: PosTokens.meta.copyWith(
                       fontWeight: FontWeight.w700,
-                      color: active ? Colors.white : DelegationTokens.text2,
+                      color: active ? Colors.white : PosTokens.ink2,
                     ),
                   ),
                 ),
@@ -680,16 +626,14 @@ class _DelegationCardState extends State<_DelegationCard> {
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
+        duration: PosTokens.hoverTransition,
         curve: Curves.easeOut,
         transform: Matrix4.translationValues(0, _hovering ? -2 : 0, 0),
         decoration: BoxDecoration(
-          color: DelegationTokens.card,
-          borderRadius: BorderRadius.circular(DelegationTokens.radiusCard),
-          border: Border.all(color: DelegationTokens.hairline),
-          boxShadow: _hovering
-              ? DelegationTokens.shadowHover
-              : DelegationTokens.shadowCard,
+          color: PosTokens.surface,
+          borderRadius: BorderRadius.circular(PosTokens.radiusLg),
+          border: Border.all(color: PosTokens.line),
+          boxShadow: _hovering ? PosTokens.shadow2 : PosTokens.shadow1,
         ),
         padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
         child: Column(
@@ -701,15 +645,13 @@ class _DelegationCardState extends State<_DelegationCard> {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: DelegationTokens.statusIconBg(status),
-                    borderRadius: BorderRadius.circular(
-                      DelegationTokens.radiusIcon,
-                    ),
+                    color: DelegationHelpers.statusTint(status),
+                    borderRadius: BorderRadius.circular(PosTokens.radiusMd),
                   ),
                   child: Icon(
                     DelegationHelpers.statusIcon(status),
                     size: 22,
-                    color: DelegationTokens.statusIconColor(status),
+                    color: DelegationHelpers.statusColor(status),
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -717,31 +659,22 @@ class _DelegationCardState extends State<_DelegationCard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        name,
-                        style: DelegationHelpers.sans(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          height: 1.2,
-                          color: DelegationTokens.ink,
-                        ),
-                      ),
+                      Text(name, style: PosTokens.bodyStrong),
                       const SizedBox(height: 4),
                       Row(
                         children: [
                           const Icon(
                             Icons.schedule_rounded,
                             size: 14,
-                            color: DelegationTokens.text2,
+                            color: PosTokens.ink2,
                           ),
                           const SizedBox(width: 6),
                           Text(
                             DelegationHelpers.formatWhen(
                               delegation.delegatedAt,
                             ),
-                            style: DelegationHelpers.sans(
-                              fontSize: 13,
-                              color: DelegationTokens.text2,
+                            style: PosTokens.body.copyWith(
+                              color: PosTokens.ink2,
                             ),
                           ),
                         ],
@@ -756,18 +689,15 @@ class _DelegationCardState extends State<_DelegationCard> {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: DelegationTokens.statusBadgeBg(status),
-                    borderRadius: BorderRadius.circular(
-                      DelegationTokens.radiusBadge,
-                    ),
+                    color: DelegationHelpers.statusTint(status),
+                    borderRadius: BorderRadius.circular(PosTokens.radiusPill),
                   ),
                   child: Text(
                     DelegationHelpers.statusLabel(status).toUpperCase(),
-                    style: DelegationHelpers.sans(
-                      fontSize: 11,
+                    style: PosTokens.meta.copyWith(
                       fontWeight: FontWeight.w800,
-                      letterSpacing: 0.09 * 11,
-                      color: DelegationTokens.statusBadgeText(status),
+                      letterSpacing: 0.4,
+                      color: DelegationHelpers.statusColor(status),
                     ),
                   ),
                 ),
@@ -775,7 +705,7 @@ class _DelegationCardState extends State<_DelegationCard> {
                   const SizedBox(width: 8),
                   IconButton(
                     icon: const Icon(Icons.refresh_rounded, size: 20),
-                    color: DelegationTokens.green,
+                    color: PosTokens.blue,
                     tooltip: context.flipperL10n.delegationRetryTooltip,
                     onPressed: widget.onRetry,
                   ),
@@ -785,11 +715,9 @@ class _DelegationCardState extends State<_DelegationCard> {
             const SizedBox(height: 16),
             Container(
               decoration: BoxDecoration(
-                color: DelegationTokens.tint,
-                borderRadius: BorderRadius.circular(
-                  DelegationTokens.radiusPanel,
-                ),
-                border: Border.all(color: DelegationTokens.hairline),
+                color: PosTokens.surface2,
+                borderRadius: BorderRadius.circular(PosTokens.radiusMd),
+                border: Border.all(color: PosTokens.line),
               ),
               padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
               child: Column(
@@ -829,9 +757,7 @@ class _DelegationCardState extends State<_DelegationCard> {
                   const SizedBox(height: 12),
                   Container(
                     decoration: const BoxDecoration(
-                      border: Border(
-                        top: BorderSide(color: DelegationTokens.hairline),
-                      ),
+                      border: Border(top: BorderSide(color: PosTokens.line)),
                     ),
                     padding: const EdgeInsets.only(top: 12),
                     child: _DetailRow(
@@ -840,13 +766,8 @@ class _DelegationCardState extends State<_DelegationCard> {
                       value: DelegationHelpers.formatAmount(
                         delegation.subTotal,
                       ),
-                      iconColor: DelegationTokens.green,
-                      valueStyle: DelegationHelpers.serif(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.01 * 19,
-                        color: DelegationTokens.ink,
-                      ),
+                      iconColor: PosTokens.blue,
+                      valueStyle: PosTokens.sectionTitle,
                     ),
                   ),
                 ],
@@ -878,27 +799,14 @@ class _DetailRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 17, color: iconColor ?? DelegationTokens.muted),
+        Icon(icon, size: 17, color: iconColor ?? PosTokens.ink3),
         const SizedBox(width: 9),
         Text(
           label,
-          style: DelegationHelpers.sans(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: DelegationTokens.text2,
-          ),
+          style: PosTokens.bodyStrong.copyWith(color: PosTokens.ink2),
         ),
         const Spacer(),
-        Text(
-          value,
-          style:
-              valueStyle ??
-              DelegationHelpers.sans(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                color: DelegationTokens.ink,
-              ),
-        ),
+        Text(value, style: valueStyle ?? PosTokens.bodyStrong),
       ],
     );
   }
@@ -916,9 +824,9 @@ class _EmptyState extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 64),
       decoration: BoxDecoration(
-        color: DelegationTokens.card,
-        borderRadius: BorderRadius.circular(DelegationTokens.radiusCard),
-        border: Border.all(color: DelegationTokens.hairline),
+        color: PosTokens.surface,
+        borderRadius: BorderRadius.circular(PosTokens.radiusLg),
+        border: Border.all(color: PosTokens.line),
       ),
       child: Column(
         children: [
@@ -926,25 +834,19 @@ class _EmptyState extends StatelessWidget {
             width: 56,
             height: 56,
             decoration: BoxDecoration(
-              color: const Color(0x1A12B76A),
-              borderRadius: BorderRadius.circular(
-                DelegationTokens.radiusEmptyIcon,
-              ),
+              color: PosTokens.blueTint,
+              borderRadius: BorderRadius.circular(PosTokens.radiusLg),
             ),
             child: const Icon(
               Icons.search_rounded,
               size: 26,
-              color: DelegationTokens.green,
+              color: PosTokens.blue,
             ),
           ),
           const SizedBox(height: 16),
           Text(
             context.flipperL10n.delegationEmptyTitle,
-            style: DelegationHelpers.serif(
-              fontSize: 19,
-              fontWeight: FontWeight.w600,
-              color: DelegationTokens.ink,
-            ),
+            style: PosTokens.sectionTitle,
           ),
           const SizedBox(height: 6),
           ConstrainedBox(
@@ -954,10 +856,7 @@ class _EmptyState extends StatelessWidget {
                   ? context.flipperL10n.delegationEmptyDeviceHint
                   : context.flipperL10n.delegationEmptyFilterHint,
               textAlign: TextAlign.center,
-              style: DelegationHelpers.sans(
-                fontSize: 13.5,
-                color: DelegationTokens.text2,
-              ),
+              style: PosTokens.body.copyWith(color: PosTokens.ink2),
             ),
           ),
           if (showDeviceHint && thisDeviceId != null) ...[
@@ -965,10 +864,10 @@ class _EmptyState extends StatelessWidget {
             SelectableText(
               thisDeviceId,
               textAlign: TextAlign.center,
-              style: DelegationHelpers.mono(
+              style: FlipperFonts.mono(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: DelegationTokens.ink,
+                color: PosTokens.ink1,
               ),
             ),
           ],

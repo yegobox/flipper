@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/event_bus.dart';
@@ -191,21 +192,14 @@ class _DelegationNotificationListenerState
           children: [
             Text(
               title,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-                fontSize: 14,
-              ),
+              style: PosTokens.sectionTitle.copyWith(color: Colors.white),
             ),
             const SizedBox(height: 2),
-            Text(
-              body,
-              style: const TextStyle(color: Colors.white, fontSize: 13),
-            ),
+            Text(body, style: PosTokens.body.copyWith(color: Colors.white)),
           ],
         ),
       ),
-      background: const Color(0xFF059669),
+      background: PosTokens.blue,
       position: NotificationPosition.bottom,
       duration: const Duration(seconds: 8),
       leading: Icon(icon, color: Colors.white),
@@ -242,8 +236,6 @@ class _DelegationBanner extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onDismiss;
 
-  static const _green = Color(0xFF059669);
-
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
@@ -260,11 +252,11 @@ class _DelegationBanner extends StatelessWidget {
             color: Colors.transparent,
             elevation: 32,
             shadowColor: Colors.black54,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(PosTokens.radiusLg),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: _green,
-                borderRadius: BorderRadius.circular(14),
+                color: PosTokens.blue,
+                borderRadius: BorderRadius.circular(PosTokens.radiusLg),
                 boxShadow: const [
                   BoxShadow(
                     color: Color(0x66000000),
@@ -277,7 +269,7 @@ class _DelegationBanner extends StatelessWidget {
                 color: Colors.transparent,
                 child: InkWell(
                   onTap: onTap,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(PosTokens.radiusLg),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
                     child: Row(
@@ -287,7 +279,9 @@ class _DelegationBanner extends StatelessWidget {
                           height: 40,
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(
+                              PosTokens.radiusMd,
+                            ),
                           ),
                           child: Icon(icon, color: Colors.white, size: 22),
                         ),
@@ -299,29 +293,23 @@ class _DelegationBanner extends StatelessWidget {
                             children: [
                               Text(
                                 title,
-                                style: const TextStyle(
+                                style: PosTokens.sectionTitle.copyWith(
                                   color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 15,
                                 ),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 body,
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.95),
-                                  fontSize: 13,
-                                  height: 1.25,
+                                style: PosTokens.body.copyWith(
+                                  color: Colors.white,
                                 ),
                               ),
                               if (hint != null) ...[
                                 const SizedBox(height: 4),
                                 Text(
                                   hint!,
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.8),
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w500,
+                                  style: PosTokens.meta.copyWith(
+                                    color: Colors.white.withValues(alpha: 0.85),
                                   ),
                                 ),
                               ],
