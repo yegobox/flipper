@@ -729,14 +729,18 @@ mixin CapellaStockMixin implements StockInterface {
   }
 
   @override
-  Future<void> batchDeductStocks(Map<String, double> deltaByStockId) async {
-    if (deltaByStockId.isEmpty) return;
+  Future<Map<String, double>> batchDeductStocks(
+    Map<String, double> deltaByStockId,
+  ) async {
+    if (deltaByStockId.isEmpty) return const {};
 
     final ditto = dittoService.dittoInstance;
     if (ditto == null) {
       talker.error('Ditto not initialized: batchDeductStocks');
       throw StateError('Ditto not initialized: batchDeductStocks');
     }
+
+    final taken = <String, double>{for (final id in deltaByStockId.keys) id: 0};
 
     // Atomic COUNTER INCREMENT (milli) + register dual-write for old clients.
     Future<void> deductOne(String stockId, double delta) async {
@@ -761,6 +765,7 @@ mixin CapellaStockMixin implements StockInterface {
         return;
       }
       await _incrementStockMilli(stockId: stockId, deltaMilli: -deduct);
+      taken[stockId] = fromMilli(deduct);
       await _dualWriteRegistersFromMilli(
         stockId: stockId,
         milli: available - deduct,
@@ -777,6 +782,7 @@ mixin CapellaStockMixin implements StockInterface {
           deductOne(entries[j].key, entries[j].value),
       ], eagerError: true);
     }
+    return taken;
   }
 
   @override

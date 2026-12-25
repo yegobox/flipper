@@ -20,6 +20,14 @@ void main() {
       expect(parseAmount('1 000'), 1000);
       expect(parseAmount(''), 0);
       expect(parseAmount('abc'), 0);
+      for (final raw in ['NaN', 'Infinity', '-Infinity', '1e999']) {
+        expect(parseAmount(raw), 0, reason: raw);
+      }
+    });
+
+    test('a tiny amount is never shown as 0', () {
+      expect(formatAmountForEdit(0.0000001), '0.0000001');
+      expect(formatAmountForEdit(0), '0');
     });
 
     test('edit format keeps full precision and round-trips', () {

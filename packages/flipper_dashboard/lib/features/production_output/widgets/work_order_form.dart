@@ -66,6 +66,13 @@ class _WorkOrderFormState extends ConsumerState<WorkOrderForm> {
   final List<MaterialDraft> _materials = [];
   bool _loadingRecipe = false;
 
+  /// Bumped whenever the product changes, so only the latest load counts,
+  /// also when the same product is picked again.
+  int _productLoad = 0;
+
+  /// Submitting waits for the recipe, so a slow network must not hold it.
+  static const _loadLimit = Duration(seconds: 8);
+
   @override
   void initState() {
     super.initState();
@@ -98,14 +105,25 @@ class _WorkOrderFormState extends ConsumerState<WorkOrderForm> {
   Future<void> _fetchFullVariantDetails() async {
     final id = _selectedVariantId;
     if (id == null) return;
+    final load = ++_productLoad;
+    // Set before the first build: submitting now would leave the recipe out.
+    _loadingRecipe = true;
+    Variant? variant;
     try {
-      final variant = await ref.read(workOrderCatalogProvider).variant(id);
-      if (variant == null || !mounted || _selectedVariantId != id) return;
-      setState(() => _selectedVariant = variant);
-      await _loadRecipe(variant);
+      variant = await ref
+          .read(workOrderCatalogProvider)
+          .variant(id)
+          .timeout(_loadLimit);
     } catch (e, s) {
       talker.warning('WorkOrderForm: could not load variant details', e, s);
     }
+    if (!mounted || load != _productLoad) return;
+    if (variant == null) {
+      setState(() => _loadingRecipe = false);
+      return;
+    }
+    setState(() => _selectedVariant = variant);
+    await _loadRecipe(variant);
   }
 
   /// The plan as typed, or null while it isn't a quantity.
@@ -127,6 +145,7 @@ class _WorkOrderFormState extends ConsumerState<WorkOrderForm> {
   void _clearProduct() => setState(() {
     _selectedVariant = null;
     _selectedVariantId = null;
+    _productLoad++;
     _loadingRecipe = false;
     _dropMaterials((m) => m.fromRecipe);
   });
@@ -135,15 +154,13 @@ class _WorkOrderFormState extends ConsumerState<WorkOrderForm> {
   /// user already added stay as they are.
   Future<void> _loadRecipe(Variant product) async {
     final catalog = ref.read(workOrderCatalogProvider);
-    bool current() => mounted && _selectedVariantId == product.id;
+    final load = ++_productLoad;
+    bool current() => mounted && load == _productLoad;
     setState(() => _loadingRecipe = true);
+    final added = <MaterialDraft>[];
     try {
-      // Submitting waits for this, so a slow network must not hold it forever.
-      final lines = await catalog
-          .recipe(product)
-          .timeout(const Duration(seconds: 8));
+      final lines = await catalog.recipe(product).timeout(_loadLimit);
       if (!current()) return;
-      final added = <MaterialDraft>[];
       setState(() {
         for (final line in lines) {
           if (_materials.any((m) => m.variant.id == line.variant.id)) continue;
@@ -157,13 +174,14 @@ class _WorkOrderFormState extends ConsumerState<WorkOrderForm> {
         }
         _materials.addAll(added);
       });
-      await _loadOnHand(added);
     } catch (e, s) {
       // The materials can still be added by hand.
       talker.warning('WorkOrderForm: could not load the recipe', e, s);
     } finally {
       if (current()) setState(() => _loadingRecipe = false);
     }
+    // Stock on hand only informs, so submitting doesn't wait for it.
+    await _loadOnHand(added);
   }
 
   Future<void> _loadOnHand(List<MaterialDraft> drafts) async {
@@ -483,7 +501,7 @@ class _WorkOrderFormState extends ConsumerState<WorkOrderForm> {
         if (value == null || value.isEmpty) {
           return l10n.productionOutputRequired;
         }
-        return parseAmount(value) <= 0 ? l10n.invalidQuantity : null;
+        return _planned == null ? l10n.invalidQuantity : null;
       },
     );
   }
