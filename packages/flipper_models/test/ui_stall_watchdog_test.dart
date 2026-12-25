@@ -140,6 +140,68 @@ void main() {
       expect(marker.existsSync(), isFalse);
     });
 
+    test('a blocking op holds the marker while it runs', () {
+      final marker = File('${tmp.path}/perf/inflight.json');
+      trail.useMarkerFile(marker);
+
+      final result = trail.trackSync('obs-open:reviewQueue', () {
+        // What a kill from Task Manager would leave behind right now.
+        expect(
+          PerfOpTrail.readLeftoverMarker(marker)?['op'],
+          'obs-open:reviewQueue',
+        );
+        now = now.add(const Duration(milliseconds: 25));
+        return 7;
+      }, critical: true);
+
+      expect(result, 7);
+      expect(marker.existsSync(), isFalse);
+      expect(trail.recent(), ['obs-open:reviewQueue(25ms)']);
+    });
+
+    test('a blocking op that throws still clears the marker', () {
+      final marker = File('${tmp.path}/inflight.json');
+      trail.useMarkerFile(marker);
+
+      expect(
+        () => trail.trackSync<void>(
+          'obs-open:broken',
+          () => throw StateError('refused'),
+          critical: true,
+        ),
+        throwsStateError,
+      );
+      expect(marker.existsSync(), isFalse);
+      expect(trail.running(), isEmpty);
+    });
+
+    test('a blocking op inside a critical one hands the marker back', () async {
+      final marker = File('${tmp.path}/inflight.json');
+      trail.useMarkerFile(marker);
+      final gate = Completer<void>();
+      final outer = trail.track(
+        'branch_switch',
+        () => gate.future,
+        critical: true,
+      );
+
+      trail.trackSync('obs-open:x', () {
+        expect(PerfOpTrail.readLeftoverMarker(marker)?['op'], 'obs-open:x');
+      }, critical: true);
+      expect(PerfOpTrail.readLeftoverMarker(marker)?['op'], 'branch_switch');
+
+      gate.complete();
+      await outer;
+      expect(marker.existsSync(), isFalse);
+    });
+
+    test('a plain blocking op never touches the marker', () {
+      final marker = File('${tmp.path}/inflight.json');
+      trail.useMarkerFile(marker);
+      trail.trackSync('quiet', () => expect(marker.existsSync(), isFalse));
+      expect(trail.recent().single, startsWith('quiet('));
+    });
+
     test('a plain op never touches the marker', () async {
       final marker = File('${tmp.path}/inflight.json');
       trail.useMarkerFile(marker);

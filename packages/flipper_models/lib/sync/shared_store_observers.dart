@@ -95,6 +95,8 @@ class SharedStoreObservers {
         collection: collection,
         query: query,
         arguments: arguments,
+        // Registered once and kept, so a kill during it is worth naming.
+        critical: true,
         onChange: (dynamic queryResult) => owner.deliver(name, queryResult),
       );
       (byQuery ?? (_byStore[target] = <String, _SharedObserver>{}))[key] =
