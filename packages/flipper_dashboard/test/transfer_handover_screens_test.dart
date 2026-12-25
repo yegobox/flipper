@@ -736,6 +736,17 @@ void main() {
       expect(writes.first['handoverOverrideReason'], l10n.handoverReasonNoApp);
     });
 
+    testWidgets('a double tap on skip opens the reason once', (tester) async {
+      await openReceive(tester, canOverride: true);
+      final skip = tester
+          .widget<TextButton>(find.byKey(const ValueKey('handover-skip')))
+          .onPressed!;
+      skip();
+      skip();
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.handoverOverrideTitle), findsOneWidget);
+    });
+
     testWidgets('staff who are not managers are told to ask one', (
       tester,
     ) async {

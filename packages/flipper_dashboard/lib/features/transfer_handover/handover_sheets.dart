@@ -230,8 +230,19 @@ class _CodeEntryState extends State<_CodeEntry>
     _controller.clear();
   }
 
+  /// True while [_CodeEntry.onSkip] runs, so a double tap never opens the
+  /// reason twice.
+  bool _skipping = false;
+
   Future<void> _skip() async {
-    final skipped = await widget.onSkip!();
+    if (_skipping) return;
+    setState(() => _skipping = true);
+    var skipped = false;
+    try {
+      skipped = await widget.onSkip!();
+    } finally {
+      if (mounted) setState(() => _skipping = false);
+    }
     if (!mounted) return;
     if (skipped) {
       Navigator.of(context).pop(true);
@@ -246,7 +257,7 @@ class _CodeEntryState extends State<_CodeEntry>
     builder: (context, ref, _) => ref.watch(canOverrideHandoverProvider)
         ? TextButton(
             key: const ValueKey('handover-skip'),
-            onPressed: _skip,
+            onPressed: _skipping ? null : _skip,
             style: TextButton.styleFrom(foregroundColor: PosTokens.blue),
             child: Text(l10n.handoverDriverCannot),
           )
