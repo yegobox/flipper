@@ -7,6 +7,7 @@ import 'package:flipper_models/sync/interfaces/stock_interface.dart';
 import 'package:flipper_models/sync/dql_for_sync_subscription.dart';
 import 'package:flipper_models/sync/keyed_sync_subscriptions.dart';
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
+import 'package:flipper_models/sync/utils/stock_deductions.dart';
 import 'package:flipper_models/sync/utils/stock_ditto_doc.dart';
 import 'package:flipper_models/sync/utils/stock_qty_milli.dart';
 import 'package:flipper_models/sync/utils/inventory_request_doc.dart';
@@ -20,7 +21,6 @@ import 'package:brick_offline_first/brick_offline_first.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:supabase_models/brick/repository.dart';
-import 'package:synchronized/synchronized.dart';
 import 'package:talker/talker.dart';
 import 'package:supabase_models/sync/shared_sync_subscriptions.dart';
 
@@ -729,10 +729,6 @@ mixin CapellaStockMixin implements StockInterface {
     }
   }
 
-  /// One deduction of a stock at a time: two at once would both read the same
-  /// quantity, and together take more than there is.
-  static final Map<String, Lock> _deductLocks = {};
-
   @override
   Future<Map<String, double>> batchDeductStocks(
     Map<String, double> deltaByStockId,
@@ -745,11 +741,12 @@ mixin CapellaStockMixin implements StockInterface {
       throw StateError('Ditto not initialized: batchDeductStocks');
     }
 
-    final taken = <String, double>{for (final id in deltaByStockId.keys) id: 0};
-
     // Atomic COUNTER INCREMENT (milli) + register dual-write for old clients.
-    Future<void> deductOne(String stockId, double delta) async {
-      if (delta <= 0) return;
+    Future<void> deductOne(
+      String stockId,
+      double delta,
+      void Function(double quantity) took,
+    ) async {
       final data = await _selectStockRaw(stockId);
       if (data == null) {
         talker.warning(
@@ -770,40 +767,18 @@ mixin CapellaStockMixin implements StockInterface {
         return;
       }
       await _incrementStockMilli(stockId: stockId, deltaMilli: -deduct);
-      taken[stockId] = fromMilli(deduct);
+      took(fromMilli(deduct));
       await _dualWriteRegistersFromMilli(
         stockId: stockId,
         milli: available - deduct,
       );
     }
 
-    Object? failure;
-    StackTrace? failedAt;
-    Future<void> deduct(MapEntry<String, double> entry) async {
-      try {
-        await _deductLocks
-            .putIfAbsent(entry.key, Lock.new)
-            .synchronized(() => deductOne(entry.key, entry.value));
-      } catch (e, s) {
-        failure ??= e;
-        failedAt ??= s;
-      }
-    }
-
-    final entries = deltaByStockId.entries.toList();
-    for (var i = 0; i < entries.length; i += _batchUpdateStocksConcurrency) {
-      final end = (i + _batchUpdateStocksConcurrency < entries.length)
-          ? i + _batchUpdateStocksConcurrency
-          : entries.length;
-      await Future.wait([for (var j = i; j < end; j++) deduct(entries[j])]);
-    }
-    if (failure case final cause?) {
-      Error.throwWithStackTrace(
-        StockDeductionException(taken: taken, cause: cause),
-        failedAt!,
-      );
-    }
-    return taken;
+    return runStockDeductions(
+      deltaByStockId,
+      concurrency: _batchUpdateStocksConcurrency,
+      take: deductOne,
+    );
   }
 
   @override
