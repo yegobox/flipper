@@ -9,9 +9,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ditto_live/ditto_live.dart';
+import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/delegation/delegation_job_store.dart';
+import 'package:flipper_models/delegation/send_receipt_to_print.dart';
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
+import 'package:flipper_models/helpers/till_fallbacks.dart';
 import 'package:flipper_models/sync/capella/mixins/delegation_mixin.dart';
 import 'package:flipper_web/services/ditto_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -249,6 +252,100 @@ void main() {
       expect(await next((j) => j.isEmpty), isEmpty);
     },
   );
+
+  group('print only', () {
+    final sale = ITransaction(
+      id: 'sale-1',
+      branchId: 'b1',
+      agentId: 'a1',
+      status: 'completed',
+      transactionType: 'sale',
+      paymentType: 'CASH',
+      cashReceived: 1000,
+      customerChangeDue: 0,
+      updatedAt: DateTime.utc(2026, 12, 25),
+      isIncome: true,
+      isExpense: false,
+      subTotal: 1000,
+      customerName: 'Aline',
+    );
+    final line = TransactionItem(
+      name: 'Soap',
+      qty: 1,
+      price: 1000,
+      prc: 1000,
+      discount: 0,
+      taxTyCd: 'B',
+      ttCatCd: 'B',
+      itemTyCd: '2',
+      itemCd: 'RW1',
+    );
+    Future<DelegationJob> print({
+      RwApiResponse? reply,
+      List<TransactionItem>? items,
+      DelegationJobStore? to,
+    }) => TillFallbacks.runForJob(
+      const TillFallbacks(paymentTypeCode: '01'),
+      () => sendReceiptToPrint(
+        store: to ?? store,
+        toDeviceId: 'd1',
+        branchId: 'b1',
+        businessId: 'biz',
+        transaction: sale,
+        transactionItems: items ?? [line],
+        receiptType: 'NS',
+        reply: reply,
+      ),
+    );
+
+    test(
+      'goes to the other computer, and is followed here',
+      skip: skip,
+      () async {
+        await send('NS');
+        final signed = await print(
+          reply: RwApiResponse(resultCd: '000', resultMsg: 'ok', usedInvcNo: 9),
+        );
+        final plain = await print();
+        expect({signed.id, plain.id, 'sale-1'}, hasLength(3));
+
+        final waiting = await store
+            .watch(branchId: 'b1', deviceId: 'd1')
+            .firstWhere((jobs) => jobs.length == 3);
+        final arrived = waiting.singleWhere((j) => j.id == signed.id);
+        expect(arrived.signedReply!.usedInvcNo, 9);
+        expect(arrived.senderTill.paymentTypeCode, '01');
+        expect(arrived.data['itemSnapshots'], hasLength(1));
+        expect(
+          waiting.singleWhere((j) => j.id == plain.id).signedReply,
+          isNull,
+        );
+
+        final seen = StreamIterator(store.watchJob(signed.id));
+        addTearDown(seen.cancel);
+        await seen.moveNext();
+        expect(seen.current!.status, 'print_queued');
+        await store.saveStep(arrived, DelegationStep.printFailed);
+        while (seen.current!.step != DelegationStep.printFailed) {
+          await seen.moveNext();
+        }
+        expect(seen.current!.status, 'print_failed');
+
+        expect(await store.printAgain(signed.id), isTrue);
+        expect((await store.read(signed.id))!.isAskedFor, isTrue);
+        expect(await store.printAgain('sale-1'), isFalse, reason: 'it signs');
+        expect(await store.watchJob('gone').first, isNull);
+      },
+    );
+
+    test('not sent is said', () async {
+      final closed = DittoDelegationJobStore(() => null);
+      final notSent = throwsA(isA<DelegationNotSentException>());
+      await expectLater(print(to: closed), notSent);
+      await expectLater(print(to: closed, items: []), notSent);
+      await expectLater(closed.watchJob('x'), emitsError(isStateError));
+    });
+  });
 
   test('only what RRA assigned is written on the sale', skip: skip, () async {
     // Before the sale itself has synced in.

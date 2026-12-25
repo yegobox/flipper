@@ -853,6 +853,9 @@ class TaxController<OBJ> {
     /// When true, the caller presents the receipt PDF itself (desktop/web
     /// printer picker) so this build must not open or print it.
     bool deferPresentation = false,
+
+    /// False on a computer that only prints: the sale is not its own.
+    bool markPrinted = true,
   }) async {
     final businessId = ProxyService.box.getBusinessId();
     if (businessId == null) return null;
@@ -970,6 +973,7 @@ class TaxController<OBJ> {
       ),
     );
 
+    if (!markPrinted) return bytes;
     transaction.receiptPrinted = true;
     await ProxyService.getStrategy(
       Strategy.capella,

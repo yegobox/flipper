@@ -30,6 +30,8 @@ class _Store implements DelegationJobStore {
     for (final d in docs.values)
       if (d['status'] == 'delegated' ||
           d['status'] == 'processing' ||
+          d['status'] == 'print_queued' ||
+          d['status'] == 'print_working' ||
           d['step'] == 'printFailed' ||
           d['unsaved'] == true ||
           d['keepsTrying'] == true)
@@ -106,7 +108,7 @@ class _Store implements DelegationJobStore {
       throw const DelegationReplacedException();
     }
     doc.addAll({
-      'status': step.status,
+      'status': job.statusFor(step),
       'step': step.name,
       'stepFor': job.sentAt,
       ...fields,
@@ -124,6 +126,13 @@ class _Store implements DelegationJobStore {
     docs[job.id]!['signed${job.receiptType}'] =
         fields['signed${job.receiptType}'];
   }
+
+  @override
+  Future<void> sendToPrint(DelegationJob job) async =>
+      docs[job.id] = {...job.doc};
+
+  @override
+  Stream<DelegationJob?> watchJob(String id) => const Stream.empty();
 
   @override
   Future<void> recordOnSale({
@@ -193,11 +202,11 @@ class _Work implements DelegatedReceiptWork {
   @override
   Future<void> print(
     DelegationJob job,
-    RwApiResponse reply, {
+    RwApiResponse? reply, {
     Receipt? receipt,
   }) async {
     if (printErrors.isNotEmpty) throw printErrors.removeAt(0);
-    printed.add('${job.id}#${reply.usedInvcNo}');
+    printed.add('${job.id}#${reply?.usedInvcNo}');
   }
 }
 
@@ -692,6 +701,73 @@ void main() {
       await run();
       expect(work.printed, ['s1#1']);
       expect(store.docs['s1']!['signedInvcNo'], 1);
+    });
+  });
+
+  group('print only', () {
+    void send(String id, {int? invoice, Map<String, dynamic>? fields}) =>
+        store.send(
+          id,
+          fields: {
+            'kind': 'print',
+            'status': 'print_queued',
+            if (invoice != null)
+              ...DelegationJob({
+                'receiptType': 'CS',
+              }).signedFields(_reply(invoice), at: now),
+            ...?fields,
+          },
+        );
+
+    test('is printed, signed or plain, and never sent to RRA', () async {
+      send('p1', invoice: 41);
+      send('p2');
+      await run();
+      expect(work.signed, isEmpty);
+      expect(work.savedAgain, isEmpty);
+      expect(work.printed, unorderedEquals(['p1#41', 'p2#null']));
+      expect(store.docs['p1']!['status'], 'print_done');
+      expect(received, unorderedEquals(['p1', 'p2']));
+    });
+
+    test('stopped halfway: printed after a restart', () async {
+      send('p1', fields: {'status': 'print_working', 'step': 'printing'});
+      await run();
+      expect(work.printed, ['p1#null']);
+    });
+
+    test('no paper: says why, tries again, and Print again works', () async {
+      work.printErrors.addAll([Exception('no paper'), Exception('no paper')]);
+      send('p1');
+      final r = await run(delays: [const Duration(milliseconds: 2)]);
+      await settle(r);
+      expect(store.docs['p1']!['status'], 'print_failed');
+      expect(store.docs['p1']!['errorMessage'], 'no paper');
+      expect(work.printed, isEmpty);
+      store.docs['p1']!['status'] = 'print_queued';
+      store.notify();
+      await settle(r);
+      expect(work.printed, ['p1#null']);
+      store.notify();
+      await settle(r);
+      expect(work.printed, hasLength(1));
+    });
+
+    test('a day later it is not printed by surprise, only if asked', () async {
+      for (final step in ['printing', 'printFailed']) {
+        store.send(
+          step,
+          at: '2026-12-23T08:00:00',
+          fields: {'kind': 'print', 'status': 'print_working', 'step': step},
+        );
+      }
+      final r = await run();
+      expect(work.printed, isEmpty);
+      expect(store.docs['printing']!['errorMessage'], 'Not printed in time.');
+      store.docs['printing']!['status'] = 'print_queued';
+      store.notify();
+      await settle(r);
+      expect(work.printed, ['printing#null']);
     });
   });
 

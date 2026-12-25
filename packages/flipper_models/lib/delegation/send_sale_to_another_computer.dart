@@ -1,7 +1,7 @@
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/delegation/receipt_snapshot.dart';
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
-import 'package:flipper_models/helpers/till_fallbacks.dart';
 import 'package:flipper_models/mixins/TaxController.dart';
 import 'package:flipper_services/proxy.dart';
 
@@ -27,16 +27,6 @@ Future<ReceiptHandleResult> sendSaleToAnotherComputer({
     );
   }
 
-  final till = TillFallbacks.current;
-  final itemSnapshots = <Map<String, dynamic>>[];
-  for (final item in transactionItems) {
-    itemSnapshots.add(
-      await TransactionItemDittoAdapter.instance.toDittoDocument(item),
-    );
-  }
-  final transactionSnapshot = await ITransactionDittoAdapter.instance
-      .toDittoDocument(transaction);
-
   await ProxyService.getStrategy(Strategy.capella).createDelegation(
     transactionId: transaction.id,
     branchId: transaction.branchId!,
@@ -54,19 +44,7 @@ Future<ReceiptHandleResult> sendSaleToAnotherComputer({
       'originalInvoiceNumber': originalInvoiceNumber,
       'sarTyCd': sarTyCd,
       'businessId': ProxyService.box.getBusinessId(),
-      'items': transactionItems.map((item) => item.id).toList(),
-      'itemSnapshots': itemSnapshots,
-      'transactionSnapshot': transactionSnapshot,
-      // What this till would have used; the other one serves someone
-      // else.
-      'till': TillFallbacks(
-        customerName: till.customerName,
-        customerPhone: till.customerPhone,
-        customerTin: till.customerTin,
-        purchaseCode: till.purchaseCode,
-        refundReason: till.refundReason,
-        paymentTypeCode: till.paymentTypeCode,
-      ).toJson(),
+      ...await receiptSnapshot(transaction, transactionItems),
       'senderCompletesSale': true,
     },
   );

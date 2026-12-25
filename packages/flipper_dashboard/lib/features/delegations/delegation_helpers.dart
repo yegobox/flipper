@@ -13,31 +13,36 @@ abstract final class DelegationHelpers {
   }
 
   static String statusLabel(String status) => switch (status) {
-    'completed' => FlipperL10n.current.delegationStatusCompleted,
-    'delegated' => FlipperL10n.current.delegationStatusDelegated,
-    'failed' => FlipperL10n.current.delegationStatusFailed,
+    'completed' ||
+    'print_done' => FlipperL10n.current.delegationStatusCompleted,
+    'delegated' ||
+    'print_queued' ||
+    'print_working' => FlipperL10n.current.delegationStatusDelegated,
+    'failed' || 'print_failed' => FlipperL10n.current.delegationStatusFailed,
     _ => status,
   };
 
   static IconData statusIcon(String status) => switch (status) {
-    'completed' => Icons.check_rounded,
-    'delegated' => Icons.arrow_forward_rounded,
-    'failed' => Icons.close_rounded,
+    'completed' || 'print_done' => Icons.check_rounded,
+    'delegated' ||
+    'print_queued' ||
+    'print_working' => Icons.arrow_forward_rounded,
+    'failed' || 'print_failed' => Icons.close_rounded,
     _ => Icons.info_outline_rounded,
   };
 
   /// Tint behind a status icon or badge. Amber is only for "not done yet".
   static Color statusTint(String status) => switch (status) {
-    'completed' => PosTokens.gainTint,
-    'delegated' => PosTokens.warnTint,
-    'failed' => PosTokens.lossTint,
+    'completed' || 'print_done' => PosTokens.gainTint,
+    'delegated' || 'print_queued' || 'print_working' => PosTokens.warnTint,
+    'failed' || 'print_failed' => PosTokens.lossTint,
     _ => PosTokens.surface2,
   };
 
   static Color statusColor(String status) => switch (status) {
-    'completed' => PosTokens.gainInk,
-    'delegated' => PosTokens.warnInk,
-    'failed' => PosTokens.lossInk,
+    'completed' || 'print_done' => PosTokens.gainInk,
+    'delegated' || 'print_queued' || 'print_working' => PosTokens.warnInk,
+    'failed' || 'print_failed' => PosTokens.lossInk,
     _ => PosTokens.ink2,
   };
 

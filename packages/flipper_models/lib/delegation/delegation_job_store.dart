@@ -18,6 +18,12 @@ abstract class DelegationJobStore {
 
   Future<DelegationJob?> read(String id);
 
+  /// Saves a new print-only [job] for the computer it names.
+  Future<void> sendToPrint(DelegationJob job);
+
+  /// Follows one job, for the till that sent it. Null once it is gone.
+  Stream<DelegationJob?> watchJob(String id);
+
   /// Saves [step] on [job]. Throws [DelegationReplacedException] when a newer
   /// job replaced it meanwhile.
   Future<void> saveStep(
@@ -76,6 +82,7 @@ class DittoDelegationJobStore implements DelegationJobStore {
                 'SELECT * FROM $_collection WHERE branchId = :branchId '
                 'AND selectedDelegationDeviceId = :deviceId '
                 "AND (status = 'delegated' OR status = 'processing' "
+                "OR status = 'print_queued' OR status = 'print_working' "
                 "OR step = 'printFailed' OR unsaved = true "
                 'OR keepsTrying = true)',
             arguments: {'branchId': branchId, 'deviceId': deviceId},
@@ -108,6 +115,59 @@ class DittoDelegationJobStore implements DelegationJobStore {
   }
 
   @override
+  Future<void> sendToPrint(DelegationJob job) async {
+    try {
+      final ditto = _open;
+      await ensureBranchDelegationCloudSubscription(
+        ditto: ditto,
+        branchId: job.branchId!,
+      );
+      await ditto.store.execute(
+        'INSERT INTO $_collection DOCUMENTS (:job)',
+        arguments: {
+          'job': {...job.doc, 'delegatedFromDevice': ditto.deviceName},
+        },
+      );
+    } catch (e, s) {
+      talker.error('[delegation] ${job.key} not sent to print: $e', s);
+      throw const DelegationNotSentException.notSentToPrint();
+    }
+  }
+
+  @override
+  Stream<DelegationJob?> watchJob(String id) {
+    dynamic observer;
+    late final StreamController<DelegationJob?> controller;
+    controller = StreamController<DelegationJob?>(
+      onListen: () {
+        try {
+          observer = registerTrackedObserver(
+            ditto: _open,
+            name: 'delegation_job',
+            collection: _collection,
+            query: 'SELECT * FROM $_collection WHERE _id = :id',
+            arguments: {'id': id},
+            onChange: (QueryResult result) {
+              if (controller.isClosed) return;
+              controller.add(
+                result.items.isEmpty
+                    ? null
+                    : DelegationJob(
+                        Map<String, dynamic>.from(result.items.first.value),
+                      ),
+              );
+            },
+          );
+        } catch (e, s) {
+          controller.addError(e, s);
+        }
+      },
+      onCancel: () => cancelDittoStoreObserver(observer),
+    );
+    return controller.stream;
+  }
+
+  @override
   Future<void> saveStep(
     DelegationJob job,
     DelegationStep step, {
@@ -116,7 +176,7 @@ class DittoDelegationJobStore implements DelegationJobStore {
     final ditto = _open;
     final now = DateTime.now().toIso8601String();
     final values = <String, dynamic>{
-      'status': step.status,
+      'status': job.statusFor(step),
       'step': step.name,
       'stepFor': job.sentAt,
       'updatedAt': now,
@@ -147,6 +207,21 @@ class DittoDelegationJobStore implements DelegationJobStore {
       'WHERE _id = :id',
       arguments: {'kept': kept, 'id': job.id},
     );
+  }
+
+  /// Asks for a print-only job once more. Never touches one that signs.
+  Future<bool> printAgain(String id) async {
+    final result = await _open.store.execute(
+      'UPDATE $_collection SET status = :status, updatedAt = :now '
+      'WHERE _id = :id AND kind = :kind',
+      arguments: {
+        'status': DelegationJob.printQueued,
+        'now': DateTime.now().toIso8601String(),
+        'id': id,
+        'kind': DelegationJob.printKind,
+      },
+    );
+    return result.mutatedDocumentIDs().isNotEmpty;
   }
 
   /// Someone checked RRA for a receipt whose signing was cut off. With

@@ -75,6 +75,27 @@ class DelegationJob {
   String get status => doc['status'] as String? ?? '';
   String get receiptType => (doc['receiptType'] as String? ?? '').toUpperCase();
 
+  static const printKind = 'print';
+  static const printQueued = 'print_queued';
+
+  /// Finished on the computer that sent it; this one only prints it.
+  bool get isPrintOnly => doc['kind'] == printKind;
+
+  /// Newly sent, or someone asked for it again.
+  bool get isAskedFor =>
+      status == (isPrintOnly ? printQueued : DelegationStep.sent.status);
+
+  /// The `status` to save for [step]. Print-only jobs have their own, which
+  /// older versions do not know: they would sign the receipt again.
+  String statusFor(DelegationStep step) => !isPrintOnly
+      ? step.status
+      : switch (step) {
+          DelegationStep.sent => printQueued,
+          DelegationStep.printed => 'print_done',
+          DelegationStep.printFailed => 'print_failed',
+          _ => 'print_working',
+        };
+
   /// When the sender sent it. Together with [id] it names this job.
   String get sentAt => doc['delegatedAt'] as String? ?? '';
   String get key => '$id@$sentAt';
@@ -254,6 +275,9 @@ class DelegationNotSentException implements Exception {
     : message =
           'This receipt could not be sent to the other computer, so the sale '
           'was not completed. Please try again.';
+
+  const DelegationNotSentException.notSentToPrint()
+    : message = 'The receipt could not be sent to the other computer to print.';
 
   const DelegationNotSentException.busy()
     : message =

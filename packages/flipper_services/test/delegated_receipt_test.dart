@@ -549,6 +549,35 @@ void main() {
     },
   );
 
+  test('print only, signed by the sender: laid out from its own reply, and the '
+      'sale is left alone', () async {
+    final only = job('NS', doc: {'kind': 'print'});
+    await work().print(only, _signed());
+    expect(printer.printedSignatures, ['COPY-SIGN']);
+    expect(paper, hasLength(1));
+    expect(tax.calls, 0);
+    expect(store.onSale, isEmpty);
+    verifyNever(
+      () => capella.updateTransaction(
+        transactionId: any(named: 'transactionId'),
+        receiptPrinted: any(named: 'receiptPrinted'),
+      ),
+    );
+  });
+
+  test('print only, from a shop not on EBM: the plain receipt', () async {
+    await work().print(job('NS', doc: {'kind': 'print'}), null);
+    expect(paper, hasLength(1));
+    expect(tax.calls, 0);
+    expect(store.onSale, isEmpty);
+    verifyNever(
+      () => capella.updateTransaction(
+        transactionId: any(named: 'transactionId'),
+        receiptPrinted: any(named: 'receiptPrinted'),
+      ),
+    );
+  });
+
   test('no paper is a failure', () async {
     printerError = Exception('printer off');
     await expectLater(work().print(job('NS'), _signed()), throwsException);
@@ -680,7 +709,7 @@ class _FakeWork implements DelegatedReceiptWork {
   @override
   Future<void> print(
     DelegationJob job,
-    RwApiResponse reply, {
+    RwApiResponse? reply, {
     Receipt? receipt,
   }) async => printed++;
 }
@@ -706,7 +735,7 @@ class _Store implements DelegationJobStore {
     DelegationStep step, {
     Map<String, dynamic> fields = const {},
   }) async => this.job!.addAll({
-    'status': step.status,
+    'status': job.statusFor(step),
     'step': step.name,
     'stepFor': job.sentAt,
     ...fields,
@@ -717,6 +746,12 @@ class _Store implements DelegationJobStore {
     DelegationJob job,
     Map<String, dynamic> fields,
   ) async {}
+
+  @override
+  Future<void> sendToPrint(DelegationJob job) async {}
+
+  @override
+  Stream<DelegationJob?> watchJob(String id) => const Stream.empty();
 
   @override
   Future<void> recordOnSale({

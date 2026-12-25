@@ -43,11 +43,14 @@ DelegationReceiver buildDelegationReceiver({
   canServeBranch: (branchId) => branchId == box.getBranchId(),
   onReceived: (job) =>
       unawaited(notify(TransactionDelegation.fromJson(job.doc))),
-  onFinished: (job, step) => mirror(
-    TransactionDelegation.fromJson(
-      job.doc,
-    ).copyWith(status: step.status, updatedAt: DateTime.now().toUtc()),
-  ),
+  onFinished: (job, step) async {
+    if (job.isPrintOnly) return;
+    await mirror(
+      TransactionDelegation.fromJson(
+        job.doc,
+      ).copyWith(status: step.status, updatedAt: DateTime.now().toUtc()),
+    );
+  },
 );
 
 /// Signs and prints another till's receipt through [TaxController], the way
@@ -171,7 +174,7 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
   @override
   Future<void> print(
     DelegationJob job,
-    RwApiResponse reply, {
+    RwApiResponse? reply, {
     Receipt? receipt,
   }) => _forSender(job, () async {
     final sale = await _sale(job);
@@ -179,6 +182,16 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
     final controller = controllerFor(sale);
     final ownRow = printFailureFollowsSigning(job.receiptType);
     final rowId = ownRow ? receiptRowId(job) : sale.id;
+    if (reply == null) {
+      return _printPdf(
+        await controller.buildNonFiscalReceiptPdfBytes(
+          transaction: sale,
+          transactionItems: lines,
+          deferPresentation: true,
+          markPrinted: false,
+        ),
+      );
+    }
     final result = await controller.printReceipt(
       receiptType: job.receiptType,
       transaction: sale,
@@ -194,13 +207,12 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
       persistReceiptTransactionFields: false,
       presentationReceiptForPdf:
           receipt ??
-          await _storedReceipt(rowId) ??
+          (job.isPrintOnly ? null : await _storedReceipt(rowId)) ??
           _receiptFromReply(job, controller, sale, reply, rowId),
     );
-    final pdf = result.bytes;
-    if (pdf == null) throw StateError('The receipt could not be laid out.');
-    await printUnattended(pdf);
-    if (!ownRow) {
+    await _printPdf(result.bytes);
+    // The computer that signed it keeps the sale up to date itself.
+    if (!ownRow && !job.isPrintOnly) {
       await store.recordOnSale(
         transactionId: job.transactionId,
         branchId: job.branchId!,
@@ -208,6 +220,11 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
       );
     }
   });
+
+  Future<void> _printPdf(Uint8List? pdf) async {
+    if (pdf == null) throw StateError('The receipt could not be laid out.');
+    await printUnattended(pdf);
+  }
 
   Future<Receipt?> _storedReceipt(String rowId) async =>
       await capella.getReceipt(transactionId: rowId) as Receipt?;

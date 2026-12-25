@@ -1,0 +1,63 @@
+import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/delegation/delegation_job.dart';
+import 'package:flipper_models/delegation/delegation_job_store.dart';
+import 'package:flipper_models/delegation/receipt_snapshot.dart';
+import 'package:flipper_models/helperModels/RwApiResponse.dart';
+import 'package:uuid/uuid.dart';
+
+/// Asks another computer to print a receipt that is finished here: signed with
+/// RRA by this computer ([reply]), or a plain one of a shop not on EBM (no
+/// [reply]). That computer never contacts RRA and never changes the sale, so
+/// sending one again is always safe.
+///
+/// Sends what the receipt says, not the finished PDF, which is about 1 MB.
+Future<DelegationJob> sendReceiptToPrint({
+  required DelegationJobStore store,
+  required String toDeviceId,
+  required String branchId,
+  required String? businessId,
+  required ITransaction transaction,
+  required List<TransactionItem> transactionItems,
+  required String receiptType,
+  RwApiResponse? reply,
+  int? originalInvoiceNumber,
+  DateTime? now,
+}) async {
+  if (transactionItems.isEmpty) {
+    throw const DelegationNotSentException.notSentToPrint();
+  }
+  final at = now ?? DateTime.now();
+  final sentAt = at.toIso8601String();
+  final id = const Uuid().v4();
+  final doc = <String, dynamic>{
+    // Its own id: the sale's id belongs to the job that signs it.
+    '_id': id,
+    'id': id,
+    'kind': DelegationJob.printKind,
+    'status': DelegationJob.printQueued,
+    'transactionId': transaction.id,
+    'branchId': branchId,
+    'receiptType': receiptType,
+    'delegatedAt': sentAt,
+    'updatedAt': sentAt,
+    'customerName': transaction.customerName,
+    'customerTin': transaction.customerTin,
+    'customerBhfId': transaction.customerBhfId,
+    'isAutoPrint': true,
+    'subTotal': transaction.subTotal,
+    'paymentType': transaction.paymentType ?? 'CASH',
+    'selectedDelegationDeviceId': toDeviceId,
+    'additionalData': {
+      'originalInvoiceNumber': originalInvoiceNumber,
+      'businessId': businessId,
+      ...await receiptSnapshot(transaction, transactionItems),
+    },
+    ...DelegationJob.freshStep(sentAt),
+  };
+  if (reply != null) {
+    doc.addAll(DelegationJob(doc).signedFields(reply, at: at));
+  }
+  final job = DelegationJob(doc);
+  await store.sendToPrint(job);
+  return job;
+}

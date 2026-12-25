@@ -101,12 +101,15 @@ void main() {
       WidgetTester tester,
       List<TransactionDelegation> jobs, {
       Future<bool> Function(String id, {required bool hasIt})? answer,
+      Future<bool> Function(String id)? printAgain,
     }) async {
       desktop(tester);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             delegationsProvider.overrideWith((ref) => Stream.value(jobs)),
+            if (printAgain != null)
+              delegationPrintAgainProvider.overrideWithValue(printAgain),
             if (answer != null)
               delegationAnswerProvider.overrideWithValue(answer),
           ],
@@ -160,6 +163,31 @@ void main() {
     testWidgets('signed but not printed can be printed again', (tester) async {
       await pump(tester, [_job('completed', 'Aline', 1, step: 'printFailed')]);
       expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
+    });
+
+    testWidgets('a print-only receipt is asked for again, never signed', (
+      tester,
+    ) async {
+      final asked = <String>[];
+      await pump(
+        tester,
+        [
+          _job('print_failed', 'Aline', 1, step: 'printFailed'),
+          _job('print_done', 'Eric', 2, step: 'printed'),
+          _job('print_queued', 'Grace', 3, step: 'sent'),
+        ],
+        printAgain: (id) async {
+          asked.add(id);
+          return true;
+        },
+      );
+      expect(
+        find.text(l10n.delegationStatusFailed.toUpperCase()),
+        findsOneWidget,
+      );
+      await tester.tap(find.byIcon(Icons.refresh_rounded));
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+      expect(asked, ['print_failed']);
     });
 
     testWidgets('nobody knows if RRA signed it: the person is asked', (

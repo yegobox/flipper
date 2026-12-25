@@ -34,9 +34,16 @@ Future<String?> _waitForThisDeviceId({
 
 /// Saves a person's answer to "does RRA have this receipt?".
 final delegationAnswerProvider = Provider(
-  (ref) => DittoDelegationJobStore(
-    () => DittoService.instance.dittoInstance,
-  ).answerUnknown,
+  (ref) => ref.watch(delegationStoreProvider).answerUnknown,
+);
+
+/// Asks the other computer to print a finished receipt once more.
+final delegationPrintAgainProvider = Provider(
+  (ref) => ref.watch(delegationStoreProvider).printAgain,
+);
+
+final delegationStoreProvider = Provider(
+  (ref) => DittoDelegationJobStore(() => DittoService.instance.dittoInstance),
 );
 
 final delegationsProvider = StreamProvider.autoDispose<List<TransactionDelegation>>((
@@ -175,11 +182,16 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
   Future<void> _retryDelegation(TransactionDelegation delegation) async {
     final l10n = context.flipperL10n;
     try {
-      final updatedDelegation = delegation.copyWith(
-        status: 'delegated',
-        updatedAt: DateTime.now().toUtc(),
-      );
-      await repository.upsert<TransactionDelegation>(updatedDelegation);
+      if (delegation.status.startsWith('print_')) {
+        // "delegated" would have it signed.
+        await ref.read(delegationPrintAgainProvider)(delegation.id);
+      } else {
+        final updatedDelegation = delegation.copyWith(
+          status: 'delegated',
+          updatedAt: DateTime.now().toUtc(),
+        );
+        await repository.upsert<TransactionDelegation>(updatedDelegation);
+      }
 
       if (mounted) {
         showCustomSnackBarUtil(context, l10n.delegationRetryQueued);

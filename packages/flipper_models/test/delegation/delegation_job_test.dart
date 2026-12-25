@@ -272,4 +272,16 @@ void main() {
       contains('Check whether RRA has it'),
     );
   });
+
+  test('a print-only job never carries a status that means "sign it"', () {
+    final job = DelegationJob({'kind': 'print', 'status': 'print_queued'});
+    expect(job.isPrintOnly, isTrue);
+    expect(job.isAskedFor, isTrue);
+    for (final step in DelegationStep.values) {
+      expect(job.statusFor(step), startsWith('print_'), reason: step.name);
+    }
+    final signing = _job();
+    expect(signing.isAskedFor, isTrue);
+    expect(signing.statusFor(DelegationStep.printed), 'completed');
+  });
 }
