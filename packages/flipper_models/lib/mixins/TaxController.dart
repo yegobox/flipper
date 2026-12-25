@@ -1230,13 +1230,16 @@ class TaxController<OBJ> {
                   transactionId: transaction.id,
                 );
             // A delegated copy can get here before the sale's own lines do.
-            final items = stored.isEmpty
+            final items = stored.isEmpty && signedRowId != null
                 ? (transactionItems ?? const <TransactionItem>[])
                 : stored;
             // copy TransactionItem
             for (TransactionItem item in items) {
               final copy = item.copyWith(
-                id: const Uuid().v4(),
+                // Saved again after a restart, it replaces the first try.
+                id: signedRowId == null
+                    ? const Uuid().v4()
+                    : const Uuid().v5(signedRowId, item.id),
                 name: item.name,
                 transactionId: newTransaction.id, // Update transactionId
                 variantId: item.variantId,

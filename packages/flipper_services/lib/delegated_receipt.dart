@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flipper_models/db_model_export.dart';
@@ -11,7 +12,42 @@ import 'package:flipper_models/mixins/TaxController.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/delegation_receiver.dart';
 import 'package:flipper_services/payment_methods.dart';
+import 'package:flipper_services/printers/unattended_receipt_printer.dart';
+import 'package:supabase_models/brick/repository/storage.dart';
+import 'package:meta/meta.dart';
 import 'package:uuid/uuid.dart';
+
+/// The receiver this computer runs for the branch it is open on.
+///
+/// [notify] tells the people here a receipt came in. [mirror] saves the copy
+/// of a finished job that is kept outside [store].
+DelegationReceiver buildDelegationReceiver({
+  required LocalStorage box,
+  required dynamic capella,
+  required DelegationJobStore store,
+  required Future<void> Function(TransactionDelegation job) notify,
+  required Future<void> Function(TransactionDelegation job) mirror,
+  @visibleForTesting DelegatedReceiptWork? work,
+}) => DelegationReceiver(
+  store: store,
+  work:
+      work ??
+      TaxControllerReceiptWork(
+        capella: capella,
+        store: store,
+        printUnattended: UnattendedReceiptPrinter(
+          defaultPrinterName: () => box.readString(key: 'defaultPrinter'),
+        ).print,
+      ),
+  canServeBranch: (branchId) => branchId == box.getBranchId(),
+  onReceived: (job) =>
+      unawaited(notify(TransactionDelegation.fromJson(job.doc))),
+  onFinished: (job, step) => mirror(
+    TransactionDelegation.fromJson(
+      job.doc,
+    ).copyWith(status: step.status, updatedAt: DateTime.now().toUtc()),
+  ),
+);
 
 /// Signs and prints another till's receipt through [TaxController], the way
 /// this computer signs and prints its own.

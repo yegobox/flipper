@@ -534,6 +534,20 @@ void main() {
     expect(work.printed, ['s1#1']);
   });
 
+  test('a job that cannot be announced is still fulfilled', () async {
+    store.send('s1');
+    final r = DelegationReceiver(
+      store: store,
+      work: work,
+      canServeBranch: (_) => true,
+      onReceived: (_) => throw const FormatException('older document'),
+    );
+    addTearDown(r.stop);
+    r.enqueue(store.open);
+    await settle(r);
+    expect(work.printed, ['s1#1']);
+  });
+
   test('jobs of another branch wait', () async {
     store.send('s1', branch: 'b2');
     await run();

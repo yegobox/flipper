@@ -6,13 +6,11 @@ import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/isolateHandelr.dart';
 import 'package:flipper_models/db_model_export.dart';
-import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_services/delegated_receipt.dart';
 import 'package:flipper_services/delegation_receiver.dart';
 import 'package:flipper_services/drive_service.dart';
 import 'package:flipper_services/log_service.dart';
-import 'package:flipper_services/printers/unattended_receipt_printer.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_web/core/local_mode/local_mode.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -47,9 +45,6 @@ class CronService {
 
   /// Branch and device whose delegated receipts are being received.
   String? _delegationMonitoring;
-
-  /// Delegation IDs we already notified for (avoids duplicate banners).
-  final Set<String> _notifiedDelegationIds = {};
 
   /// Constants for timer durations
   static const int _isolateMessageSeconds = 40;
@@ -186,10 +181,9 @@ class CronService {
   Future<void> _notifyDelegationReceived(
     TransactionDelegation delegation,
   ) async {
-    final id = delegation.transactionId;
-    if (!_notifiedDelegationIds.add(id)) return;
-
-    talker.info('[delegation-notify] notifying for $id');
+    talker.info(
+      '[delegation-notify] notifying for ${delegation.transactionId}',
+    );
     try {
       await NotificationHandler().showDelegationNotification(delegation);
     } catch (e, stackTrace) {
@@ -198,38 +192,24 @@ class CronService {
   }
 
   /// Signs and prints other tills' receipts, one at a time.
-  late final DelegationReceiver _delegationReceiver = _buildReceiver();
+  late final DelegationReceiver _delegationReceiver =
+      debugDelegationReceiver ?? _buildReceiver();
 
-  DelegationReceiver _buildReceiver() {
-    final box = ProxyService.box;
-    final store = DittoDelegationJobStore(
-      () => ProxyService.ditto.dittoInstance,
-    );
-    return DelegationReceiver(
-      store: store,
-      work: TaxControllerReceiptWork(
-        capella: ProxyService.getStrategy(Strategy.capella),
-        store: store,
-        printUnattended: UnattendedReceiptPrinter(
-          defaultPrinterName: () => box.readString(key: 'defaultPrinter'),
-        ).print,
-      ),
-      canServeBranch: (branchId) => branchId == box.getBranchId(),
-      onReceived: (job) => unawaited(
-        _notifyDelegationReceived(TransactionDelegation.fromJson(job.doc)),
-      ),
-      onFinished: _mirrorDelegation,
-    );
-  }
+  /// Stands in for the real one, which needs an open Ditto.
+  @visibleForTesting
+  DelegationReceiver? debugDelegationReceiver;
 
-  /// Supabase's copy of the job. Ditto already has it, with its steps.
-  Future<void> _mirrorDelegation(DelegationJob job, DelegationStep step) =>
-      repository.upsert<TransactionDelegation>(
-        TransactionDelegation.fromJson(
-          job.doc,
-        ).copyWith(status: step.status, updatedAt: DateTime.now().toUtc()),
-        skipDittoSync: true,
-      );
+  DelegationReceiver _buildReceiver() => buildDelegationReceiver(
+    box: ProxyService.box,
+    capella: ProxyService.getStrategy(Strategy.capella),
+    store: DittoDelegationJobStore(() => ProxyService.ditto.dittoInstance),
+    notify: _notifyDelegationReceived,
+    // Supabase's copy. Ditto already has it, with its steps.
+    mirror: (delegation) => repository.upsert<TransactionDelegation>(
+      delegation,
+      skipDittoSync: true,
+    ),
+  );
 
   /// Initializes data by hydrating from remote if queue is empty
   Future<void> _initializeData() async {

@@ -196,7 +196,7 @@ class DelegationReceiver {
       case DelegationStep.sent:
       case DelegationStep.received:
       case DelegationStep.signFailed:
-        if (_announced.add(job.key)) onReceived?.call(job);
+        if (_announced.add(job.key)) _announce(job);
         await store.saveStep(
           job,
           DelegationStep.received,
@@ -230,6 +230,14 @@ class DelegationReceiver {
         return _print(job, job.signedReply!, null);
       case DelegationStep.printed:
         return _finish(job, DelegationStep.printed);
+    }
+  }
+
+  void _announce(DelegationJob job) {
+    try {
+      onReceived?.call(job);
+    } catch (e, s) {
+      talker.error('[delegation] ${job.key} not announced: $e', s);
     }
   }
 

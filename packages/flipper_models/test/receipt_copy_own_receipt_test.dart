@@ -87,6 +87,8 @@ class _FakePrint implements Print {
   }
 }
 
+const _rowId = '6ba7b811-9dad-51d1-80b4-00c04fd430c8';
+
 ITransaction _sale() => ITransaction(
   id: 'sale-1',
   branchId: 'b1',
@@ -353,6 +355,131 @@ void main() {
       signOnly: signOnly,
     );
   }
+
+  group('for another till', () {
+    late List<String> lineIds;
+    Future<void> forTill(
+      String type, {
+      Future<void> Function(RwApiResponse)? onSigned,
+      RwApiResponse? alreadySigned,
+    }) => TaxController<ITransaction>(object: _sale(), printer: printer)
+        .generateRRAReceiptSignature(
+          receiptType: type,
+          transaction: _sale(),
+          salesSttsCd: '02',
+          customerName: 'Buyer',
+          originalInvoiceNumber: 5,
+          transactionItems: [_line],
+          onSigned: onSigned,
+          alreadySigned: alreadySigned,
+          signedRowId: _rowId,
+        );
+
+    setUp(() {
+      registerFallbackValue(_line);
+      lineIds = [];
+      when(
+        () => capella.addTransactionItem(
+          transaction: any(named: 'transaction'),
+          item: any(named: 'item'),
+          ignoreForReport: any(named: 'ignoreForReport'),
+          variation: any(named: 'variation'),
+          partOfComposite: any(named: 'partOfComposite'),
+          lastTouched: any(named: 'lastTouched'),
+          discount: any(named: 'discount'),
+          compositePrice: any(named: 'compositePrice'),
+          quantity: any(named: 'quantity'),
+          currentStock: any(named: 'currentStock'),
+          name: any(named: 'name'),
+          amountTotal: any(named: 'amountTotal'),
+        ),
+      ).thenAnswer((inv) async {
+        lineIds.add((inv.namedArguments[#item] as TransactionItem).id);
+      });
+      when(
+        () => capella.getVariant(id: any(named: 'id')),
+      ).thenAnswer((_) async => null);
+    });
+
+    test('RRA\'s answer is reported before anything is saved', () async {
+      final told = <int?>[];
+      await forTill(
+        'CS',
+        onSigned: (reply) async {
+          told.add(reply.usedInvcNo);
+          expect(addedRows, isEmpty);
+        },
+      );
+      expect(told, [7]);
+      expect(addedRows.single.id, _rowId);
+    });
+
+    test('a receipt signed before a restart is saved without asking RRA, '
+        'over the first try', () async {
+      final told = <RwApiResponse>[];
+      for (var i = 0; i < 2; i++) {
+        await forTill(
+          'NR',
+          alreadySigned: _signed(),
+          onSigned: (r) async => told.add(r),
+        );
+      }
+      expect(tax.calls, 0);
+      expect(told, isEmpty);
+      expect(addedRows.map((r) => r.id), [_rowId, _rowId]);
+      expect(receipts[_rowId]!.rcptSign, 'COPY-SIGN');
+      // The sale's lines had not synced in, so the job's own are used.
+      expect(lineIds, hasLength(2));
+      expect(lineIds.toSet(), hasLength(1));
+    });
+  });
+
+  test('sent to another computer: nothing is signed or laid out here, and '
+      'the job says what this till would have used', () async {
+    when(
+      () => box.readBool(key: 'enableTransactionDelegation'),
+    ).thenReturn(true);
+    when(() => box.selectedDelegationDeviceId()).thenReturn('d1');
+    when(() => box.isAutoPrintEnabled()).thenReturn(true);
+    when(() => box.purchaseCode()).thenReturn('PC');
+    when(() => box.getRefundReason()).thenReturn('06');
+    when(() => box.pmtTyCd()).thenReturn('01');
+    Map<String, dynamic>? sent;
+    when(
+      () => capella.createDelegation(
+        transactionId: any(named: 'transactionId'),
+        branchId: any(named: 'branchId'),
+        receiptType: any(named: 'receiptType'),
+        customerName: any(named: 'customerName'),
+        customerTin: any(named: 'customerTin'),
+        customerBhfId: any(named: 'customerBhfId'),
+        isAutoPrint: any(named: 'isAutoPrint'),
+        subTotal: any(named: 'subTotal'),
+        paymentType: any(named: 'paymentType'),
+        additionalData: any(named: 'additionalData'),
+        selectedDelegationDeviceId: any(named: 'selectedDelegationDeviceId'),
+      ),
+    ).thenAnswer((inv) async {
+      sent = inv.namedArguments[#additionalData] as Map<String, dynamic>;
+    });
+
+    final result = await sign('NR');
+
+    expect(result.response.delegated, isTrue);
+    expect(result.bytes, isNull);
+    expect(tax.calls, 0);
+    expect(printer.printedSignatures, isEmpty);
+    expect(sent!['originalInvoiceNumber'], 5);
+    expect(sent!['senderCompletesSale'], isTrue);
+    expect(sent!['till'], {
+      'customerName': null,
+      'customerPhone': null,
+      'customerTin': null,
+      'purchaseCode': 'PC',
+      'refundReason': '06',
+      'paymentTypeCode': '01',
+    });
+  });
 
   for (final type in ['CS', 'CR', 'NR', 'TR']) {
     test(

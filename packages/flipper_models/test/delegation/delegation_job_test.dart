@@ -1,0 +1,208 @@
+import 'package:flipper_models/delegation/delegation_job.dart';
+import 'package:flipper_models/helperModels/RwApiResponse.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+// flutter test test/delegation/delegation_job_test.dart
+
+const _at = '2026-12-25T08:00:00.000';
+
+DelegationJob _job({
+  DelegationStep? step,
+  String? status,
+  String type = 'NS',
+  Map<String, dynamic> extra = const {},
+}) => DelegationJob({
+  '_id': 'sale-1',
+  'transactionId': 'sale-1',
+  'branchId': 'b1',
+  'receiptType': type,
+  'delegatedAt': _at,
+  'status': status ?? step?.status ?? 'delegated',
+  if (step != null) ...{'step': step.name, 'stepFor': _at},
+  ...extra,
+});
+
+void main() {
+  test('older versions read a status they know for every step', () {
+    expect(
+      {for (final s in DelegationStep.values) s.name: s.status},
+      {
+        'sent': 'delegated',
+        'received': 'processing',
+        'signing': 'processing',
+        'signed': 'processing',
+        'saved': 'processing',
+        'printing': 'processing',
+        'printed': 'completed',
+        // Signed: "failed" there would offer to sign it again.
+        'printFailed': 'completed',
+        'signFailed': 'failed',
+        'signUnknown': 'failed',
+      },
+    );
+    expect(DelegationStep.values.where((s) => s.isSigned).map((s) => s.name), [
+      'signed',
+      'saved',
+      'printing',
+      'printed',
+      'printFailed',
+    ]);
+    expect(DelegationStep.parse('from-a-newer-version'), isNull);
+  });
+
+  test('a step left by an earlier job of the same sale does not count', () {
+    final refund = _job(
+      step: DelegationStep.printed,
+      extra: {
+        'delegatedAt': '2026-12-25T10:00:00.000',
+        'signedReply': '{"resultCd":"000","resultMsg":"ok"}',
+      },
+    );
+    expect(refund.step, isNull);
+    expect(refund.signedReply, isNull);
+    expect(refund.key, 'sale-1@2026-12-25T10:00:00.000');
+  });
+
+  test("RRA's reply survives on the job, with its invoice number", () {
+    final reply = RwApiResponse(
+      resultCd: '000',
+      resultMsg: 'ok',
+      usedInvcNo: 42,
+      data: Data(rcptNo: 7, totRcptNo: 9, rcptSign: 'SIGN'),
+    );
+    final job = _job(
+      step: DelegationStep.signed,
+      extra: DelegationJob.signedFields(reply, at: DateTime.utc(2026, 12, 25)),
+    );
+    expect(job.signedReply!.usedInvcNo, 42);
+    expect(job.signedReply!.data!.rcptSign, 'SIGN');
+    expect(job.signedAt, DateTime.utc(2026, 12, 25));
+  });
+
+  test('reads what the sender put in, and copes with an older one', () {
+    final job = _job(
+      extra: {
+        'receiptRowId': 'row',
+        'additionalData': {
+          'originalInvoiceNumber': 12.0,
+          'till': {'refundReason': '06', 'paymentTypeCode': '06'},
+        },
+      },
+    );
+    expect(job.originalInvoiceNumber, 12);
+    expect(job.senderTill.refundReason, '06');
+    expect(job.receiptRowId, 'row');
+
+    final bare = DelegationJob({'transactionId': 'sale-2'});
+    expect(bare.id, 'sale-2');
+    expect(bare.status, '');
+    expect(bare.receiptType, '');
+    expect(bare.data, isEmpty);
+    expect(bare.senderTill.refundReason, isNull);
+    expect(bare.originalInvoiceNumber, isNull);
+    expect(bare.signedAt, isNull);
+  });
+
+  test('a new job clears what the last one left behind', () {
+    final job = _job(
+      step: DelegationStep.printed,
+      extra: {
+        'signedReply': '{}',
+        'errorMessage': 'x',
+        ...DelegationJob.freshStep(_at),
+      },
+    );
+    expect(job.step, DelegationStep.sent);
+    expect(job.signedReply, isNull);
+    expect(job.doc['errorMessage'], isNull);
+  });
+
+  group('sending a receipt again', () {
+    final now = DateTime.parse(_at).add(const Duration(minutes: 5));
+    DelegationResend again(
+      DelegationJob? existing,
+      String type, {
+      DateTime? at,
+    }) =>
+        delegationResend(existing: existing, receiptType: type, now: at ?? now);
+
+    test('nothing sent before: send', () {
+      expect(again(null, 'NS'), DelegationResend.send);
+    });
+
+    test('the same receipt, still on its way or signed, is not sent twice', () {
+      expect(again(_job(), 'ns '), DelegationResend.alreadySent);
+      for (final step in [
+        DelegationStep.received,
+        DelegationStep.signing,
+        DelegationStep.signed,
+        DelegationStep.printFailed,
+        DelegationStep.printed,
+      ]) {
+        expect(
+          again(_job(step: step), 'NS'),
+          DelegationResend.alreadySent,
+          reason: step.name,
+        );
+      }
+    });
+
+    test('another receipt of the sale waits for the one under way', () {
+      expect(again(_job(), 'NR'), DelegationResend.busy);
+      expect(
+        again(_job(step: DelegationStep.signing), 'NR'),
+        DelegationResend.busy,
+      );
+      expect(
+        again(_job(step: DelegationStep.signUnknown), 'NR'),
+        DelegationResend.busy,
+      );
+    });
+
+    test('refunds and copies follow once the sale is done', () {
+      final done = _job(step: DelegationStep.printed);
+      expect(again(done, 'NR'), DelegationResend.send);
+      expect(again(done, 'CS'), DelegationResend.send);
+      // A second copy is a receipt of its own.
+      expect(
+        again(_job(step: DelegationStep.printed, type: 'CS'), 'CS'),
+        DelegationResend.send,
+      );
+    });
+
+    test('not signed can be sent again; unknown can not', () {
+      expect(
+        again(_job(step: DelegationStep.signFailed), 'NS'),
+        DelegationResend.send,
+      );
+      expect(
+        again(_job(step: DelegationStep.signUnknown), 'NS'),
+        DelegationResend.unknown,
+      );
+    });
+
+    test('one an older version left halfway stops blocking other receipts', () {
+      final stuck = _job(status: 'processing', extra: {'updatedAt': _at});
+      final later = now.add(const Duration(hours: 1));
+      expect(again(stuck, 'NR'), DelegationResend.busy);
+      expect(again(stuck, 'NR', at: later), DelegationResend.send);
+      // RRA may have signed it, so never the same one.
+      expect(again(stuck, 'NS', at: later), DelegationResend.alreadySent);
+    });
+  });
+
+  test('the cashier is told why nothing was sent', () {
+    expect(
+      '${const DelegationNotSentException.notSaved()}',
+      contains('was not completed'),
+    );
+    expect(
+      '${const DelegationNotSentException.busy()}',
+      contains('still waiting'),
+    );
+    expect(
+      '${const DelegationNotSentException.checkRra()}',
+      contains('Check whether RRA has it'),
+    );
+  });
+}
