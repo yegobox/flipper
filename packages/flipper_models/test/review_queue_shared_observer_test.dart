@@ -163,11 +163,13 @@ void main() {
       ..failOnTimes = 1;
 
     final q = StreamQueue(queue());
+    // Asking for the first change is what makes the queue listen.
+    final firstTickets = nextIds(q, (ids) => ids.isNotEmpty);
     await observerLive(ditto.store);
     expect(ditto.store.liveObserverCount, 1);
 
     await insert(ditto.store, 't1');
-    expect(await nextIds(q, (ids) => ids.isNotEmpty), ['t1']);
+    expect(await firstTickets, ['t1']);
 
     await q.cancel();
   });
