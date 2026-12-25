@@ -4512,7 +4512,7 @@
   "delegationSearchHint": "Tafuta ukabidhi, risiti, malipo…",
   "delegationFilter": "Chuja",
   "delegationCheckRraTitle": "Je, RRA ina risiti hii?",
-  "delegationCheckRraBody": "Muunganisho na RRA ulikatika wakati risiti hii ikisainiwa. Kwanza tafuta mauzo haya kwenye rekodi zako za EBM. Kama RRA tayari inayo na ukisaini tena, mauzo yatahesabiwa mara mbili.",
+  "delegationCheckRraBody": "Muunganisho na RRA ulikatika wakati risiti hii ikisainiwa. Kwanza tafuta risiti hii hasa kwenye rekodi zako za EBM. Kama ni ya kurejesha pesa, kupata mauzo ya awali hakutoshi: tafuta risiti ya kurejesha yenyewe. Kama RRA tayari inayo na ukisaini tena, itahesabiwa mara mbili.",
   "delegationCheckRraHasIt": "RRA inayo",
   "delegationCheckRraSignNow": "Haipo, saini sasa",
   "delegationCheckRraConfirmed": "Imewekwa kuwa imesainiwa na RRA.",
@@ -9819,5 +9819,8 @@
   "delegationCheck": "Kagua",
   "delegationOfflineBeforePay": "{name} haipo mtandaoni. Risiti zinasubiri irudi.",
   "delegationToPrintHere": "Za kuchapisha hapa",
-  "delegationSentFromHere": "Zilizotumwa kutoka hapa"
+  "delegationSentFromHere": "Zilizotumwa kutoka hapa",
+  "delegationTillRraWaits": "{name} bado haiwezi kufikia RRA na inaendelea kujaribu. Usiuze hii tena.",
+  "delegationTillUnknown": "Angalia kama RRA ina risiti hii",
+  "delegationTillNoAnswer": "{name} haijajibu"
 }

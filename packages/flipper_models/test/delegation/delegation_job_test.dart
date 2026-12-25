@@ -243,6 +243,26 @@ void main() {
       expect(again(job, 'NS'), DelegationResend.alreadySent);
     });
 
+    test('and stays so after a copy took over the document', () {
+      final job = _job(
+        type: 'CS',
+        step: DelegationStep.printed,
+        extra: {
+          'confirmedNS': {'subTotal': 1000},
+        },
+      );
+      expect(again(job, 'NS', total: 1000), DelegationResend.alreadySent);
+      expect(again(job, 'NS', total: 1500), DelegationResend.changed);
+      expect(again(job, 'NR'), DelegationResend.send);
+    });
+
+    test('a receipt still being saved is not replaced', () {
+      final job = _job(step: DelegationStep.printed, extra: {'unsaved': true});
+      expect(again(job, 'NR'), DelegationResend.busy);
+      expect(again(job, 'CS'), DelegationResend.busy);
+      expect(again(job, 'NS'), DelegationResend.alreadySent);
+    });
+
     test('one an older version left halfway stops blocking other receipts', () {
       final stuck = _job(status: 'processing', extra: {'updatedAt': _at});
       final later = now.add(const Duration(hours: 1));

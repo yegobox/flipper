@@ -1,26 +1,33 @@
+import 'package:flipper_dashboard/providers/navigation_providers.dart';
 import 'package:flipper_dashboard/theme/mpos_tokens.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_dashboard/widgets/mpos/mpos_checkout_footer.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // flutter test test/widgets/mpos/mpos_checkout_footer_test.dart
 Future<void> _pump(WidgetTester tester, {String? secondary}) async {
   await tester.pumpWidget(
-    MaterialApp(
-      localizationsDelegates: FlipperLocalizationDelegates.delegates,
-      supportedLocales: FlipperLocalizationDelegates.supportedLocales,
-      home: Scaffold(
-        body: MposCheckoutFooter(
-          total: 1,
-          ready: true,
-          isLoading: false,
-          primaryLabel: 'Complete',
-          onSaveTicket: () {},
-          onPrimary: () {},
-          secondaryLabel: secondary,
-          onSecondary: secondary == null ? null : () {},
+    ProviderScope(
+      overrides: [
+        transactionDelegationEnabledProvider.overrideWith((ref) => false),
+      ],
+      child: MaterialApp(
+        localizationsDelegates: FlipperLocalizationDelegates.delegates,
+        supportedLocales: FlipperLocalizationDelegates.supportedLocales,
+        home: Scaffold(
+          body: MposCheckoutFooter(
+            total: 1,
+            ready: true,
+            isLoading: false,
+            primaryLabel: 'Complete',
+            onSaveTicket: () {},
+            onPrimary: () {},
+            secondaryLabel: secondary,
+            onSecondary: secondary == null ? null : () {},
+          ),
         ),
       ),
     ),

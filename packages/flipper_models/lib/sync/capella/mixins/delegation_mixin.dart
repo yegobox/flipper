@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:brick_offline_first/brick_offline_first.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
+import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/sync/branch_catalog_cloud_sync.dart';
 import 'package:flipper_models/sync/interfaces/DelegationInterface.dart';
@@ -110,6 +111,12 @@ mixin CapellaDelegationMixin implements DelegationInterface {
       final sentAt = DateTime.now();
       final now = sentAt.toIso8601String();
 
+      // Before the look at what is there, so nothing waits between that and
+      // the write.
+      await ensureBranchDelegationCloudSubscription(
+        ditto: ditto,
+        branchId: branchId,
+      );
       final existing = await ditto.store.execute(
         'SELECT * FROM $_collectionName WHERE _id = :id',
         arguments: {'id': transactionId},
@@ -146,6 +153,7 @@ mixin CapellaDelegationMixin implements DelegationInterface {
         'receiptType': receiptType,
         'delegatedAt': now,
         'delegatedFromDevice': deviceId,
+        'sentFrom': delegationSenderId(deviceId),
         'customerName': customerName,
         'customerTin': customerTin,
         'customerBhfId': customerBhfId,
@@ -157,11 +165,6 @@ mixin CapellaDelegationMixin implements DelegationInterface {
         'selectedDelegationDeviceId': selectedDelegationDeviceId,
         ...DelegationJob.freshStep(now),
       };
-
-      await ensureBranchDelegationCloudSubscription(
-        ditto: ditto,
-        branchId: branchId,
-      );
 
       // Use DQL INSERT with conflict resolution (upsert)
       await ditto.store.execute(

@@ -126,6 +126,7 @@ class PrinterStationStore {
 
   Stream<List<PrinterStation>> watch(String branchId) {
     dynamic observer;
+    var cancelled = false;
     late final StreamController<List<PrinterStation>> controller;
     controller = StreamController<List<PrinterStation>>(
       onListen: () async {
@@ -133,7 +134,7 @@ class PrinterStationStore {
           final ditto = _ditto();
           if (ditto == null) throw StateError('Ditto is not open');
           await _subscribe(ditto, branchId);
-          if (controller.isClosed) return;
+          if (cancelled) return;
           observer = registerTrackedObserver(
             ditto: ditto,
             name: 'printer_stations',
@@ -153,7 +154,10 @@ class PrinterStationStore {
           if (!controller.isClosed) controller.addError(e, s);
         }
       },
-      onCancel: () => cancelDittoStoreObserver(observer),
+      onCancel: () {
+        cancelled = true;
+        return cancelDittoStoreObserver(observer);
+      },
     );
     return controller.stream;
   }

@@ -17470,7 +17470,7 @@ abstract class FlipperAppLocalizations {
   /// What to do before answering
   ///
   /// In en, this message translates to:
-  /// **'The connection to RRA was lost while this receipt was being signed. Look for the sale in your EBM records first. If RRA already has it and you sign it again, the sale counts twice.'**
+  /// **'The connection to RRA was lost while this receipt was being signed. Look for this exact receipt in your EBM records first. For a refund, finding the original sale is not enough: look for the refund itself. If RRA already has it and you sign it again, it counts twice.'**
   String get delegationCheckRraBody;
 
   /// Button: RRA already signed it, nothing more to do
@@ -48998,6 +48998,24 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'Sent from here'**
   String get delegationSentFromHere;
+
+  /// Till: the other computer cannot reach RRA
+  ///
+  /// In en, this message translates to:
+  /// **'{name} cannot reach RRA yet and keeps trying. Do not sell this again.'**
+  String delegationTillRraWaits(String name);
+
+  /// Till: nobody knows if RRA signed it
+  ///
+  /// In en, this message translates to:
+  /// **'Check whether RRA has this receipt'**
+  String get delegationTillUnknown;
+
+  /// Till: title when the other computer is silent
+  ///
+  /// In en, this message translates to:
+  /// **'{name} has not answered'**
+  String delegationTillNoAnswer(String name);
 }
 
 class _FlipperAppLocalizationsDelegate

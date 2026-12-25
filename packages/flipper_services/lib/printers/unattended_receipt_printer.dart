@@ -83,14 +83,35 @@ class UnattendedReceiptPrinter {
   /// Tries what this computer prints its own receipts on: its built-in
   /// printer, then the saved printer, then the only one attached. Throws when
   /// none of them took the receipt.
-  Future<void> print(Uint8List pdf) async {
+  ///
+  /// Gives up after [submitTimeout] in all, and then sends it nowhere else.
+  Future<void> print(Uint8List pdf) {
+    var over = false;
+    return _print(pdf, () => over).timeout(
+      submitTimeout,
+      onTimeout: () {
+        over = true;
+        throw TimeoutException('The printer did not answer.', submitTimeout);
+      },
+    );
+  }
+
+  Future<void> _print(Uint8List pdf, bool Function() isOver) async {
     final escpos = receiptEscPos[pdf];
     if (escpos != null && await _builtin.tryPrint(escpos)) return;
 
     final saved = defaultPrinterName();
-    final printer = await _printer(saved);
+    if (isOver()) return;
+    final Printer? printer;
+    try {
+      printer = await _printer(saved);
+    } on TimeoutException {
+      // Nothing was sent yet, so this one may be tried again.
+      throw Exception('This computer could not list its printers.');
+    }
+    if (isOver()) return;
     if (printer != null) {
-      if (await printPdf(printer, pdf).timeout(submitTimeout)) return;
+      if (await printPdf(printer, pdf)) return;
       throw Exception('${printer.name} did not take the receipt.');
     }
     if (escpos != null && await _builtin.tryPrint(escpos, probeSerial: true)) {

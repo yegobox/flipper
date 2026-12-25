@@ -1,18 +1,19 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flipper_dashboard/features/delegations/delegation_helpers.dart';
+import 'package:flipper_dashboard/features/delegations/delegation_rra_check.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/delegation/delegation_job_store.dart';
+import 'package:flipper_models/delegation/delegation_mode.dart';
 import 'package:flipper_models/helperModels/talker.dart';
-import 'package:flipper_models/isolateHandelr.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:flipper_web/services/ditto_service.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_models/brick/models/transaction_delegation.model.dart';
@@ -32,19 +33,80 @@ Future<String?> _waitForThisDeviceId({
   return ProxyService.box.getThisDeviceId();
 }
 
-/// Saves a person's answer to "does RRA have this receipt?".
-final delegationAnswerProvider = Provider(
-  (ref) => ref.watch(delegationStoreProvider).answerUnknown,
-);
-
-/// Asks the other computer to print a finished receipt once more.
-final delegationPrintAgainProvider = Provider(
-  (ref) => ref.watch(delegationStoreProvider).printAgain,
-);
-
+/// The jobs as this branch's computers share them.
 final delegationStoreProvider = Provider(
   (ref) => DittoDelegationJobStore(() => DittoService.instance.dittoInstance),
 );
+
+/// How far back the lists of sent receipts go.
+const _sentFor = Duration(days: 7);
+
+/// The receipts this device sent away.
+final sentDelegationsProvider =
+    StreamProvider.autoDispose<List<TransactionDelegation>>((ref) {
+      final branchId = ProxyService.box.getBranchId();
+      if (branchId == null) return Stream.value(const []);
+      return ref
+          .watch(delegationStoreProvider)
+          .watchSent(
+            branchId: branchId,
+            sentFrom: ref.watch(delegationSenderProvider),
+            since: DateTime.now().subtract(_sentFor),
+          )
+          .map(
+            (jobs) => [
+              for (final job in jobs) TransactionDelegation.fromJson(job.doc),
+            ],
+          );
+    });
+
+/// How this device signs what it sends.
+final delegationSenderProvider = Provider.autoDispose<String>(
+  (ref) =>
+      delegationSenderId(DittoService.instance.dittoInstance?.deviceName ?? ''),
+);
+
+/// How many receipts sent to or from this device need a person.
+final delegationTroubleCountProvider = StreamProvider.autoDispose<int>((ref) {
+  final branchId = ProxyService.box.getBranchId();
+  if (branchId == null) return Stream.value(0);
+  final counts = StreamController<int>();
+  var jobs = const <DelegationJob>[];
+  void count() {
+    final now = DateTime.now();
+    counts.add(jobs.where((job) => needsAPerson(job, now)).length);
+  }
+
+  final sub = ref
+      .watch(delegationStoreProvider)
+      .watchTrouble(
+        branchId: branchId,
+        deviceId: ProxyService.box.getThisDeviceId() ?? '',
+        sentFrom: ref.watch(delegationSenderProvider),
+        since: DateTime.now().subtract(_sentFor),
+      )
+      .listen((all) {
+        jobs = all;
+        count();
+        // The store has said why.
+      }, onError: (Object _) {});
+  // One nobody picks up only becomes trouble with time.
+  final clock = Timer.periodic(const Duration(seconds: 30), (_) => count());
+  ref.onDispose(() {
+    clock.cancel();
+    unawaited(sub.cancel());
+    unawaited(counts.close());
+  });
+  return counts.stream;
+});
+
+/// Whether [job] went wrong, or still waits to be picked up after a minute.
+@visibleForTesting
+bool needsAPerson(DelegationJob job, DateTime now) {
+  if (!job.isAskedFor) return true;
+  final sentAt = DateTime.tryParse(job.sentAt);
+  return sentAt != null && now.difference(sentAt) > const Duration(minutes: 1);
+}
 
 final delegationsProvider = StreamProvider.autoDispose<List<TransactionDelegation>>((
   ref,
@@ -99,6 +161,10 @@ class DelegationListScreen extends ConsumerStatefulWidget {
 
 class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
   String _filterStatus = 'all';
+
+  /// A device that sends its receipts away looks for those first.
+  late bool _sentFromHere =
+      DelegationMode.of(ProxyService.box) != DelegationMode.printHere;
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
   String _searchQuery = '';
@@ -136,71 +202,27 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
         : null;
   }
 
-  /// Nobody here knows whether RRA signed it, so the person decides.
   Future<void> _checkWithRra(TransactionDelegation delegation) async {
-    final l10n = context.flipperL10n;
-    final hasIt = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: PosTokens.surface,
-        title: Text(l10n.delegationCheckRraTitle),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Text(l10n.delegationCheckRraBody),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l10n.delegationCheckRraSignNow),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.delegationCheckRraHasIt),
-          ),
-        ],
-      ),
+    final message = await askWhetherRraHasIt(
+      context,
+      ref.read(delegationStoreProvider),
+      delegation.id,
     );
-    if (hasIt == null || !mounted) return;
-    var message = l10n.delegationRetryError;
-    try {
-      final answer = ref.read(delegationAnswerProvider);
-      if (await answer(delegation.id, hasIt: hasIt)) {
-        message = hasIt
-            ? l10n.delegationCheckRraConfirmed
-            : l10n.delegationRetryQueued;
-      }
-    } catch (e, s) {
-      talker.error('[delegation-ui] answer not saved: $e', s);
-    }
-    if (mounted) showCustomSnackBarUtil(context, message);
+    if (message != null && mounted) showCustomSnackBarUtil(context, message);
   }
 
   Future<void> _retryDelegation(TransactionDelegation delegation) async {
     final l10n = context.flipperL10n;
+    var message = l10n.delegationRetryError;
     try {
-      if (delegation.status.startsWith('print_')) {
-        // "delegated" would have it signed.
-        await ref.read(delegationPrintAgainProvider)(delegation.id);
-      } else {
-        final updatedDelegation = delegation.copyWith(
-          status: 'delegated',
-          updatedAt: DateTime.now().toUtc(),
-        );
-        await repository.upsert<TransactionDelegation>(updatedDelegation);
+      final store = ref.read(delegationStoreProvider);
+      if (await store.retry(delegation.id)) {
+        message = l10n.delegationRetryQueued;
       }
-
-      if (mounted) {
-        showCustomSnackBarUtil(context, l10n.delegationRetryQueued);
-      }
-    } catch (e) {
-      if (mounted) {
-        showCustomSnackBarUtil(context, l10n.delegationRetryError);
-      }
+    } catch (e, s) {
+      talker.error('[delegation-ui] retry not saved: $e', s);
     }
+    if (mounted) showCustomSnackBarUtil(context, message);
   }
 
   List<TransactionDelegation> _filterBySearch(
@@ -218,7 +240,7 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
         ),
         delegation.receiptType,
         delegation.paymentType,
-        DelegationHelpers.statusLabel(delegation.status),
+        DelegationHelpers.statusLabel(DelegationHelpers.statusOf(delegation)),
         DelegationHelpers.formatAmount(delegation.subTotal),
         DelegationHelpers.formatWhen(delegation.delegatedAt),
         delegation.transactionId,
@@ -229,14 +251,18 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
 
   int _countForFilter(List<TransactionDelegation> bySearch, String filterKey) {
     if (filterKey == 'all') return bySearch.length;
-    return bySearch.where((d) => d.status == filterKey).length;
+    return bySearch
+        .where((d) => DelegationHelpers.statusOf(d) == filterKey)
+        .length;
   }
 
   List<TransactionDelegation> _applyStatusFilter(
     List<TransactionDelegation> bySearch,
   ) {
     if (_filterStatus == 'all') return bySearch;
-    return bySearch.where((d) => d.status == _filterStatus).toList();
+    return bySearch
+        .where((d) => DelegationHelpers.statusOf(d) == _filterStatus)
+        .toList();
   }
 
   void _showAboutDialog() {
@@ -303,11 +329,15 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
       );
     }
 
-    final delegationsAsync = ref.watch(delegationsProvider);
+    final delegationsAsync = ref.watch(
+      _sentFromHere ? sentDelegationsProvider : delegationsProvider,
+    );
 
     return Scaffold(
       backgroundColor: PosTokens.posBg,
       body: delegationsAsync.when(
+        // The other tab has its own list to load.
+        skipLoadingOnReload: false,
         data: (delegations) {
           final bySearch = _filterBySearch(delegations);
           final visible = _applyStatusFilter(bySearch)
@@ -326,7 +356,38 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
                         visibleCount: visible.length,
                         onInfoPressed: _showAboutDialog,
                       ),
-                      const SizedBox(height: 26),
+                      const SizedBox(height: 20),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: SegmentedButton<bool>(
+                          showSelectedIcon: false,
+                          style: SegmentedButton.styleFrom(
+                            backgroundColor: PosTokens.surface,
+                            foregroundColor: PosTokens.ink2,
+                            selectedBackgroundColor: PosTokens.blueTint,
+                            selectedForegroundColor: PosTokens.blue,
+                            side: const BorderSide(color: PosTokens.line),
+                            textStyle: PosTokens.bodyStrong,
+                          ),
+                          segments: [
+                            for (final (sent, label) in [
+                              (
+                                false,
+                                context.flipperL10n.delegationToPrintHere,
+                              ),
+                              (
+                                true,
+                                context.flipperL10n.delegationSentFromHere,
+                              ),
+                            ])
+                              ButtonSegment(value: sent, label: Text(label)),
+                          ],
+                          selected: {_sentFromHere},
+                          onSelectionChanged: (picked) =>
+                              setState(() => _sentFromHere = picked.single),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
                       _SearchField(
                         controller: _searchController,
                         focusNode: _searchFocusNode,
@@ -691,7 +752,8 @@ class _DelegationCardState extends State<_DelegationCard> {
   @override
   Widget build(BuildContext context) {
     final delegation = widget.delegation;
-    final status = delegation.status;
+    final status = DelegationHelpers.statusOf(delegation);
+    final reason = delegation.errorMessage?.trim() ?? '';
     final name = DelegationHelpers.displayName(
       delegation.customerName,
       delegation.transactionId,
@@ -787,6 +849,13 @@ class _DelegationCardState extends State<_DelegationCard> {
                 ],
               ],
             ),
+            if (status == 'failed' && reason.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                reason,
+                style: PosTokens.body.copyWith(color: PosTokens.lossInk),
+              ),
+            ],
             const SizedBox(height: 16),
             Container(
               decoration: BoxDecoration(

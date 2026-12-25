@@ -7,6 +7,7 @@ import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
+import 'package:flipper_models/helpers/receipt_signed_not_printed.dart';
 import 'package:flipper_models/helpers/rra_signing_watch.dart';
 import 'package:flipper_models/helpers/till_fallbacks.dart';
 import 'package:flipper_models/mixins/TaxController.dart';
@@ -178,6 +179,22 @@ void main() {
   /// What createReceipt does instead of storing, when set.
   Object? createFailure;
   bool createReturnsNull = false;
+
+  Future<void> addLine({required TransactionItem item}) =>
+      capella.addTransactionItem(
+        transaction: any(named: 'transaction'),
+        item: item,
+        ignoreForReport: any(named: 'ignoreForReport'),
+        variation: any(named: 'variation'),
+        partOfComposite: any(named: 'partOfComposite'),
+        lastTouched: any(named: 'lastTouched'),
+        discount: any(named: 'discount'),
+        compositePrice: any(named: 'compositePrice'),
+        quantity: any(named: 'quantity'),
+        currentStock: any(named: 'currentStock'),
+        name: any(named: 'name'),
+        amountTotal: any(named: 'amountTotal'),
+      );
 
   setUpAll(() {
     registerFallbackValue(_sale());
@@ -358,22 +375,7 @@ void main() {
     testPages = [];
     printerError = null;
     registerFallbackValue(_line);
-    when(
-      () => capella.addTransactionItem(
-        transaction: any(named: 'transaction'),
-        item: any(named: 'item'),
-        ignoreForReport: any(named: 'ignoreForReport'),
-        variation: any(named: 'variation'),
-        partOfComposite: any(named: 'partOfComposite'),
-        lastTouched: any(named: 'lastTouched'),
-        discount: any(named: 'discount'),
-        compositePrice: any(named: 'compositePrice'),
-        quantity: any(named: 'quantity'),
-        currentStock: any(named: 'currentStock'),
-        name: any(named: 'name'),
-        amountTotal: any(named: 'amountTotal'),
-      ),
-    ).thenAnswer((_) async {});
+    when(() => addLine(item: any(named: 'item'))).thenAnswer((_) async {});
     when(
       () => capella.transactions(id: any(named: 'id')),
     ).thenAnswer((_) async => [_sale()]);
@@ -513,19 +515,69 @@ void main() {
 
   test('signed before a restart: saved once, and RRA is not asked', () async {
     final copy = job('CS');
-    // Nothing saved yet.
     final row = TaxControllerReceiptWork.receiptRowId(copy);
-    when(() => capella.transactions(id: row)).thenAnswer((_) async => []);
-    final first = await work().saveSigned(copy, _signed());
-    expect(first!.transactionId, row);
-
+    final lines = <TransactionItem>[];
     when(
-      () => capella.transactions(id: row),
-    ).thenAnswer((_) async => addedRows);
+      () => capella.transactionItems(transactionId: row),
+    ).thenAnswer((_) async => lines);
+    when(() => addLine(item: any(named: 'item'))).thenAnswer((inv) async {
+      lines.add(inv.namedArguments[#item] as TransactionItem);
+    });
+
+    // The first try stopped after its lines and its row.
+    createFailure = StateError('disk');
+    await expectLater(
+      work().saveSigned(copy, _signed()),
+      throwsA(isA<ReceiptSignedNotPrintedException>()),
+    );
+    expect(lines, hasLength(1));
+
+    // The next one adds only what is missing: the receipt itself.
+    createFailure = null;
     final again = await work().saveSigned(copy, _signed());
     expect(again!.rcptSign, 'COPY-SIGN');
-    expect(addedRows, hasLength(1));
+    expect(again.transactionId, row);
+    expect(lines, hasLength(1));
+    // Adding the row again replaces it.
+    expect({for (final r in addedRows) r.id}, {row});
     expect(tax.calls, 0);
+  });
+
+  test('saved late: newer receipt numbers are not turned back', () async {
+    when(
+      () => capella.getCounters(
+        branchId: 'b1',
+        fetchRemote: any(named: 'fetchRemote'),
+      ),
+    ).thenAnswer(
+      (_) async => [
+        brick.Counter(
+          branchId: 'b1',
+          curRcptNo: 9,
+          totRcptNo: 9,
+          invcNo: 9,
+          businessId: 'biz',
+          createdAt: DateTime.now(),
+          lastTouched: DateTime.now(),
+          receiptType: 'NS',
+          bhfId: '00',
+        ),
+      ],
+    );
+    await work().saveSigned(job('CS'), _signed());
+    verifyNever(
+      () => capella.updateCounters(
+        counters: any(named: 'counters'),
+        receiptSignature: any(named: 'receiptSignature'),
+        consumedInvcNo: any(named: 'consumedInvcNo'),
+      ),
+    );
+  });
+
+  test('on paper but not noted on the sale: still printed', () async {
+    store.saleError = StateError('store busy');
+    await work().print(job('NS'), _signed());
+    expect(paper, hasLength(1));
   });
 
   test('prints the signed receipt on paper and marks the sale', () async {
@@ -578,6 +630,36 @@ void main() {
         transactionId: any(named: 'transactionId'),
         receiptPrinted: any(named: 'receiptPrinted'),
       ),
+    );
+  });
+
+  test('a receipt sent away can be had as a PDF, printing nothing', () async {
+    final sent = job(
+      'NS',
+      doc: {
+        'kind': 'print',
+        ...DelegationJob.freshStep('2026-12-25T08:00:00'),
+        ...DelegationJob({
+          'receiptType': 'NS',
+        }).signedFields(_signed(), at: DateTime.utc(2026, 12, 25)),
+      },
+    );
+    final pdf = await pdfOfSentReceipt(
+      sent,
+      capella: capella,
+      store: store,
+      controllerFor: (tx) =>
+          TaxController<ITransaction>(object: tx, printer: printer),
+    );
+    expect(printer.printedSignatures, ['COPY-SIGN']);
+    expect(pdf, isNotEmpty);
+    expect(paper, isEmpty);
+    expect(tax.calls, 0);
+    expect(store.onSale, isEmpty);
+    // One that still has to be signed has nothing to show.
+    await expectLater(
+      pdfOfSentReceipt(job('NS'), capella: capella, store: store),
+      throwsArgumentError,
     );
   });
 
@@ -733,6 +815,7 @@ class _FakeWork implements DelegatedReceiptWork {
 /// Holds one job, and what was written on its sale.
 class _Store implements DelegationJobStore {
   Map<String, dynamic>? job;
+  Object? saleError;
   final onSale = <Map<String, dynamic>>[];
 
   @override
@@ -774,5 +857,8 @@ class _Store implements DelegationJobStore {
     required String transactionId,
     required String branchId,
     required Map<String, dynamic> fields,
-  }) async => onSale.add(fields);
+  }) async {
+    if (saleError != null) throw saleError!;
+    onSale.add(fields);
+  }
 }

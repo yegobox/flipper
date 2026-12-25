@@ -6,6 +6,9 @@ import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/sync/branch_catalog_cloud_sync.dart';
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
 import 'package:flipper_models/sync/ditto_observer_utils.dart';
+import 'package:flipper_services/data_connector_session_service.dart';
+import 'package:flipper_services/locator.dart';
+import 'package:supabase_models/brick/repository/storage.dart';
 
 /// Where the receiving computer reads its jobs and saves each step.
 abstract class DelegationJobStore {
@@ -45,6 +48,20 @@ abstract class DelegationJobStore {
   });
 }
 
+/// Tells apart the devices that send receipts. Phones have no device id, and
+/// every iPhone has the same [deviceName].
+String delegationSenderId(String deviceName) {
+  if (!getIt.isRegistered<LocalStorage>()) return deviceName;
+  final box = getIt<LocalStorage>();
+  for (final id in [
+    box.getThisDeviceId(),
+    box.readString(key: DataConnectorSessionService.installIdKey),
+  ]) {
+    if (id != null && id.isNotEmpty) return id;
+  }
+  return deviceName;
+}
+
 class DittoDelegationJobStore implements DelegationJobStore {
   DittoDelegationJobStore(this._ditto);
 
@@ -62,8 +79,63 @@ class DittoDelegationJobStore implements DelegationJobStore {
   Stream<List<DelegationJob>> watch({
     required String branchId,
     required String deviceId,
+  }) => _watchAll(
+    'delegation_jobs',
+    branchId: branchId,
+    where:
+        'selectedDelegationDeviceId = :deviceId '
+        "AND (status = 'delegated' OR status = 'processing' "
+        "OR status = '${DelegationJob.printQueued}' "
+        "OR status = 'print_working' OR step = 'printFailed' "
+        'OR unsaved = true OR keepsTrying = true)',
+    arguments: {'deviceId': deviceId},
+  );
+
+  /// What [sentFrom] sent away since [since], also when it is done.
+  Stream<List<DelegationJob>> watchSent({
+    required String branchId,
+    required String sentFrom,
+    required DateTime since,
+  }) => _watchAll(
+    'delegation_sent',
+    branchId: branchId,
+    where:
+        'sentFrom = :sentFrom AND delegatedAt > :since '
+        "AND receiptType != 'TEST'",
+    arguments: {'sentFrom': sentFrom, 'since': since.toIso8601String()},
+  );
+
+  /// What a person on this computer may have to sort out: what went wrong with
+  /// receipts sent to or from it, and those it sent that wait to be picked up.
+  Stream<List<DelegationJob>> watchTrouble({
+    required String branchId,
+    required String deviceId,
+    required String sentFrom,
+    required DateTime since,
+  }) => _watchAll(
+    'delegation_trouble',
+    branchId: branchId,
+    where:
+        "delegatedAt > :since AND receiptType != 'TEST' AND ("
+        '((selectedDelegationDeviceId = :deviceId OR sentFrom = :sentFrom) '
+        "AND (status = 'failed' OR step = 'printFailed')) "
+        "OR (sentFrom = :sentFrom AND (status = 'delegated' "
+        "OR status = '${DelegationJob.printQueued}')))",
+    arguments: {
+      'deviceId': deviceId,
+      'sentFrom': sentFrom,
+      'since': since.toIso8601String(),
+    },
+  );
+
+  Stream<List<DelegationJob>> _watchAll(
+    String name, {
+    required String branchId,
+    required String where,
+    required Map<String, dynamic> arguments,
   }) {
     dynamic observer;
+    var cancelled = false;
     late final StreamController<List<DelegationJob>> controller;
     controller = StreamController<List<DelegationJob>>(
       onListen: () async {
@@ -73,19 +145,15 @@ class DittoDelegationJobStore implements DelegationJobStore {
             ditto: ditto,
             branchId: branchId,
           );
-          if (controller.isClosed) return;
+          if (cancelled) return;
           observer = registerTrackedObserver(
             ditto: ditto,
-            name: 'delegation_jobs',
+            name: name,
             collection: _collection,
             query:
-                'SELECT * FROM $_collection WHERE branchId = :branchId '
-                'AND selectedDelegationDeviceId = :deviceId '
-                "AND (status = 'delegated' OR status = 'processing' "
-                "OR status = 'print_queued' OR status = 'print_working' "
-                "OR step = 'printFailed' OR unsaved = true "
-                'OR keepsTrying = true)',
-            arguments: {'branchId': branchId, 'deviceId': deviceId},
+                'SELECT * FROM $_collection '
+                'WHERE branchId = :branchId AND $where',
+            arguments: {'branchId': branchId, ...arguments},
             onChange: (QueryResult result) {
               if (controller.isClosed) return;
               controller.add([
@@ -99,7 +167,10 @@ class DittoDelegationJobStore implements DelegationJobStore {
           if (!controller.isClosed) controller.addError(e, s);
         }
       },
-      onCancel: () => cancelDittoStoreObserver(observer),
+      onCancel: () {
+        cancelled = true;
+        return cancelDittoStoreObserver(observer);
+      },
     );
     return controller.stream;
   }
@@ -125,7 +196,11 @@ class DittoDelegationJobStore implements DelegationJobStore {
       await ditto.store.execute(
         'INSERT INTO $_collection DOCUMENTS (:job)',
         arguments: {
-          'job': {...job.doc, 'delegatedFromDevice': ditto.deviceName},
+          'job': {
+            ...job.doc,
+            'delegatedFromDevice': ditto.deviceName,
+            'sentFrom': delegationSenderId(ditto.deviceName),
+          },
         },
       );
     } catch (e, s) {
@@ -209,37 +284,76 @@ class DittoDelegationJobStore implements DelegationJobStore {
     );
   }
 
-  /// Asks for a print-only job once more. Never touches one that signs.
-  Future<bool> printAgain(String id) async {
-    final result = await _open.store.execute(
-      'UPDATE $_collection SET status = :status, updatedAt = :now '
-      'WHERE _id = :id AND kind = :kind',
-      arguments: {
-        'status': DelegationJob.printQueued,
-        'now': DateTime.now().toIso8601String(),
-        'id': id,
-        'kind': DelegationJob.printKind,
-      },
-    );
-    return result.mutatedDocumentIDs().isNotEmpty;
+  /// Someone checked RRA for the receipt of [job], whose signing was cut off.
+  /// With [hasIt] the job is over; without, it is signed. Only for the very
+  /// try they looked at. Returns whether it was still waiting for that.
+  Future<bool> answerUnknown(DelegationJob job, {required bool hasIt}) async {
+    if (job.step != DelegationStep.signUnknown) return false;
+    final step = hasIt ? DelegationStep.confirmed : DelegationStep.received;
+    return _updateIfUnchanged(job, {
+      'step': step.name,
+      // "delegated" wakes the receiving computer.
+      'status': hasIt ? step.status : 'delegated',
+      'errorMessage': null,
+      // Also after a copy or refund reused the document.
+      if (hasIt && DelegationJob.signedOnce(job.receiptType))
+        DelegationJob.confirmedKey(job.receiptType): {
+          'subTotal': job.doc['subTotal'],
+        },
+    });
   }
 
-  /// Someone checked RRA for a receipt whose signing was cut off. With
-  /// [hasIt] the job is over; without, it is signed. Only while it still
-  /// waits for that answer. Returns whether it did.
-  Future<bool> answerUnknown(String id, {required bool hasIt}) async {
-    final step = hasIt ? DelegationStep.confirmed : DelegationStep.received;
+  /// Asks the receiving computer to try [id] again: to print it when it was
+  /// signed, else to sign it. Never one that RRA may already have. Returns
+  /// whether it was asked.
+  Future<bool> retry(String id) async {
+    final job = await read(id);
+    if (job == null || job.isAskedFor) return false;
+    if (job.step == DelegationStep.signUnknown) return false;
+    if (job.status != 'failed' && job.step != DelegationStep.printFailed) {
+      return false;
+    }
+    return _updateIfUnchanged(job, {
+      // "delegated" would have a print-only one signed.
+      'status': job.isPrintOnly ? DelegationJob.printQueued : 'delegated',
+    });
+  }
+
+  /// Hands [job] to another computer; the first one drops it once it hears.
+  /// Returns whether it was handed over.
+  Future<bool> sendTo(DelegationJob job, String deviceId) async {
+    if (!job.canGoElsewhere) return false;
+    final sentAt = DateTime.now().toIso8601String();
+    return _updateIfUnchanged(job, {
+      'delegatedAt': sentAt,
+      'selectedDelegationDeviceId': deviceId,
+      'status': job.statusFor(DelegationStep.sent),
+      'step': DelegationStep.sent.name,
+      'stepFor': sentAt,
+      'errorMessage': null,
+      'keepsTrying': null,
+      'processingDevice': null,
+    });
+  }
+
+  /// Writes [fields] unless the job was replaced, or moved on, since it was
+  /// read. Every write changes `updatedAt`.
+  Future<bool> _updateIfUnchanged(
+    DelegationJob job,
+    Map<String, dynamic> fields,
+  ) async {
+    final seen = job.doc['updatedAt'];
+    final values = {...fields, 'updatedAt': DateTime.now().toIso8601String()};
     final result = await _open.store.execute(
-      'UPDATE $_collection SET step = :step, status = :status, '
-      'errorMessage = :none, updatedAt = :now '
-      "WHERE _id = :id AND step = 'signUnknown'",
+      'UPDATE $_collection SET '
+      '${values.keys.map((k) => '$k = :$k').join(', ')} '
+      'WHERE _id = :id AND delegatedAt = :sentAt'
+      '${seen == null ? '' : ' AND updatedAt = :seen'}',
       arguments: {
-        'step': step.name,
-        // "delegated" wakes the receiving computer.
-        'status': hasIt ? step.status : 'delegated',
-        'none': null,
-        'now': DateTime.now().toIso8601String(),
-        'id': id,
+        ...values,
+        'id': job.id,
+        'sentAt': job.sentAt,
+        if (seen != null) 'seen': seen,
       },
     );
     return result.mutatedDocumentIDs().isNotEmpty;

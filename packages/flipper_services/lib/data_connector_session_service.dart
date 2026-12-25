@@ -42,7 +42,7 @@ class DataConnectorSessionService {
 
   /// Install id minted here when the app has no `thisDeviceId` (every phone).
   /// Survives logout and [reset], like `thisDeviceId`. See [_installId].
-  static const _installIdKey = 'dataConnectorInstallId';
+  static const installIdKey = 'dataConnectorInstallId';
 
   /// Treat a token as stale this long before it actually expires, so a request
   /// in flight does not expire mid-journey. Matches `SupabaseSessionService`.
@@ -442,17 +442,17 @@ class DataConnectorSessionService {
   /// that enrolled before its device row was saved — so the key the server
   /// has does not change under it.
   static Future<String?> _installId() async {
-    final minted = _nonEmpty(_installIdKey);
+    final minted = _nonEmpty(installIdKey);
     if (minted != null) return minted;
 
     final existing = env.installId;
     if (existing != null && existing.trim().isNotEmpty) return existing.trim();
 
-    await env.write(_installIdKey, _newInstallId());
+    await env.write(installIdKey, _newInstallId());
     // Read back rather than trusting the write: the preference box drops
     // writes to keys missing from its allowlist without saying so, and an id
     // that does not persist would mint a new device row on every enrolment.
-    return _nonEmpty(_installIdKey);
+    return _nonEmpty(installIdKey);
   }
 
   /// A random v4 UUID. Not a secret, just unique per install.

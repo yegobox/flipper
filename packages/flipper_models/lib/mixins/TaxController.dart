@@ -15,6 +15,7 @@ import 'package:flipper_services/proxy.dart';
 import 'package:uuid/uuid.dart';
 import 'package:flipper_models/delegation/print_elsewhere.dart';
 import 'package:flipper_models/delegation/send_sale_to_another_computer.dart';
+import 'package:flipper_models/helpers/receipt_pay_mode.dart';
 import 'package:flipper_models/helpers/deferred_sale_receipt_persist.dart';
 import 'package:flipper_models/helpers/receipt_signed_not_printed.dart';
 import 'package:flipper_models/helpers/signed_receipt_row.dart';
@@ -25,6 +26,8 @@ import 'package:flipper_models/services/branch_document_settings_service.dart';
 import 'package:flipper_models/helpers/rra_signing_watch.dart';
 import 'package:flipper_services/builtin_printer/builtin_printer_service.dart';
 import 'package:printing/printing.dart';
+
+export 'package:flipper_models/helpers/receipt_pay_mode.dart';
 
 typedef ReceiptHandleResult = ({
   RwApiResponse response,
@@ -1290,6 +1293,15 @@ class TaxController<OBJ> {
             final items = stored.isEmpty && signedRowId != null
                 ? (transactionItems ?? const <TransactionItem>[])
                 : stored;
+            // Lines an earlier try saved; adding one twice fails.
+            final done = alreadySigned == null
+                ? const <String>{}
+                : {
+                    for (final line in await ProxyService.getStrategy(
+                      Strategy.capella,
+                    ).transactionItems(transactionId: newTransaction.id))
+                      line.id,
+                  };
             // copy TransactionItem
             for (TransactionItem item in items) {
               final copy = item.copyWith(
@@ -1301,6 +1313,7 @@ class TaxController<OBJ> {
                 transactionId: newTransaction.id, // Update transactionId
                 variantId: item.variantId,
               );
+              if (done.contains(copy.id)) continue;
               // get variant
               Variant? variant = await ProxyService.getStrategy(
                 Strategy.capella,
@@ -1387,13 +1400,20 @@ class TaxController<OBJ> {
           });
 
           /// Ensure all counters of the same branch are synchronized
-          await afterSigning(
-            () => ProxyService.getStrategy(Strategy.capella).updateCounters(
-              counters: counters,
-              receiptSignature: receiptSignature,
-              consumedInvcNo: usedInvcNo,
-            ),
-          );
+          // Unless RRA has signed newer receipts since this one.
+          final total = receiptSignature.data?.totRcptNo ?? 0;
+          final isOld =
+              alreadySigned != null &&
+              counters.any((c) => (c.totRcptNo ?? 0) > total);
+          if (!isOld) {
+            await afterSigning(
+              () => ProxyService.getStrategy(Strategy.capella).updateCounters(
+                counters: counters,
+                receiptSignature: receiptSignature,
+                consumedInvcNo: usedInvcNo,
+              ),
+            );
+          }
         }
       } catch (e, s) {
         if (!signedRow) rethrow;
@@ -1472,21 +1492,4 @@ class TaxController<OBJ> {
 
     return qrCodeParts.join('#');
   }
-}
-
-/// The tender printed on a receipt: the latest payment row, else the sale's
-/// own [ITransaction.paymentType].
-///
-/// Bar and hotel file and print the receipt before their payment rows are
-/// written, so the rows are still empty then; falling straight back to CASH
-/// printed every MoMo and card table as a cash sale.
-String receiptPayMode(
-  List<TransactionPaymentRecord> paymentTypes,
-  ITransaction transaction,
-) {
-  final method = paymentTypes.isNotEmpty
-      ? paymentTypes.last.paymentMethod
-      : transaction.paymentType;
-  return (method == null || method.trim().isEmpty ? 'CASH' : method)
-      .toPaymentType();
 }

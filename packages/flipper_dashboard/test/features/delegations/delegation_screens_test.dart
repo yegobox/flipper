@@ -73,6 +73,8 @@ class _Jobs extends Fake implements DittoDelegationJobStore {
   );
 }
 
+class _Store extends Mock implements DittoDelegationJobStore {}
+
 /// The print delegation screens use the app's own tokens. They had a green
 /// theme of their own, so these pin the colours that must not come back.
 void main() {
@@ -125,21 +127,24 @@ void main() {
   }
 
   group('list', () {
+    // The computer that prints: it opens on what others sent here.
+    setUp(
+      () => when(
+        () => box.readBool(key: 'enableTransactionDelegation'),
+      ).thenReturn(false),
+    );
+
     Future<void> pump(
       WidgetTester tester,
       List<TransactionDelegation> jobs, {
-      Future<bool> Function(String id, {required bool hasIt})? answer,
-      Future<bool> Function(String id)? printAgain,
+      DittoDelegationJobStore? store,
     }) async {
       desktop(tester);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             delegationsProvider.overrideWith((ref) => Stream.value(jobs)),
-            if (printAgain != null)
-              delegationPrintAgainProvider.overrideWithValue(printAgain),
-            if (answer != null)
-              delegationAnswerProvider.overrideWithValue(answer),
+            if (store != null) delegationStoreProvider.overrideWithValue(store),
           ],
           child: app(const DelegationListScreen()),
         ),
@@ -189,33 +194,49 @@ void main() {
     });
 
     testWidgets('signed but not printed can be printed again', (tester) async {
-      await pump(tester, [_job('completed', 'Aline', 1, step: 'printFailed')]);
-      expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
+      final store = _Store();
+      await pump(tester, [
+        _job('completed', 'Aline', 1, step: 'printFailed'),
+      ], store: store);
+      expect(
+        ProviderContainer().read(delegationStoreProvider),
+        isA<DittoDelegationJobStore>(),
+      );
+      Future<void> retry(Future<bool> Function() result, String said) async {
+        when(() => store.retry('completed')).thenAnswer((_) => result());
+        await tester.tap(find.byIcon(Icons.refresh_rounded));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text(said), findsOneWidget);
+        await tester.pumpAndSettle(const Duration(seconds: 5));
+      }
+
+      await retry(() async => true, l10n.delegationRetryQueued);
+      // It moved on meanwhile, or could not be saved: never "queued".
+      await retry(() async => false, l10n.delegationRetryError);
+      await retry(
+        () async => throw StateError('no store'),
+        l10n.delegationRetryError,
+      );
     });
 
     testWidgets('a print-only receipt is asked for again, never signed', (
       tester,
     ) async {
-      final asked = <String>[];
-      await pump(
-        tester,
-        [
-          _job('print_failed', 'Aline', 1, step: 'printFailed'),
-          _job('print_done', 'Eric', 2, step: 'printed'),
-          _job('print_queued', 'Grace', 3, step: 'sent'),
-        ],
-        printAgain: (id) async {
-          asked.add(id);
-          return true;
-        },
-      );
+      final store = _Store();
+      when(() => store.retry('print_failed')).thenAnswer((_) async => true);
+      await pump(tester, [
+        _job('print_failed', 'Aline', 1, step: 'printFailed'),
+        _job('print_done', 'Eric', 2, step: 'printed'),
+        _job('print_queued', 'Grace', 3, step: 'sent'),
+      ], store: store);
       expect(
         find.text(l10n.delegationStatusFailed.toUpperCase()),
         findsOneWidget,
       );
       await tester.tap(find.byIcon(Icons.refresh_rounded));
       await tester.pumpAndSettle(const Duration(seconds: 5));
-      expect(asked, ['print_failed']);
+      verify(() => store.retry('print_failed')).called(1);
     });
 
     testWidgets('nobody knows if RRA signed it: the person is asked', (
@@ -223,15 +244,21 @@ void main() {
     ) async {
       final answers = <(String, bool)>[];
       Object? failure;
-      await pump(
-        tester,
-        [_job('failed', 'Eric', 2, step: 'signUnknown')],
-        answer: (id, {required hasIt}) async {
+      final store = _Store();
+      final asked = DelegationJob({'_id': 'failed', 'delegatedAt': 'first'});
+      when(() => store.read('failed')).thenAnswer((_) async => asked);
+      for (final hasIt in [true, false]) {
+        when(() => store.answerUnknown(asked, hasIt: hasIt)).thenAnswer((
+          _,
+        ) async {
           if (failure != null) throw failure;
-          answers.add((id, hasIt));
+          answers.add(('failed', hasIt));
           return true;
-        },
-      );
+        });
+      }
+      await pump(tester, [
+        _job('failed', 'Eric', 2, step: 'signUnknown'),
+      ], store: store);
       Future<void> choose(String button) async {
         await tester.tap(find.byIcon(Icons.refresh_rounded));
         await tester.pumpAndSettle();
@@ -247,6 +274,17 @@ void main() {
       failure = StateError('no store');
       await choose(l10n.delegationCheckRraHasIt);
       expect(answers, [('failed', true), ('failed', false)]);
+
+      // The job is gone, or cannot be read: nobody is asked.
+      for (final read in <Future<DelegationJob?> Function()>[
+        () async => null,
+        () async => throw StateError('no store'),
+      ]) {
+        when(() => store.read('failed')).thenAnswer((_) => read());
+        await tester.tap(find.byIcon(Icons.refresh_rounded));
+        await tester.pumpAndSettle(const Duration(seconds: 5));
+        expect(find.text(l10n.delegationCheckRraTitle), findsNothing);
+      }
     });
 
     testWidgets('nothing yet shows this device id; About explains', (

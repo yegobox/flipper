@@ -192,7 +192,11 @@ class CronService {
       _delegationMonitoring = monitoring;
       _delegationDitto = ditto;
       await _delegationReceiver.listen(branchId: branchId, deviceId: deviceId);
-      _stationAnnouncer.start(branchId: branchId, deviceId: deviceId);
+      // Another branch, or a logout, may have come in between.
+      if (_delegationMonitoring == monitoring &&
+          identical(_delegationDitto, ditto)) {
+        _stationAnnouncer.start(branchId: branchId, deviceId: deviceId);
+      }
     } catch (e, stackTrace) {
       // Not listening, but [followDelegationBranch] tries again.
       _delegationMonitoring = '';

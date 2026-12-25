@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:math';
 
 import 'package:flipper_models/db_model_export.dart';
@@ -66,9 +65,10 @@ class DelegationReceiver {
   final Future<void> Function(DelegationJob job, DelegationStep step)?
   onFinished;
 
-  /// Waits before trying again. A receipt RRA was not reached for keeps the
-  /// last one for as long as it takes; a print or a save that failed is left
-  /// after it, until someone retries it or this computer starts again.
+  /// Waits before trying again. A receipt RRA was not reached for, or that is
+  /// signed but not saved, keeps the last one for as long as it takes; a print
+  /// that failed is left after it, until someone retries it or this computer
+  /// starts again.
   final List<Duration> retryDelays;
   final DateTime Function() _now;
 
@@ -79,11 +79,21 @@ class DelegationReceiver {
   static const _branchCheck = Duration(seconds: 30);
 
   StreamSubscription<List<DelegationJob>>? _jobs;
-  final _queue = Queue<DelegationJob>();
+  final _queue = <DelegationJob>[];
   final _queued = <String>{};
   final _announced = <String>{};
   final _attempts = <String, int>{};
   final _waiting = <String, Timer>{};
+
+  /// Receipts RRA signed whose reply is not saved yet, by job id. Until it is,
+  /// nothing else of that sale may be signed here.
+  final _held = <String, ({DelegationJob job, Map<String, dynamic> fields})>{};
+
+  /// Jobs that came out of the printer, in case saving that fails.
+  final _onPaper = <String>{};
+
+  /// Counts [listen] and [stop], so only the latest one takes effect.
+  int _turn = 0;
 
   /// Jobs whose print was given up on in this session.
   final _gaveUp = <String>{};
@@ -101,7 +111,11 @@ class DelegationReceiver {
     required String branchId,
     required String deviceId,
   }) async {
-    await stop();
+    final stopping = stop();
+    final turn = _turn;
+    await stopping;
+    // Stopped, or listening elsewhere, meanwhile.
+    if (turn != _turn) return;
     _jobs = store
         .watch(branchId: branchId, deviceId: deviceId)
         .listen(
@@ -114,6 +128,7 @@ class DelegationReceiver {
   /// Stops taking jobs. What is not started yet is picked up again by the
   /// next [listen].
   Future<void> stop() async {
+    _turn++;
     final jobs = _jobs;
     _jobs = null;
     for (final job in _queue) {
@@ -135,16 +150,18 @@ class DelegationReceiver {
     }
   }
 
-  /// Adds [jobs] that are not already queued, oldest first.
+  /// Adds [jobs] that are not already queued. The oldest one waiting is
+  /// always next.
   void enqueue(List<DelegationJob> jobs) {
-    final fresh = [
-      for (final job in jobs)
-        if (_isNew(job)) job,
-    ]..sort((a, b) => a.sentAt.compareTo(b.sentAt));
-    for (final job in fresh) {
+    for (final job in jobs) {
+      if (!_isNew(job)) continue;
       _queued.add(job.key);
       _queue.add(job);
     }
+    _queue.sort((a, b) {
+      final byTime = a.sentAt.compareTo(b.sentAt);
+      return byTime != 0 ? byTime : a.id.compareTo(b.id);
+    });
     if (_queue.isNotEmpty) _running ??= _drain();
   }
 
@@ -152,6 +169,8 @@ class DelegationReceiver {
     if (_queued.contains(job.key)) return false;
     // New, or sent back by "Retry" on the Print Delegation screen.
     if (job.isAskedFor) return true;
+    // Its wait is over; one given up on may still have a receipt to save.
+    if (_due.contains(job.key)) return true;
     return !_waiting.containsKey(job.key) && !_gaveUp.contains(job.key);
   }
 
@@ -159,14 +178,15 @@ class DelegationReceiver {
     // Let every job of this batch in before the first one starts.
     await null;
     while (_queue.isNotEmpty) {
-      final job = _queue.removeFirst();
+      final job = _queue.removeAt(0);
       try {
         await _handle(job);
       } catch (e, s) {
         // Usually the step could not be saved. Nothing after an unsaved step
         // has run, so trying again later is safe.
         talker.error('[delegation] ${job.key} stopped: $e', s);
-        _later(job);
+        // A reply from RRA must not be given up on.
+        _later(job, forever: _held.containsKey(job.id));
       } finally {
         _queued.remove(job.key);
       }
@@ -178,6 +198,16 @@ class DelegationReceiver {
     // It may have changed, or been replaced, while it waited.
     final job = await store.read(queued.id);
     if (job == null || job.key != queued.key) return;
+    final held = _held[job.id];
+    if (held != null) {
+      if (held.job.key == job.key) {
+        await store.saveStep(job, DelegationStep.signed, fields: held.fields);
+      } else {
+        await store.keepSigned(held.job, held.fields);
+      }
+      _held.remove(job.id);
+      return _handle(queued);
+    }
     // Someone may be back on this branch before the next [listen].
     if (!canServeBranch(job.branchId)) return _wait(job, _branchCheck);
     if (job.isAskedFor && !_due.contains(job.key)) {
@@ -185,6 +215,7 @@ class DelegationReceiver {
       _waiting.remove(job.key)?.cancel();
       _attempts.remove(job.key);
       _gaveUp.remove(job.key);
+      _onPaper.remove(job.key);
     }
     // The stream can still deliver a step this job has already moved past.
     // An ended job only starts again when it is due, or someone retried it.
@@ -231,6 +262,8 @@ class DelegationReceiver {
       case DelegationStep.saved:
       case DelegationStep.printing:
       case DelegationStep.printFailed:
+        // Back here only to save the receipt.
+        if (_gaveUp.contains(job.key)) return;
         final signedAt = job.signedAt;
         final stale =
             job.status != 'delegated' &&
@@ -312,9 +345,13 @@ class DelegationReceiver {
           },
           onSigned: (signed) async {
             reply = signed;
+            // Waiting for RRA used up its own tries, not the printer's.
+            _attempts.remove(job.key);
             final fields = job.signedFields(signed, at: _now());
+            _held[job.id] = (job: job, fields: fields);
             try {
               await store.saveStep(job, DelegationStep.signed, fields: fields);
+              _held.remove(job.id);
             } on DelegationReplacedException {
               replaced = true;
               await _keepSigned(job, fields);
@@ -358,8 +395,9 @@ class DelegationReceiver {
         'unsaved': !saved,
       },
     );
+    _held.remove(job.id);
     await _print(job, signed, receipt);
-    if (!saved) _later(job);
+    if (!saved) _later(job, forever: true);
   }
 
   Future<void> _keepSigned(
@@ -368,7 +406,9 @@ class DelegationReceiver {
   ) async {
     try {
       await store.keepSigned(job, fields);
+      _held.remove(job.id);
     } catch (e, s) {
+      // Still held: the job that replaced it saves it before it signs.
       talker.error('[delegation] ${job.key} signed, not kept: $e', s);
     }
   }
@@ -420,7 +460,7 @@ class DelegationReceiver {
         if (saved) 'receiptRowId': receipt?.transactionId,
       },
     );
-    if (!saved) _later(job);
+    if (!saved) _later(job, forever: true);
     return receipt;
   }
 
@@ -429,9 +469,11 @@ class DelegationReceiver {
     RwApiResponse? reply,
     Receipt? receipt,
   ) async {
+    if (_onPaper.contains(job.key)) return _finish(job, DelegationStep.printed);
     await store.saveStep(job, DelegationStep.printing);
     try {
       await work.print(job, reply, receipt: receipt);
+      _onPaper.add(job.key);
     } catch (e, s) {
       talker.error('[delegation] ${job.key} not printed: $e', s);
       return _finish(

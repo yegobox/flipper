@@ -251,4 +251,24 @@ void main() {
       ),
     );
   });
+
+  test('refused, then the next try cannot be made ready: still a no', () async {
+    tax.reply = {
+      'resultCd': '910',
+      'resultMsg': 'Invoice number already exists.',
+    };
+    var tries = 0;
+    await expectLater(
+      refund(
+        watch: RraSigningWatch(
+          beforeSend: () async {
+            if (++tries > 1) throw StateError('store busy');
+          },
+          onSigned: (_) async {},
+        ),
+      ),
+      throwsA(isA<RequestRefusedException>()),
+    );
+    expect(tries, 2);
+  });
 }

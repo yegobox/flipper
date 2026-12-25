@@ -13,6 +13,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_models/brick/models/device.model.dart';
 
+/// The computers among [devices] that can print for [thisDeviceId].
+List<Device> otherComputers(List<Device> devices, String? thisDeviceId) => [
+  for (final device in devices)
+    if (device.deletedAt == null &&
+        device.id != thisDeviceId &&
+        const {
+          'windows',
+          'macos',
+          'linux',
+        }.contains(device.deviceName?.trim().toLowerCase()))
+      device,
+];
+
 /// The branch's other computers, each with whether it can print right now.
 class DelegationComputerPicker extends ConsumerWidget {
   const DelegationComputerPicker({

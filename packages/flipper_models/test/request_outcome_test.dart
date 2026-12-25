@@ -130,12 +130,15 @@ void main() {
     var gotBody = false;
     server.listen((socket) {
       // Closing with SO_LINGER 0 resets the connection.
-      final mac = Platform.isMacOS;
+      final linux = Platform.isLinux;
       socket.setRawOption(
         RawSocketOption(
-          mac ? 0xffff : 1,
-          mac ? 0x80 : 13,
-          Uint8List.view(Int32List.fromList([1, 0]).buffer),
+          linux ? 1 : 0xffff,
+          linux ? 13 : 0x80,
+          // Windows takes two 16-bit numbers, the others two 32-bit ones.
+          Platform.isWindows
+              ? Uint8List.fromList([1, 0, 0, 0])
+              : Uint8List.view(Int32List.fromList([1, 0]).buffer),
         ),
       );
       final received = StringBuffer();

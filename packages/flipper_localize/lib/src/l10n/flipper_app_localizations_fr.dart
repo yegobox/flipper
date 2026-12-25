@@ -10595,7 +10595,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get delegationCheckRraBody =>
-      'La connexion à RRA a été perdue pendant la signature de ce reçu. Cherchez d\'abord la vente dans vos données EBM. Si RRA l\'a déjà et que vous signez à nouveau, la vente compte deux fois.';
+      'La connexion à RRA a été perdue pendant la signature de ce reçu. Cherchez d\'abord ce reçu précis dans vos données EBM. Pour un remboursement, trouver la vente d\'origine ne suffit pas : cherchez le remboursement lui-même. Si RRA l\'a déjà et que vous signez à nouveau, il compte deux fois.';
 
   @override
   String get delegationCheckRraHasIt => 'RRA l\'a';
@@ -29763,4 +29763,17 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get delegationSentFromHere => 'Envoyés d\'ici';
+
+  @override
+  String delegationTillRraWaits(String name) {
+    return '$name n\'arrive pas encore à joindre RRA et réessaie. Ne refaites pas cette vente.';
+  }
+
+  @override
+  String get delegationTillUnknown => 'Vérifiez si RRA a ce reçu';
+
+  @override
+  String delegationTillNoAnswer(String name) {
+    return '$name n\'a pas répondu';
+  }
 }

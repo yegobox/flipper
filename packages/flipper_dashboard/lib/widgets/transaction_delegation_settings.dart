@@ -16,14 +16,6 @@ import 'package:flipper_services/proxy.dart';
 import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:supabase_models/brick/models/device.model.dart';
 
-const _desktopOperatingSystems = {'windows', 'macos', 'linux'};
-
-bool _isDesktopDeviceRecord(Device device) {
-  final platform = device.deviceName?.trim().toLowerCase();
-  if (platform == null || platform.isEmpty) return false;
-  return _desktopOperatingSystems.contains(platform);
-}
-
 /// Where this device's receipts are signed and printed, and on which computer.
 class TransactionDelegationSettings extends ConsumerStatefulWidget {
   const TransactionDelegationSettings({
@@ -571,14 +563,7 @@ class _TransactionDelegationSettingsState
             devicesAsync.when(
               data: (devices) {
                 final thisDeviceId = ProxyService.box.getThisDeviceId();
-                final targetDevices = devices
-                    .where(
-                      (device) =>
-                          device.deletedAt == null &&
-                          device.id != thisDeviceId &&
-                          _isDesktopDeviceRecord(device),
-                    )
-                    .toList();
+                final targetDevices = otherComputers(devices, thisDeviceId);
 
                 talker.info(
                   '[delegation-settings] branch devices=${devices.length} '

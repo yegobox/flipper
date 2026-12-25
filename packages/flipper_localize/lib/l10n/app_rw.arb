@@ -4504,7 +4504,7 @@
   "delegationSearchHint": "Shakisha ibyoherejwe, inyemezabwishyu, ubwishyu…",
   "delegationFilter": "Yungurura",
   "delegationCheckRraTitle": "RRA ifite iyi nyemezabuguzi?",
-  "delegationCheckRraBody": "Itumanaho na RRA ryacitse iyi nyemezabuguzi irimo gusinywa. Banza urebe iri gurisha muri EBM yawe. Niba RRA isanzwe iyifite ukongera kuyisinyisha, igurisha rizabarwa kabiri.",
+  "delegationCheckRraBody": "Itumanaho na RRA ryacitse iyi nyemezabuguzi irimo gusinywa. Banza urebe iyi nyemezabuguzi nyirizina muri EBM yawe. Niba ari iyo gusubiza amafaranga, kubona igurisha rya mbere ntibihagije: shaka iyo gusubiza ubwayo. Niba RRA isanzwe iyifite ukongera kuyisinyisha, izabarwa kabiri.",
   "delegationCheckRraHasIt": "RRA irayifite",
   "delegationCheckRraSignNow": "Ntirimo, sinyisha nonaha",
   "delegationCheckRraConfirmed": "Byemejwe ko RRA yayisinye.",
@@ -9811,5 +9811,8 @@
   "delegationCheck": "Suzuma",
   "delegationOfflineBeforePay": "{name} ntiri ku murongo. Inyemezabwishyu zirategereza igaruke.",
   "delegationToPrintHere": "Ibisohorerwa hano",
-  "delegationSentFromHere": "Ibyoherejwe bivuye hano"
+  "delegationSentFromHere": "Ibyoherejwe bivuye hano",
+  "delegationTillRraWaits": "{name} ntirabasha kugera kuri RRA, irakomeza kugerageza. Ntiwongere kugurisha ibi.",
+  "delegationTillUnknown": "Reba niba RRA ifite iyi nyemezabuguzi",
+  "delegationTillNoAnswer": "{name} ntirasubiza"
 }

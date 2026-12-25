@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flipper_dashboard/features/delegations/sent_receipts_overlay.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_services/constants.dart';
@@ -33,6 +34,10 @@ class _DelegationNotificationListenerState
     extends State<DelegationNotificationListener> {
   StreamSubscription<DelegationReceivedEvent>? _delegationSub;
   StreamSubscription<StockTransferNotificationEvent>? _transferSub;
+  StreamSubscription<ReceiptSentAwayEvent>? _sentSub;
+  final _sentReceipts = SentReceiptsOverlay(
+    () => StackedService.navigatorKey?.currentState?.overlay,
+  );
   final Map<String, DateTime> _lastNotified = {};
   OverlayEntry? _desktopEntry;
   OverlaySupportEntry? _mobileEntry;
@@ -50,12 +55,17 @@ class _DelegationNotificationListenerState
     _transferSub = EventBus().on<StockTransferNotificationEvent>().listen(
       _onStockTransferReceived,
     );
+    _sentSub = EventBus().on<ReceiptSentAwayEvent>().listen(
+      (receipt) => _onNextFrame(() => _sentReceipts.add(receipt)),
+    );
   }
 
   @override
   void dispose() {
     _delegationSub?.cancel();
     _transferSub?.cancel();
+    _sentSub?.cancel();
+    _sentReceipts.dispose();
     _dismissBanner();
     super.dispose();
   }

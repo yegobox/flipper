@@ -167,6 +167,41 @@ void main() {
     expect(error, isA<TimeoutException>());
   });
 
+  testWidgets('time is up while still looking: printed nowhere later', (
+    tester,
+  ) async {
+    Object? error;
+    final looking = Completer<List<Printer>>();
+    final printing = UnattendedReceiptPrinter(
+      defaultPrinterName: () => null,
+      builtin: builtin,
+      listPrinters: ({refresh = false}) => looking.future,
+      printPdf: (printer, _) async {
+        printedOn.add(printer.name);
+        return true;
+      },
+    ).print(Uint8List(0));
+    unawaited(printing.catchError((Object e) => error = e));
+    await tester.pump(UnattendedReceiptPrinter.submitTimeout);
+    expect(error, isA<TimeoutException>());
+    looking.complete([till]);
+    await tester.pump();
+    expect(printedOn, isEmpty);
+  });
+
+  test('printers that cannot be listed: nothing was sent, so try again', () {
+    expect(
+      UnattendedReceiptPrinter(
+        defaultPrinterName: () => null,
+        builtin: builtin,
+        listPrinters: ({refresh = false}) async =>
+            throw TimeoutException('spooler'),
+        printPdf: (_, _) async => true,
+      ).print(Uint8List(0)),
+      throwsA(isNot(isA<TimeoutException>())),
+    );
+  });
+
   test('last of all, a built-in printer on a serial port', () async {
     builtin.foundByProbing = true;
     await print(escpos: true);
