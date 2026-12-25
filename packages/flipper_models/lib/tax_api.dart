@@ -2,6 +2,7 @@ import 'package:flipper_models/helperModels/ICustomer.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
 import 'package:flipper_models/sync/interfaces/notice_interface.dart';
+import 'package:flipper_models/helpers/rra_signing_watch.dart';
 
 abstract class TaxApi implements NoticeInterface {
   Future<RwApiResponse> saveStockMaster({
@@ -88,6 +89,7 @@ abstract class TaxApi implements NoticeInterface {
     required DateTime timeToUser,
     List<TransactionItem>? preloadedItems,
     bool deferStockSync = false,
+    RraSigningWatch? watch,
   });
 
   /// RRA stock I/O + master after [generateReceiptSignature] / local stock deduction.

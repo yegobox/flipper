@@ -81,6 +81,12 @@ class TransactionDelegation extends OfflineFirstWithSupabaseModel {
 
   String? selectedDelegationDeviceId;
 
+  /// How far the receiving computer is (`DelegationStep`), read from Ditto.
+  /// Null for a job an older version handled.
+  @Supabase(ignore: true)
+  @Sqlite(ignore: true)
+  final String? step;
+
   TransactionDelegation({
     String? id,
     required this.transactionId,
@@ -98,6 +104,7 @@ class TransactionDelegation extends OfflineFirstWithSupabaseModel {
     DateTime? updatedAt,
     this.additionalData,
     this.selectedDelegationDeviceId,
+    this.step,
   })  : id = id ?? const Uuid().v4(),
         subTotal = subTotal ?? 0.0,
         isAutoPrint = isAutoPrint ?? false,
@@ -127,6 +134,10 @@ class TransactionDelegation extends OfflineFirstWithSupabaseModel {
           : DateTime.now().toUtc(),
       additionalData: json['additionalData'] as Map<String, dynamic>?,
       selectedDelegationDeviceId: json['selectedDelegationDeviceId'] as String?,
+      // A step left by an earlier receipt of the same sale does not count.
+      step: json['stepFor'] != null && json['stepFor'] == json['delegatedAt']
+          ? json['step'] as String?
+          : null,
     );
   }
 
@@ -189,6 +200,7 @@ class TransactionDelegation extends OfflineFirstWithSupabaseModel {
       additionalData: additionalData ?? this.additionalData,
       selectedDelegationDeviceId:
           selectedDelegationDeviceId ?? this.selectedDelegationDeviceId,
+      step: step,
     );
   }
 }

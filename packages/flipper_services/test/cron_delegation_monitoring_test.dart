@@ -1,0 +1,142 @@
+import 'package:flipper_models/DatabaseSyncInterface.dart';
+import 'package:flipper_models/SyncStrategy.dart';
+import 'package:flipper_models/delegation/delegation_job.dart';
+import 'package:flipper_models/delegation/delegation_job_store.dart';
+import 'package:flipper_services/cron_service.dart';
+import 'package:flipper_services/delegated_receipt.dart';
+import 'package:flipper_services/delegation_receiver.dart';
+import 'package:flipper_services/event_bus.dart';
+import 'package:flipper_services/locator.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:supabase_models/brick/repository/storage.dart';
+
+// flutter test test/cron_delegation_monitoring_test.dart
+//
+// After a branch switch this computer kept watching the old branch's receipts.
+
+class _Box extends Mock implements LocalStorage {}
+
+class _Capella extends Mock implements DatabaseSyncInterface {}
+
+class _Strategies extends Mock implements SyncStrategy {}
+
+class _Receiver extends Fake implements DelegationReceiver {
+  final calls = <String>[];
+  Object? failOnce;
+
+  @override
+  Future<void> listen({
+    required String branchId,
+    required String deviceId,
+  }) async {
+    final error = failOnce;
+    failOnce = null;
+    if (error != null) throw error;
+    calls.add('$branchId/$deviceId');
+  }
+
+  @override
+  Future<void> stop() async => calls.add('stop');
+}
+
+class _Cron extends CronService {
+  final receiver = _Receiver();
+
+  @override
+  bool get dittoReady => true;
+  @override
+  Object? openDitto = Object();
+  @override
+  DelegationReceiver buildReceiver() => receiver;
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late _Box box;
+
+  setUp(() async {
+    await getIt.reset();
+    registerFallbackValue(Strategy.capella);
+    box = _Box();
+    final strategies = _Strategies();
+    when(() => strategies.getStrategy(any())).thenReturn(_Capella());
+    getIt.registerSingleton<LocalStorage>(box);
+    getIt.registerSingleton<SyncStrategy>(strategies, instanceName: 'strategy');
+    when(() => box.getBranchId()).thenReturn('b1');
+    when(() => box.getThisDeviceId()).thenReturn('d1');
+    when(() => box.selectedDelegationDeviceId()).thenReturn(null);
+  });
+  tearDown(getIt.reset);
+
+  test('watches once, again after a branch switch, and stops', () async {
+    final cron = _Cron();
+    await cron.setupDelegationMonitoringIfNeeded();
+    await cron.setupDelegationMonitoringIfNeeded();
+    when(() => box.getBranchId()).thenReturn('b2');
+    await cron.setupDelegationMonitoringIfNeeded();
+    cron.dispose();
+    cron.dispose();
+    expect(cron.receiver.calls, ['b1/d1', 'b2/d1', 'stop']);
+  });
+
+  test('a start that failed is tried again', () async {
+    final cron = _Cron()..receiver.failOnce = StateError('Ditto closing');
+    await cron.setupDelegationMonitoringIfNeeded();
+    await cron.setupDelegationMonitoringIfNeeded();
+    expect(cron.receiver.calls, ['b1/d1']);
+  });
+
+  test('follows a branch switch, a new login, and a failed start', () async {
+    final cron = _Cron();
+    await cron.followDelegationBranch();
+    expect(cron.receiver.calls, isEmpty, reason: 'not started yet');
+
+    await cron.setupDelegationMonitoringIfNeeded();
+    await cron.followDelegationBranch();
+    when(() => box.getBranchId()).thenReturn('b2');
+    cron.receiver.failOnce = StateError('Ditto closing');
+    await cron.followDelegationBranch();
+    await cron.followDelegationBranch();
+    expect(cron.receiver.calls, ['b1/d1', 'b2/d1']);
+
+    // Logged out, then in again on the same branch.
+    when(() => box.getBranchId()).thenReturn(null);
+    await cron.followDelegationBranch();
+    when(() => box.getBranchId()).thenReturn('b2');
+    cron.openDitto = Object();
+    await cron.followDelegationBranch();
+    expect(cron.receiver.calls, ['b1/d1', 'b2/d1', 'b2/d1']);
+    cron.dispose();
+  });
+
+  test('without Ditto it waits for the next try', () async {
+    // The real one, with no Ditto open.
+    await CronService().setupDelegationMonitoringIfNeeded();
+    verifyNever(() => box.getThisDeviceId());
+  });
+
+  test('the real receiver serves the open branch and announces jobs', () async {
+    final receiver = CronService().buildReceiver();
+    expect(receiver.store, isA<DittoDelegationJobStore>());
+    expect(receiver.work, isA<TaxControllerReceiptWork>());
+    expect(receiver.canServeBranch('b1'), isTrue);
+    expect(receiver.canServeBranch('b2'), isFalse);
+    await expectLater(receiver.store.read('x'), throwsStateError);
+
+    final banner = EventBus().on<DelegationReceivedEvent>().first;
+    receiver.onReceived!(
+      DelegationJob({
+        '_id': 'sale-1',
+        'transactionId': 'sale-1',
+        'branchId': 'b1',
+        'status': 'delegated',
+        'receiptType': 'NS',
+        'paymentType': 'CASH',
+        'delegatedFromDevice': 'Till 2',
+        'delegatedAt': '2026-12-25T08:00:00',
+      }),
+    );
+    expect((await banner).transactionId, 'sale-1');
+  });
+}

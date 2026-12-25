@@ -1,16 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
-import 'package:brick_core/query.dart';
-import 'package:brick_offline_first/brick_offline_first.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/isolateHandelr.dart';
 import 'package:flipper_models/db_model_export.dart';
-import 'package:flipper_models/mixins/TaxController.dart';
+import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_services/delegated_receipt.dart';
+import 'package:flipper_services/delegation_receiver.dart';
 import 'package:flipper_services/drive_service.dart';
 import 'package:flipper_services/log_service.dart';
 import 'package:flipper_services/proxy.dart';
@@ -26,7 +24,6 @@ import 'package:flutter/foundation.dart' hide Category;
 
 import 'package:ditto_live/ditto_live.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:supabase_models/brick/models/transaction.model.dart';
 
 /// A service class that manages scheduled tasks and periodic operations for the Flipper app.
 ///
@@ -46,175 +43,12 @@ class CronService {
   /// Only one DB-touching task can execute at a time; others are skipped.
   bool _cronTaskRunning = false;
 
-  /// Stream subscription for delegation monitoring (desktop only)
-  StreamSubscription<List<TransactionDelegation>>? _delegationsSubscription;
+  /// Branch and device whose delegated receipts are being received.
+  String? _delegationMonitoring;
 
-  /// Device id currently being monitored; used to skip redundant re-setup.
-  String? _delegationMonitoringDeviceId;
-
-  /// Prevents concurrent or duplicate processing of the same delegation.
-  final Set<String> _processingDelegationIds = {};
-
-  /// Delegation IDs we already notified for (avoids duplicate banners).
-  final Set<String> _notifiedDelegationIds = {};
-
-  /// Resolves cart lines for a delegated receipt. The delegation payload must
-  /// carry [itemSnapshots]; Ditto/Supabase are optional fallbacks for legacy jobs.
-  Future<List<TransactionItem>> _resolveDelegationLineItems({
-    required dynamic capella,
-    required String transactionId,
-    required Map<String, dynamic> additionalData,
-  }) async {
-    final rawSnapshots = additionalData['itemSnapshots'];
-    if (rawSnapshots is List && rawSnapshots.isNotEmpty) {
-      final snapshotItems = capella.transactionItemsFromDelegationSnapshots(
-        rawSnapshots,
-      );
-      if (snapshotItems.isNotEmpty) {
-        talker.info(
-          'Resolved ${snapshotItems.length} delegation item(s) from embedded '
-          'snapshots for $transactionId',
-        );
-        return snapshotItems;
-      }
-    }
-
-    List<String>? itemIdsFromDelegation;
-    final rawItemIds = additionalData['items'];
-    if (rawItemIds is List && rawItemIds.isNotEmpty) {
-      itemIdsFromDelegation = rawItemIds.map((e) => e.toString()).toList();
-    }
-
-    if (itemIdsFromDelegation != null && itemIdsFromDelegation.isNotEmpty) {
-      final byIds = await capella.transactionItems(
-        itemIds: itemIdsFromDelegation,
-      );
-      if (byIds.isNotEmpty) {
-        talker.info(
-          'Resolved ${byIds.length} delegation item(s) from Ditto by id '
-          'for $transactionId',
-        );
-        return byIds;
-      }
-    }
-
-    final byTransaction = await capella.transactionItems(
-      transactionId: transactionId,
-    );
-    if (byTransaction.isNotEmpty) {
-      talker.info(
-        'Resolved ${byTransaction.length} delegation item(s) from Ditto for '
-        '$transactionId',
-      );
-      return byTransaction;
-    }
-
-    final fromRepository = await _fetchDelegationLineItemsFromRepository(
-      transactionId: transactionId,
-      itemIds: itemIdsFromDelegation,
-    );
-    if (fromRepository.isNotEmpty) {
-      talker.info(
-        'Resolved ${fromRepository.length} delegation item(s) from Supabase '
-        'for $transactionId',
-      );
-      return fromRepository;
-    }
-
-    return [];
-  }
-
-  Future<List<TransactionItem>> _fetchDelegationLineItemsFromRepository({
-    required String transactionId,
-    List<String>? itemIds,
-  }) async {
-    try {
-      if (itemIds != null && itemIds.isNotEmpty) {
-        final byIds = await repository.get<TransactionItem>(
-          query: Query(where: [Where('id').isIn(itemIds)]),
-          policy: OfflineFirstGetPolicy.awaitRemoteWhenNoneExist,
-        );
-        if (byIds.isNotEmpty) return byIds;
-      }
-
-      return await repository.get<TransactionItem>(
-        query: Query(where: [Where('transactionId').isExactly(transactionId)]),
-        policy: OfflineFirstGetPolicy.awaitRemoteWhenNoneExist,
-      );
-    } catch (e, stackTrace) {
-      talker.warning(
-        'Supabase fallback for delegation items failed: $e',
-        stackTrace,
-      );
-      return [];
-    }
-  }
-
-  /// Resolves the sale header for a delegated receipt. Prefer Ditto when the
-  /// transaction already replicated; otherwise rebuild from [transactionSnapshot].
-  Future<ITransaction?> _resolveDelegationTransaction({
-    required dynamic capella,
-    required String transactionId,
-    required Map<String, dynamic> additionalData,
-  }) async {
-    final transactions = await capella.transactions(id: transactionId);
-    if (transactions.isNotEmpty) {
-      return transactions.first;
-    }
-
-    final rawSnapshot = additionalData['transactionSnapshot'];
-    if (rawSnapshot is! Map) {
-      return null;
-    }
-
-    final transaction = await ITransactionDittoAdapter.instance
-        .fromDittoDocument(Map<String, dynamic>.from(rawSnapshot));
-    if (transaction != null) {
-      talker.info(
-        'Resolved delegation transaction from embedded snapshot for '
-        '$transactionId',
-      );
-    }
-    return transaction;
-  }
-
-  void _applyDelegationFieldsToTransaction({
-    required ITransaction transaction,
-    required TransactionDelegation delegation,
-    required Map<String, dynamic> additionalData,
-  }) {
-    if (delegation.customerName != null &&
-        delegation.customerName!.isNotEmpty) {
-      transaction.customerName = delegation.customerName;
-    }
-    if (delegation.customerTin != null) {
-      transaction.customerTin = delegation.customerTin;
-    }
-    if (delegation.customerBhfId != null) {
-      transaction.customerBhfId = delegation.customerBhfId;
-    }
-    if (delegation.subTotal > 0) {
-      transaction.subTotal = delegation.subTotal;
-    }
-    transaction.paymentType = delegation.paymentType;
-    transaction.receiptType = delegation.receiptType;
-
-    final rawSnapshot = additionalData['transactionSnapshot'];
-    if (rawSnapshot is Map) {
-      final snap = Map<String, dynamic>.from(rawSnapshot);
-      final phone =
-          snap['customerPhone'] ?? snap['currentSaleCustomerPhoneNumber'];
-      if (phone != null && phone.toString().isNotEmpty) {
-        transaction.customerPhone = phone.toString();
-      }
-      if (snap['sarTyCd'] != null) {
-        transaction.sarTyCd = snap['sarTyCd']?.toString();
-      }
-      if (snap['taxAmount'] != null) {
-        transaction.taxAmount = (snap['taxAmount'] as num?)?.toDouble();
-      }
-    }
-  }
+  /// The Ditto [_delegationMonitoring] listens on: a login opens another one.
+  Object? _delegationDitto;
+  bool _checkingDelegation = false;
 
   /// Constants for timer durations
   static const int _isolateMessageSeconds = 40;
@@ -277,6 +111,12 @@ class CronService {
     return Platform.isAndroid || Platform.isIOS;
   }
 
+  /// A test has no open Ditto, and answers for it.
+  @visibleForTesting
+  bool get dittoReady => ProxyService.ditto.isReady();
+  @visibleForTesting
+  Object? get openDitto => ProxyService.ditto.dittoInstance;
+
   /// Polls for this device's own stable id. Desktop self-registration
   /// (which sets it) runs later in the login flow than this cron setup, so
   /// give it a bounded window to finish before giving up for this session.
@@ -306,7 +146,7 @@ class CronService {
       return;
     }
 
-    if (!ProxyService.ditto.isReady()) {
+    if (!dittoReady) {
       talker.warning('Skipping delegation monitoring: Ditto is not ready yet.');
       return;
     }
@@ -323,8 +163,11 @@ class CronService {
       return;
     }
 
-    if (_delegationMonitoringDeviceId == deviceId &&
-        _delegationsSubscription != null) {
+    // Per branch too: after a branch switch the jobs to watch are others.
+    final monitoring = '$branchId/$deviceId';
+    final ditto = openDitto;
+    if (_delegationMonitoring == monitoring &&
+        identical(_delegationDitto, ditto)) {
       return;
     }
 
@@ -334,51 +177,49 @@ class CronService {
         'branchId=$branchId '
         'thisDeviceId(onDeviceId)=$deviceId '
         'selectedDelegationDeviceId(setting)=${ProxyService.box.selectedDelegationDeviceId()} '
-        'dittoReady=${ProxyService.ditto.isReady()} '
+        'dittoReady=$dittoReady '
         'dittoDeviceName=${ProxyService.ditto.dittoInstance?.deviceName} '
         'status=delegated '
         'compare SQL: SELECT * FROM transaction_delegations WHERE branchId = '
         "'$branchId' AND status = 'delegated' AND selectedDelegationDeviceId = '$deviceId'",
       );
 
-      // Cancelling can throw when the previous stream's Ditto instance was
-      // already closed (logout / user switch). That must not stop us from
-      // re-establishing monitoring on the new instance.
-      final previous = _delegationsSubscription;
-      _delegationsSubscription = null;
-      _delegationMonitoringDeviceId = null;
-      try {
-        await previous?.cancel();
-      } catch (e) {
-        talker.warning('Ignoring stale delegation subscription cancel: $e');
-      }
-
-      _delegationsSubscription = ProxyService.getStrategy(Strategy.capella)
-          .delegationsStream(
-            branchId: branchId,
-            status: 'delegated',
-            onDeviceId: deviceId,
-          )
-          .listen((delegations) async {
-            await _handleIncomingDelegations(
-              delegations: delegations,
-              branchId: branchId,
-            );
-          });
-
-      _delegationMonitoringDeviceId = deviceId;
+      _delegationMonitoring = monitoring;
+      _delegationDitto = ditto;
+      await _delegationReceiver.listen(branchId: branchId, deviceId: deviceId);
     } catch (e, stackTrace) {
+      // Not listening, but [followDelegationBranch] tries again.
+      _delegationMonitoring = '';
       talker.error('Failed to setup delegation monitoring: $e', stackTrace);
+    }
+  }
+
+  /// Follows a branch switch or a new login. Many places change the branch, so
+  /// this looks for the change instead of being told.
+  @visibleForTesting
+  Future<void> followDelegationBranch() async {
+    final monitoring = _delegationMonitoring;
+    if (monitoring == null || _checkingDelegation || !dittoReady) return;
+    final branchId = ProxyService.box.getBranchId();
+    if (branchId == null) return;
+    if (monitoring.startsWith('$branchId/') &&
+        identical(_delegationDitto, openDitto)) {
+      return;
+    }
+    _checkingDelegation = true;
+    try {
+      await setupDelegationMonitoringIfNeeded();
+    } finally {
+      _checkingDelegation = false;
     }
   }
 
   Future<void> _notifyDelegationReceived(
     TransactionDelegation delegation,
   ) async {
-    final id = delegation.transactionId;
-    if (!_notifiedDelegationIds.add(id)) return;
-
-    talker.info('[delegation-notify] notifying for $id');
+    talker.info(
+      '[delegation-notify] notifying for ${delegation.transactionId}',
+    );
     try {
       await NotificationHandler().showDelegationNotification(delegation);
     } catch (e, stackTrace) {
@@ -386,189 +227,21 @@ class CronService {
     }
   }
 
-  Future<void> _handleIncomingDelegations({
-    required List<TransactionDelegation> delegations,
-    required String branchId,
-  }) async {
-    final capella = ProxyService.getStrategy(Strategy.capella);
+  /// Signs and prints other tills' receipts, one at a time.
+  late final DelegationReceiver _delegationReceiver = buildReceiver();
 
-    for (final delegation in delegations) {
-      final delegationId = delegation.transactionId;
-      if (_processingDelegationIds.contains(delegationId)) {
-        continue;
-      }
-      _processingDelegationIds.add(delegationId);
-
-      // Notify as soon as we pick up the job (before print work).
-      await _notifyDelegationReceived(delegation);
-
-      try {
-        talker.info(
-          "📱 Delegation received: $delegationId from ${delegation.delegatedFromDevice}",
-        );
-
-        await capella.updateDelegationStatus(
-          transactionId: delegationId,
-          status: 'processing',
-        );
-
-        final additionalData = delegation.additionalData ?? {};
-        final transaction = await _resolveDelegationTransaction(
-          capella: capella,
-          transactionId: delegationId,
-          additionalData: additionalData,
-        );
-
-        if (transaction == null) {
-          talker.error("Transaction not found for delegation: $delegationId");
-          await capella.updateDelegationStatus(
-            transactionId: delegationId,
-            status: 'failed',
-            errorMessage: 'Transaction not found',
-          );
-          continue;
-        }
-        final salesSttsCd = additionalData['salesSttsCd'] as String? ?? '02';
-        final purchaseCode = additionalData['purchaseCode'] as String?;
-        final counters = await capella.getCounters(
-          branchId: branchId,
-          fetchRemote: false,
-        );
-        final int highestInvcNo = counters.fold<int>(
-          0,
-          (prev, c) => math.max(prev, c.invcNo ?? 0),
-        );
-
-        final sarTyCd = additionalData['sarTyCd'] as String?;
-
-        final lineItems = await _resolveDelegationLineItems(
-          capella: capella,
-          transactionId: delegationId,
-          additionalData: additionalData,
-        );
-        if (lineItems.isEmpty) {
-          const errorMessage =
-              'Missing line items in delegation payload. '
-              'Re-send the sale from the POS device (delegation '
-              'must include item snapshots).';
-          talker.error('Delegation $delegationId failed: $errorMessage');
-          await capella.updateDelegationStatus(
-            transactionId: delegationId,
-            status: 'failed',
-            errorMessage: errorMessage,
-          );
-          final failedDelegation = delegation.copyWith(
-            status: 'failed',
-            updatedAt: DateTime.now().toUtc(),
-          );
-          await repository.upsert<TransactionDelegation>(failedDelegation);
-          continue;
-        }
-
-        _applyDelegationFieldsToTransaction(
-          transaction: transaction,
-          delegation: delegation,
-          additionalData: additionalData,
-        );
-
-        final taxController = TaxController<ITransaction>(object: transaction);
-
-        talker.info(
-          "🖨️  Processing receipt for delegation: ${delegation.receiptType}",
-        );
-
-        transaction.invoiceNumber = highestInvcNo;
-        await repository.upsert<ITransaction>(transaction);
-
-        final customer = await resolveCustomerForReceipt(
-          transaction: transaction,
-          purchaseCode: purchaseCode,
-        );
-        final custMblNo =
-            transaction.customerPhone ?? delegation.customerName ?? '';
-        final customerName =
-            transaction.customerName ?? delegation.customerName ?? '';
-        // A copy or refund RRA signed but that did not print is done.
-        final (:response, :notPrinted) = await signDelegatedReceipt(
-          () => taxController.printReceipt(
-            custMblNo: custMblNo,
-            customerName: customerName,
-            customer: customer,
-            receiptType: delegation.receiptType,
-            transaction: transaction,
-            salesSttsCd: salesSttsCd,
-            purchaseCode: purchaseCode,
-            originalInvoiceNumber: highestInvcNo,
-            sarTyCd: sarTyCd,
-            skiGenerateRRAReceiptSignature: false,
-            allowDelegationFallback: false,
-            transactionItems: lineItems,
-          ),
-        );
-
-        if (response.resultCd == "000") {
-          talker.info(
-            "✅ Receipt printed successfully for delegation: $delegationId",
-          );
-
-          // Mark the underlying transaction as completed so the sending device
-          // sees the status change via sync and clears the pending cart.
-          await capella.updateTransaction(
-            transaction: transaction,
-            status: 'completed',
-          );
-
-          await capella.updateDelegationStatus(
-            transactionId: delegationId,
-            status: 'completed',
-            errorMessage: notPrinted,
-          );
-
-          final updatedDelegation = delegation.copyWith(
-            status: 'completed',
-            updatedAt: DateTime.now().toUtc(),
-          );
-          await repository.upsert<TransactionDelegation>(updatedDelegation);
-        } else {
-          talker.error("❌ Receipt printing failed: ${response.resultMsg}");
-
-          await capella.updateDelegationStatus(
-            transactionId: delegationId,
-            status: 'failed',
-            errorMessage: response.resultMsg,
-          );
-
-          final updatedDelegation = delegation.copyWith(
-            status: 'failed',
-            updatedAt: DateTime.now().toUtc(),
-          );
-          await repository.upsert<TransactionDelegation>(updatedDelegation);
-        }
-      } catch (e, stackTrace) {
-        talker.error(
-          "❌ Error processing delegation $delegationId: $e",
-          stackTrace,
-        );
-
-        try {
-          await capella.updateDelegationStatus(
-            transactionId: delegationId,
-            status: 'failed',
-            errorMessage: e.toString(),
-          );
-          final updatedDelegation = delegation.copyWith(
-            status: 'failed',
-            updatedAt: DateTime.now().toUtc(),
-          );
-          await repository.upsert<TransactionDelegation>(updatedDelegation);
-        } catch (updateError) {
-          talker.error("Failed to update delegation status: $updateError");
-        }
-      } finally {
-        _processingDelegationIds.remove(delegationId);
-      }
-    }
-  }
+  @visibleForTesting
+  DelegationReceiver buildReceiver() => buildDelegationReceiver(
+    box: ProxyService.box,
+    capella: ProxyService.getStrategy(Strategy.capella),
+    store: DittoDelegationJobStore(() => ProxyService.ditto.dittoInstance),
+    notify: _notifyDelegationReceived,
+    // Supabase's copy. Ditto already has it, with its steps.
+    mirror: (delegation) => repository.upsert<TransactionDelegation>(
+      delegation,
+      skipDittoSync: true,
+    ),
+  );
 
   /// Initializes data by hydrating from remote if queue is empty
   Future<void> _initializeData() async {
@@ -777,6 +450,13 @@ class CronService {
     );
 
     _activeTimers.add(
+      Timer.periodic(
+        const Duration(seconds: 10),
+        (_) => unawaited(followDelegationBranch()),
+      ),
+    );
+
+    _activeTimers.add(
       Timer.periodic(const Duration(minutes: 5), (_) {
         _runExclusiveTask('momoAutoComplete', _autoCompleteMomoTransactions);
       }),
@@ -916,9 +596,8 @@ class CronService {
     _activeTimers.clear();
 
     // Cancel delegation stream subscription
-    _delegationsSubscription?.cancel();
-    _delegationsSubscription = null;
-    _delegationMonitoringDeviceId = null;
+    if (_delegationMonitoring != null) unawaited(_delegationReceiver.stop());
+    _delegationMonitoring = null;
 
     talker.info("CronService disposed");
   }

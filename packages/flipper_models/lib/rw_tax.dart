@@ -6,7 +6,9 @@ import 'package:flipper_accounting/accounting_settings.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/ebm_helper.dart';
 import 'package:flipper_models/ebm_init_errors.dart';
+import 'package:flipper_models/helpers/request_outcome.dart';
 import 'package:flipper_models/helpers/rra_top_message.dart';
+import 'package:flipper_models/helpers/till_fallbacks.dart';
 import 'package:flipper_models/services/branch_document_settings_service.dart';
 import 'package:flipper_models/helpers/sale_exchange.dart'
     show markExchangeReturnSigned, notifyExchangeReturnSigned;
@@ -37,6 +39,7 @@ import 'package:flipper_web/core/local_mode/local_mode.dart';
 import 'package:supabase_models/brick/models/all_models.dart' as models;
 // ignore: unused_import
 import 'package:flipper_models/view_models/mixins/riverpod_states.dart';
+import 'package:flipper_models/helpers/rra_signing_watch.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:http/http.dart' as http;
@@ -435,7 +438,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
         );
       }
 
-      final storedCustomerName = ProxyService.box.customerName();
+      final storedCustomerName = TillFallbacks.current.customerName;
       final effectiveCustomerName =
           (customerName != null && customerName.trim().isNotEmpty)
           ? customerName.trim()
@@ -1085,6 +1088,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     Customer? customer,
     List<TransactionItem>? preloadedItems,
     bool deferStockSync = false,
+    RraSigningWatch? watch,
   }) async {
     if ((isAndroid || isIos) && URI.contains('localhost')) {
       return RwApiResponse(
@@ -1092,7 +1096,8 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
         resultMsg: "Skipped localhost call on mobile",
       );
     }
-    final repository = Repository();
+    // Only the stock sync after signing needs it.
+    late final repository = Repository();
     // Get business details
     final capella = ProxyService.getStrategy(Strategy.capella);
     Business? business = await capella.getBusiness(
@@ -1194,6 +1199,8 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
       );
     }
 
+    // RRA's clear no, while the next try is being prepared.
+    RequestRefusedException? refused;
     try {
       // Send request
       final url = Uri.parse(
@@ -1206,6 +1213,8 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
         // the loop below can send up to three requests. At the inherited 120s
         // bound a hung tax server held the till for up to six minutes before it
         // reported anything; RRA answers a healthy saveSales in seconds.
+        await watch?.beforeSend();
+        refused = null;
         final response = await sendPostRequest(
           url,
           requestData,
@@ -1214,16 +1223,22 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
         );
 
         if (response.statusCode != 200) {
-          throw Exception(
+          throw RequestOutcomeUnknownException(
             "Failed to send request. Status Code: ${response.statusCode}",
           );
         }
 
-        ProxyService.box.writeBool(key: 'transactionInProgress', value: false);
+        if (!TillFallbacks.isForAnotherTill) {
+          ProxyService.box.writeBool(
+            key: 'transactionInProgress',
+            value: false,
+          );
+        }
         final data = RwApiResponse.fromJson(response.data);
         if (data.resultCd != "000") {
           final msg = data.resultMsg;
           final bcdTooLong = isRraBcdSizeError(msg);
+          if (!data.isNoReply) refused = RequestRefusedException(msg);
           if (saveAttempt < 2 &&
               (bcdTooLong || _rwTaxIsQtyUnitCdCodeValueError(msg))) {
             if (bcdTooLong) {
@@ -1302,10 +1317,12 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
             continue;
           }
 
-          Exception exception = Exception(msg);
+          Exception exception = data.isNoReply
+              ? RequestOutcomeUnknownException(msg)
+              : RequestRefusedException(msg);
 
-          if (msg == "Invoice number already exists.") {
-            exception = Exception(
+          if (!data.isNoReply && msg == "Invoice number already exists.") {
+            exception = RequestRefusedException(
               "Error occurred, please try again. If the problem persists, contact support.",
             );
           }
@@ -1324,6 +1341,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
         }
 
         data.usedInvcNo = currentHighestInvcNo;
+        await watch?.onSigned(data);
         // RRA has an exchange return from here on, whatever fails next.
         markExchangeReturnSigned(transaction, currentHighestInvcNo);
         await notifyExchangeReturnSigned(transaction);
@@ -1338,7 +1356,9 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
 
       final data = successData;
       // remove any tin saved in local storage on success
-      ProxyService.box.remove(key: 'customerTin');
+      if (!TillFallbacks.isForAnotherTill) {
+        ProxyService.box.remove(key: 'customerTin');
+      }
       if (deferStockSync) {
         // Quick-selling: deduction + saveStockItems → saveStockMaster in
         // runPostSaleStockDeductionAndRraSync after saveSales.
@@ -1359,6 +1379,9 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     } catch (e, s) {
       _talker?.error(e);
       _talker?.error(s);
+      // Nothing went out since RRA said no, so the receipt is not signed.
+      final no = refused;
+      if (no != null && e is! RequestRefusedException) throw no;
       rethrow;
     }
   }
@@ -1737,7 +1760,8 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
 
     talker.error("TopMessage: $topMessage");
     talker.error("TINN: ${ebm?.tinNumber}");
-    final pmtTyCd = ProxyService.box.pmtTyCd();
+    final till = TillFallbacks.current;
+    final pmtTyCd = till.paymentTypeCode;
     // Resolve customer object if transaction has a customerId but no
     // customer object was provided by the caller.
 
@@ -1830,7 +1854,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
       }
     }
     if (receiptType == "NR" || receiptType == "CR" || receiptType == "TR") {
-      json['rfdRsnCd'] = ProxyService.box.getRefundReason() ?? "05";
+      json['rfdRsnCd'] = till.refundReason ?? "05";
 
       /// this is normal refund add rfdDt refunded date
       /// ATTENTION: rfdDt was added later and it might cause trouble we need to watch out.
@@ -1860,7 +1884,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
           ? null
           : _saleReceiptTypes.contains(receiptType)
           ? purchaseCode
-          : purchaseCode ?? ProxyService.box.purchaseCode();
+          : purchaseCode ?? till.purchaseCode;
       if (_saleReceiptTypes.contains(receiptType)) {
         recordPurchaseCodeShape(
           transaction,
@@ -1890,7 +1914,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
   String _buyerName(ITransaction transaction, Customer? customer) =>
       transaction.customerName ??
       customer?.custNm ??
-      ProxyService.box.customerName() ??
+      TillFallbacks.current.customerName ??
       "";
 
   /// Attaches the buyer to saveSales.

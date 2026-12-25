@@ -10780,6 +10780,22 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get delegationFilter => 'Filtrer';
 
   @override
+  String get delegationCheckRraTitle => 'RRA a-t-elle ce reçu ?';
+
+  @override
+  String get delegationCheckRraBody =>
+      'La connexion à RRA a été perdue pendant la signature de ce reçu. Cherchez d\'abord ce reçu précis dans vos données EBM. Pour un remboursement, trouver la vente d\'origine ne suffit pas : cherchez le remboursement lui-même. Si RRA l\'a déjà et que vous signez à nouveau, il compte deux fois.';
+
+  @override
+  String get delegationCheckRraHasIt => 'RRA l\'a';
+
+  @override
+  String get delegationCheckRraSignNow => 'Absent, signer maintenant';
+
+  @override
+  String get delegationCheckRraConfirmed => 'Marqué comme signé par RRA.';
+
+  @override
   String get delegationRetryTooltip => 'Relancer la délégation';
 
   @override

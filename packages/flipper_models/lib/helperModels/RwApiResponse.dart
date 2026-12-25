@@ -19,12 +19,18 @@ class RwApiResponse {
   @JsonKey(includeFromJson: false, includeToJson: false)
   int? usedInvcNo;
 
+  /// Local-only: another computer signs and prints this receipt, so there is
+  /// nothing here to print. RRA has not answered yet.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  bool delegated;
+
   RwApiResponse({
     required this.resultCd,
     required this.resultMsg,
     this.resultDt,
     this.data,
     this.usedInvcNo,
+    this.delegated = false,
   });
 
   /// Code given to a reply that carries none (see [fromJson]).

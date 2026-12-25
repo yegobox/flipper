@@ -953,6 +953,8 @@ mixin TransactionMixinOld {
     List<TransactionItem>? transactionItems,
     Receipt? presentationReceipt,
   }) async {
+    // It prints on the computer that signs it; there is nothing here to lay out.
+    if (signedResponse.delegated) return;
     try {
       final responseFrom = await TaxController(object: transaction)
           .handleReceipt(

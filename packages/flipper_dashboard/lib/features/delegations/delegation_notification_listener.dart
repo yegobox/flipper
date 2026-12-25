@@ -79,11 +79,20 @@ class _DelegationNotificationListenerState
     return false;
   }
 
+  /// Runs [show] after the next frame, and asks for one: a screen nobody is
+  /// touching has none coming, so the banner would wait for the next click.
+  void _onNextFrame(VoidCallback show) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted) show();
+      })
+      ..ensureVisualUpdate();
+  }
+
   void _onDelegationReceived(DelegationReceivedEvent event) {
     if (_shouldThrottle(event.transactionId)) return;
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+    _onNextFrame(() {
       debugPrint(
         '[delegation-banner] showing banner for ${event.transactionId} '
         '(desktop=$_isDesktop)',
@@ -106,8 +115,7 @@ class _DelegationNotificationListenerState
   void _onStockTransferReceived(StockTransferNotificationEvent event) {
     if (_shouldThrottle(event.requestId)) return;
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+    _onNextFrame(() {
       debugPrint(
         '[transfer-banner] showing banner for ${event.requestId} '
         '(desktop=$_isDesktop)',

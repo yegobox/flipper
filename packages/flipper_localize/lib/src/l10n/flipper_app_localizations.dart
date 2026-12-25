@@ -17749,6 +17749,36 @@ abstract class FlipperAppLocalizations {
   /// **'Filter'**
   String get delegationFilter;
 
+  /// Title of the question about a receipt whose signing was cut off
+  ///
+  /// In en, this message translates to:
+  /// **'Does RRA have this receipt?'**
+  String get delegationCheckRraTitle;
+
+  /// What to do before answering
+  ///
+  /// In en, this message translates to:
+  /// **'The connection to RRA was lost while this receipt was being signed. Look for this exact receipt in your EBM records first. For a refund, finding the original sale is not enough: look for the refund itself. If RRA already has it and you sign it again, it counts twice.'**
+  String get delegationCheckRraBody;
+
+  /// Button: RRA already signed it, nothing more to do
+  ///
+  /// In en, this message translates to:
+  /// **'RRA has it'**
+  String get delegationCheckRraHasIt;
+
+  /// Button: RRA does not have it, sign it now
+  ///
+  /// In en, this message translates to:
+  /// **'Not there, sign now'**
+  String get delegationCheckRraSignNow;
+
+  /// Snackbar after confirming that RRA has the receipt
+  ///
+  /// In en, this message translates to:
+  /// **'Marked as signed by RRA.'**
+  String get delegationCheckRraConfirmed;
+
   /// Tooltip on the retry button of a failed print delegation
   ///
   /// In en, this message translates to:

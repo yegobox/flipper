@@ -1,0 +1,160 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:flipper_services/builtin_printer/builtin_printer_service.dart';
+import 'package:flipper_services/printers/unattended_receipt_printer.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:printing/printing.dart';
+
+// flutter test test/unattended_receipt_printer_test.dart
+//
+// Receipts another till sends used to stop at a printer picker nobody was
+// there to answer.
+
+class _Builtin extends Fake implements BuiltinPrinterService {
+  bool found = false;
+  bool foundByProbing = false;
+  final probes = <bool>[];
+
+  @override
+  Future<bool> tryPrint(Uint8List escpos, {bool probeSerial = false}) async {
+    probes.add(probeSerial);
+    return found || (probeSerial && foundByProbing);
+  }
+}
+
+void main() {
+  const till = Printer(url: 'till', name: 'POS-80');
+  const office = Printer(url: 'office', name: 'Office Laser');
+  const toFile = Printer(url: 'pdf', name: 'Microsoft Print to PDF');
+
+  late _Builtin builtin;
+  late List<String> printedOn;
+  late bool accepts;
+
+  setUp(() {
+    builtin = _Builtin();
+    printedOn = [];
+    accepts = true;
+  });
+
+  Future<void> print({
+    String? saved,
+    List<Printer> attached = const [],
+    bool escpos = false,
+  }) {
+    final pdf = Uint8List.fromList([1]);
+    if (escpos) receiptEscPos[pdf] = Uint8List.fromList([2]);
+    return UnattendedReceiptPrinter(
+      defaultPrinterName: () => saved,
+      builtin: builtin,
+      listPrinters: ({bool refresh = false}) async => attached,
+      printPdf: (printer, _) async {
+        printedOn.add(printer.name);
+        return accepts;
+      },
+    ).print(pdf);
+  }
+
+  test('a built-in printer takes it first', () async {
+    builtin.found = true;
+    await print(escpos: true, saved: 'POS-80', attached: [till]);
+    expect(printedOn, isEmpty);
+  });
+
+  test('otherwise the printer this computer saved', () async {
+    await print(saved: 'POS-80', attached: [office, till]);
+    expect(printedOn, ['POS-80']);
+  });
+
+  test('none saved: the only one that prints on paper', () async {
+    await print(attached: [toFile, till]);
+    expect(printedOn, ['POS-80']);
+  });
+
+  test('a saved printer that is gone is said, not swapped for another', () {
+    expect(
+      print(saved: 'POS-80', attached: [office]),
+      throwsA(predicate((e) => '$e'.contains('POS-80 is not connected'))),
+    );
+    expect(printedOn, isEmpty);
+  });
+
+  test('no printer, or too many to choose from', () {
+    for (final attached in [
+      <Printer>[],
+      [till, office],
+    ]) {
+      expect(
+        print(saved: '', attached: attached),
+        throwsA(predicate((e) => '$e'.contains('No printer is set up'))),
+      );
+    }
+  });
+
+  test('a printer that refuses the receipt is a failure', () {
+    accepts = false;
+    expect(
+      print(attached: [till]),
+      throwsA(predicate((e) => '$e'.contains('did not take'))),
+    );
+  });
+
+  testWidgets('a printer that never answers does not hold up the next one', (
+    tester,
+  ) async {
+    Object? error;
+    final printing = UnattendedReceiptPrinter(
+      defaultPrinterName: () => null,
+      builtin: builtin,
+      listPrinters: ({refresh = false}) async => [till],
+      printPdf: (_, _) => Completer<bool>().future,
+    ).print(Uint8List(0));
+    unawaited(printing.catchError((Object e) => error = e));
+    await tester.pump();
+    await tester.pump(UnattendedReceiptPrinter.submitTimeout);
+    expect(error, isA<TimeoutException>());
+  });
+
+  testWidgets('time is up while still looking: printed nowhere later', (
+    tester,
+  ) async {
+    Object? error;
+    final looking = Completer<List<Printer>>();
+    final printing = UnattendedReceiptPrinter(
+      defaultPrinterName: () => null,
+      builtin: builtin,
+      listPrinters: ({refresh = false}) => looking.future,
+      printPdf: (printer, _) async {
+        printedOn.add(printer.name);
+        return true;
+      },
+    ).print(Uint8List(0));
+    unawaited(printing.catchError((Object e) => error = e));
+    await tester.pump(UnattendedReceiptPrinter.submitTimeout);
+    expect(error, isA<TimeoutException>());
+    looking.complete([till]);
+    await tester.pump();
+    expect(printedOn, isEmpty);
+  });
+
+  test('printers that cannot be listed: nothing was sent, so try again', () {
+    expect(
+      UnattendedReceiptPrinter(
+        defaultPrinterName: () => null,
+        builtin: builtin,
+        listPrinters: ({refresh = false}) async =>
+            throw TimeoutException('spooler'),
+        printPdf: (_, _) async => true,
+      ).print(Uint8List(0)),
+      throwsA(isNot(isA<TimeoutException>())),
+    );
+  });
+
+  test('last of all, a built-in printer on a serial port', () async {
+    builtin.foundByProbing = true;
+    await print(escpos: true);
+    expect(builtin.probes, [false, true]);
+    expect(printedOn, isEmpty);
+  });
+}

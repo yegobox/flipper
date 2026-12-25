@@ -10666,6 +10666,22 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get delegationFilter => 'Chuja';
 
   @override
+  String get delegationCheckRraTitle => 'Je, RRA ina risiti hii?';
+
+  @override
+  String get delegationCheckRraBody =>
+      'Muunganisho na RRA ulikatika wakati risiti hii ikisainiwa. Kwanza tafuta risiti hii hasa kwenye rekodi zako za EBM. Kama ni ya kurejesha pesa, kupata mauzo ya awali hakutoshi: tafuta risiti ya kurejesha yenyewe. Kama RRA tayari inayo na ukisaini tena, itahesabiwa mara mbili.';
+
+  @override
+  String get delegationCheckRraHasIt => 'RRA inayo';
+
+  @override
+  String get delegationCheckRraSignNow => 'Haipo, saini sasa';
+
+  @override
+  String get delegationCheckRraConfirmed => 'Imewekwa kuwa imesainiwa na RRA.';
+
+  @override
   String get delegationRetryTooltip => 'Jaribu ukabidhi tena';
 
   @override

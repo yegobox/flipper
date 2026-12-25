@@ -10624,6 +10624,22 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get delegationFilter => 'Filter';
 
   @override
+  String get delegationCheckRraTitle => 'Does RRA have this receipt?';
+
+  @override
+  String get delegationCheckRraBody =>
+      'The connection to RRA was lost while this receipt was being signed. Look for this exact receipt in your EBM records first. For a refund, finding the original sale is not enough: look for the refund itself. If RRA already has it and you sign it again, it counts twice.';
+
+  @override
+  String get delegationCheckRraHasIt => 'RRA has it';
+
+  @override
+  String get delegationCheckRraSignNow => 'Not there, sign now';
+
+  @override
+  String get delegationCheckRraConfirmed => 'Marked as signed by RRA.';
+
+  @override
   String get delegationRetryTooltip => 'Retry delegation';
 
   @override

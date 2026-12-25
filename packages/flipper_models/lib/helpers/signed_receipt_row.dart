@@ -1,6 +1,6 @@
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_services/constants.dart';
-import 'package:flipper_services/proxy.dart';
+import 'package:flipper_models/helpers/till_fallbacks.dart';
 
 /// The new row a copy (CS/CR) or refund (NR/TR) of [sale] is saved as, once
 /// RRA signed it as receipt [usedInvcNo]: the sale's details, its own
@@ -9,22 +9,28 @@ ITransaction signedReceiptRow({
   required ITransaction sale,
   required String receiptType,
   required int usedInvcNo,
+
+  /// Given for a receipt that may be saved twice (after a restart), so the
+  /// second time finds the first row instead of adding another.
+  String? rowId,
 }) {
   final transaction = sale;
+  final till = TillFallbacks.current;
   return ITransaction(
+    id: rowId,
     agentId: transaction.agentId,
     originalTransactionId: transaction.id,
     isOriginalTransaction: false,
     receiptNumber: usedInvcNo,
     customerPhone: (transaction.customerPhone?.isNotEmpty ?? false)
         ? transaction.customerPhone!
-        : ProxyService.box.currentSaleCustomerPhoneNumber(),
+        : till.customerPhone,
     totalReceiptNumber: usedInvcNo,
     // Use the invoice number actually consumed by saveSales (924 retries).
     invoiceNumber: usedInvcNo,
     customerName: (transaction.customerName?.isNotEmpty ?? false)
         ? transaction.customerName!
-        : ProxyService.box.customerName(),
+        : till.customerName,
     paymentType: transaction.paymentType,
     subTotal: transaction.subTotal,
     // Adding other fields from transaction object
@@ -51,7 +57,7 @@ ITransaction signedReceiptRow({
     isRefunded: transaction.isRefunded,
     customerTin: (transaction.customerTin?.isNotEmpty ?? false)
         ? transaction.customerTin
-        : ProxyService.box.customerTin(),
+        : till.customerTin,
     remark: transaction.remark,
     customerBhfId: transaction.customerBhfId,
     sarTyCd: transaction.sarTyCd,

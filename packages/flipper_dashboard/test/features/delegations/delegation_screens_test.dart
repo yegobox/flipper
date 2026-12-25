@@ -9,6 +9,8 @@ import 'package:flipper_dashboard/widgets/transaction_delegation_settings.dart';
 import 'package:flipper_design_system/flipper_design_system.dart'
     show FlipperButton;
 import 'package:flipper_localize/flipper_localize.dart';
+import 'package:flipper_models/delegation/delegation_job.dart';
+import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_models/providers/device_provider.dart';
 import 'package:flipper_overlay/flipper_overlay.dart';
 import 'package:flipper_services/constants.dart';
@@ -26,19 +28,26 @@ import 'package:supabase_models/brick/repository/storage.dart';
 
 import '../../test_helpers/mocks.dart';
 
-TransactionDelegation _job(String status, String customer, int minute) =>
-    TransactionDelegation(
-      id: status,
-      transactionId: 'txn-$status',
-      branchId: 'b1',
-      status: status,
-      receiptType: 'NS',
-      paymentType: 'CASH',
-      subTotal: 1500,
-      customerName: customer,
-      delegatedFromDevice: 'till-2',
-      delegatedAt: DateTime(2026, 12, 24, 10, minute),
-    );
+TransactionDelegation _job(
+  String status,
+  String customer,
+  int minute, {
+  String? step,
+}) => TransactionDelegation(
+  id: status,
+  transactionId: 'txn-$status',
+  branchId: 'b1',
+  status: status,
+  receiptType: 'NS',
+  paymentType: 'CASH',
+  subTotal: 1500,
+  customerName: customer,
+  delegatedFromDevice: 'till-2',
+  delegatedAt: DateTime(2026, 12, 24, 10, minute),
+  step: step,
+);
+
+class _Store extends Mock implements DittoDelegationJobStore {}
 
 /// The print delegation screens use the app's own tokens. They had a green
 /// theme of their own, so these pin the colours that must not come back.
@@ -94,13 +103,15 @@ void main() {
   group('list', () {
     Future<void> pump(
       WidgetTester tester,
-      List<TransactionDelegation> jobs,
-    ) async {
+      List<TransactionDelegation> jobs, {
+      DittoDelegationJobStore? store,
+    }) async {
       desktop(tester);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             delegationsProvider.overrideWith((ref) => Stream.value(jobs)),
+            if (store != null) delegationStoreProvider.overrideWithValue(store),
           ],
           child: app(const DelegationListScreen()),
         ),
@@ -147,6 +158,81 @@ void main() {
       );
       expect(chip.color, PosTokens.blue);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('signed but not printed can be printed again', (tester) async {
+      final store = _Store();
+      await pump(tester, [
+        _job('completed', 'Aline', 1, step: 'printFailed'),
+      ], store: store);
+      expect(
+        ProviderContainer().read(delegationStoreProvider),
+        isA<DittoDelegationJobStore>(),
+      );
+      Future<void> retry(Future<bool> Function() result, String said) async {
+        when(() => store.retry('completed')).thenAnswer((_) => result());
+        await tester.tap(find.byIcon(Icons.refresh_rounded));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text(said), findsOneWidget);
+        await tester.pumpAndSettle(const Duration(seconds: 5));
+      }
+
+      await retry(() async => true, l10n.delegationRetryQueued);
+      // It moved on meanwhile, or could not be saved: never "queued".
+      await retry(() async => false, l10n.delegationRetryError);
+      await retry(
+        () async => throw StateError('no store'),
+        l10n.delegationRetryError,
+      );
+    });
+
+    testWidgets('nobody knows if RRA signed it: the person is asked', (
+      tester,
+    ) async {
+      final answers = <(String, bool)>[];
+      Object? failure;
+      final store = _Store();
+      final asked = DelegationJob({'_id': 'failed', 'delegatedAt': 'first'});
+      when(() => store.read('failed')).thenAnswer((_) async => asked);
+      for (final hasIt in [true, false]) {
+        when(() => store.answerUnknown(asked, hasIt: hasIt)).thenAnswer((
+          _,
+        ) async {
+          if (failure != null) throw failure;
+          answers.add(('failed', hasIt));
+          return true;
+        });
+      }
+      await pump(tester, [
+        _job('failed', 'Eric', 2, step: 'signUnknown'),
+      ], store: store);
+      Future<void> choose(String button) async {
+        await tester.tap(find.byIcon(Icons.refresh_rounded));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.delegationCheckRraTitle), findsOneWidget);
+        await tester.tap(find.text(button));
+        await tester.pumpAndSettle(const Duration(seconds: 5));
+      }
+
+      await choose(l10n.cancel);
+      expect(answers, isEmpty);
+      await choose(l10n.delegationCheckRraHasIt);
+      await choose(l10n.delegationCheckRraSignNow);
+      failure = StateError('no store');
+      await choose(l10n.delegationCheckRraHasIt);
+      expect(answers, [('failed', true), ('failed', false)]);
+
+      // The job is gone, or cannot be read: nobody is asked.
+      for (final read in <Future<DelegationJob?> Function()>[
+        () async => null,
+        () async => throw StateError('no store'),
+      ]) {
+        when(() => store.read('failed')).thenAnswer((_) => read());
+        await tester.tap(find.byIcon(Icons.refresh_rounded));
+        await tester.pumpAndSettle(const Duration(seconds: 5));
+        expect(find.text(l10n.delegationCheckRraTitle), findsNothing);
+      }
     });
 
     testWidgets('nothing yet shows this device id; About explains', (
@@ -422,7 +508,6 @@ void main() {
       ),
     );
     await tester.pump();
-    tester.binding.scheduleFrame();
     await tester.pump();
     await tester.pumpAndSettle();
     expect(colorOf(tester, 'New receipt to print'), Colors.white);
@@ -448,10 +533,7 @@ void main() {
         body: 'RWF 1,500 from Till 2',
       ),
     );
-    // The listener shows the banner on the next frame but does not ask for
-    // one, and an idle test has none coming.
     await tester.pump();
-    tester.binding.scheduleFrame();
     await tester.pump();
     await tester.pump();
 

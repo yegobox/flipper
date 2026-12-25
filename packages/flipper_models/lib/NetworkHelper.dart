@@ -1,5 +1,22 @@
 import 'dart:convert';
+import 'dart:io' show SocketException;
+
 import 'package:dio/dio.dart';
+import 'package:flipper_models/helpers/request_outcome.dart';
+
+/// Whether [error] says that no connection was ever made. Any other connection
+/// error (reset by peer, broken pipe, the server hanging up) can come after the
+/// server got the request, so it must not count as "not sent".
+bool _neverConnected(Object? error) {
+  if (error is! SocketException) return false;
+  // Dart's own wording; the code under it differs on every system.
+  if (error.message.startsWith('Failed host lookup')) return true;
+  return const {
+    61, 111, 10061, // connection refused: macOS, Linux/Android, Windows
+    51, 101, 10051, // network unreachable
+    65, 113, 10065, // no route to host: that computer is off
+  }.contains(error.osError?.errorCode);
+}
 
 mixin NetworkHelper {
   Dio? get dioInstance;
@@ -42,19 +59,35 @@ mixin NetworkHelper {
       print('DioException caught: $detail');
 
       if (e.type == DioExceptionType.connectionTimeout) {
-        throw Exception('Connection timeout occurred ($detail).');
+        throw RequestNotSentException('Connection timeout occurred ($detail).');
       } else if (e.type == DioExceptionType.sendTimeout) {
-        throw Exception('Send timeout occurred ($detail).');
+        throw RequestOutcomeUnknownException(
+          'Send timeout occurred ($detail).',
+        );
       } else if (e.type == DioExceptionType.receiveTimeout) {
-        throw Exception('Received timeout occurred from the server ($detail).');
+        throw RequestOutcomeUnknownException(
+          'Received timeout occurred from the server ($detail).',
+        );
       } else if (e.type == DioExceptionType.badResponse) {
         // This handles server response errors
         final errorMessage = e.response?.data;
-        throw Exception(
-            'Error sending POST request: ${errorMessage ?? 'Bad Request'}');
+        final message =
+            'Error sending POST request: ${errorMessage ?? 'Bad Request'}';
+        // A gateway can give up while the tax server is still working.
+        if ((e.response?.statusCode ?? 0) >= 500) {
+          throw RequestOutcomeUnknownException(message);
+        }
+        throw RequestRefusedException(message);
+      } else if (e.type == DioExceptionType.badCertificate ||
+          (e.type == DioExceptionType.connectionError &&
+              _neverConnected(e.error))) {
+        talkerInstance?.error(s);
+        throw RequestNotSentException('Unexpected error occurred: $detail');
       } else {
         talkerInstance?.error(s);
-        throw Exception('Unexpected error occurred: $detail');
+        throw RequestOutcomeUnknownException(
+          'Unexpected error occurred: $detail',
+        );
       }
     } catch (e, s) {
       print('General exception caught: $e');

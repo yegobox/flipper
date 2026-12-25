@@ -9416,6 +9416,26 @@
     "@delegationFilter": {
         "description": "Label before the print delegation status filter chips"
     },
+    "delegationCheckRraTitle": "Does RRA have this receipt?",
+    "@delegationCheckRraTitle": {
+        "description": "Title of the question about a receipt whose signing was cut off"
+    },
+    "delegationCheckRraBody": "The connection to RRA was lost while this receipt was being signed. Look for this exact receipt in your EBM records first. For a refund, finding the original sale is not enough: look for the refund itself. If RRA already has it and you sign it again, it counts twice.",
+    "@delegationCheckRraBody": {
+        "description": "What to do before answering"
+    },
+    "delegationCheckRraHasIt": "RRA has it",
+    "@delegationCheckRraHasIt": {
+        "description": "Button: RRA already signed it, nothing more to do"
+    },
+    "delegationCheckRraSignNow": "Not there, sign now",
+    "@delegationCheckRraSignNow": {
+        "description": "Button: RRA does not have it, sign it now"
+    },
+    "delegationCheckRraConfirmed": "Marked as signed by RRA.",
+    "@delegationCheckRraConfirmed": {
+        "description": "Snackbar after confirming that RRA has the receipt"
+    },
     "delegationRetryTooltip": "Retry delegation",
     "@delegationRetryTooltip": {
         "description": "Tooltip on the retry button of a failed print delegation"
