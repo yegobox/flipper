@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:brick_offline_first/brick_offline_first.dart';
-import 'package:flipper_models/SyncStrategy.dart';
+import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/sync/branch_catalog_cloud_sync.dart';
 import 'package:flipper_models/sync/interfaces/DelegationInterface.dart';
@@ -103,9 +103,36 @@ mixin CapellaDelegationMixin implements DelegationInterface {
     Map<String, dynamic>? additionalData,
     String? selectedDelegationDeviceId,
   }) async {
+    final ditto = dittoService.dittoInstance;
+    if (ditto == null) throw const DelegationNotSentException.notSaved();
     try {
-      final deviceId = dittoService.dittoInstance!.deviceName;
-      final now = DateTime.now().toIso8601String();
+      final deviceId = ditto.deviceName;
+      final sentAt = DateTime.now();
+      final now = sentAt.toIso8601String();
+
+      final existing = await ditto.store.execute(
+        'SELECT * FROM $_collectionName WHERE _id = :id',
+        arguments: {'id': transactionId},
+      );
+      switch (delegationResend(
+        existing: existing.items.isEmpty
+            ? null
+            : DelegationJob(
+                Map<String, dynamic>.from(existing.items.first.value),
+              ),
+        receiptType: receiptType,
+        now: sentAt,
+      )) {
+        case DelegationResend.send:
+          break;
+        case DelegationResend.alreadySent:
+          talker.info('[delegation] $receiptType $transactionId already sent');
+          return;
+        case DelegationResend.busy:
+          throw const DelegationNotSentException.busy();
+        case DelegationResend.unknown:
+          throw const DelegationNotSentException.checkRra();
+      }
 
       final delegationData = {
         '_id': transactionId,
@@ -125,9 +152,9 @@ mixin CapellaDelegationMixin implements DelegationInterface {
         'updatedAt': now,
         'additionalData': additionalData,
         'selectedDelegationDeviceId': selectedDelegationDeviceId,
+        ...DelegationJob.freshStep(now),
       };
 
-      final ditto = dittoService.dittoInstance!;
       await ensureBranchDelegationCloudSubscription(
         ditto: ditto,
         branchId: branchId,
@@ -145,9 +172,11 @@ mixin CapellaDelegationMixin implements DelegationInterface {
       debugPrint(
         '   Branch: $branchId, Receipt: $receiptType, From: $deviceId, Target deviceId: $selectedDelegationDeviceId',
       );
-    } catch (e) {
-      debugPrint('❌ Error creating delegation: $e');
+    } on DelegationNotSentException {
       rethrow;
+    } catch (e, s) {
+      talker.error('[delegation] could not save $transactionId: $e', s);
+      throw const DelegationNotSentException.notSaved();
     }
   }
 

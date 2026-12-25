@@ -1,0 +1,149 @@
+import 'dart:async';
+
+import 'package:ditto_live/ditto_live.dart';
+import 'package:flipper_models/delegation/delegation_job.dart';
+import 'package:flipper_models/helperModels/talker.dart';
+import 'package:flipper_models/sync/branch_catalog_cloud_sync.dart';
+import 'package:flipper_models/sync/ditto_observer_registry.dart';
+import 'package:flipper_models/sync/ditto_observer_utils.dart';
+
+/// Where the receiving computer reads its jobs and saves each step.
+abstract class DelegationJobStore {
+  /// The jobs sent to [deviceId] that still need something done, now and on
+  /// every change.
+  Stream<List<DelegationJob>> watch({
+    required String branchId,
+    required String deviceId,
+  });
+
+  Future<DelegationJob?> read(String id);
+
+  /// Saves [step] on [job], unless a newer job replaced it meanwhile.
+  Future<void> saveStep(
+    DelegationJob job,
+    DelegationStep step, {
+    Map<String, dynamic> fields = const {},
+  });
+
+  /// Writes [fields] on the sale, and nothing else: the computer that took
+  /// the payment owns the rest of the row.
+  Future<void> recordOnSale({
+    required String transactionId,
+    required String branchId,
+    required Map<String, dynamic> fields,
+  });
+}
+
+class DittoDelegationJobStore implements DelegationJobStore {
+  DittoDelegationJobStore(this._ditto);
+
+  final Ditto? Function() _ditto;
+
+  static const _collection = 'transaction_delegations';
+
+  Ditto get _open {
+    final ditto = _ditto();
+    if (ditto == null) throw StateError('Ditto is not open');
+    return ditto;
+  }
+
+  @override
+  Stream<List<DelegationJob>> watch({
+    required String branchId,
+    required String deviceId,
+  }) {
+    dynamic observer;
+    late final StreamController<List<DelegationJob>> controller;
+    controller = StreamController<List<DelegationJob>>(
+      onListen: () async {
+        try {
+          final ditto = _open;
+          await ensureBranchDelegationCloudSubscription(
+            ditto: ditto,
+            branchId: branchId,
+          );
+          if (controller.isClosed) return;
+          observer = registerTrackedObserver(
+            ditto: ditto,
+            name: 'delegation_jobs',
+            collection: _collection,
+            query:
+                'SELECT * FROM $_collection WHERE branchId = :branchId '
+                'AND selectedDelegationDeviceId = :deviceId '
+                "AND (status = 'delegated' OR status = 'processing' "
+                "OR step = 'printFailed')",
+            arguments: {'branchId': branchId, 'deviceId': deviceId},
+            onChange: (QueryResult result) {
+              if (controller.isClosed) return;
+              controller.add([
+                for (final item in result.items)
+                  DelegationJob(Map<String, dynamic>.from(item.value)),
+              ]);
+            },
+          );
+        } catch (e, s) {
+          talker.error('[delegation] could not watch for jobs: $e', s);
+          if (!controller.isClosed) controller.addError(e, s);
+        }
+      },
+      onCancel: () => cancelDittoStoreObserver(observer),
+    );
+    return controller.stream;
+  }
+
+  @override
+  Future<DelegationJob?> read(String id) async {
+    final result = await _open.store.execute(
+      'SELECT * FROM $_collection WHERE _id = :id',
+      arguments: {'id': id},
+    );
+    if (result.items.isEmpty) return null;
+    return DelegationJob(Map<String, dynamic>.from(result.items.first.value));
+  }
+
+  @override
+  Future<void> saveStep(
+    DelegationJob job,
+    DelegationStep step, {
+    Map<String, dynamic> fields = const {},
+  }) async {
+    final ditto = _open;
+    final now = DateTime.now().toIso8601String();
+    final values = <String, dynamic>{
+      'status': step.status,
+      'step': step.name,
+      'stepFor': job.sentAt,
+      'updatedAt': now,
+      'processingDevice': ditto.deviceName,
+      if (step.status == 'completed') 'completedAt': now,
+      ...fields,
+    };
+    await ditto.store.execute(
+      'UPDATE $_collection SET '
+      '${values.keys.map((k) => '$k = :$k').join(', ')} '
+      'WHERE _id = :id AND delegatedAt = :sentAt',
+      arguments: {...values, 'id': job.id, 'sentAt': job.sentAt},
+    );
+  }
+
+  @override
+  Future<void> recordOnSale({
+    required String transactionId,
+    required String branchId,
+    required Map<String, dynamic> fields,
+  }) async {
+    // The job can arrive before its sale. Inserting just these fields lets
+    // Ditto merge them with the rest of the row when it syncs in.
+    await _open.store.execute(
+      'INSERT INTO transactions DOCUMENTS (:doc) ON ID CONFLICT DO UPDATE',
+      arguments: {
+        'doc': {
+          '_id': transactionId,
+          'id': transactionId,
+          'branchId': branchId,
+          ...fields,
+        },
+      },
+    );
+  }
+}

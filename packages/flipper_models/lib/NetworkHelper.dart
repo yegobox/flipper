@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:flipper_models/helpers/request_outcome.dart';
 
 mixin NetworkHelper {
   Dio? get dioInstance;
@@ -42,19 +43,34 @@ mixin NetworkHelper {
       print('DioException caught: $detail');
 
       if (e.type == DioExceptionType.connectionTimeout) {
-        throw Exception('Connection timeout occurred ($detail).');
+        throw RequestNotSentException('Connection timeout occurred ($detail).');
       } else if (e.type == DioExceptionType.sendTimeout) {
-        throw Exception('Send timeout occurred ($detail).');
+        throw RequestOutcomeUnknownException(
+          'Send timeout occurred ($detail).',
+        );
       } else if (e.type == DioExceptionType.receiveTimeout) {
-        throw Exception('Received timeout occurred from the server ($detail).');
+        throw RequestOutcomeUnknownException(
+          'Received timeout occurred from the server ($detail).',
+        );
       } else if (e.type == DioExceptionType.badResponse) {
         // This handles server response errors
         final errorMessage = e.response?.data;
-        throw Exception(
-            'Error sending POST request: ${errorMessage ?? 'Bad Request'}');
+        final message =
+            'Error sending POST request: ${errorMessage ?? 'Bad Request'}';
+        // A gateway can give up while the tax server is still working.
+        if ((e.response?.statusCode ?? 0) >= 500) {
+          throw RequestOutcomeUnknownException(message);
+        }
+        throw Exception(message);
+      } else if (e.type == DioExceptionType.connectionError ||
+          e.type == DioExceptionType.badCertificate) {
+        talkerInstance?.error(s);
+        throw RequestNotSentException('Unexpected error occurred: $detail');
       } else {
         talkerInstance?.error(s);
-        throw Exception('Unexpected error occurred: $detail');
+        throw RequestOutcomeUnknownException(
+          'Unexpected error occurred: $detail',
+        );
       }
     } catch (e, s) {
       print('General exception caught: $e');

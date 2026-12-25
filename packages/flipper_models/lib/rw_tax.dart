@@ -6,7 +6,9 @@ import 'package:flipper_accounting/accounting_settings.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/ebm_helper.dart';
 import 'package:flipper_models/ebm_init_errors.dart';
+import 'package:flipper_models/helpers/request_outcome.dart';
 import 'package:flipper_models/helpers/rra_top_message.dart';
+import 'package:flipper_models/helpers/till_fallbacks.dart';
 import 'package:flipper_models/services/branch_document_settings_service.dart';
 import 'package:flipper_models/helpers/sale_exchange.dart'
     show markExchangeReturnSigned, notifyExchangeReturnSigned;
@@ -435,7 +437,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
         );
       }
 
-      final storedCustomerName = ProxyService.box.customerName();
+      final storedCustomerName = TillFallbacks.current.customerName;
       final effectiveCustomerName =
           (customerName != null && customerName.trim().isNotEmpty)
           ? customerName.trim()
@@ -1214,12 +1216,17 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
         );
 
         if (response.statusCode != 200) {
-          throw Exception(
+          throw RequestOutcomeUnknownException(
             "Failed to send request. Status Code: ${response.statusCode}",
           );
         }
 
-        ProxyService.box.writeBool(key: 'transactionInProgress', value: false);
+        if (!TillFallbacks.isForAnotherTill) {
+          ProxyService.box.writeBool(
+            key: 'transactionInProgress',
+            value: false,
+          );
+        }
         final data = RwApiResponse.fromJson(response.data);
         if (data.resultCd != "000") {
           final msg = data.resultMsg;
@@ -1302,7 +1309,9 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
             continue;
           }
 
-          Exception exception = Exception(msg);
+          Exception exception = data.isNoReply
+              ? RequestOutcomeUnknownException(msg)
+              : Exception(msg);
 
           if (msg == "Invoice number already exists.") {
             exception = Exception(
@@ -1338,7 +1347,9 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
 
       final data = successData;
       // remove any tin saved in local storage on success
-      ProxyService.box.remove(key: 'customerTin');
+      if (!TillFallbacks.isForAnotherTill) {
+        ProxyService.box.remove(key: 'customerTin');
+      }
       if (deferStockSync) {
         // Quick-selling: deduction + saveStockItems → saveStockMaster in
         // runPostSaleStockDeductionAndRraSync after saveSales.
@@ -1737,7 +1748,8 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
 
     talker.error("TopMessage: $topMessage");
     talker.error("TINN: ${ebm?.tinNumber}");
-    final pmtTyCd = ProxyService.box.pmtTyCd();
+    final till = TillFallbacks.current;
+    final pmtTyCd = till.paymentTypeCode;
     // Resolve customer object if transaction has a customerId but no
     // customer object was provided by the caller.
 
@@ -1830,7 +1842,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
       }
     }
     if (receiptType == "NR" || receiptType == "CR" || receiptType == "TR") {
-      json['rfdRsnCd'] = ProxyService.box.getRefundReason() ?? "05";
+      json['rfdRsnCd'] = till.refundReason ?? "05";
 
       /// this is normal refund add rfdDt refunded date
       /// ATTENTION: rfdDt was added later and it might cause trouble we need to watch out.
@@ -1860,7 +1872,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
           ? null
           : _saleReceiptTypes.contains(receiptType)
           ? purchaseCode
-          : purchaseCode ?? ProxyService.box.purchaseCode();
+          : purchaseCode ?? till.purchaseCode;
       if (_saleReceiptTypes.contains(receiptType)) {
         recordPurchaseCodeShape(
           transaction,
@@ -1890,7 +1902,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
   String _buyerName(ITransaction transaction, Customer? customer) =>
       transaction.customerName ??
       customer?.custNm ??
-      ProxyService.box.customerName() ??
+      TillFallbacks.current.customerName ??
       "";
 
   /// Attaches the buyer to saveSales.

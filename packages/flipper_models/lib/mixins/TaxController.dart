@@ -16,6 +16,7 @@ import 'package:uuid/uuid.dart';
 import 'package:flipper_models/helpers/deferred_sale_receipt_persist.dart';
 import 'package:flipper_models/helpers/receipt_signed_not_printed.dart';
 import 'package:flipper_models/helpers/signed_receipt_row.dart';
+import 'package:flipper_models/helpers/till_fallbacks.dart';
 import 'package:receipt/print.dart';
 import 'package:flipper_models/helpers/escpos_receipt.dart';
 import 'package:flipper_models/services/branch_document_settings_service.dart';
@@ -47,8 +48,9 @@ Future<Customer?> resolveCustomerForReceipt({
 
   final hasName =
       _nonEmptyCustomerField(transaction.customerName) ||
-      _nonEmptyCustomerField(ProxyService.box.customerName());
-  final effectivePurchaseCode = purchaseCode ?? ProxyService.box.purchaseCode();
+      _nonEmptyCustomerField(TillFallbacks.current.customerName);
+  final effectivePurchaseCode =
+      purchaseCode ?? TillFallbacks.current.purchaseCode;
   final needsTinFromCustomer =
       _nonEmptyCustomerField(effectivePurchaseCode) &&
       !_nonEmptyCustomerField(transaction.customerTin);
@@ -135,7 +137,7 @@ Future<String?> nonFiscalReceiptCustomerTin(ITransaction transaction) async {
       talker.warning('Receipt customer TIN read failed for $customerId: $e');
     }
   }
-  final cached = ProxyService.box.customerTin();
+  final cached = TillFallbacks.current.customerTin;
   return _nonEmptyCustomerField(cached) ? cached : null;
 }
 
@@ -179,8 +181,7 @@ class TaxController<OBJ> {
       }
       // Resolve phone number with normalization and null safety
       String? rawPhone =
-          transaction.customerPhone ??
-          ProxyService.box.currentSaleCustomerPhoneNumber();
+          transaction.customerPhone ?? TillFallbacks.current.customerPhone;
       String? custMblNo;
       if (rawPhone != null) {
         // Remove non-digit characters and trim whitespace
@@ -192,7 +193,7 @@ class TaxController<OBJ> {
       // Resolve customer name with fallback and whitespace guard
       var name =
           transaction.customerName ??
-          ProxyService.box.customerName() ??
+          TillFallbacks.current.customerName ??
           customer?.custNm ??
           '';
       name = name.trim();
@@ -697,7 +698,7 @@ class TaxController<OBJ> {
     ).getPaymentType(transactionId: transaction.id);
 
     var customerNameForPrint =
-        transaction.customerName ?? ProxyService.box.customerName() ?? '';
+        transaction.customerName ?? TillFallbacks.current.customerName ?? '';
     customerNameForPrint = customerNameForPrint.trim();
     if (customerNameForPrint.isEmpty) {
       customerNameForPrint = 'Walk-in Customer';
@@ -705,7 +706,7 @@ class TaxController<OBJ> {
 
     final customerPhone = (transaction.customerPhone?.isNotEmpty ?? false)
         ? transaction.customerPhone
-        : ProxyService.box.currentSaleCustomerPhoneNumber();
+        : TillFallbacks.current.customerPhone;
     // Exactly the TIN RRA signed (see recoverSaleCustomerTinBeforeSigning).
     final customerTin = signedReceiptCustomerTin(transaction);
     final timeFromServer =
@@ -804,7 +805,7 @@ class TaxController<OBJ> {
         customerTin: customerTin,
         customerPhone: customerPhone,
         originalInvoiceNumber: originalInvoiceNumber,
-        paymentTypeCode: builtin.paymentTypeCode,
+        paymentTypeCode: TillFallbacks.current.paymentTypeCode,
         invoiceNum: receipt.invcNo!,
         saleDate: transaction.lastTouched,
         whenCreated: receipt.whenCreated!,
@@ -864,7 +865,7 @@ class TaxController<OBJ> {
     ).getPaymentType(transactionId: transaction.id);
 
     var customerNameForPrint =
-        transaction.customerName ?? ProxyService.box.customerName() ?? '';
+        transaction.customerName ?? TillFallbacks.current.customerName ?? '';
     customerNameForPrint = customerNameForPrint.trim();
     if (customerNameForPrint.isEmpty) {
       customerNameForPrint = 'Walk-in Customer';
@@ -872,7 +873,7 @@ class TaxController<OBJ> {
 
     final customerPhone = (transaction.customerPhone?.isNotEmpty ?? false)
         ? transaction.customerPhone
-        : ProxyService.box.currentSaleCustomerPhoneNumber();
+        : TillFallbacks.current.customerPhone;
     final customerTin = await nonFiscalReceiptCustomerTin(transaction);
     final whenCreated = transaction.lastPaymentDate ?? DateTime.now();
     final header = BranchDocumentSettingsService.current();
@@ -958,7 +959,7 @@ class TaxController<OBJ> {
         customerName: customerNameForPrint,
         customerTin: customerTin,
         customerPhone: customerPhone,
-        paymentTypeCode: builtin.paymentTypeCode,
+        paymentTypeCode: TillFallbacks.current.paymentTypeCode,
         invoiceNum: 0,
         saleDate: transaction.lastTouched,
         whenCreated: whenCreated,
@@ -1045,6 +1046,15 @@ class TaxController<OBJ> {
     bool persistReceiptTransactionFields = true,
     List<TransactionItem>? transactionItems,
     bool deferPostSignReceiptPersist = false,
+
+    /// Runs as soon as RRA has signed, before anything is saved here.
+    Future<void> Function(RwApiResponse signed)? onSigned,
+
+    /// RRA's reply from before a restart: saves it without asking RRA again.
+    RwApiResponse? alreadySigned,
+
+    /// Id for a copy's or refund's own row; see [signedReceiptRow].
+    String? signedRowId,
   }) async {
     Receipt? presentationReceipt;
     DeferredSaleReceiptPersist? deferredPersist;
@@ -1098,15 +1108,17 @@ class TaxController<OBJ> {
         );
       }
 
-      if (serverUrl == null || serverUrl.trim().isEmpty) {
+      if (alreadySigned == null &&
+          (serverUrl == null || serverUrl.trim().isEmpty)) {
         throw Exception(
           'Tax server URL not configured for branch $branchId. '
           'Set EBM tax server URL in branch settings.',
         );
       }
 
-      RwApiResponse receiptSignature = await ProxyService.tax
-          .generateReceiptSignature(
+      RwApiResponse receiptSignature =
+          alreadySigned ??
+          await ProxyService.tax.generateReceiptSignature(
             custMblNo: custMblNo,
             customerName: customerName,
             customer: customer,
@@ -1114,7 +1126,7 @@ class TaxController<OBJ> {
             receiptType: receiptType,
             salesSttsCd: salesSttsCd,
             originalInvoiceNumber: originalInvoiceNumber,
-            URI: serverUrl,
+            URI: serverUrl!,
             purchaseCode: purchaseCode,
             timeToUser: now,
             sarTyCd: sarTyCd,
@@ -1130,6 +1142,8 @@ class TaxController<OBJ> {
           deferredPersist: deferredPersist,
         );
       }
+
+      if (alreadySigned == null) await onSigned?.call(receiptSignature);
 
       // RRA has signed it. A copy or refund that then fails to save here was
       // reported as a failed receipt, and trying again signed a second one
@@ -1196,6 +1210,7 @@ class TaxController<OBJ> {
             sale: transaction,
             receiptType: receiptType,
             usedInvcNo: usedInvcNo,
+            rowId: signedRowId,
           );
           // Lines first, then the row: adding a line to a row that already
           // exists also adds its amount to the row's subTotal, which is the
@@ -1205,7 +1220,7 @@ class TaxController<OBJ> {
           // this receipt.
           await afterSigning(() async {
             //query item and re-assign
-            final List<TransactionItem> items =
+            final List<TransactionItem> stored =
                 await ProxyService.getStrategy(
                   Strategy.capella,
                 ).transactionItems(
@@ -1214,6 +1229,10 @@ class TaxController<OBJ> {
                   ).activeBranch(branchId: ProxyService.box.getBranchId()!)).id,
                   transactionId: transaction.id,
                 );
+            // A delegated copy can get here before the sale's own lines do.
+            final items = stored.isEmpty
+                ? (transactionItems ?? const <TransactionItem>[])
+                : stored;
             // copy TransactionItem
             for (TransactionItem item in items) {
               final copy = item.copyWith(
@@ -1424,6 +1443,7 @@ class TaxController<OBJ> {
           );
         }
 
+        final till = TillFallbacks.current;
         final itemSnapshots = <Map<String, dynamic>>[];
         for (final item in transactionItems) {
           itemSnapshots.add(
@@ -1454,6 +1474,17 @@ class TaxController<OBJ> {
             'items': transactionItems.map((item) => item.id).toList(),
             'itemSnapshots': itemSnapshots,
             'transactionSnapshot': transactionSnapshot,
+            // What this till would have used; the other one serves someone
+            // else.
+            'till': TillFallbacks(
+              customerName: till.customerName,
+              customerPhone: till.customerPhone,
+              customerTin: till.customerTin,
+              purchaseCode: till.purchaseCode,
+              refundReason: till.refundReason,
+              paymentTypeCode: till.paymentTypeCode,
+            ).toJson(),
+            'senderCompletesSale': true,
           },
         );
 
@@ -1461,7 +1492,11 @@ class TaxController<OBJ> {
         Uint8List? bytes;
         onSuccess?.call();
         return (
-          response: RwApiResponse(resultCd: "000", resultMsg: "Delegated"),
+          response: RwApiResponse(
+            resultCd: "000",
+            resultMsg: "Delegated",
+            delegated: true,
+          ),
           bytes: bytes,
           presentationReceipt: null,
           deferredPersist: null,
