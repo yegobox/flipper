@@ -1,7 +1,6 @@
+import 'package:flipper_dashboard/features/branch_location/branch_services.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
-import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
-import 'package:flipper_services/proxy.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// RRA item types ([Variant.itemTyCd]) production deals with.
@@ -105,10 +104,11 @@ class WorkOrderCatalog {
   }
 }
 
-final workOrderCatalogProvider = Provider<WorkOrderCatalog>(
-  (ref) => WorkOrderCatalog(
-    db: () => ProxyService.getStrategy(Strategy.capella),
-    branchId: () => ProxyService.box.getBranchId(),
-    businessId: () => ProxyService.box.getBusinessId(),
-  ),
-);
+final workOrderCatalogProvider = Provider<WorkOrderCatalog>((ref) {
+  final services = ref.watch(branchServicesProvider);
+  return WorkOrderCatalog(
+    db: () => services.strategy,
+    branchId: () => services.box.getBranchId(),
+    businessId: () => services.box.getBusinessId(),
+  );
+});

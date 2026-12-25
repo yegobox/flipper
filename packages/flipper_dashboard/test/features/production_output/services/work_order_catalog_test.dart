@@ -1,13 +1,27 @@
+import 'package:flipper_dashboard/features/branch_location/branch_services.dart';
 import 'package:flipper_dashboard/features/production_output/services/work_order_catalog.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/sync/models/paged_variants.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:supabase_models/brick/repository/storage.dart';
 
 // flutter test test/features/production_output/services/work_order_catalog_test.dart --dart-define=FLUTTER_TEST_ENV=true
 
 class _MockDb extends Mock implements DatabaseSyncInterface {}
+
+class _MockBox extends Mock implements LocalStorage {}
+
+class _Services extends BranchServices {
+  const _Services(this.box, this.strategy);
+
+  @override
+  final LocalStorage box;
+  @override
+  final DatabaseSyncInterface strategy;
+}
 
 Variant _item(String id, {String type = '1', String? stockId}) => Variant(
   id: id,
@@ -64,11 +78,39 @@ void main() {
   });
 
   test('details come from the local store', () async {
-    when(
-      () => db.getVariant(id: 'v1'),
-    ).thenAnswer((_) async => _item('v1', type: '2'));
+    when(() => db.getVariant(id: 'v1'))
+        .thenAnswer((_) async => _item('v1', type: '2'));
     expect((await catalog.variant('v1'))?.id, 'v1');
   });
+
+  test(
+    'the provider reads the session branch and business each time',
+    () async {
+      final box = _MockBox();
+      String? session;
+      when(() => box.getBranchId()).thenAnswer((_) => session);
+      when(() => box.getBusinessId()).thenReturn('biz1');
+      when(
+        () => db.getProduct(id: 'Bread-p', branchId: 'b2', businessId: 'biz1'),
+      ).thenAnswer((_) async => null);
+      final container = ProviderContainer(
+        overrides: [
+          branchServicesProvider.overrideWithValue(_Services(box, db)),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final provided = container.read(workOrderCatalogProvider);
+      expect(await provided.recipe(_item('Bread', type: '2')), isEmpty);
+      verifyZeroInteractions(db);
+
+      session = 'b2';
+      expect(await provided.recipe(_item('Bread', type: '2')), isEmpty);
+      verify(
+        () => db.getProduct(id: 'Bread-p', branchId: 'b2', businessId: 'biz1'),
+      ).called(1);
+    },
+  );
 
   group('recipe', () {
     void product({required bool isComposite}) =>
@@ -97,11 +139,10 @@ void main() {
           Composite(variantId: null, qty: 1),
         ],
       );
-      when(
-        () => db.batchGetVariantsByIds(['flour', 'sugar', 'gone']),
-      ).thenAnswer(
-        (_) async => {'flour': _item('flour'), 'sugar': _item('sugar')},
-      );
+      when(() => db.batchGetVariantsByIds(['flour', 'sugar', 'gone']))
+          .thenAnswer(
+            (_) async => {'flour': _item('flour'), 'sugar': _item('sugar')},
+          );
       final recipe = await catalog.recipe(_item('Bread', type: '2'));
       expect(recipe.map((l) => (l.variant.id, l.qtyPerUnit)), [
         ('flour', 0.75),
@@ -115,9 +156,8 @@ void main() {
       verifyNever(() => db.composites(productId: any(named: 'productId')));
 
       product(isComposite: true);
-      when(
-        () => db.composites(productId: 'Bread-p'),
-      ).thenAnswer((_) async => []);
+      when(() => db.composites(productId: 'Bread-p'))
+          .thenAnswer((_) async => []);
       expect(await catalog.recipe(_item('Bread', type: '2')), isEmpty);
     });
   });
