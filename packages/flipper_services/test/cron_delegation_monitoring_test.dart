@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flipper_services/printers/printer_directory.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:printing/printing.dart';
+import 'package:supabase_models/brick/models/device.model.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
 
 // flutter test test/cron_delegation_monitoring_test.dart
@@ -69,13 +70,14 @@ class _Cron extends CronService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late _Box box;
+  late _Capella capella;
 
   setUp(() async {
     await getIt.reset();
     registerFallbackValue(Strategy.capella);
     box = _Box();
     final strategies = _Strategies();
-    when(() => strategies.getStrategy(any())).thenReturn(_Capella());
+    when(() => strategies.getStrategy(any())).thenReturn(capella = _Capella());
     getIt.registerSingleton<LocalStorage>(box);
     getIt.registerSingleton<SyncStrategy>(strategies, instanceName: 'strategy');
     when(() => box.getBranchId()).thenReturn('b1');
@@ -143,27 +145,42 @@ void main() {
     verifyNever(() => box.getThisDeviceId());
   });
 
-  test('the real receiver serves the open branch and announces jobs', () async {
-    final receiver = CronService().buildReceiver();
-    expect(receiver.store, isA<DittoDelegationJobStore>());
-    expect(receiver.work, isA<TaxControllerReceiptWork>());
-    expect(receiver.canServeBranch('b1'), isTrue);
-    expect(receiver.canServeBranch('b2'), isFalse);
-    await expectLater(receiver.store.read('x'), throwsStateError);
+  test(
+    'the real receiver serves the open branch and says how jobs went',
+    () async {
+      final receiver = CronService().buildReceiver();
+      expect(receiver.store, isA<DittoDelegationJobStore>());
+      expect(receiver.work, isA<TaxControllerReceiptWork>());
+      expect(receiver.canServeBranch('b1'), isTrue);
+      expect(receiver.canServeBranch('b2'), isFalse);
+      await expectLater(receiver.store.read('x'), throwsStateError);
 
-    final banner = EventBus().on<DelegationReceivedEvent>().first;
-    receiver.onReceived!(
-      DelegationJob({
+      final job = DelegationJob({
         '_id': 'sale-1',
-        'transactionId': 'sale-1',
         'branchId': 'b1',
-        'status': 'delegated',
-        'receiptType': 'NS',
-        'paymentType': 'CASH',
-        'delegatedFromDevice': 'Till 2',
+        'kind': DelegationJob.printKind,
+        'sentFrom': 'd2',
         'delegatedAt': '2026-12-25T08:00:00',
-      }),
-    );
-    expect((await banner).transactionId, 'sale-1');
-  });
+        'errorMessage': 'No paper.',
+      });
+      when(() => capella.getDevicesByBranch(branchId: 'b1')).thenAnswer(
+        (_) async => [
+          Device(id: 'd2', deviceName: 'macos', friendlyName: 'Till 2'),
+        ],
+      );
+      var told = EventBus().on<DelegationFinishedEvent>().first;
+      await receiver.onFinished!(job, DelegationStep.printFailed);
+      final event = await told;
+      expect((event.jobId, event.step), ('sale-1', DelegationStep.printFailed));
+      expect((event.from, event.reason), ('Till 2', 'No paper.'));
+
+      // Not knowing who sent it is no reason to stay silent.
+      when(
+        () => capella.getDevicesByBranch(branchId: 'b1'),
+      ).thenThrow(StateError('Ditto is not open'));
+      told = EventBus().on<DelegationFinishedEvent>().first;
+      await receiver.onFinished!(job, DelegationStep.printed);
+      expect((await told).from, isNull);
+    },
+  );
 }

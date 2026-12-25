@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flipper_dashboard/features/delegations/delegation_list_screen.dart'
     show delegationStoreProvider;
 import 'package:flipper_dashboard/features/delegations/printer_stations_provider.dart';
+import 'package:flipper_dashboard/features/delegations/delegation_measure.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_localize/flipper_localize.dart';
@@ -150,6 +151,7 @@ class DelegationTestPrint extends ConsumerStatefulWidget {
 class _DelegationTestPrintState extends ConsumerState<DelegationTestPrint> {
   StreamSubscription<DelegationJob?>? _job;
   Timer? _patience;
+  final _since = Stopwatch();
   bool _busy = false;
   String? _result;
   Color _ink = PosTokens.ink3;
@@ -176,7 +178,17 @@ class _DelegationTestPrintState extends ConsumerState<DelegationTestPrint> {
     });
   }
 
+  void _measure(String outcome) {
+    ref.read(delegationMeasureProvider)('delegation_test_print', {
+      'outcome': outcome,
+      'seconds': _since.elapsed.inSeconds,
+    });
+  }
+
   Future<void> _send() async {
+    _since
+      ..reset()
+      ..start();
     final l10n = context.flipperL10n;
     final name = widget.computer.displayLabel;
     final store = ref.read(delegationStoreProvider);
@@ -191,16 +203,17 @@ class _DelegationTestPrintState extends ConsumerState<DelegationTestPrint> {
       );
       if (!mounted) return;
       // Keeps following it: the computer may only be slow.
-      _patience = Timer(
-        const Duration(seconds: 10),
-        () =>
-            _say(l10n.delegationNoAnswer(name), PosTokens.warnInk, done: false),
-      );
+      _patience = Timer(const Duration(seconds: 10), () {
+        _measure('no_answer');
+        _say(l10n.delegationNoAnswer(name), PosTokens.warnInk, done: false);
+      });
       _job = store.watchJob(sent.id).listen((job) {
         switch (job?.step) {
           case DelegationStep.printed:
+            _measure('printed');
             _say(l10n.delegationTestWorks(name), PosTokens.gainInk);
           case DelegationStep.printFailed:
+            _measure('not_printed');
             _say(
               l10n.delegationTestFailed('${job!.doc['errorMessage'] ?? ''}'),
               PosTokens.lossInk,
@@ -217,6 +230,7 @@ class _DelegationTestPrintState extends ConsumerState<DelegationTestPrint> {
         }
       }, onError: (Object e) => _say('$e', PosTokens.lossInk));
     } catch (e) {
+      if (mounted) _measure('not_sent');
       _say('$e', PosTokens.lossInk);
     }
   }

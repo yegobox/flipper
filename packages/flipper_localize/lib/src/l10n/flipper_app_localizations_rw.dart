@@ -10496,7 +10496,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get delegationAboutBody =>
-      'Kohereza icapa bituma telefoni zohereza ibyo gucapa kuri printa za mudasobwa. Ibyanze bishobora kongera koherezwa uhereye kuri iyi paji.';
+      'Indi mudasobwa icapa inyemezabwishyu z\'iki gikoresho, ikanazisinya niba wabihisemo. Izitasohotse zishobora kongera gucapirwa hano.';
 
   @override
   String get delegationGotIt => 'Ndabyumvise';
@@ -29582,4 +29582,17 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String delegationTillNoAnswer(String name) {
     return '$name ntirasubiza';
   }
+
+  @override
+  String delegationHerePrinted(String name) {
+    return 'Inyemezabwishyu ivuye kuri $name yasohotse';
+  }
+
+  @override
+  String delegationHereNotPrinted(String name) {
+    return 'Inyemezabwishyu ivuye kuri $name ntiyasohotse';
+  }
+
+  @override
+  String get delegationOtherTill => 'indi mudasobwa';
 }

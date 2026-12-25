@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flipper_dashboard/features/delegations/delegation_list_screen.dart'
     show delegationStoreProvider;
+import 'package:flipper_dashboard/features/delegations/delegation_measure.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_notification_listener.dart';
 import 'package:flipper_dashboard/features/delegations/printer_stations_provider.dart';
 import 'package:flipper_dashboard/features/delegations/sent_receipt_card.dart';
 import 'package:flipper_dashboard/features/delegations/sent_receipt_state.dart';
 import 'package:flipper_localize/flipper_localize.dart';
+import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_models/delegation/printer_station.dart';
@@ -40,6 +42,7 @@ class _Jobs extends Fake implements DittoDelegationJobStore {
   Stream<DelegationJob?> watchJob(String id) =>
       _changes.stream.where((job) => job == null || job.id == id);
 
+  void fail() => _changes.addError(StateError('Ditto closed'));
   void say(DelegationJob? job) => _changes.add(current = job);
 
   @override
@@ -97,6 +100,7 @@ void main() {
   late _Jobs jobs;
   late List<(String, Map<String, Object>)> measured;
   late List<DelegationJob> laidOut;
+  var failDevices = false;
 
   setUp(() async {
     await getIt.reset();
@@ -110,6 +114,7 @@ void main() {
     jobs = _Jobs();
     measured = [];
     laidOut = [];
+    failDevices = false;
   });
   tearDown(() async => getIt.reset());
 
@@ -119,6 +124,7 @@ void main() {
     addTearDown(tester.view.reset);
     return tester.pumpWidget(
       ProviderScope(
+        retry: (_, _) => null,
         overrides: [
           delegationStoreProvider.overrideWithValue(jobs),
           delegationMeasureProvider.overrideWithValue(
@@ -130,14 +136,16 @@ void main() {
           }),
           printerStationStoreProvider.overrideWithValue(_Stations()),
           devicesForBranchProvider(branchId: 'b1').overrideWith(
-            (ref) async => [
-              Device(id: 'this-till', deviceName: 'macos'),
-              Device(
-                id: 'office',
-                deviceName: 'windows',
-                friendlyName: 'Office',
-              ),
-            ],
+            (ref) async => failDevices
+                ? throw 'offline'
+                : [
+                    Device(id: 'this-till', deviceName: 'macos'),
+                    Device(
+                      id: 'office',
+                      deviceName: 'windows',
+                      friendlyName: 'Office',
+                    ),
+                  ],
           ),
         ],
         child: DelegationNotificationListener(
@@ -386,5 +394,54 @@ void main() {
     expect(of('completed'), SentReceiptState.printed);
     // It does not say whether RRA has it.
     expect(of('failed'), SentReceiptState.unknown);
+  });
+
+  testWidgets('it can no longer be followed: the last word stays', (
+    tester,
+  ) async {
+    await open(tester);
+    await send(tester);
+    await say(tester, _job(DelegationStep.received));
+    jobs.fail();
+    await tester.pump();
+    expect(
+      find.text(l10n.delegationTillPrinting('Front counter')),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the list of computers does not load: says so', (tester) async {
+    failDevices = true;
+    await open(tester);
+    await send(tester);
+    await say(tester, _job(DelegationStep.sent));
+    await tester.pump(const Duration(seconds: 11));
+    await press(tester, l10n.delegationSendOther);
+    await tester.pumpAndSettle();
+    expect(
+      find.text(l10n.printDelegationLoadDevicesError('offline')),
+      findsOneWidget,
+    );
+    await press(tester, l10n.cancel);
+    await tester.pumpAndSettle();
+    expect(jobs.movedTo, isEmpty);
+  });
+
+  test('a PDF is only made of a finished receipt', () async {
+    final strategy = MockSyncStrategy();
+    when(
+      () => strategy.getStrategy(Strategy.capella),
+    ).thenReturn(MockDatabaseSync());
+    getIt.registerSingleton<SyncStrategy>(strategy, instanceName: 'strategy');
+    final container = ProviderContainer(
+      overrides: [delegationStoreProvider.overrideWithValue(jobs)],
+    );
+    addTearDown(container.dispose);
+    final layOut = container.read(sentReceiptPdfProvider);
+    await expectLater(
+      layOut(_job(DelegationStep.sent, printOnly: false)),
+      throwsArgumentError,
+    );
   });
 }

@@ -4505,7 +4505,7 @@
   "delegationRetryQueued": "Jaribio jipya limewekwa kwenye foleni. Likishindwa tena, tuma upya mauzo kutoka kifaa cha POS.",
   "delegationRetryError": "Hitilafu wakati wa kujaribu tena ukabidhi",
   "delegationAboutTitle": "Kuhusu ukabidhi",
-  "delegationAboutBody": "Ukabidhi wa uchapishaji huruhusu vifaa vya mkononi kutuma kazi za uchapishaji kwa printa za kompyuta. Ukabidhi ulioshindwa unaweza kujaribiwa tena kutoka skrini hii.",
+  "delegationAboutBody": "Kompyuta nyingine huchapisha risiti za kifaa hiki, na kuzisaini ukichagua hivyo. Risiti ambazo hazikuchapishwa zinaweza kuchapishwa tena hapa.",
   "delegationGotIt": "Nimeelewa",
   "delegationTitle": "Ukabidhi wa uchapishaji",
   "delegationHeaderSubtitle": "Fuatilia na usimamie miamala iliyokabidhiwa kati ya kaunta zako — {count} zinaonekana.",
@@ -9822,5 +9822,8 @@
   "delegationSentFromHere": "Zilizotumwa kutoka hapa",
   "delegationTillRraWaits": "{name} bado haiwezi kufikia RRA na inaendelea kujaribu. Usiuze hii tena.",
   "delegationTillUnknown": "Angalia kama RRA ina risiti hii",
-  "delegationTillNoAnswer": "{name} haijajibu"
+  "delegationTillNoAnswer": "{name} haijajibu",
+  "delegationHerePrinted": "Risiti kutoka {name} imechapishwa",
+  "delegationHereNotPrinted": "Risiti kutoka {name} haijachapishwa",
+  "delegationOtherTill": "kompyuta nyingine"
 }

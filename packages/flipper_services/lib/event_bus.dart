@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:supabase_models/brick/models/customer.model.dart';
 
 class CustomerUpserted {
@@ -12,17 +13,23 @@ class OpenDashboardPageEvent {
   const OpenDashboardPageEvent(this.page);
 }
 
-/// Fired when a print delegation arrives so the UI can show an in-app banner.
-/// OS notifications are often suppressed while Flipper is focused.
-class DelegationReceivedEvent {
-  final String transactionId;
-  final String title;
-  final String body;
+/// Fired when this computer is done with a receipt another till sent it, or
+/// cannot go on without someone's help.
+class DelegationFinishedEvent {
+  final String jobId;
+  final DelegationStep step;
 
-  const DelegationReceivedEvent({
-    required this.transactionId,
-    required this.title,
-    required this.body,
+  /// The till that sent it, when it has a name.
+  final String? from;
+
+  /// Why it did not work.
+  final String? reason;
+
+  const DelegationFinishedEvent({
+    required this.jobId,
+    required this.step,
+    this.from,
+    this.reason,
   });
 }
 
@@ -44,7 +51,7 @@ class ReceiptSentAwayEvent {
 }
 
 /// Fired when a POS branch stock transfer completes (source) or arrives (dest).
-/// Same banner path as [DelegationReceivedEvent] on desktop + mobile.
+/// Same banner path as [DelegationFinishedEvent] on desktop + mobile.
 class StockTransferNotificationEvent {
   final String requestId;
   final String title;

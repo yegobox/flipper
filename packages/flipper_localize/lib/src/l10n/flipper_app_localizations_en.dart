@@ -10420,7 +10420,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get delegationAboutBody =>
-      'Print Delegation allows mobile devices to send print jobs to desktop printers. Failed delegations can be retried from this screen.';
+      'Another computer prints the receipts of this device, and signs them if you choose so. Receipts that did not print can be printed again here.';
 
   @override
   String get delegationGotIt => 'Got it';
@@ -29327,4 +29327,17 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String delegationTillNoAnswer(String name) {
     return '$name has not answered';
   }
+
+  @override
+  String delegationHerePrinted(String name) {
+    return 'Receipt from $name printed';
+  }
+
+  @override
+  String delegationHereNotPrinted(String name) {
+    return 'Receipt from $name not printed';
+  }
+
+  @override
+  String get delegationOtherTill => 'another till';
 }

@@ -227,7 +227,6 @@ RwApiResponse _reply(int invoice) =>
 void main() {
   late _Store store;
   late _Work work;
-  late List<String> received;
   late List<String> finished;
   final now = DateTime.utc(2026, 12, 25, 9);
 
@@ -239,7 +238,6 @@ void main() {
       store: store,
       work: work,
       canServeBranch: (b) => b == 'b1',
-      onReceived: (job) => received.add(job.id),
       onFinished:
           onFinished ??
           (job, step) async => finished.add('${job.id}:${step.name}'),
@@ -267,7 +265,6 @@ void main() {
   setUp(() {
     store = _Store();
     work = _Work();
-    received = [];
     finished = [];
   });
 
@@ -288,7 +285,6 @@ void main() {
         's1:printed',
       ]);
       expect(store.docs['s1']!['status'], 'completed');
-      expect(received, ['s1']);
       expect(finished, ['s1:printed']);
     },
   );
@@ -495,7 +491,6 @@ void main() {
       final r = await run(delays: [const Duration(milliseconds: 5)]);
       await settle(r);
       expect(work.printed, ['s1#1']);
-      expect(received, ['s1'], reason: 'announced once');
     });
 
     test('never reached: says why, keeps trying, and Retry works', () async {
@@ -810,7 +805,6 @@ void main() {
       expect(work.savedAgain, isEmpty);
       expect(work.printed, unorderedEquals(['p1#41', 'p2#null']));
       expect(store.docs['p1']!['status'], 'print_done');
-      expect(received, unorderedEquals(['p1', 'p2']));
     });
 
     test('stopped halfway: printed after a restart', () async {
@@ -860,20 +854,6 @@ void main() {
     final r = await run(delays: [const Duration(milliseconds: 5)]);
     await settle(r);
     expect(work.signed, ['s1']);
-    expect(work.printed, ['s1#1']);
-  });
-
-  test('a job that cannot be announced is still fulfilled', () async {
-    store.send('s1');
-    final r = DelegationReceiver(
-      store: store,
-      work: work,
-      canServeBranch: (_) => true,
-      onReceived: (_) => throw const FormatException('older document'),
-    );
-    addTearDown(r.stop);
-    r.enqueue(store.open);
-    await settle(r);
     expect(work.printed, ['s1#1']);
   });
 
@@ -956,6 +936,18 @@ void main() {
     await r.listen(branchId: 'b1', deviceId: 'd1');
     await settle(r);
     expect(work.printed, ['s1#1']);
+  });
+
+  test('whoever follows up is told why it did not work', () async {
+    work.printErrors.add(Exception('No paper.'));
+    store.send('s1');
+    String? why;
+    final r = receiver(
+      onFinished: (job, _) async => why = job.doc['errorMessage'] as String?,
+    );
+    await r.listen(branchId: 'b1', deviceId: 'd1');
+    await settle(r);
+    expect(why, contains('No paper.'));
   });
 
   test('a failing follow-up does not stop the queue', () async {

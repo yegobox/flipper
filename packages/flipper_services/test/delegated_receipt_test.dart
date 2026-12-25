@@ -749,7 +749,7 @@ void main() {
         box: box,
         capella: capella,
         store: store,
-        notify: (d) async => notified.add(d.receiptType),
+        notify: (job, step) async => notified.add(step.name),
         mirror: (d) async => mirrored.add(d.status),
         work: fake,
       );
@@ -758,7 +758,7 @@ void main() {
         DelegationJob({...store.job!}),
       ]);
       await receiver.idle;
-      expect(notified, ['NS']);
+      expect(notified, ['printed']);
       expect(fake.printed, 1);
       expect(mirrored, ['completed']);
 
@@ -773,13 +773,38 @@ void main() {
     },
   );
 
+  test('trouble is told once, and a test page only when it fails', () async {
+    final notified = <String>[];
+    final receiver = buildDelegationReceiver(
+      box: box,
+      capella: capella,
+      store: store,
+      notify: (job, step) async => notified.add('${job.id} ${step.name}'),
+      mirror: (_) async {},
+      work: _FakeWork(),
+    );
+    DelegationJob print(String id, {bool test = false}) => DelegationJob({
+      '_id': id,
+      'kind': DelegationJob.printKind,
+      'test': test,
+      'delegatedAt': 'now',
+    });
+    final done = receiver.onFinished!;
+    await done(print('p1'), DelegationStep.printFailed);
+    await done(print('p1'), DelegationStep.printFailed);
+    await done(print('p1'), DelegationStep.printed);
+    await done(print('t1', test: true), DelegationStep.printed);
+    await done(print('t2', test: true), DelegationStep.printFailed);
+    expect(notified, ['p1 printFailed', 'p1 printed', 't2 printFailed']);
+  });
+
   test('its own printer and signer are used unless told otherwise', () {
     expect(
       buildDelegationReceiver(
         box: box,
         capella: capella,
         store: store,
-        notify: (_) async {},
+        notify: (_, _) async {},
         mirror: (_) async {},
       ).work,
       isA<TaxControllerReceiptWork>(),

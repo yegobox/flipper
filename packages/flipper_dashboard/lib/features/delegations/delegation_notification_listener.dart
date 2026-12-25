@@ -1,18 +1,25 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flipper_dashboard/features/delegations/delegation_quiet_note.dart';
 import 'package:flipper_dashboard/features/delegations/sent_receipts_overlay.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_localize/flipper_localize.dart';
+import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/event_bus.dart';
+import 'package:flipper_services/notifications/interfaces/notification_interface.dart';
+import 'package:flipper_services/notifications/notification_manager.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flipper_overlay/flipper_overlay.dart';
 import 'package:stacked_services/stacked_services.dart';
 
-/// Shows an in-app banner for print delegations and stock transfers.
+/// Says how receipts sent between computers went, and shows a banner for stock
+/// transfers. A receipt printed here for another till is one quiet line; only
+/// one that needs someone gets a banner.
 ///
 /// Banners sit at the **bottom** (aligned with snackbars) so they do not stack
 /// against the top chrome or fight POS toasts.
@@ -21,9 +28,16 @@ import 'package:stacked_services/stacked_services.dart';
 /// - **Desktop**: inserts on the navigator [Overlay] via [StackedService.navigatorKey]
 ///   so the banner paints above dashboard chrome (outer OverlaySupport is behind).
 class DelegationNotificationListener extends StatefulWidget {
-  const DelegationNotificationListener({required this.child, super.key});
+  const DelegationNotificationListener({
+    required this.child,
+    this.notifications,
+    super.key,
+  });
 
   final Widget child;
+
+  /// The system's notifications, unless a test brings its own.
+  final NotificationInterface? notifications;
 
   @override
   State<DelegationNotificationListener> createState() =>
@@ -32,12 +46,13 @@ class DelegationNotificationListener extends StatefulWidget {
 
 class _DelegationNotificationListenerState
     extends State<DelegationNotificationListener> {
-  StreamSubscription<DelegationReceivedEvent>? _delegationSub;
+  StreamSubscription<DelegationFinishedEvent>? _delegationSub;
   StreamSubscription<StockTransferNotificationEvent>? _transferSub;
   StreamSubscription<ReceiptSentAwayEvent>? _sentSub;
   final _sentReceipts = SentReceiptsOverlay(
     () => StackedService.navigatorKey?.currentState?.overlay,
   );
+  final _quietNote = DelegationQuietNote();
   final Map<String, DateTime> _lastNotified = {};
   OverlayEntry? _desktopEntry;
   OverlaySupportEntry? _mobileEntry;
@@ -49,8 +64,8 @@ class _DelegationNotificationListenerState
   @override
   void initState() {
     super.initState();
-    _delegationSub = EventBus().on<DelegationReceivedEvent>().listen(
-      _onDelegationReceived,
+    _delegationSub = EventBus().on<DelegationFinishedEvent>().listen(
+      _onDelegationFinished,
     );
     _transferSub = EventBus().on<StockTransferNotificationEvent>().listen(
       _onStockTransferReceived,
@@ -66,6 +81,7 @@ class _DelegationNotificationListenerState
     _transferSub?.cancel();
     _sentSub?.cancel();
     _sentReceipts.dispose();
+    _quietNote.hide();
     _dismissBanner();
     super.dispose();
   }
@@ -99,27 +115,53 @@ class _DelegationNotificationListenerState
       ..ensureVisualUpdate();
   }
 
-  void _onDelegationReceived(DelegationReceivedEvent event) {
-    if (_shouldThrottle(event.transactionId)) return;
-
+  void _onDelegationFinished(DelegationFinishedEvent event) {
+    // This listener sits above MaterialApp (no Localizations ancestor).
+    final l10n = FlipperL10n.current;
+    final from = event.from ?? l10n.delegationOtherTill;
+    if (event.step == DelegationStep.printed) {
+      return _onNextFrame(() {
+        final overlay = StackedService.navigatorKey?.currentState?.overlay;
+        if (overlay != null) {
+          _quietNote.show(overlay, l10n.delegationHerePrinted(from));
+        }
+      });
+    }
+    final title = l10n.delegationHereNotPrinted(from);
+    final body = switch (event.step) {
+      DelegationStep.signUnknown => l10n.delegationTillUnknown,
+      _ => event.reason ?? '',
+    };
+    unawaited(_tellSystem(event.jobId, title, body));
     _onNextFrame(() {
-      debugPrint(
-        '[delegation-banner] showing banner for ${event.transactionId} '
-        '(desktop=$_isDesktop)',
-      );
       _dismissBanner();
       _showBanner(
-        title: event.title,
-        body: event.body,
-        icon: Icons.print_outlined,
-        // This listener sits above MaterialApp (no Localizations ancestor).
-        hint: FlipperL10n.current.delegationBannerTapToOpen,
+        title: title,
+        body: body,
+        icon: Icons.print_disabled_outlined,
+        hint: l10n.delegationBannerTapToOpen,
         onTap: () {
           _dismissBanner();
           unawaited(_openDelegations());
         },
       );
     });
+  }
+
+  /// For when Flipper is behind another window.
+  Future<void> _tellSystem(String jobId, String title, String body) async {
+    try {
+      final system = widget.notifications ?? NotificationManager.instance;
+      await system.requestPermission();
+      await system.showNotification(
+        id: jobId.hashCode,
+        title: title,
+        body: body,
+        payload: jsonEncode({'type': 'delegation'}),
+      );
+    } catch (e) {
+      debugPrint('[delegation-banner] system notification failed: $e');
+    }
   }
 
   void _onStockTransferReceived(StockTransferNotificationEvent event) {

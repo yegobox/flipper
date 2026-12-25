@@ -12,7 +12,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'engagement_push.dart';
 import 'notification_manager.dart';
-import 'utils/notification_utils.dart';
 
 /// Service to handle notification responses and route appropriately
 class NotificationHandler {
@@ -54,40 +53,6 @@ class NotificationHandler {
   /// Show a notification for a new incoming order
   Future<void> showOrderNotification(InventoryRequest order) async {
     await NotificationManager.instance.showOrderNotification(order);
-  }
-
-  /// Show a notification for a new print delegation.
-  ///
-  /// Always fires [DelegationReceivedEvent] for an in-app banner (visible while
-  /// Flipper is focused). Also attempts an OS notification for background use.
-  Future<void> showDelegationNotification(
-    TransactionDelegation delegation,
-  ) async {
-    final title = 'New Print Delegation';
-    final body = NotificationUtils.formatDelegationBody(delegation);
-
-    EventBus().fire(
-      DelegationReceivedEvent(
-        transactionId: delegation.transactionId,
-        title: title,
-        body: body,
-      ),
-    );
-
-    try {
-      await NotificationManager.instance.requestPermission();
-      await NotificationManager.instance.showDelegationNotification(delegation);
-      talker.info(
-        '[delegation-notify] OS notification shown for '
-        '${delegation.transactionId}',
-      );
-    } catch (e, stackTrace) {
-      talker.error(
-        '[delegation-notify] OS notification failed for '
-        '${delegation.transactionId}: $e',
-        stackTrace,
-      );
-    }
   }
 
   /// Source or destination alert for a completed / incoming branch stock transfer.

@@ -9220,7 +9220,7 @@
     "@delegationAboutTitle": {
         "description": "Print delegation info dialog title"
     },
-    "delegationAboutBody": "Print Delegation allows mobile devices to send print jobs to desktop printers. Failed delegations can be retried from this screen.",
+    "delegationAboutBody": "Another computer prints the receipts of this device, and signs them if you choose so. Receipts that did not print can be printed again here.",
     "@delegationAboutBody": {
         "description": "Print delegation info dialog body"
     },
@@ -21825,5 +21825,27 @@
                 "type": "String"
             }
         }
+    },
+    "delegationHerePrinted": "Receipt from {name} printed",
+    "@delegationHerePrinted": {
+        "description": "Printing computer: a receipt another till sent came out",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "delegationHereNotPrinted": "Receipt from {name} not printed",
+    "@delegationHereNotPrinted": {
+        "description": "Printing computer: a receipt another till sent did not come out",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "delegationOtherTill": "another till",
+    "@delegationOtherTill": {
+        "description": "Used in place of the name of the till that sent a receipt"
     }
 }

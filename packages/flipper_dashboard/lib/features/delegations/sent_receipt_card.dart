@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flipper_dashboard/features/delegations/delegation_computer_picker.dart';
+import 'package:flipper_dashboard/features/delegations/delegation_measure.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_list_screen.dart'
     show delegationStoreProvider;
 import 'package:flipper_dashboard/features/delegations/delegation_rra_check.dart';
@@ -19,7 +20,6 @@ import 'package:flipper_models/providers/device_provider.dart';
 import 'package:flipper_services/delegated_receipt.dart';
 import 'package:flipper_services/event_bus.dart';
 import 'package:flipper_services/locator.dart';
-import 'package:flipper_services/posthog_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_models/brick/models/device.model.dart';
@@ -37,15 +37,6 @@ final sentReceiptPdfProvider =
         ).getStrategy(Strategy.capella),
       );
     });
-
-/// Counts how delegation does, without anything about the sale or customer.
-final delegationMeasureProvider =
-    Provider<void Function(String event, Map<String, Object> properties)>(
-      (ref) =>
-          (event, properties) => unawaited(
-            PosthogService.instance.capture(event, properties: properties),
-          ),
-    );
 
 /// Follows one receipt sent to another computer until it is printed. When it
 /// is not, says why, with the one or two things that help.

@@ -27,13 +27,14 @@ DelegationReceiver buildDelegationReceiver({
   required LocalStorage box,
   required dynamic capella,
   required DelegationJobStore store,
-  required Future<void> Function(TransactionDelegation job) notify,
+  required Future<void> Function(DelegationJob job, DelegationStep step) notify,
   required Future<void> Function(TransactionDelegation job) mirror,
   @visibleForTesting DelegatedReceiptWork? work,
 }) {
   final printer = UnattendedReceiptPrinter(
     defaultPrinterName: () => box.readString(key: 'defaultPrinter'),
   );
+  final told = <String>{};
   return DelegationReceiver(
     store: store,
     work:
@@ -45,9 +46,13 @@ DelegationReceiver buildDelegationReceiver({
           printTestPage: printer.printTestPage,
         ),
     canServeBranch: (branchId) => branchId == box.getBranchId(),
-    onReceived: (job) =>
-        unawaited(notify(TransactionDelegation.fromJson(job.doc))),
     onFinished: (job, step) async {
+      // Trouble is told once, however often it is tried again. Whoever sent a
+      // test page is already watching for it.
+      final tell = step == DelegationStep.printed
+          ? !job.isTest
+          : told.add(job.key);
+      if (tell) unawaited(notify(job, step));
       if (job.isPrintOnly) return;
       await mirror(
         TransactionDelegation.fromJson(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flipper_dashboard/features/delegations/delegation_helpers.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_list_screen.dart';
+import 'package:flipper_dashboard/features/delegations/delegation_measure.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_notification_listener.dart';
 import 'package:flipper_dashboard/features/delegations/printer_stations_provider.dart';
 import 'package:flipper_dashboard/features/incoming_orders/desktop/orders_status_chip.dart';
@@ -16,6 +17,7 @@ import 'package:flipper_overlay/flipper_overlay.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/event_bus.dart';
 import 'package:flipper_services/locator.dart';
+import 'package:flipper_services/notifications/interfaces/notification_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -71,6 +73,25 @@ class _Jobs extends Fake implements DittoDelegationJobStore {
   void report(DelegationStep step, {String? error}) => _changes.add(
     DelegationJob({...sent.last.doc, 'step': step.name, 'errorMessage': error}),
   );
+}
+
+class _System extends Fake implements NotificationInterface {
+  final shown = <(String, String)>[];
+  Object? failure;
+
+  @override
+  Future<bool?> requestPermission() async => true;
+
+  @override
+  Future<void> showNotification({
+    int? id,
+    required String title,
+    required String body,
+    String? payload,
+  }) async {
+    if (failure != null) throw failure!;
+    shown.add((title, body));
+  }
 }
 
 class _Store extends Mock implements DittoDelegationJobStore {}
@@ -346,8 +367,10 @@ void main() {
     ];
     late _Stations stations;
     late _Jobs jobs;
+    late List<String> measured;
 
     setUp(() {
+      measured = [];
       stations = _Stations();
       jobs = _Jobs();
     });
@@ -371,6 +394,9 @@ void main() {
             ).overrideWith((ref) => load != null ? load() : devices),
             printerStationStoreProvider.overrideWithValue(stations),
             delegationStoreProvider.overrideWithValue(jobs),
+            delegationMeasureProvider.overrideWithValue(
+              (event, about) => measured.add('$event ${about['outcome']}'),
+            ),
           ],
           child: app(
             Scaffold(
@@ -465,6 +491,29 @@ void main() {
       ).called(1);
     }, variant: TargetPlatformVariant.desktop());
 
+    testWidgets('a computer that could not be saved is not shown as picked', (
+      tester,
+    ) async {
+      when(
+        () => box.writeString(
+          key: 'selectedDelegationDeviceId',
+          value: any(named: 'value'),
+        ),
+      ).thenThrow(StateError('disk full'));
+      await pump(tester);
+      await tester.tap(find.text('windows'));
+      await tester.pump();
+      await tester.pump();
+      verifyNever(
+        () => box.writeString(
+          key: 'selectedDelegationDeviceName',
+          value: any(named: 'value'),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
     testWidgets('an old message is checked first; a computer that never said '
         'anything is not seen yet', (tester) async {
       stations.said = [
@@ -528,6 +577,15 @@ void main() {
       await send();
       await tester.pumpAndSettle();
       expect(find.textContaining('Ditto is not open'), findsOneWidget);
+      expect(measured, [
+        for (final outcome in [
+          'no_answer',
+          'printed',
+          'not_printed',
+          'not_sent',
+        ])
+          'delegation_test_print $outcome',
+      ]);
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets('no other computer: says what to do', (tester) async {
@@ -602,67 +660,103 @@ void main() {
     expect(await ink(RequestStatus.fulfilled), PosTokens.gainInk);
   });
 
-  testWidgets('with no navigator yet the banner falls back to a toast', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      OverlaySupport.global(
-        child: const DelegationNotificationListener(
-          child: MaterialApp(home: Scaffold()),
+  group('a receipt another till sent here', () {
+    late _System system;
+    setUp(() => system = _System());
+
+    Future<void> finished(
+      WidgetTester tester,
+      DelegationStep step, {
+      String? from = 'Till 2',
+      String? reason,
+    }) async {
+      EventBus().fire(
+        DelegationFinishedEvent(
+          jobId: 'j1',
+          step: step,
+          from: from,
+          reason: reason,
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    EventBus().fire(
-      const DelegationReceivedEvent(
-        transactionId: 'toast-1',
-        title: 'New receipt to print',
-        body: 'RWF 900 from Till 3',
-      ),
-    );
-    await tester.pump();
-    await tester.pump();
-    await tester.pumpAndSettle();
-    expect(colorOf(tester, 'New receipt to print'), Colors.white);
-    expect(colorOf(tester, 'RWF 900 from Till 3'), Colors.white);
-    // The toast leaves by itself; its timer only starts once it is shown.
-    await tester.pump(const Duration(seconds: 9));
-    await tester.pumpAndSettle();
-    expect(find.text('New receipt to print'), findsNothing);
-  });
+      );
+      for (var i = 0; i < 3; i++) {
+        await tester.pump();
+      }
+    }
 
-  testWidgets('an arriving job shows a blue banner that can be closed', (
-    tester,
-  ) async {
-    desktop(tester);
-    await tester.pumpWidget(
-      DelegationNotificationListener(child: app(const Scaffold())),
-    );
-    await tester.pumpAndSettle();
-    EventBus().fire(
-      const DelegationReceivedEvent(
-        transactionId: 'banner-1',
-        title: 'New receipt to print',
-        body: 'RWF 1,500 from Till 2',
-      ),
-    );
-    await tester.pump();
-    await tester.pump();
-    await tester.pump();
+    Future<void> open(WidgetTester tester) async {
+      desktop(tester);
+      await tester.pumpWidget(
+        DelegationNotificationListener(
+          notifications: system,
+          child: app(const Scaffold()),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
 
-    expect(find.text('New receipt to print'), findsOneWidget);
-    expect(find.text(l10n.delegationBannerTapToOpen), findsOneWidget);
-    expect(
-      find.byWidgetPredicate(
-        (w) =>
-            w is DecoratedBox &&
-            w.decoration is BoxDecoration &&
-            (w.decoration as BoxDecoration).color == PosTokens.blue,
-      ),
-      findsOneWidget,
-    );
-    await tester.tap(find.byIcon(Icons.close));
-    await tester.pump();
-    expect(find.text('New receipt to print'), findsNothing);
+    testWidgets('printed: one quiet line that leaves by itself', (
+      tester,
+    ) async {
+      await open(tester);
+      await finished(tester, DelegationStep.printed);
+      expect(find.text(l10n.delegationHerePrinted('Till 2')), findsOneWidget);
+      expect(find.text(l10n.delegationBannerTapToOpen), findsNothing);
+      expect(system.shown, isEmpty);
+
+      await finished(tester, DelegationStep.printed, from: null);
+      expect(find.text(l10n.delegationHerePrinted('Till 2')), findsNothing);
+      final unnamed = l10n.delegationHerePrinted(l10n.delegationOtherTill);
+      expect(find.text(unnamed), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.text(unnamed), findsNothing);
+    });
+
+    testWidgets('not printed: a banner says why and can be closed', (
+      tester,
+    ) async {
+      await open(tester);
+      await finished(tester, DelegationStep.printFailed, reason: 'No paper.');
+      final title = l10n.delegationHereNotPrinted('Till 2');
+      expect(find.text(title), findsOneWidget);
+      expect(find.text('No paper.'), findsOneWidget);
+      expect(find.text(l10n.delegationBannerTapToOpen), findsOneWidget);
+      expect(system.shown, [(title, 'No paper.')]);
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pump();
+      expect(find.text(title), findsNothing);
+    });
+
+    testWidgets('RRA may have it: says to check, and opens the list', (
+      tester,
+    ) async {
+      system.failure = StateError('not allowed');
+      await open(tester);
+      await finished(tester, DelegationStep.signUnknown, reason: 'lost');
+      final page = EventBus().on<OpenDashboardPageEvent>().first;
+      await tester.tap(find.text(l10n.delegationTillUnknown));
+      await tester.pump();
+      expect((await page).page, 'delegations');
+      expect(find.text(l10n.delegationTillUnknown), findsNothing);
+    });
+
+    testWidgets('with no navigator yet the banner is a toast', (tester) async {
+      await tester.pumpWidget(
+        OverlaySupport.global(
+          child: DelegationNotificationListener(
+            notifications: system,
+            child: const MaterialApp(home: Scaffold()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await finished(tester, DelegationStep.printed);
+      await finished(tester, DelegationStep.signFailed, reason: 'No TIN.');
+      await tester.pumpAndSettle();
+      expect(colorOf(tester, 'No TIN.'), Colors.white);
+      // The toast leaves by itself; its timer only starts once it is shown.
+      await tester.pump(const Duration(seconds: 9));
+      await tester.pumpAndSettle();
+      expect(find.text('No TIN.'), findsNothing);
+    });
   });
 }

@@ -40,7 +40,6 @@ class DelegationReceiver {
     required this.store,
     required this.work,
     required this.canServeBranch,
-    this.onReceived,
     this.onFinished,
     this.retryDelays = const [
       Duration(seconds: 10),
@@ -58,10 +57,8 @@ class DelegationReceiver {
   /// details come from the open branch, so other branches' jobs wait.
   final bool Function(String? branchId) canServeBranch;
 
-  /// A new job arrived (once per job).
-  final void Function(DelegationJob job)? onReceived;
-
-  /// A job ended with [DelegationStep.status].
+  /// A job ended with [DelegationStep.status], or waits to be tried again.
+  /// Its document says why.
   final Future<void> Function(DelegationJob job, DelegationStep step)?
   onFinished;
 
@@ -81,7 +78,6 @@ class DelegationReceiver {
   StreamSubscription<List<DelegationJob>>? _jobs;
   final _queue = <DelegationJob>[];
   final _queued = <String>{};
-  final _announced = <String>{};
   final _attempts = <String, int>{};
   final _waiting = <String, Timer>{};
 
@@ -235,7 +231,6 @@ class DelegationReceiver {
       case DelegationStep.sent:
       case DelegationStep.received:
       case DelegationStep.signFailed:
-        if (_announced.add(job.key)) _announce(job);
         await store.saveStep(
           job,
           DelegationStep.received,
@@ -302,21 +297,12 @@ class DelegationReceiver {
         error: 'Not printed in time.',
       );
     }
-    if (_announced.add(job.key)) _announce(job);
     await store.saveStep(
       job,
       DelegationStep.received,
       fields: {'errorMessage': null},
     );
     await _print(job, job.signedReply, null);
-  }
-
-  void _announce(DelegationJob job) {
-    try {
-      onReceived?.call(job);
-    } catch (e, s) {
-      talker.error('[delegation] ${job.key} not announced: $e', s);
-    }
   }
 
   /// Kept with a job nobody can tell the outcome of.
@@ -502,9 +488,10 @@ class DelegationReceiver {
     } else if (step == DelegationStep.printFailed) {
       _gaveUp.add(job.key);
     }
-    await store.saveStep(job, step, fields: {...fields, 'errorMessage': error});
+    final end = {...fields, 'errorMessage': error};
+    await store.saveStep(job, step, fields: end);
     try {
-      await onFinished?.call(job, step);
+      await onFinished?.call(DelegationJob({...job.doc, ...end}), step);
     } catch (e, s) {
       talker.error('[delegation] ${job.key} follow-up failed: $e', s);
     }

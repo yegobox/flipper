@@ -6,6 +6,7 @@ import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/isolateHandelr.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_services/delegated_receipt.dart';
 import 'package:flipper_models/delegation/printer_station.dart';
@@ -21,7 +22,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/firebase_messaging.dart';
-import 'package:flipper_services/notifications/notification_handler.dart';
+import 'package:flipper_services/event_bus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide LocalStorage;
 import 'package:supabase_models/brick/repository/storage.dart';
 import 'package:flutter/foundation.dart' hide Category;
@@ -224,17 +225,31 @@ class CronService {
     }
   }
 
-  Future<void> _notifyDelegationReceived(
-    TransactionDelegation delegation,
+  /// Lets the screen say how another till's receipt went, naming that till.
+  Future<void> _tellDelegationFinished(
+    DelegationJob job,
+    DelegationStep step,
   ) async {
-    talker.info(
-      '[delegation-notify] notifying for ${delegation.transactionId}',
-    );
+    String? from;
     try {
-      await NotificationHandler().showDelegationNotification(delegation);
-    } catch (e, stackTrace) {
-      talker.error('Failed to show delegation notification: $e', stackTrace);
+      final tills = await ProxyService.getStrategy(
+        Strategy.capella,
+      ).getDevicesByBranch(branchId: job.branchId!);
+      from = tills
+          .where((till) => till.id == job.doc['sentFrom'])
+          .firstOrNull
+          ?.displayLabel;
+    } catch (e, s) {
+      talker.warning('[delegation] ${job.key}: sender not looked up: $e', s);
     }
+    EventBus().fire(
+      DelegationFinishedEvent(
+        jobId: job.id,
+        step: step,
+        from: from,
+        reason: job.doc['errorMessage'] as String?,
+      ),
+    );
   }
 
   /// Signs and prints other tills' receipts, one at a time.
@@ -259,7 +274,7 @@ class CronService {
     box: ProxyService.box,
     capella: ProxyService.getStrategy(Strategy.capella),
     store: DittoDelegationJobStore(() => ProxyService.ditto.dittoInstance),
-    notify: _notifyDelegationReceived,
+    notify: _tellDelegationFinished,
     // Supabase's copy. Ditto already has it, with its steps.
     mirror: (delegation) => repository.upsert<TransactionDelegation>(
       delegation,

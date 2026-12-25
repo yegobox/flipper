@@ -1,0 +1,72 @@
+# Print delegation
+
+One computer takes the payment, another prints the receipt. Set per computer in
+Settings → Print Delegation. There is no automatic switching.
+
+| Setting (`DelegationMode`) | Use when | Signs with RRA | Prints |
+|---|---|---|---|
+| Print here (default) | It has a printer and reaches EBM | This one | This one |
+| Sign and print on another computer | It can't reach the EBM server | The other one | The other one |
+| Print only on another computer | It signs, but has no printer | This one (nobody without EBM) | The other one |
+
+Covers sales, copies and refunds. Exchanges, kitchen and bar tickets, bills and
+folios stay on this computer.
+
+## Rules that must not break
+
+- **Exactly one computer signs a receipt.** The till that took the payment owns
+  the sale; the other one only adds what RRA assigned to it.
+- **Never sign twice.** Every step is saved on the job before the next one
+  starts. If a computer stopped while RRA was answering, the job is
+  `signUnknown` and a person checks. It is never sent again by itself.
+- **A sign job is only offered to another computer when RRA certainly did not
+  sign it** (`DelegationJob.canGoElsewhere`). A print-only job can always go
+  elsewhere, because the receiver never calls RRA.
+- **Pay never waits** for the other computer.
+- **The receiver never opens a dialog.** It uses the saved default printer or
+  the till's built-in one.
+
+## The job
+
+Ditto collection `transaction_delegations`.
+
+- Sign jobs use the sale id as `_id` and the statuses older versions know
+  (`delegated`, `processing`, `completed`, `failed`). Details go in extra fields
+  (`step`, `stepFor`, `signedReply`, `errorMessage`, `keepsTrying`).
+- `step` counts only when `stepFor` equals `delegatedAt`; otherwise it belongs to
+  an earlier job of the same sale.
+- Print-only jobs have their own id, `kind: 'print'` and the statuses
+  `print_queued`, `print_working`, `print_done` and `print_failed`. Older
+  versions ignore them, so they are not signed by mistake.
+- `sentFrom` is the sending device, for the "Sent from here" list.
+
+Computers that print for others write `printer_stations/<deviceId>` every
+minute. The sender judges it by when the message arrives, not by its clock.
+
+## Where things are
+
+| Part | File |
+|---|---|
+| Queue and steps on the receiver | `flipper_services/lib/delegation_receiver.dart` |
+| Signing and printing a job | `flipper_services/lib/delegated_receipt.dart` |
+| Job, store, sending | `flipper_models/lib/delegation/` |
+| Till status, lists, setup | `flipper_dashboard/lib/features/delegations/` |
+
+## What people see
+
+- **Sending till:** a card follows each receipt until it is printed. When it
+  isn't, the card gives the reason and what to do. A note above Pay says when the
+  chosen computer is offline.
+- **Printing computer:** one quiet line per printed receipt. A banner and a
+  system notification appear only when a receipt needs someone, once per job.
+- **Print Delegation screen:** "To print here" and "Sent from here". The menu
+  shows a count only when something needs attention.
+
+PostHog gets `delegated_receipt` (`outcome`, `job`, `seconds`) and
+`delegation_test_print` (`outcome`, `seconds`), with nothing about the sale or
+the customer.
+
+## Not proven yet
+
+Print only with the internet off relies on Ditto syncing directly between the
+two computers. That has not been tested on real machines.

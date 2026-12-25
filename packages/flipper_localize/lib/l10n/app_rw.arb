@@ -4497,7 +4497,7 @@
   "delegationRetryQueued": "Kongera kugerageza byashyizwe ku murongo. Nibyongera kwanga, ongera wohereze igurisha uhereye ku gikoresho cya POS.",
   "delegationRetryError": "Habaye ikosa mu kongera kohereza",
   "delegationAboutTitle": "Ibyerekeye kohereza icapa",
-  "delegationAboutBody": "Kohereza icapa bituma telefoni zohereza ibyo gucapa kuri printa za mudasobwa. Ibyanze bishobora kongera koherezwa uhereye kuri iyi paji.",
+  "delegationAboutBody": "Indi mudasobwa icapa inyemezabwishyu z'iki gikoresho, ikanazisinya niba wabihisemo. Izitasohotse zishobora kongera gucapirwa hano.",
   "delegationGotIt": "Ndabyumvise",
   "delegationTitle": "Kohereza icapa",
   "delegationHeaderSubtitle": "Kurikirana no gucunga ibicuruzwa byoherejwe hagati y'amakasi yawe — {count} bigaragara.",
@@ -9814,5 +9814,8 @@
   "delegationSentFromHere": "Ibyoherejwe bivuye hano",
   "delegationTillRraWaits": "{name} ntirabasha kugera kuri RRA, irakomeza kugerageza. Ntiwongere kugurisha ibi.",
   "delegationTillUnknown": "Reba niba RRA ifite iyi nyemezabuguzi",
-  "delegationTillNoAnswer": "{name} ntirasubiza"
+  "delegationTillNoAnswer": "{name} ntirasubiza",
+  "delegationHerePrinted": "Inyemezabwishyu ivuye kuri {name} yasohotse",
+  "delegationHereNotPrinted": "Inyemezabwishyu ivuye kuri {name} ntiyasohotse",
+  "delegationOtherTill": "indi mudasobwa"
 }

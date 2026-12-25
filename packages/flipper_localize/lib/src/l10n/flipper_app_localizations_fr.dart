@@ -10570,7 +10570,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get delegationAboutBody =>
-      'La délégation d\'impression permet aux appareils mobiles d\'envoyer des impressions vers les imprimantes des ordinateurs. Les délégations en échec peuvent être relancées depuis cet écran.';
+      'Un autre ordinateur imprime les reçus de cet appareil, et les signe si vous le choisissez. Un reçu non imprimé peut être réimprimé ici.';
 
   @override
   String get delegationGotIt => 'Compris';
@@ -29776,4 +29776,17 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String delegationTillNoAnswer(String name) {
     return '$name n\'a pas répondu';
   }
+
+  @override
+  String delegationHerePrinted(String name) {
+    return 'Reçu de $name imprimé';
+  }
+
+  @override
+  String delegationHereNotPrinted(String name) {
+    return 'Reçu de $name pas imprimé';
+  }
+
+  @override
+  String get delegationOtherTill => 'une autre caisse';
 }

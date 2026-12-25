@@ -10459,7 +10459,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get delegationAboutBody =>
-      'Ukabidhi wa uchapishaji huruhusu vifaa vya mkononi kutuma kazi za uchapishaji kwa printa za kompyuta. Ukabidhi ulioshindwa unaweza kujaribiwa tena kutoka skrini hii.';
+      'Kompyuta nyingine huchapisha risiti za kifaa hiki, na kuzisaini ukichagua hivyo. Risiti ambazo hazikuchapishwa zinaweza kuchapishwa tena hapa.';
 
   @override
   String get delegationGotIt => 'Nimeelewa';
@@ -29473,4 +29473,17 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String delegationTillNoAnswer(String name) {
     return '$name haijajibu';
   }
+
+  @override
+  String delegationHerePrinted(String name) {
+    return 'Risiti kutoka $name imechapishwa';
+  }
+
+  @override
+  String delegationHereNotPrinted(String name) {
+    return 'Risiti kutoka $name haijachapishwa';
+  }
+
+  @override
+  String get delegationOtherTill => 'kompyuta nyingine';
 }

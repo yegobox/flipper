@@ -47,12 +47,6 @@ class _Jobs extends Fake implements DittoDelegationJobStore {
   }) => trouble.stream;
 }
 
-class _Stations extends Fake implements PrinterStationStore {
-  final said = StreamController<List<PrinterStation>>.broadcast();
-  @override
-  Stream<List<PrinterStation>> watch(String branchId) => said.stream;
-}
-
 DelegationJob _job(
   String id,
   DelegationStep step, {
@@ -207,30 +201,43 @@ void main() {
   testWidgets('before Pay: a note only when that computer is off', (
     tester,
   ) async {
-    final stations = _Stations();
-    final text = l10n.delegationOfflineBeforePay('Front counter');
-    Future<void> show({required bool sends}) => tester.pumpWidget(
-      app(DelegationOfflineNote(key: UniqueKey()), [
-        printerStationStoreProvider.overrideWithValue(stations),
-        transactionDelegationEnabledProvider.overrideWith((ref) => sends),
-      ]),
-    );
-    await show(sends: true);
-    expect(find.text(text), findsNothing);
-    PrinterStation hello(String at) => PrinterStation(
-      deviceId: 'counter',
-      branchId: 'b1',
-      printer: 'POS-80',
-      at: at,
-    );
-    stations.said.add([hello(DateTime.now().toUtc().toIso8601String())]);
-    await tester.pump();
-    await tester.pump();
-    expect(find.text(text), findsNothing);
+    final start = DateTime(2026, 12, 25, 8);
+    final tracker = StationTracker()
+      ..update([
+        PrinterStation(
+          deviceId: 'counter',
+          branchId: 'b1',
+          printer: 'POS-80',
+          at: start.toIso8601String(),
+        ),
+      ], start);
+
+    Future<void> note(Duration later, {bool sends = true}) async {
+      await tester.pumpWidget(
+        app(DelegationOfflineNote(key: UniqueKey()), [
+          transactionDelegationEnabledProvider.overrideWith((ref) => sends),
+          printerStationsProvider('b1').overrideWith(
+            (ref) => Stream.value(StationsView(tracker, start.add(later))),
+          ),
+        ]),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    final said = find.text(l10n.delegationOfflineBeforePay('Front counter'));
+    await note(const Duration(seconds: 5));
+    expect(said, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await note(const Duration(minutes: 10));
+    expect(said, findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await note(const Duration(minutes: 10), sends: false);
+    expect(said, findsNothing);
 
     when(() => box.selectedDelegationDeviceId()).thenReturn('');
     await tester.pumpWidget(const SizedBox());
-    await show(sends: true);
+    await note(const Duration(minutes: 10));
     expect(find.byIcon(Icons.schedule_rounded), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });

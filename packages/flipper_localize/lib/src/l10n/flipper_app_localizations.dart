@@ -17428,7 +17428,7 @@ abstract class FlipperAppLocalizations {
   /// Print delegation info dialog body
   ///
   /// In en, this message translates to:
-  /// **'Print Delegation allows mobile devices to send print jobs to desktop printers. Failed delegations can be retried from this screen.'**
+  /// **'Another computer prints the receipts of this device, and signs them if you choose so. Receipts that did not print can be printed again here.'**
   String get delegationAboutBody;
 
   /// Dismiss button of the print delegation info dialog
@@ -49016,6 +49016,24 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'{name} has not answered'**
   String delegationTillNoAnswer(String name);
+
+  /// Printing computer: a receipt another till sent came out
+  ///
+  /// In en, this message translates to:
+  /// **'Receipt from {name} printed'**
+  String delegationHerePrinted(String name);
+
+  /// Printing computer: a receipt another till sent did not come out
+  ///
+  /// In en, this message translates to:
+  /// **'Receipt from {name} not printed'**
+  String delegationHereNotPrinted(String name);
+
+  /// Used in place of the name of the till that sent a receipt
+  ///
+  /// In en, this message translates to:
+  /// **'another till'**
+  String get delegationOtherTill;
 }
 
 class _FlipperAppLocalizationsDelegate

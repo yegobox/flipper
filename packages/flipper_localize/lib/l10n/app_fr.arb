@@ -2912,7 +2912,7 @@
     "delegationRetryQueued": "Nouvelle tentative en file d'attente. En cas de nouvel échec, renvoyez la vente depuis l'appareil de caisse.",
     "delegationRetryError": "Erreur lors de la nouvelle tentative de délégation",
     "delegationAboutTitle": "À propos des délégations",
-    "delegationAboutBody": "La délégation d'impression permet aux appareils mobiles d'envoyer des impressions vers les imprimantes des ordinateurs. Les délégations en échec peuvent être relancées depuis cet écran.",
+    "delegationAboutBody": "Un autre ordinateur imprime les reçus de cet appareil, et les signe si vous le choisissez. Un reçu non imprimé peut être réimprimé ici.",
     "delegationGotIt": "Compris",
     "delegationTitle": "Délégation d'impression",
     "delegationHeaderSubtitle": "Suivez et gérez les transactions déléguées entre vos caisses — {count} affichée(s).",
@@ -8229,5 +8229,8 @@
     "delegationSentFromHere": "Envoyés d'ici",
     "delegationTillRraWaits": "{name} n'arrive pas encore à joindre RRA et réessaie. Ne refaites pas cette vente.",
     "delegationTillUnknown": "Vérifiez si RRA a ce reçu",
-    "delegationTillNoAnswer": "{name} n'a pas répondu"
+    "delegationTillNoAnswer": "{name} n'a pas répondu",
+    "delegationHerePrinted": "Reçu de {name} imprimé",
+    "delegationHereNotPrinted": "Reçu de {name} pas imprimé",
+    "delegationOtherTill": "une autre caisse"
 }
