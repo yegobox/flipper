@@ -219,23 +219,9 @@ mixin StockMixin implements StockInterface {
   @override
   Future<Map<String, double>> batchDeductStocks(
     Map<String, double> deltaByStockId,
-  ) async {
-    final taken = <String, double>{};
-    for (final e in deltaByStockId.entries) {
-      final delta = e.value;
-      if (delta <= 0) continue;
-      // Brick path: append negative (same as Capella absolute race risk; sales
-      // use Capella).
-      await updateStock(
-        stockId: e.key,
-        currentStock: -delta,
-        rsdQty: -delta,
-        appending: true,
-      );
-      taken[e.key] = delta;
-    }
-    return taken;
-  }
+  ) => ProxyService.getStrategy(
+    Strategy.capella,
+  ).batchDeductStocks(deltaByStockId);
 
   @override
   Stream<List<InventoryRequest>> requestsStream({
