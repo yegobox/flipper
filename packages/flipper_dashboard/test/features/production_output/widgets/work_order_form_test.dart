@@ -31,6 +31,7 @@ void main() {
     Size size = const Size(1280, 1400),
     String? initialVariantId,
     double? initialPlannedQuantity,
+    bool settle = true,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -55,7 +56,8 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    // A loading recipe animates forever.
+    settle ? await tester.pumpAndSettle() : await tester.pump();
   }
 
   final productField = find.byKey(const ValueKey('work-order-product'));
@@ -251,6 +253,119 @@ void main() {
     );
     expect(textOf(tester, plannedField), '2.5');
     expect(textOf(tester, qtyOf('Flour')), '5');
+  });
+
+  bool canSubmit(WidgetTester tester) =>
+      tester
+          .widget<ElevatedButton>(
+            find.byKey(const ValueKey('work-order-submit')),
+          )
+          .onPressed !=
+      null;
+
+  testWidgets(
+    'from an order: nothing is submitted before the recipe is known',
+    (tester) async {
+      final details = Completer<Variant?>();
+      catalog.pendingDetails = details.future;
+      catalog.recipes['Bread'] = [
+        (variant: catalogItem('Flour'), qtyPerUnit: 2),
+      ];
+      await pumpForm(
+        tester,
+        initialVariantId: 'Bread',
+        initialPlannedQuantity: 1,
+        settle: false,
+      );
+      expect(canSubmit(tester), isFalse);
+      details.complete(catalogItem('Bread', type: '2'));
+      await tester.pumpAndSettle();
+      expect(canSubmit(tester), isTrue);
+      expect(textOf(tester, qtyOf('Flour')), '2');
+    },
+  );
+
+  testWidgets('from an order: an item that never loads frees the form', (
+    tester,
+  ) async {
+    catalog.pendingDetails = Completer<Variant?>().future;
+    await pumpForm(
+      tester,
+      initialVariantId: 'Bread',
+      initialPlannedQuantity: 1,
+      settle: false,
+    );
+    expect(canSubmit(tester), isFalse);
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+    expect(canSubmit(tester), isTrue);
+  });
+
+  testWidgets('from an order: an item that is gone frees the form', (
+    tester,
+  ) async {
+    await pumpForm(
+      tester,
+      initialVariantId: 'Bread',
+      initialPlannedQuantity: 1,
+    );
+    expect(canSubmit(tester), isTrue);
+  });
+
+  testWidgets('picking the same product again drops the first recipe load', (
+    tester,
+  ) async {
+    final first = Completer<List<RecipeLine>>();
+    final second = Completer<List<RecipeLine>>();
+    Future<void> pickBread() async {
+      await tester.enterText(productField, 'br');
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Bread'));
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    await pumpForm(tester);
+    catalog.recipes['Bread'] = first.future;
+    await pickBread();
+    await tester.tap(find.byTooltip('Clear'));
+    await tester.pump();
+    catalog.recipes['Bread'] = second.future;
+    await pickBread();
+
+    first.complete([(variant: catalogItem('Flour'), qtyPerUnit: 1)]);
+    await tester.pump();
+    expect(qtyOf('Flour'), findsNothing);
+    expect(canSubmit(tester), isFalse);
+
+    second.complete([(variant: catalogItem('Sugar'), qtyPerUnit: 1)]);
+    await tester.pumpAndSettle();
+    expect(qtyOf('Sugar'), findsOneWidget);
+    expect(canSubmit(tester), isTrue);
+  });
+
+  testWidgets('a slow stock read does not hold the form', (tester) async {
+    catalog.pendingStock = Completer<Map<String, double>>().future;
+    catalog.recipes['Bread'] = [(variant: catalogItem('Flour'), qtyPerUnit: 1)];
+    await pumpForm(tester);
+    await tester.enterText(plannedField, '10');
+    await pick(tester, productField, 'Bread');
+    expect(canSubmit(tester), isTrue);
+    await submit(tester);
+    expect(materialsOf(submitted.single), [('Flour', 1.0)]);
+  });
+
+  testWidgets('NaN and Infinity are not quantities', (tester) async {
+    await pumpForm(tester);
+    await pick(tester, productField, 'Bread');
+    await pick(tester, addMaterial, 'Flour');
+    await tester.enterText(qtyOf('Flour'), '1');
+    for (final typed in ['NaN', 'Infinity', '1e999']) {
+      await tester.enterText(plannedField, typed);
+      await submit(tester);
+      expect(find.text('Invalid quantity'), findsOneWidget, reason: typed);
+    }
+    expect(submitted, isEmpty);
   });
 
   testWidgets('failed reads leave the form usable', (tester) async {

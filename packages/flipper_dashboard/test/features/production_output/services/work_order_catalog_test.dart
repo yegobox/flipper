@@ -78,8 +78,9 @@ void main() {
   });
 
   test('details come from the local store', () async {
-    when(() => db.getVariant(id: 'v1'))
-        .thenAnswer((_) async => _item('v1', type: '2'));
+    when(
+      () => db.getVariant(id: 'v1'),
+    ).thenAnswer((_) async => _item('v1', type: '2'));
     expect((await catalog.variant('v1'))?.id, 'v1');
   });
 
@@ -139,10 +140,11 @@ void main() {
           Composite(variantId: null, qty: 1),
         ],
       );
-      when(() => db.batchGetVariantsByIds(['flour', 'sugar', 'gone']))
-          .thenAnswer(
-            (_) async => {'flour': _item('flour'), 'sugar': _item('sugar')},
-          );
+      when(
+        () => db.batchGetVariantsByIds(['flour', 'sugar', 'gone']),
+      ).thenAnswer(
+        (_) async => {'flour': _item('flour'), 'sugar': _item('sugar')},
+      );
       final recipe = await catalog.recipe(_item('Bread', type: '2'));
       expect(recipe.map((l) => (l.variant.id, l.qtyPerUnit)), [
         ('flour', 0.75),
@@ -156,8 +158,9 @@ void main() {
       verifyNever(() => db.composites(productId: any(named: 'productId')));
 
       product(isComposite: true);
-      when(() => db.composites(productId: 'Bread-p'))
-          .thenAnswer((_) async => []);
+      when(
+        () => db.composites(productId: 'Bread-p'),
+      ).thenAnswer((_) async => []);
       expect(await catalog.recipe(_item('Bread', type: '2')), isEmpty);
     });
   });

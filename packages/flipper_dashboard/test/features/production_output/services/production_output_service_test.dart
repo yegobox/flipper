@@ -29,6 +29,7 @@ class _RecordingTaxApi extends Mock implements TaxApi {
   final List<({String sarTyCd, bool isStockIn, String? sarNo, String remark})>
   ioCalls = [];
   final List<double?> masterQtys = [];
+  final List<List<double>> ioQtys = [];
 
   @override
   Future<RwApiResponse> saveStockItems({
@@ -53,6 +54,7 @@ class _RecordingTaxApi extends Mock implements TaxApi {
     num? approvedQty,
     bool includeCustomerFields = false,
   }) async {
+    ioQtys.add([for (final i in items) i.qty.toDouble()]);
     ioCalls.add((
       sarTyCd: sarTyCd,
       isStockIn: isStockIn,
@@ -73,6 +75,10 @@ class _RecordingTaxApi extends Mock implements TaxApi {
     return RwApiResponse(resultCd: '000', resultMsg: 'ok');
   }
 }
+
+/// Enough of everything: what is asked for is what is taken.
+Future<Map<String, double>> _takeAll(Invocation inv) async =>
+    Map.of(inv.positionalArguments.first as Map<String, double>);
 
 Ebm _ebmOn() => Ebm(
   bhfId: '00',
@@ -227,7 +233,7 @@ void main() {
       );
       Map<String, double>? deducted;
       when(() => db.batchDeductStocks(any())).thenAnswer((inv) async {
-        deducted = Map.of(inv.positionalArguments.first as Map<String, double>);
+        return deducted = await _takeAll(inv);
       });
       when(() => db.batchGetStocksByIds(any())).thenAnswer(
         (_) async => {
@@ -292,7 +298,7 @@ void main() {
       );
       Map<String, double>? deducted;
       when(() => db.batchDeductStocks(any())).thenAnswer((inv) async {
-        deducted = Map.of(inv.positionalArguments.first as Map<String, double>);
+        return deducted = await _takeAll(inv);
       });
       when(() => db.batchGetStocksByIds(any())).thenAnswer(
         (_) async => {
@@ -335,6 +341,84 @@ void main() {
       verifyNever(() => db.composites(productId: any(named: 'productId')));
     });
 
+    // The form lets an order through with too little stock, and a material can
+    // lose its stock record or its item before the output is recorded.
+    test(
+      'materials that fall short are named, and not over-reported',
+      () async {
+        Variant item(String id, {String? stockId}) => Variant(
+          id: id,
+          name: id,
+          branchId: 'b1',
+          stockId: stockId,
+          itemTyCd: '1',
+          itemCd: 'RW1NTU$id',
+        );
+        when(() => db.batchGetVariantsByIds(any())).thenAnswer(
+          (_) async => {
+            'flour': item('flour', stockId: 'flour-s'),
+            'sugar': item('sugar', stockId: 'sugar-s'),
+            'salt': item('salt'),
+          },
+        );
+        when(
+          () => db.batchDeductStocks(any()),
+        ).thenAnswer((_) async => {'flour-s': 3, 'sugar-s': 0});
+        when(() => db.batchGetStocksByIds(any())).thenAnswer((_) async => {});
+
+        final result = await postProductionOutput(
+          workOrder: _order(status: 'in_progress').copyWith(
+            materials: const [
+              WorkOrderMaterial(variantId: 'flour', name: 'F', qtyPerUnit: 0.5),
+              WorkOrderMaterial(variantId: 'sugar', name: 'S', qtyPerUnit: 2),
+              WorkOrderMaterial(variantId: 'salt', name: 'N', qtyPerUnit: 1),
+              WorkOrderMaterial(variantId: 'x', name: 'Yeast', qtyPerUnit: 0.1),
+            ],
+          ),
+          qty: 10,
+          deps: PurchaseApprovalDeps(strategy: db, capella: db, tax: tax),
+          resolveEbm: (_) async => _ebmOn(),
+          nextBranchSar: (branchId) async => Sar(sarNo: 1, branchId: branchId),
+        );
+
+        expect(result.stocked, isTrue);
+        expect(
+          result.rraMessage,
+          materialsShortMessage('Bread', [
+            'salt (0 of 10)',
+            'Yeast (0 of 1)',
+            'flour (3 of 5)',
+            'sugar (0 of 20)',
+          ]),
+        );
+        // Only the 3 of flour that left stock are reported as used.
+        expect(tax.ioCalls.map((c) => c.sarTyCd), ['05', '14']);
+        expect(tax.ioQtys.last, [3.0]);
+      },
+    );
+
+    test('no material could be found: said, beside a failed report', () async {
+      tax = _RecordingTaxApi(resultCd: '999');
+      when(() => db.batchGetVariantsByIds(any())).thenAnswer((_) async => {});
+
+      final result = await postProductionOutput(
+        workOrder: _order(status: 'in_progress').copyWith(
+          materials: const [
+            WorkOrderMaterial(variantId: 'x', name: 'Yeast', qtyPerUnit: 0.1),
+          ],
+        ),
+        qty: 10,
+        deps: PurchaseApprovalDeps(strategy: db, capella: db, tax: tax),
+        resolveEbm: (_) async => _ebmOn(),
+        nextBranchSar: (branchId) async => Sar(sarNo: 1, branchId: branchId),
+      );
+
+      expect(result.rraMessage, contains('Yeast (0 of 1)'));
+      expect(result.rraMessage, contains('rejected'));
+      verifyNever(() => db.batchDeductStocks(any()));
+      expect(tax.ioCalls.map((c) => c.sarTyCd), ['05']);
+    });
+
     // An unknown component cost would count as 0 and drag the average down.
     test('a component with no cost keeps the product\'s cost', () async {
       when(
@@ -365,7 +449,7 @@ void main() {
           ),
         },
       );
-      when(() => db.batchDeductStocks(any())).thenAnswer((_) async {});
+      when(() => db.batchDeductStocks(any())).thenAnswer(_takeAll);
       when(() => db.batchGetStocksByIds(any())).thenAnswer((_) async => {});
 
       final costs = <String, double>{};
@@ -515,7 +599,7 @@ void main() {
           ),
         },
       );
-      when(() => db.batchDeductStocks(any())).thenAnswer((_) async {});
+      when(() => db.batchDeductStocks(any())).thenAnswer(_takeAll);
       when(() => db.batchGetStocksByIds(any())).thenAnswer((_) async => {});
 
       final result = await postProductionOutput(
