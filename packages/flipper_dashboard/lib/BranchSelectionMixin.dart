@@ -108,11 +108,15 @@ mixin BranchSelectionMixin<T extends ConsumerStatefulWidget>
       print('Branch switch already in progress, ignoring request');
       return;
     }
-    setLoadingState(branch.id.toString());
-    setIsLoading(true);
-    final appService = loc.getIt<AppService>();
 
+    // Everything after begin() sits inside the try: a callback on a disposed
+    // widget or a missing AppService must still release the guard, or every
+    // later switch is refused until the app restarts.
     try {
+      setLoadingState(branch.id.toString());
+      setIsLoading(true);
+      final appService = loc.getIt<AppService>();
+
       // Store the current branch ID before making changes
       final currentBranchId = ProxyService.box.getBranchId();
 
@@ -152,9 +156,10 @@ mixin BranchSelectionMixin<T extends ConsumerStatefulWidget>
       // Log the error but don't rethrow to prevent app from crashing
       print('Error switching branch: $e');
     } finally {
+      // Release first, so a throwing callback below cannot keep it held.
+      unawaited(trace.end());
       setLoadingState(null);
       setIsLoading(false); // Set isLoading to false
-      unawaited(trace.end());
     }
   }
 

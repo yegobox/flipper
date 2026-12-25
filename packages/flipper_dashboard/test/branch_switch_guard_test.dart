@@ -113,6 +113,64 @@ void main() {
     expect(await select(tester, host), contains('complete'));
   });
 
+  testWidgets('a loading callback that throws still releases the guard', (
+    tester,
+  ) async {
+    final host = await pumpHost(tester);
+
+    // A disposed widget's setState throws as the switch starts.
+    final calls = <String>[];
+    await host.handleBranchSelection(
+      branch,
+      host.context,
+      setLoadingState: (id) {
+        if (id != null) throw StateError('setState() called after dispose()');
+        calls.add('loading:$id');
+      },
+      setDefaultBranch: (_) async {},
+      onComplete: () => calls.add('complete'),
+      setIsLoading: (v) => calls.add('isLoading:$v'),
+    );
+    await tester.pump();
+
+    expect(calls, ['loading:null', 'isLoading:false']);
+    expect(BranchSwitchTrace.isRunning, isFalse);
+    expect(await select(tester, host), contains('complete'));
+  });
+
+  testWidgets('a missing AppService still releases the guard', (tester) async {
+    final host = await pumpHost(tester);
+    await getIt.unregister<AppService>();
+
+    expect(await select(tester, host), isNot(contains('complete')));
+    expect(BranchSwitchTrace.isRunning, isFalse);
+
+    getIt.registerSingleton<AppService>(_MockAppService());
+    expect(await select(tester, host), contains('complete'));
+  });
+
+  testWidgets('a cleanup callback that throws still releases the guard', (
+    tester,
+  ) async {
+    final host = await pumpHost(tester);
+
+    await expectLater(
+      host.handleBranchSelection(
+        branch,
+        host.context,
+        setLoadingState: (_) => throw StateError('disposed'),
+        setDefaultBranch: (_) async {},
+        onComplete: () {},
+        setIsLoading: (_) {},
+      ),
+      throwsStateError,
+    );
+    await tester.pump();
+
+    expect(BranchSwitchTrace.isRunning, isFalse);
+    expect(await select(tester, host), contains('complete'));
+  });
+
   testWidgets('a second switch while one runs is ignored', (tester) async {
     final host = await pumpHost(tester);
     final running = BranchSwitchTrace.begin(untilPainted: () async {})!;
