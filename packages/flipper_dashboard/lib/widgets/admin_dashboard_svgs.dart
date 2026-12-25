@@ -149,9 +149,6 @@ abstract final class AdminDashboardSvgs {
   static const String hydrateData =
       '''<svg viewBox="0 0 24 24" fill="none" $_xmlns><path d="M20.5 12A8.5 8.5 0 1112 3.5" stroke="#DC2626" stroke-width="1.6" stroke-linecap="round"/><path d="M12 3.5V7M9 5h6" stroke="#DC2626" stroke-width="1.6" stroke-linecap="round"/></svg>''';
 
-  static const String transactionDelegation =
-      '''<svg viewBox="0 0 24 24" fill="none" $_xmlns><path d="M20.5 12A8.5 8.5 0 1112 3.5" stroke="#0D9488" stroke-width="1.6" stroke-linecap="round"/><path d="M12 3.5V7M9 5h6" stroke="#0D9488" stroke-width="1.6" stroke-linecap="round"/></svg>''';
-
   static const String taxService =
       '''<svg viewBox="0 0 24 24" fill="none" $_xmlns><path d="M4 19.5A2.5 2.5 0 016.5 17H20" stroke="#7C3AED" stroke-width="1.6" stroke-linecap="round"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" stroke="#7C3AED" stroke-width="1.6" stroke-linecap="round"/><path d="M9 7h6M9 11h4" stroke="#7C3AED" stroke-width="1.6" stroke-linecap="round"/></svg>''';
 
@@ -170,15 +167,11 @@ abstract final class AdminDashboardSvgs {
   static const String decimalsCurrency =
       '''<svg viewBox="0 0 24 24" fill="none" $_xmlns><rect x="2" y="5" width="20" height="14" rx="2" stroke="#16A34A" stroke-width="1.6" stroke-linecap="round"/><path d="M2 10h20" stroke="#16A34A" stroke-width="1.6" stroke-linecap="round"/><circle cx="7" cy="15" r="1" fill="#16A34A"/></svg>''';
 
-  static const String infoCircle =
-      '''<svg viewBox="0 0 16 16" fill="none" $_xmlns><circle cx="8" cy="8" r="6" stroke="#2563EB" stroke-width="1.5" stroke-linecap="round"/><path d="M8 7v4M8 5h.01" stroke="#2563EB" stroke-width="1.5" stroke-linecap="round"/></svg>''';
-
   static const String receiptLogoPlaceholder =
       '''<svg viewBox="0 0 24 24" fill="none" $_xmlns><rect x="3" y="3" width="18" height="18" rx="2" stroke="#2563EB" stroke-width="1.6" stroke-linecap="round"/><circle cx="8.5" cy="8.5" r="1.5" stroke="#2563EB" stroke-width="1.6" stroke-linecap="round"/><path d="M21 15l-5-5L5 21" stroke="#2563EB" stroke-width="1.6" stroke-linecap="round"/></svg>''';
 
   static const String uploadIconWhite =
       '''<svg viewBox="0 0 16 16" fill="none" $_xmlns><path d="M8 2v9M5 5l3-3 3 3M2 12v2h12v-2" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"/></svg>''';
-
 
   // ---- Hotel quotation card icon set ----
   // 24x24, stroke 1.85, round caps, `currentColor` so [tinted] can colour them

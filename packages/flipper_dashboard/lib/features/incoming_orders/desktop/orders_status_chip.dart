@@ -19,7 +19,7 @@ class OrdersStatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final value = status ?? RequestStatus.pending;
     final (bg, fg) = switch (value) {
-      RequestStatus.pending => (PosTokens.warnTint, OmTokens.amber),
+      RequestStatus.pending => (PosTokens.warnTint, PosTokens.warnInk),
       RequestStatus.processing ||
       RequestStatus.partiallyApproved ||
       RequestStatus.inTransit => (PosTokens.blueTint, PosTokens.blue),

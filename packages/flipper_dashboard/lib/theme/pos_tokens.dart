@@ -46,6 +46,9 @@ abstract final class PosTokens {
   static const Color lossInk = Color(0xFFB42318);
   static const Color lossTint = Color(0xFFFEE4E2);
   static const Color warnAmber = Color(0xFFE08600);
+
+  /// Amber dark enough to read as text on [warnTint].
+  static const Color warnInk = Color(0xFF98690A);
   static const Color warnTint = Color(0xFFFFF4E2);
 
   /// Neutral product thumb (no per-product colour; image wins when present).
