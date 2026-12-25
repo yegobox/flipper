@@ -271,4 +271,97 @@ void main() {
     );
     expect(tries, 2);
   });
+
+  test(
+    'an invoice number RRA keeps refusing: a no the cashier can read',
+    () async {
+      tax.reply = {
+        'resultCd': '910',
+        'resultMsg': 'Invoice number already exists.',
+      };
+      var tries = 0;
+      await expectLater(
+        refund(
+          watch: RraSigningWatch(
+            beforeSend: () async => tries++,
+            onSigned: (_) async {},
+          ),
+        ),
+        throwsA(
+          isA<RequestRefusedException>().having(
+            (e) => '$e',
+            'text',
+            contains('contact support'),
+          ),
+        ),
+      );
+      expect(tries, 3);
+    },
+  );
+
+  test("another till's stock report and buyer never name who is served "
+      'here', () async {
+    Future<void> report() => tax.saveStockItems(
+      items: [
+        TransactionItem(
+          name: 'Soap',
+          qty: 1,
+          price: 1000,
+          prc: 1000,
+          discount: 0,
+          dcRt: 0,
+          taxTyCd: 'B',
+          ttCatCd: 'B',
+          itemTyCd: '2',
+          itemCd: 'RW1',
+        ),
+      ],
+      tinNumber: '999909695',
+      bhFId: '00',
+      customerName: ' ',
+      sarTyCd: '11',
+      totalSupplyPrice: 1000,
+      totalvat: 152,
+      totalAmount: 1000,
+      remark: '',
+      ocrnDt: DateTime(2026, 12, 25),
+      sarNo: '7',
+      includeCustomerFields: true,
+      URI: 'http://vsdc/',
+    );
+    Map<String, dynamic> buyer() => tax.addFieldIfCondition(
+      json: {'receipt': <String, dynamic>{}},
+      transaction: ITransaction(
+        id: 'sale-1',
+        branchId: 'b1',
+        agentId: 'a1',
+        status: 'completed',
+        transactionType: 'sale',
+        paymentType: 'CASH',
+        cashReceived: 1000,
+        customerChangeDue: 0,
+        updatedAt: DateTime.utc(2026, 12, 25),
+        isIncome: true,
+        isExpense: false,
+        customerId: 'c1',
+        customerTin: '123456789',
+      ),
+      purchaseCode: '123456',
+    );
+
+    await TillFallbacks.runForJob(
+      const TillFallbacks(customerName: 'Their Buyer'),
+      () async {
+        await report();
+        expect('${tax.sent}', contains('Their Buyer'));
+        expect(buyer()['custNm'], 'Their Buyer');
+      },
+    );
+    expect('${tax.sent}', isNot(contains('Somebody Else')));
+
+    // Its own sale still falls back to its own till.
+    await report();
+    expect('${tax.sent}', contains('Somebody Else'));
+    expect(buyer()['custNm'], 'Somebody Else');
+  });
 }

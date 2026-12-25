@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flipper_models/delegation/send_sale_to_another_computer.dart';
 import 'package:flipper_models/helpers/rra_signing_watch.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
@@ -468,6 +469,16 @@ void main() {
       expect(lineIds, hasLength(2));
       expect(lineIds.toSet(), hasLength(1));
     });
+
+    test('a line the first try saved is not added again', () async {
+      await forTill('NR', alreadySigned: _signed(), onSigned: (_) async {});
+      expect(lineIds, hasLength(1));
+      when(
+        () => capella.transactionItems(transactionId: _rowId),
+      ).thenAnswer((_) async => [_line.copyWith(id: lineIds.single)]);
+      await forTill('NR', alreadySigned: _signed(), onSigned: (_) async {});
+      expect(lineIds, hasLength(1));
+    });
   });
 
   test('sent to another computer: nothing is signed or laid out here, and '
@@ -515,6 +526,43 @@ void main() {
       'refundReason': '06',
       'paymentTypeCode': '01',
     });
+  });
+
+  test('sending says when it is done, and never sends an empty sale', () async {
+    when(() => box.purchaseCode()).thenReturn('PC');
+    when(() => box.getRefundReason()).thenReturn('06');
+    when(() => box.pmtTyCd()).thenReturn('01');
+    when(() => box.selectedDelegationDeviceId()).thenReturn('d1');
+    when(() => box.isAutoPrintEnabled()).thenReturn(true);
+    var sent = 0;
+    when(
+      () => capella.createDelegation(
+        transactionId: any(named: 'transactionId'),
+        branchId: any(named: 'branchId'),
+        receiptType: any(named: 'receiptType'),
+        customerName: any(named: 'customerName'),
+        customerTin: any(named: 'customerTin'),
+        customerBhfId: any(named: 'customerBhfId'),
+        isAutoPrint: any(named: 'isAutoPrint'),
+        subTotal: any(named: 'subTotal'),
+        paymentType: any(named: 'paymentType'),
+        additionalData: any(named: 'additionalData'),
+        selectedDelegationDeviceId: any(named: 'selectedDelegationDeviceId'),
+      ),
+    ).thenAnswer((_) async => sent++);
+    var done = 0;
+    Future<void> send(List<TransactionItem> lines) => sendSaleToAnotherComputer(
+      transaction: _sale(),
+      receiptType: 'NS',
+      salesSttsCd: '02',
+      transactionItems: lines,
+      skiGenerateRRAReceiptSignature: false,
+      onSuccess: () => done++,
+    );
+    await send([_line]);
+    expect((sent, done), (1, 1));
+    await expectLater(send(const []), throwsException);
+    expect((sent, done), (1, 1));
   });
 
   for (final type in ['CS', 'CR', 'NR', 'TR']) {

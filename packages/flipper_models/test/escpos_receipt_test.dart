@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flipper_models/helpers/escpos_receipt.dart';
 import 'package:flipper_models/helpers/receipt_totals.dart';
+import 'package:flipper_models/helpers/till_fallbacks.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_models/brick/models/all_models.dart';
 
@@ -30,6 +31,7 @@ EscPosReceipt _receipt(
   String? email = 'shop@example.com',
   String tel = '788123456',
   String? welcome,
+  String? payment = '01',
 }) => EscPosReceipt(
   items: items,
   receiptType: type,
@@ -45,7 +47,7 @@ EscPosReceipt _receipt(
   brandEmail: email,
   welcomeMessage: welcome,
   customerName: 'Walk-in Customer',
-  paymentTypeCode: '01',
+  paymentTypeCode: payment,
   invoiceNum: 42,
   saleDate: DateTime(2026, 10, 6, 12),
   whenCreated: DateTime(2026, 10, 6, 12, 30),
@@ -195,6 +197,16 @@ void main() {
       expect(text, contains('1180.00x 1'));
       expect(text, contains('590.00x 2'));
       expect(text, contains('1,180.00(B)'));
+    });
+
+    test('names the payment the till that sent the sale had set', () async {
+      final lines = await TillFallbacks.runForJob(
+        const TillFallbacks(paymentTypeCode: '06'),
+        () async => _textLines(
+          _receipt([_item('Soap', price: 1180)], payment: null).build(),
+        ),
+      );
+      expect(lines.join('\n'), contains('MOBILE MONEY:'));
     });
 
     test('prints the business email, and no EMAIL line without one', () {
