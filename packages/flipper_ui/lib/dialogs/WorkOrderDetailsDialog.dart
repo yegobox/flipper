@@ -1,6 +1,6 @@
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show DateFormat;
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import 'package:google_fonts/google_fonts.dart';
 
 /// Helper to show work order details dialog
@@ -132,6 +132,11 @@ class WorkOrderDetailsDialog extends StatelessWidget {
                     // Metrics Grid
                     _buildMetricsGrid(workOrder, variance, varianceColor),
 
+                    if (workOrder.materials.isNotEmpty) ...[
+                      const SizedBox(height: 24),
+                      _buildMaterialsSection(workOrder),
+                    ],
+
                     // Notes
                     if (workOrder.notes != null &&
                         workOrder.notes!.isNotEmpty) ...[
@@ -156,9 +161,7 @@ class WorkOrderDetailsDialog extends StatelessWidget {
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
                 color: const Color(0xFFF7F9FE),
-                border: Border(
-                  top: BorderSide(color: Colors.grey.shade200),
-                ),
+                border: Border(top: BorderSide(color: Colors.grey.shade200)),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
@@ -173,8 +176,9 @@ class WorkOrderDetailsDialog extends StatelessWidget {
                         icon: const Icon(Icons.play_arrow, size: 18),
                         label: Text(
                           l10n.uiWorkOrderStart,
-                          style:
-                              GoogleFonts.poppins(fontWeight: FontWeight.w600),
+                          style: GoogleFonts.poppins(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF2563EB),
@@ -196,8 +200,9 @@ class WorkOrderDetailsDialog extends StatelessWidget {
                         icon: const Icon(Icons.add_circle_outline, size: 18),
                         label: Text(
                           l10n.uiWorkOrderRecordOutput,
-                          style:
-                              GoogleFonts.poppins(fontWeight: FontWeight.w600),
+                          style: GoogleFonts.poppins(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF2563EB),
@@ -285,7 +290,10 @@ class WorkOrderDetailsDialog extends StatelessWidget {
   }
 
   Widget _buildMetricsGrid(
-      dynamic workOrder, double variance, Color varianceColor) {
+    dynamic workOrder,
+    double variance,
+    Color varianceColor,
+  ) {
     return GridView.count(
       crossAxisCount: 3,
       shrinkWrap: true,
@@ -340,7 +348,11 @@ class WorkOrderDetailsDialog extends StatelessWidget {
   }
 
   Widget _buildMetricCard(
-      String label, String value, IconData icon, Color color) {
+    String label,
+    String value,
+    IconData icon,
+    Color color,
+  ) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -369,6 +381,68 @@ class WorkOrderDetailsDialog extends StatelessWidget {
               fontWeight: FontWeight.w500,
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// Each raw material with what the whole order uses.
+  Widget _buildMaterialsSection(dynamic workOrder) {
+    final quantity = NumberFormat('0.###');
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F9FE),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.inventory_2_outlined,
+                size: 18,
+                color: Color(0xFF7E8AA0),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                FlipperL10n.current.uiWorkOrderMaterials,
+                style: GoogleFonts.poppins(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: const Color(0xFF0B1220),
+                ),
+              ),
+            ],
+          ),
+          for (final material in workOrder.materials) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    material.name,
+                    style: GoogleFonts.poppins(
+                      fontSize: 14,
+                      color: const Color(0xFF4A5567),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  '${quantity.format(material.qtyPerUnit * workOrder.plannedQuantity)} '
+                          '${material.unit ?? ''}'
+                      .trim(),
+                  style: GoogleFonts.poppins(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: const Color(0xFF0B1220),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -450,7 +524,11 @@ class WorkOrderDetailsDialog extends StatelessWidget {
   }
 
   Widget _buildTimelineItem(
-      String label, DateTime timestamp, IconData icon, Color color) {
+    String label,
+    DateTime timestamp,
+    IconData icon,
+    Color color,
+  ) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(

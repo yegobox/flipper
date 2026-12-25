@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -11436,8 +11437,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Skipped $count tickets that cannot be deleted (partial payments or reviewed)',
-      one:
-          'Skipped 1 ticket that cannot be deleted (partial payments or reviewed)',
+      one: 'Skipped 1 ticket that cannot be deleted (partial payments or reviewed)',
     );
     return '$_temp0';
   }
@@ -15206,8 +15206,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count items need a supply and retail price, or a link to one of your products',
-      one:
-          '1 item needs a supply and retail price, or a link to one of your products',
+      one: '1 item needs a supply and retail price, or a link to one of your products',
     );
     return '$_temp0';
   }
@@ -16301,7 +16300,50 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       'Plan production output for your products';
 
   @override
-  String get productionOutputProductMaterialRequired => 'Product/Material *';
+  String get productionOutputProductToMake => 'Product to make *';
+
+  @override
+  String get productionOutputMaterials => 'Raw materials *';
+
+  @override
+  String get productionOutputMaterialsHint =>
+      'Everything this order uses up. Quantities are for the whole order.';
+
+  @override
+  String get productionOutputAddMaterial => 'Add a raw material';
+
+  @override
+  String get productionOutputMaterialRequired =>
+      'Add at least one raw material';
+
+  @override
+  String get productionOutputMaterialQuantity => 'Quantity';
+
+  @override
+  String productionOutputMaterialInStock(String quantity) {
+    return 'In stock: $quantity';
+  }
+
+  @override
+  String productionOutputMaterialLowStock(String quantity) {
+    return 'Not enough: $quantity in stock';
+  }
+
+  @override
+  String get productionOutputNoMaterialsFound => 'No raw materials found';
+
+  @override
+  String get productionOutputNoMaterialsHint =>
+      'Only items with the type Raw Material are listed here.';
+
+  @override
+  String get productionOutputMaterialsFromRecipe =>
+      'Filled in from this product\'s recipe. Changes apply to this order only.';
+
+  @override
+  String productionOutputMaterialRemove(String name) {
+    return 'Remove $name';
+  }
 
   @override
   String get productionOutputSearchProduct => 'Search product';
@@ -19886,8 +19928,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count people report to them, so they will approve that leave whichever role you pick. The roster and everyone else\'s pay is what the manager role adds.',
-      one:
-          '1 person reports to them, so they will approve that leave whichever role you pick. The roster and everyone else\'s pay is what the manager role adds.',
+      one: '1 person reports to them, so they will approve that leave whichever role you pick. The roster and everyone else\'s pay is what the manager role adds.',
     );
     return '$_temp0';
   }
@@ -21805,6 +21846,9 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get uiWorkOrderNotApplicable => 'N/A';
+
+  @override
+  String get uiWorkOrderMaterials => 'Raw materials';
 
   @override
   String get uiWorkOrderNotes => 'Notes';
@@ -29067,8 +29111,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count records will be permanently deleted from every branch, together with their ledger entries. This cannot be undone.',
-      one:
-          '1 record will be permanently deleted from every branch, together with its ledger entries. This cannot be undone.',
+      one: '1 record will be permanently deleted from every branch, together with its ledger entries. This cannot be undone.',
     );
     return '$_temp0';
   }

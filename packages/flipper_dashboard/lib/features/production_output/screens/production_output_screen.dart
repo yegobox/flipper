@@ -69,6 +69,7 @@ class _ProductionOutputScreenState
       targetDate: targetDate,
       shiftId: data['shiftId'] as String?,
       notes: data['notes'] as String?,
+      materials: data['materials'] as List<WorkOrderMaterial>,
     );
     // No refetch: the Ditto observer behind workOrdersStreamProvider pushes
     // the new order as soon as its document lands. Show its day, so an order
@@ -424,7 +425,7 @@ class _ProductionOutputScreenState
           workOrder: workOrder,
           actualQuantity: result['quantity'] as double,
           varianceReason: result['varianceReason'] as String?,
-          notes: null,
+          notes: result['notes'] as String?,
         );
         // The output is saved either way. A stock error means the stock
         // didn't move; an RRA message means only the tax report failed.

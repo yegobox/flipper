@@ -39,14 +39,16 @@ class ProductionStockResult {
 /// Adds recorded production output to the finished product's stock and
 /// reports it to RRA as incoming processing (`05`).
 ///
-/// A combo made in production (composite, a finished product: itemTyCd 2)
-/// also uses up its components: [Composite.qty] of each per unit made, taken
-/// from their stock and reported as outgoing processing (`14`). Selling it
-/// later takes from its own stock.
+/// The order's raw materials ([WorkOrder.materials]) are used up with it:
+/// `qtyPerUnit` of each per unit made, taken from their stock and reported as
+/// outgoing processing (`14`). An order without materials (made before they
+/// could be chosen) uses the recipe of a combo made in production (composite,
+/// a finished product: itemTyCd 2) the same way. Selling the product later
+/// takes from its own stock.
 ///
 /// A combo sold as made (a service) moves nothing here: selling it takes its
 /// components' stock (`expandComboLinesForStock`). Services hold no stock.
-/// A plain product has no recipe in Flipper, so nothing is used up.
+/// With neither materials nor a recipe, nothing is used up.
 ///
 /// Throws when the product can't be found or can't be stocked, so the caller
 /// can tell the user the output was saved but stock was not. Once the
@@ -72,8 +74,13 @@ Future<ProductionStockResult> postProductionOutput({
   if (variant.itemTyCd == '3') return ProductionStockResult.skipped;
 
   final productId = variant.productId;
-  var components = const <Composite>[];
-  if (productId != null && productId.isNotEmpty) {
+  // What the user chose for this order wins over the catalogue recipe, which
+  // may have been edited (or adjusted for this order) since.
+  var components = [
+    for (final m in workOrder.materials)
+      Composite(variantId: m.variantId, qty: m.qtyPerUnit),
+  ];
+  if (components.isEmpty && productId != null && productId.isNotEmpty) {
     final product = await capella.getProduct(
       id: productId,
       branchId: workOrder.branchId,

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -148,7 +150,8 @@ class _ProduceSelectionDialogContentState
 
     // Calculate modal dimensions - key change: significantly different widths
     final listOnlyWidth = isMobile ? screenWidth * 0.95 : 450.0;
-    final expandedWidth = isMobile ? screenWidth * 0.95 : 950.0;
+    final expandedWidth =
+        isMobile ? screenWidth * 0.95 : math.min(950.0, screenWidth - 32);
     final maxHeight = isMobile ? screenHeight * 0.85 : 600.0;
 
     final currentWidth = _isExpanded ? expandedWidth : listOnlyWidth;
@@ -175,7 +178,16 @@ class _ProduceSelectionDialogContentState
                 // Content
                 Flexible(
                   child: _isExpanded && !isMobile
-                      ? _buildExpandedLayout()
+                      // Laid out at its final width while the window grows, so
+                      // the form is revealed rather than squeezed.
+                      ? ClipRect(
+                          child: OverflowBox(
+                            alignment: Alignment.topLeft,
+                            minWidth: expandedWidth,
+                            maxWidth: expandedWidth,
+                            child: _buildExpandedLayout(),
+                          ),
+                        )
                       : _buildListOnlyLayout(),
                 ),
               ],

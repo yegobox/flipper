@@ -3,11 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_models/brick/models/work_order.model.dart';
 
+import '../../../manual_purchase/amount_input.dart';
 import '../../../theme/pos_tokens.dart';
 import 'variance_reason_dialog.dart';
 
 /// Production's dialog frame: a white card with a title row, a body and a
 /// ghost Cancel beside one filled action. Replaces the stock [AlertDialog]s.
+///
+/// The title and actions stay put; a body taller than the screen (or than
+/// what the keyboard leaves) scrolls between them.
 class ProductionDialogShell extends StatelessWidget {
   const ProductionDialogShell({
     super.key,
@@ -16,6 +20,7 @@ class ProductionDialogShell extends StatelessWidget {
     required this.actions,
     this.icon,
     this.tone = PosTokens.blue,
+    this.maxWidth = 420,
   });
 
   final String title;
@@ -23,6 +28,7 @@ class ProductionDialogShell extends StatelessWidget {
   final List<Widget> actions;
   final IconData? icon;
   final Color tone;
+  final double maxWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +41,7 @@ class ProductionDialogShell extends StatelessWidget {
         side: const BorderSide(color: PosTokens.line),
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
+        constraints: BoxConstraints(maxWidth: maxWidth),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
           child: Column(
@@ -64,20 +70,25 @@ class ProductionDialogShell extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-              DefaultTextStyle.merge(
-                style: PosTokens.body.copyWith(color: PosTokens.ink2),
-                child: child,
+              const SizedBox(height: 10),
+              Flexible(
+                child: SingleChildScrollView(
+                  // Room for a field's floating label above its border.
+                  padding: const EdgeInsets.only(top: 4),
+                  child: DefaultTextStyle.merge(
+                    style: PosTokens.body.copyWith(color: PosTokens.ink2),
+                    child: child,
+                  ),
+                ),
               ),
               const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  for (var i = 0; i < actions.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 8),
-                    actions[i],
-                  ],
-                ],
+              // Stacks instead of overflowing when long labels don't fit.
+              OverflowBar(
+                alignment: MainAxisAlignment.end,
+                overflowAlignment: OverflowBarAlignment.end,
+                spacing: 8,
+                overflowSpacing: 8,
+                children: actions,
               ),
             ],
           ),
@@ -152,7 +163,8 @@ double variancePercent({required double actual, required double planned}) {
 }
 
 /// Asks how much was made against [workOrder]. Pops
-/// `{'quantity': double, 'varianceReason': String?}`, or null on cancel.
+/// `{'quantity': double, 'varianceReason': String?, 'notes': String?}`, or
+/// null on cancel.
 class RecordOutputDialog extends StatefulWidget {
   const RecordOutputDialog({super.key, required this.workOrder});
 
@@ -175,22 +187,25 @@ class _RecordOutputDialogState extends State<RecordOutputDialog> {
 
   Future<void> _submit() async {
     if (_submitting || !(_formKey.currentState?.validate() ?? false)) return;
-    final quantity = double.parse(_controller.text.trim());
-    String? varianceReason;
+    final quantity = parseAmount(_controller.text);
+    VarianceReasonResult? variance;
     if (variancePercent(
           actual: quantity,
           planned: widget.workOrder.plannedQuantity,
         ) >
         kVarianceReasonThresholdPercent) {
       setState(() => _submitting = true);
-      final result = await VarianceReasonDialog.show(context);
+      variance = await VarianceReasonDialog.show(context);
       if (!mounted) return;
       setState(() => _submitting = false);
-      varianceReason = result?['reason'] as String?;
+      // Cancelled: back to the quantity, with nothing recorded.
+      if (variance == null) return;
     }
-    Navigator.of(
-      context,
-    ).pop({'quantity': quantity, 'varianceReason': varianceReason});
+    Navigator.of(context).pop({
+      'quantity': quantity,
+      'varianceReason': variance?.reason,
+      'notes': variance?.notes,
+    });
   }
 
   @override
@@ -249,11 +264,7 @@ class _RecordOutputDialogState extends State<RecordOutputDialog> {
               validator: (value) {
                 final text = value?.trim() ?? '';
                 if (text.isEmpty) return l10n.productionOutputRequired;
-                final quantity = double.tryParse(text);
-                if (quantity == null || quantity <= 0) {
-                  return l10n.invalidQuantity;
-                }
-                return null;
+                return parseAmount(text) <= 0 ? l10n.invalidQuantity : null;
               },
             ),
           ],

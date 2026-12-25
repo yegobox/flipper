@@ -36,6 +36,7 @@ mixin ProductionOutputMixin implements ProductionOutputInterface {
     required DateTime targetDate,
     String? shiftId,
     String? notes,
+    List<WorkOrderMaterial> materials = const [],
   }) async => _dittoOnly('createWorkOrder');
 
   @override

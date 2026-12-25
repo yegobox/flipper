@@ -4,12 +4,16 @@ import 'package:brick_supabase/brick_supabase.dart';
 import 'package:brick_ditto/ditto_sync_adapter.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flutter/foundation.dart' hide Category;
+import 'package:supabase_models/brick/models/work_order_material.dart';
 import 'package:supabase_models/sync/ditto_sync_adapter.dart';
 import 'package:supabase_models/sync/ditto_sync_coordinator.dart';
 import 'package:supabase_models/sync/ditto_sync_generated.dart';
 import 'package:supabase_models/brick/repository.dart';
 import 'package:uuid/uuid.dart';
 import 'package:brick_offline_first/brick_offline_first.dart';
+
+export 'package:supabase_models/brick/models/work_order_material.dart';
+
 part 'work_order.model.ditto_sync_adapter.g.dart';
 
 /// Work Order model for production planning (SAP-inspired)
@@ -19,10 +23,7 @@ part 'work_order.model.ditto_sync_adapter.g.dart';
 @ConnectOfflineFirstWithSupabase(
   supabaseConfig: SupabaseSerializable(tableName: 'work_orders'),
 )
-@DittoAdapter(
-  'work_orders',
-  syncDirection: SyncDirection.sendOnly,
-)
+@DittoAdapter('work_orders', syncDirection: SyncDirection.sendOnly)
 class WorkOrder extends OfflineFirstWithSupabaseModel {
   @Supabase(unique: true)
   @Sqlite(index: true, unique: true)
@@ -83,6 +84,14 @@ class WorkOrder extends OfflineFirstWithSupabaseModel {
   /// Last modification timestamp
   DateTime? lastTouched;
 
+  /// The raw materials this order uses. Ditto only: written with the order's
+  /// document by the Capella mixin, never to SQLite or Supabase. Empty on
+  /// orders made before materials existed; those fall back to the product's
+  /// recipe when output is recorded.
+  @Sqlite(ignore: true)
+  @Supabase(ignore: true)
+  final List<WorkOrderMaterial> materials;
+
   /// Calculated variance (actual - planned)
   @Sqlite(ignore: true)
   @Supabase(ignore: true)
@@ -123,6 +132,7 @@ class WorkOrder extends OfflineFirstWithSupabaseModel {
     this.startedAt,
     this.completedAt,
     this.lastTouched,
+    this.materials = const [],
   })  : id = id ?? const Uuid().v4(),
         actualQuantity = actualQuantity ?? 0.0,
         status = status ?? 'planned',
@@ -177,6 +187,7 @@ class WorkOrder extends OfflineFirstWithSupabaseModel {
           : json['last_touched'] != null
               ? DateTime.parse(json['last_touched'] as String)
               : null,
+      materials: WorkOrderMaterial.listFrom(json['materials']),
     );
   }
 
@@ -222,6 +233,7 @@ class WorkOrder extends OfflineFirstWithSupabaseModel {
     DateTime? startedAt,
     DateTime? completedAt,
     DateTime? lastTouched,
+    List<WorkOrderMaterial>? materials,
   }) {
     return WorkOrder(
       id: id ?? this.id,
@@ -241,6 +253,7 @@ class WorkOrder extends OfflineFirstWithSupabaseModel {
       startedAt: startedAt ?? this.startedAt,
       completedAt: completedAt ?? this.completedAt,
       lastTouched: lastTouched ?? this.lastTouched,
+      materials: materials ?? this.materials,
     );
   }
 }

@@ -10,6 +10,7 @@ import 'package:flipper_models/tax_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:supabase_models/brick/models/sars.model.dart';
+import 'package:supabase_models/brick/models/work_order_material.dart';
 
 // flutter test test/features/production_output/services/production_output_service_test.dart --dart-define=FLUTTER_TEST_ENV=true
 //
@@ -271,6 +272,67 @@ void main() {
       expect(tax.ioCalls.last.remark, 'Used in production: Bread');
       // The bread itself, then each component's on-hand (never negative).
       expect(tax.masterQtys, [13, 15, 0]);
+    });
+
+    test('the order\'s own materials are used, not the recipe', () async {
+      when(() => db.batchGetVariantsByIds(any())).thenAnswer(
+        (_) async => {
+          for (final id in ['flour', 'sugar'])
+            id: Variant(
+              id: id,
+              name: id,
+              branchId: 'b1',
+              stockId: '$id-s',
+              itemTyCd: '1',
+              itemCd: 'RW1NTU$id',
+              supplyPrice: 100,
+              retailPrice: 100,
+            ),
+        },
+      );
+      Map<String, double>? deducted;
+      when(() => db.batchDeductStocks(any())).thenAnswer((inv) async {
+        deducted = Map.of(inv.positionalArguments.first as Map<String, double>);
+      });
+      when(() => db.batchGetStocksByIds(any())).thenAnswer(
+        (_) async => {
+          'flour-s': Stock(id: 'flour-s', branchId: 'b1', currentStock: 15),
+          'sugar-s': Stock(id: 'sugar-s', branchId: 'b1', currentStock: 4),
+        },
+      );
+
+      final costs = <String, double>{};
+      final result = await postProductionOutput(
+        workOrder: _order(status: 'in_progress').copyWith(
+          materials: const [
+            WorkOrderMaterial(variantId: 'flour', name: 'F', qtyPerUnit: 0.5),
+            WorkOrderMaterial(variantId: 'sugar', name: 'S', qtyPerUnit: 2),
+          ],
+        ),
+        // Half the plan of 20 uses half the materials.
+        qty: 10,
+        deps: PurchaseApprovalDeps(
+          strategy: db,
+          capella: db,
+          tax: tax,
+          comboCosts: ComboCostWriter(
+            variantSupplyPrice: (id, cost) async => costs[id] = cost,
+            lineSupplyCost: (_, __, ___) async {},
+          ),
+        ),
+        resolveEbm: (_) async => _ebmOn(),
+        nextBranchSar: (branchId) async {
+          sarsHandedOut.add(41 + sarsHandedOut.length);
+          return Sar(sarNo: sarsHandedOut.last, branchId: branchId);
+        },
+      );
+
+      expect(deducted, {'flour-s': 5.0, 'sugar-s': 20.0});
+      expect(tax.ioCalls.map((c) => c.sarTyCd), ['05', '14']);
+      // 0.5×100 + 2×100 a loaf, averaged with the 3 already held at 500.
+      expect(costs['bread-v'], closeTo((3 * 500 + 10 * 250) / 13, 0.001));
+      expect(result.absorbUnitCost, isNull);
+      verifyNever(() => db.composites(productId: any(named: 'productId')));
     });
 
     // An unknown component cost would count as 0 and drag the average down.

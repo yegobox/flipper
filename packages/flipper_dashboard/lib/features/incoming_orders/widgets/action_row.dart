@@ -407,6 +407,7 @@ class ActionRow extends ConsumerWidget
             targetDate: data['targetDate'] as DateTime,
             shiftId: data['shiftId'] as String?,
             notes: data['notes'] as String?,
+            materials: data['materials'] as List<models.WorkOrderMaterial>,
           );
 
           await ProxyService.strategy.updateStockRequest(
@@ -439,6 +440,7 @@ class ActionRow extends ConsumerWidget
           targetDate: formData['targetDate'] as DateTime,
           shiftId: formData['shiftId'] as String?,
           notes: formData['notes'] as String?,
+          materials: formData['materials'] as List<models.WorkOrderMaterial>,
         );
 
         if (isFirstSubmission) {
