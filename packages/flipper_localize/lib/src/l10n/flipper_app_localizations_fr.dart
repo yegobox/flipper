@@ -6049,6 +6049,17 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get transferReceiveArrived => 'Arrivé';
 
   @override
+  String transferWaitingForBranch(String branch) {
+    return 'En attente de la confirmation de $branch';
+  }
+
+  @override
+  String get transferColSent => 'Envoyé';
+
+  @override
+  String get transferColLost => 'Perdu';
+
+  @override
   String transferReceiveLost(int count) {
     return 'Perdu en transit : $count';
   }
@@ -6222,6 +6233,10 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get handoverDriverCannot => 'Le chauffeur ne peut pas remettre';
+
+  @override
+  String get handoverAskManager =>
+      'Demandez à un responsable d\'ignorer cette étape.';
 
   @override
   String get handoverCameraOff =>
@@ -6400,6 +6415,11 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get dispatchNoDriverHint => 'La succursale confirme à l\'arrivée';
+
+  @override
+  String dispatchDriverNeedsPhone(String name) {
+    return '$name a besoin de Flipper sur son téléphone pour remettre la marchandise.';
+  }
 
   @override
   String get dispatchNoDriversYet =>
@@ -16828,6 +16848,9 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get incomingOrdersOutgoing => 'Sortantes';
 
   @override
+  String get incomingOrdersToReceive => 'À recevoir';
+
+  @override
   String get incomingOrdersBranchNotFound => 'Succursale introuvable';
 
   @override
@@ -16873,6 +16896,13 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get incomingOrdersNothingToShow => 'Rien à afficher pour le moment.';
+
+  @override
+  String get incomingOrdersNothingToReceive => 'Rien à recevoir';
+
+  @override
+  String get incomingOrdersNothingToReceiveHint =>
+      'Le stock envoyé à cette succursale s\'affiche ici jusqu\'à ce que vous confirmiez son arrivée.';
 
   @override
   String get incomingOrdersTryAgain => 'Réessayer';

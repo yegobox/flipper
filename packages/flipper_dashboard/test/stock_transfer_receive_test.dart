@@ -53,6 +53,9 @@ class _WidgetHost with StockTransferReceiveLogic {
 
 const _dstStockId = 'sDst';
 
+String? _lost(WidgetTester tester) =>
+    tester.widget<Text>(find.byKey(const ValueKey('lost-line-1'))).data;
+
 TransactionItem _line({
   String id = 'line-1',
   int requested = 5,
@@ -756,10 +759,9 @@ void main() {
         tester,
         _request(),
         interact: () async {
-          expect(
-            find.text(FlipperL10n.current.transferReceiveSent(5)),
-            findsOne,
-          );
+          // The Sent column and the prefilled Arrived field.
+          expect(find.text('5'), findsNWidgets(2));
+          expect(_lost(tester), '0');
           await tester.tap(find.byKey(const ValueKey('confirm-receipt')));
           await tester.pumpAndSettle();
         },
@@ -777,17 +779,14 @@ void main() {
             '2',
           );
           await tester.pump();
-          expect(
-            find.text(FlipperL10n.current.transferReceiveLost(3)),
-            findsOne,
-          );
+          expect(_lost(tester), '3');
 
           await tester.enterText(
             find.byKey(const ValueKey('arrived-line-1')),
             '99',
           );
           await tester.pump();
-          expect(find.byKey(const ValueKey('lost-line-1')), findsNothing);
+          expect(_lost(tester), '0');
 
           await tester.tap(find.byKey(const ValueKey('confirm-receipt')));
           await tester.pumpAndSettle();
@@ -796,12 +795,12 @@ void main() {
       expect(arrived, {'line-1': 5}, reason: 'clamped to what was sent');
     });
 
-    testWidgets('cancel returns nothing', (tester) async {
+    testWidgets('closing it returns nothing', (tester) async {
       final arrived = await open(
         tester,
         _request(),
         interact: () async {
-          await tester.tap(find.text(FlipperL10n.current.cancel));
+          await tester.tap(find.byIcon(Icons.close_rounded));
           await tester.pumpAndSettle();
         },
       );

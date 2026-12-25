@@ -202,6 +202,50 @@ void main() {
       expect(find.text('Requested: 10', findRichText: true), findsOneWidget);
     });
 
+    testWidgets('Update shows only while a line is being edited', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            localizationsDelegates: FlipperLocalizationDelegates.delegates,
+            supportedLocales: FlipperLocalizationDelegates.supportedLocales,
+            home: Scaffold(
+              body: ItemsList(request: mockRequest, isIncoming: false),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Update'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('edit-1')));
+      await tester.pump();
+      expect(find.text('Update'), findsOneWidget);
+      expect(find.byType(TextFormField), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('edit-1')));
+      await tester.pump();
+      expect(find.text('Update'), findsNothing);
+      expect(find.text('Requested: 10', findRichText: true), findsOneWidget);
+    });
+
+    testWidgets('quantities line up on the right edge', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            localizationsDelegates: FlipperLocalizationDelegates.delegates,
+            supportedLocales: FlipperLocalizationDelegates.supportedLocales,
+            home: Scaffold(body: ItemsList(request: mockRequest)),
+          ),
+        ),
+      );
+      await tester.pump();
+      final ten = find.text('Requested: 10', findRichText: true);
+      final eight = find.text('Requested: 8', findRichText: true);
+      expect(tester.getTopRight(ten).dx, tester.getTopRight(eight).dx);
+    });
+
     testWidgets('offers no row-level approve action', (tester) async {
       await tester.pumpWidget(
         ProviderScope(

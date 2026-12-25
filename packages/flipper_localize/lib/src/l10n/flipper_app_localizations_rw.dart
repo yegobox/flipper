@@ -6010,6 +6010,17 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get transferReceiveArrived => 'Byageze';
 
   @override
+  String transferWaitingForBranch(String branch) {
+    return 'Dutegereje ko $branch yemeza';
+  }
+
+  @override
+  String get transferColSent => 'Byoherejwe';
+
+  @override
+  String get transferColLost => 'Byabuze';
+
+  @override
   String transferReceiveLost(int count) {
     return 'Byabuze mu nzira: $count';
   }
@@ -6174,6 +6185,9 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get handoverDriverCannot => 'Umushoferi ntashobora gutanga';
+
+  @override
+  String get handoverAskManager => 'Saba umuyobozi gusimbuka iyi ntambwe.';
 
   @override
   String get handoverCameraOff => 'Kamera irafunze. Andika kode.';
@@ -6344,6 +6358,11 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get dispatchNoDriverHint => 'Ishami ryemeza nibigera';
+
+  @override
+  String dispatchDriverNeedsPhone(String name) {
+    return '$name akeneye Flipper kuri telefoni ye kugira ngo abitange.';
+  }
 
   @override
   String get dispatchNoDriversYet =>
@@ -16716,6 +16735,9 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get incomingOrdersOutgoing => 'Bisohoka';
 
   @override
+  String get incomingOrdersToReceive => 'Ibyo kwakira';
+
+  @override
   String get incomingOrdersBranchNotFound => 'Ishami ntiryabonetse';
 
   @override
@@ -16759,6 +16781,13 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get incomingOrdersNothingToShow => 'Nta kintu cyo kwerekana ubu.';
+
+  @override
+  String get incomingOrdersNothingToReceive => 'Nta byo kwakira';
+
+  @override
+  String get incomingOrdersNothingToReceiveHint =>
+      'Ibicuruzwa byoherejwe kuri iri shami bigaragara hano kugeza wemeje ko byageze.';
 
   @override
   String get incomingOrdersTryAgain => 'Ongera ugerageze';

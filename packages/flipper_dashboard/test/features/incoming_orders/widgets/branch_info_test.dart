@@ -1,4 +1,4 @@
-import 'package:flipper_dashboard/features/incoming_orders/om_tokens.dart';
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_dashboard/features/incoming_orders/widgets/branch_info.dart';
 import 'package:flipper_models/db_model_export.dart';
@@ -93,7 +93,9 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('incoming shows requester → active branch', (tester) async {
+    testWidgets('incoming: goods go from this shop to the requester', (
+      tester,
+    ) async {
       await pumpBranchInfo(
         tester,
         request: mockRequest,
@@ -101,14 +103,14 @@ void main() {
         fromBranch: mockSourceBranch,
       );
 
-      expect(find.textContaining('From:'), findsOneWidget);
-      expect(find.textContaining('Requester Branch'), findsOneWidget);
-      expect(find.textContaining('To:'), findsOneWidget);
-      expect(find.textContaining('Active Store'), findsOneWidget);
+      expect(find.text('From: Active Store', findRichText: true), findsOne);
+      expect(find.text('To: Requester Branch', findRichText: true), findsOne);
       expect(find.byIcon(Icons.swap_horiz), findsOneWidget);
     });
 
-    testWidgets('outgoing shows active → fulfiller branch', (tester) async {
+    testWidgets('outgoing: goods come from the fulfiller to this shop', (
+      tester,
+    ) async {
       await pumpBranchInfo(
         tester,
         request: mockRequest,
@@ -117,8 +119,8 @@ void main() {
         toBranch: mockMainBranch,
       );
 
-      expect(find.textContaining('Active Store'), findsOneWidget);
-      expect(find.textContaining('Fulfiller Branch'), findsOneWidget);
+      expect(find.text('From: Fulfiller Branch', findRichText: true), findsOne);
+      expect(find.text('To: Active Store', findRichText: true), findsOne);
     });
 
     testWidgets('uses handoff accent on swap icon', (tester) async {
@@ -130,7 +132,7 @@ void main() {
       );
 
       final icon = tester.widget<Icon>(find.byIcon(Icons.swap_horiz));
-      expect(icon.color, OmTokens.accentStrong);
+      expect(icon.color, PosTokens.blue);
       expect(icon.size, 17);
     });
 

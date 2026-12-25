@@ -13,6 +13,7 @@ import 'package:flipper_models/providers/active_branch_provider.dart';
 import 'package:flipper_models/providers/branch_by_id_provider.dart';
 import 'package:flipper_models/providers/orders_provider.dart';
 import 'package:flipper_models/providers/selection_provider.dart';
+import 'package:flipper_services/constants.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -20,6 +21,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 List<InventoryRequest> _incoming = const [];
+List<InventoryRequest> _onTheWay = const [];
+
+/// Statuses the outgoing list was opened for.
+final _outgoingStatuses = <String>[];
 
 class _Incoming extends StockRequests {
   @override
@@ -34,7 +39,12 @@ class _Outgoing extends OutgoingStockRequests {
   Stream<List<InventoryRequest>> build({
     required String status,
     String? search,
-  }) => Stream.value(const []);
+  }) {
+    _outgoingStatuses.add(status);
+    return Stream.value(
+      status == RequestStatus.inTransit ? _onTheWay : const [],
+    );
+  }
 }
 
 TransactionItem _item(String id, String name, int requested) => TransactionItem(
@@ -81,6 +91,8 @@ void _surface(WidgetTester tester, Size size) {
 Future<void> _pump(
   WidgetTester tester, {
   Size size = const Size(1440, 900),
+  bool showTitle = true,
+  double railWidth = 0,
 }) async {
   _surface(tester, size);
   await tester.pumpWidget(
@@ -102,7 +114,14 @@ Future<void> _pump(
         locale: const Locale('en'),
         localizationsDelegates: FlipperAppLocalizations.localizationsDelegates,
         supportedLocales: FlipperAppLocalizations.supportedLocales,
-        home: const Scaffold(body: IncomingOrdersScreen()),
+        home: Scaffold(
+          body: Row(
+            children: [
+              SizedBox(width: railWidth),
+              Expanded(child: IncomingOrdersScreen(showTitle: showTitle)),
+            ],
+          ),
+        ),
       ),
     ),
   );
@@ -111,8 +130,20 @@ Future<void> _pump(
   await tester.pump(const Duration(milliseconds: 500));
 }
 
+/// Stock Kigali Main sent to this shop that is still on the road.
+InventoryRequest _sentToUs() {
+  final item = _item('w1', 'Rice 25kg', 4)..quantityApproved = 4;
+  return _request('wwwww-9', 'Demo Shop', [item])
+    ..mainBranchId = 'kigali'
+    ..subBranchId = 'br1'
+    ..mainBranchName = 'Kigali Main'
+    ..status = RequestStatus.approved
+    ..receiptRequired = true;
+}
+
 void main() {
   setUp(() {
+    _onTheWay = const [];
     _incoming = [
       _request('aaaaa-1', 'Kigali Main', [
         _item('i1', 'Rice 25kg', 4),
@@ -310,6 +341,82 @@ void main() {
     expect(find.text('2+'), findsNothing);
   });
 
+  testWidgets('To receive lists what is on the way here, with Receive', (
+    tester,
+  ) async {
+    _onTheWay = [_sentToUs()];
+    await _pump(tester);
+    // The status filter stays with Incoming and Outgoing.
+    expect(find.text('Fulfilled'), findsOneWidget);
+
+    await tester.tap(find.text('To receive'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('Fulfilled'), findsNothing);
+    expect(find.text('#WWWWW'), findsWidgets);
+    expect(find.text('#AAAAA'), findsNothing);
+    final detail = find.byType(OrdersRequestDetail);
+    Finder inDetail(String text) => find.descendant(
+      of: detail,
+      matching: find.text(text, findRichText: true),
+    );
+    expect(inDetail('From: Kigali Main'), findsOneWidget);
+    expect(inDetail('To: Demo Shop'), findsOneWidget);
+    expect(inDetail('Receive'), findsOneWidget);
+    expect(inDetail('Approve'), findsNothing);
+  });
+
+  testWidgets('To receive with nothing on the way says so', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.text('To receive'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Nothing to receive'), findsOneWidget);
+    expect(find.byType(OrdersRequestDetail), findsNothing);
+  });
+
+  testWidgets('a tablet has the same tab, without the status filter', (
+    tester,
+  ) async {
+    _onTheWay = [_sentToUs()];
+    await _pump(tester, size: const Size(1100, 900), showTitle: false);
+    expect(find.text('Fulfilled'), findsOneWidget);
+
+    await tester.tap(find.text('To receive · 1'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Fulfilled'), findsNothing);
+    expect(find.byType(RequestCard), findsOneWidget);
+
+    _onTheWay = const [];
+    await tester.pumpWidget(const SizedBox());
+    await _pump(tester, size: const Size(1100, 900), showTitle: false);
+    await tester.tap(find.text('To receive'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Nothing to receive'), findsOneWidget);
+  });
+
+  testWidgets('action labels are never cut, down to the narrowest pane', (
+    tester,
+  ) async {
+    for (final width in [880.0, 1024.0, 1440.0]) {
+      await _pump(tester, size: Size(width, 768));
+      for (final label in ['Produce', 'Approve', 'Void']) {
+        final text = find.descendant(
+          of: find.byType(OrdersRequestDetail),
+          matching: find.text(label),
+        );
+        expect(
+          tester.renderObject<RenderParagraph>(text).didExceedMaxLines,
+          isFalse,
+          reason: '$label at $width',
+        );
+      }
+    }
+  });
+
   testWidgets('Approve is the page brand blue', (tester) async {
     await _pump(tester);
 
@@ -321,6 +428,22 @@ void main() {
       find.ancestor(of: approve, matching: find.byType(Material)).first,
     );
     expect(material.color, PosTokens.blue);
+  });
+
+  testWidgets('the phone inbox beside a side rail loads no desktop list', (
+    tester,
+  ) async {
+    // A 900 px window whose rail leaves the screen 844: phone layout.
+    _outgoingStatuses.clear();
+    await _pump(tester, size: const Size(900, 900), railWidth: 56);
+    expect(find.byType(OrdersInboxView), findsOneWidget);
+    expect(_outgoingStatuses, isNot(contains(RequestStatus.inTransit)));
+
+    // Without the rail the same window is a desktop, which does need it.
+    await tester.pumpWidget(const SizedBox());
+    await _pump(tester, size: const Size(900, 900));
+    expect(find.byType(OrdersDesktopView), findsOneWidget);
+    expect(_outgoingStatuses, contains(RequestStatus.inTransit));
   });
 
   testWidgets('narrow windows get the phone inbox', (tester) async {

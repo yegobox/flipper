@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flipper_dashboard/features/incoming_orders/widgets/action_row.dart';
 import 'package:flipper_dashboard/features/transfer_handover/dispatch_sheet.dart';
 import 'package:flipper_dashboard/features/transfer_handover/driver_deliveries_screen.dart';
 import 'package:flipper_dashboard/features/transfer_handover/handover_nfc.dart';
@@ -8,6 +9,7 @@ import 'package:flipper_dashboard/features/transfer_handover/handover_screen.dar
 import 'package:flipper_dashboard/features/transfer_handover/receive_flow_screen.dart';
 import 'package:flipper_dashboard/features/transfer_handover/transfer_received_screen.dart';
 import 'package:flipper_dashboard/stock_transfer_receive_logic.dart';
+import 'package:flipper_dashboard/providers/navigation_providers.dart';
 import 'package:flipper_dashboard/transfer_driver_logic.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
@@ -676,6 +678,108 @@ void main() {
     });
   });
 
+  group('receive on a computer', () {
+    void desktop(WidgetTester tester) {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 800);
+      addTearDown(tester.view.reset);
+    }
+
+    Future<void> openReceive(
+      WidgetTester tester, {
+      required bool canOverride,
+    }) async {
+      desktop(tester);
+      stored = _request(withDriver: true);
+      await tester.pumpWidget(
+        app(
+          ProviderScope(
+            overrides: [
+              sideMenuShowIncomingOrdersProvider.overrideWithValue(true),
+            ],
+            child: Scaffold(
+              body: TransferFollowUpRow(request: stored, isIncoming: false),
+            ),
+          ),
+          canOverride: canOverride,
+        ),
+      );
+      await tester.tap(find.text(l10n.transferReceive));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.handoverTypeCodeTitle), findsOneWidget);
+    }
+
+    testWidgets('a manager skips the code with a reason and finishes', (
+      tester,
+    ) async {
+      await openReceive(tester, canOverride: true);
+
+      // Changing their mind goes back to the code, not out of the flow.
+      await tester.tap(find.text(l10n.handoverDriverCannot));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.close_rounded).last);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.handoverTypeCodeTitle), findsOneWidget);
+
+      await tester.tap(find.text(l10n.handoverDriverCannot));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.handoverReasonNoApp));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.handoverOverrideConfirm));
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.transferReceiveTitle), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('confirm-receipt')));
+      await tester.pumpAndSettle();
+      expect(writes.first['handoverMethod'], HandoverMethod.override);
+      expect(writes.first['handoverOverrideBy'], 'user-1');
+      expect(writes.first['handoverOverrideReason'], l10n.handoverReasonNoApp);
+    });
+
+    testWidgets('a double tap on skip opens the reason once', (tester) async {
+      await openReceive(tester, canOverride: true);
+      final skip = tester
+          .widget<TextButton>(find.byKey(const ValueKey('handover-skip')))
+          .onPressed!;
+      skip();
+      skip();
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.handoverOverrideTitle), findsOneWidget);
+    });
+
+    testWidgets('staff who are not managers are told to ask one', (
+      tester,
+    ) async {
+      await openReceive(tester, canOverride: false);
+      expect(find.text(l10n.handoverDriverCannot), findsNothing);
+      expect(find.text(l10n.handoverAskManager), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.transferReceiveTitle), findsNothing);
+      expect(writes, isEmpty);
+    });
+
+    testWidgets('the sender sees who it is waiting for, and no Receive', (
+      tester,
+    ) async {
+      desktop(tester);
+      await tester.pumpWidget(
+        app(
+          Scaffold(
+            body: TransferFollowUpRow(request: _request(), isIncoming: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(l10n.transferWaitingForBranch('Remera')),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.transferReceive), findsNothing);
+    });
+  });
+
   group('send', () {
     testWidgets('the sender picks a driver', (tester) async {
       phone(tester);
@@ -712,6 +816,7 @@ void main() {
       expect(find.text(l10n.dispatchSend), findsOneWidget);
       await tester.tap(find.text('Jean Ndayishimiye'));
       await tester.pumpAndSettle();
+      expect(find.text(l10n.dispatchDriverNeedsPhone('Jean')), findsOneWidget);
       await tester.tap(find.text(l10n.dispatchSendWith('Jean')));
       await tester.pumpAndSettle();
 

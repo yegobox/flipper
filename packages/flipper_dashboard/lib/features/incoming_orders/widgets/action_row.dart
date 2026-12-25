@@ -571,6 +571,20 @@ class _TransferFollowUpRowState extends ConsumerState<TransferFollowUpRow>
           );
           return null;
         },
+        // The driver's phone is dead or has no Flipper: a manager says why
+        // and the transfer can still be received here.
+        onSkip: () async {
+          final reason = await showHandoverOverrideSheet(
+            context,
+            driverName: widget.request.driverName ?? '',
+          );
+          if (reason == null || !mounted) return false;
+          proof = TransferHandoverProof.override(
+            byUserId: ref.read(handoverUserIdProvider),
+            reason: reason,
+          );
+          return true;
+        },
       );
       if (ok != true || proof == null || !mounted) return;
     }
@@ -661,8 +675,14 @@ class _TransferFollowUpRowState extends ConsumerState<TransferFollowUpRow>
     final canReceive =
         !widget.isIncoming && isTransferInTransit(widget.request);
     final canRetry = _unsyncedLegs.isNotEmpty;
-    if (!canReceive && !canRetry) return const SizedBox.shrink();
+    // The sender is done once it has sent: only the other branch can close it.
+    final waiting = widget.isIncoming && isTransferInTransit(widget.request);
+    if (!canReceive && !canRetry && !waiting) return const SizedBox.shrink();
     final l10n = context.flipperL10n;
+    final note = waiting ? _WaitingNote(request: widget.request) : null;
+    if (!canReceive && !canRetry) {
+      return Padding(padding: widget.padding, child: note);
+    }
     final bar = _ActionsBar(
       phone: widget.phoneFooter,
       children: [
@@ -682,7 +702,48 @@ class _TransferFollowUpRowState extends ConsumerState<TransferFollowUpRow>
           ),
       ],
     );
-    return Padding(padding: widget.padding, child: bar);
+    return Padding(
+      padding: widget.padding,
+      child: note == null
+          ? bar
+          : Column(mainAxisSize: MainAxisSize.min, children: [note, bar]),
+    );
+  }
+}
+
+/// "Waiting for Remera to confirm" on the sender's side of a transfer.
+class _WaitingNote extends ConsumerWidget {
+  const _WaitingNote({required this.request});
+
+  final InventoryRequest request;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.flipperL10n;
+    final name =
+        requesterBranchName(request) ??
+        ref.watch(transferBranchNameProvider(request.subBranchId));
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.local_shipping_outlined,
+            size: 18,
+            color: PosTokens.blue,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              name == null
+                  ? l10n.handoverWaitingForReceiver
+                  : l10n.transferWaitingForBranch(name),
+              style: PosTokens.body.copyWith(color: PosTokens.ink2),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -691,7 +752,7 @@ enum _OmBtnVariant { ghost, primary, voidDisabled }
 class _ActionsBar extends StatelessWidget {
   const _ActionsBar({required this.children, this.phone = false});
 
-  final List<Widget> children;
+  final List<_OmBtn> children;
 
   /// One full-width primary (52 px) above the other actions; no divider,
   /// since the footer it sits in already separates it from the page.
@@ -709,18 +770,21 @@ class _ActionsBar extends StatelessWidget {
           decoration: const BoxDecoration(
             border: Border(top: BorderSide(color: OmTokens.line)),
           ),
-          child: wrapActions(stretch: stretch, children: children),
+          child: wrapActions(
+            context: context,
+            width: constraints.maxWidth,
+            stretch: stretch,
+          ),
         );
       },
     );
   }
 
   Widget _phoneLayout() {
-    final buttons = children.whereType<_OmBtn>().toList();
-    final primary = buttons
+    final primary = children
         .where((b) => b.variant == _OmBtnVariant.primary)
         .toList();
-    final rest = buttons
+    final rest = children
         .where((b) => b.variant != _OmBtnVariant.primary)
         .toList();
     return Padding(
@@ -745,26 +809,61 @@ class _ActionsBar extends StatelessWidget {
     );
   }
 
-  Widget wrapActions({required bool stretch, required List<Widget> children}) {
-    if (stretch) {
+  Widget wrapActions({
+    required BuildContext context,
+    required double width,
+    required bool stretch,
+  }) {
+    if (!stretch) {
       return Row(
+        mainAxisAlignment: MainAxisAlignment.end,
         children: [
           for (var i = 0; i < children.length; i++) ...[
             if (i > 0) const SizedBox(width: 10),
-            Expanded(child: children[i]),
+            children[i],
           ],
         ],
       );
     }
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
+    final rows = _rowsThatFit(context, width);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) const SizedBox(width: 10),
-          children[i],
+        for (var r = 0; r < rows.length; r++) ...[
+          if (r > 0) const SizedBox(height: 10),
+          Row(
+            children: [
+              for (var i = 0; i < rows[r].length; i++) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(child: rows[r][i]),
+              ],
+            ],
+          ),
         ],
       ],
     );
+  }
+
+  /// Splits the buttons into rows of equal-width buttons, starting a new row
+  /// when a share would be too narrow for a label.
+  List<List<_OmBtn>> _rowsThatFit(BuildContext context, double width) {
+    final rows = <List<_OmBtn>>[];
+    var widest = 0.0;
+    for (final button in children) {
+      final needs = button.naturalWidth(context);
+      final row = rows.isEmpty ? null : rows.last;
+      final count = (row?.length ?? 0) + 1;
+      final share = (width - 10 * (count - 1)) / count;
+      final fits = share >= (needs > widest ? needs : widest);
+      if (row != null && fits) {
+        row.add(button);
+        if (needs > widest) widest = needs;
+      } else {
+        rows.add([button]);
+        widest = needs;
+      }
+    }
+    return rows;
   }
 }
 
@@ -782,6 +881,30 @@ class _OmBtn extends StatelessWidget {
   final String label;
   final _OmBtnVariant variant;
   final bool isDisabled;
+
+  static const double _iconSize = 18;
+  static const double _iconGap = 8;
+  static const double _hPad = 16;
+
+  static TextStyle _labelStyle([Color? color]) =>
+      OmTokens.text(fontSize: 14, fontWeight: FontWeight.w700, color: color);
+
+  /// Width at which the label shows in full.
+  double naturalWidth(BuildContext context) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: DefaultTextStyle.of(context).style.merge(_labelStyle()),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    // 2 px of border, 1 px so rounding never brings the ellipsis back.
+    final width = painter.width + _iconSize + _iconGap + 2 * _hPad + 3;
+    painter.dispose();
+    return width;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -822,7 +945,7 @@ class _OmBtn extends StatelessWidget {
         onTap: disabled ? null : onPressed,
         borderRadius: BorderRadius.circular(OmTokens.radiusSm),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: _hPad, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(OmTokens.radiusSm),
             border: Border.all(color: border),
@@ -831,17 +954,14 @@ class _OmBtn extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, color: fg, size: 18),
-              const SizedBox(width: 8),
+              Icon(icon, color: fg, size: _iconSize),
+              const SizedBox(width: _iconGap),
               Flexible(
                 child: Text(
                   label,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: OmTokens.text(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: fg,
-                  ),
+                  style: _labelStyle(fg),
                 ),
               ),
             ],

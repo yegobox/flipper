@@ -2,7 +2,7 @@ import 'package:flipper_dashboard/checkout.dart' show OrderStatus;
 import 'package:flipper_dashboard/features/incoming_orders/desktop/orders_request_detail.dart';
 import 'package:flipper_dashboard/features/incoming_orders/desktop/orders_request_table.dart';
 import 'package:flipper_dashboard/features/incoming_orders/screens/incoming_orders_screen.dart'
-    show OmDirection;
+    show OmDirection, ordersEmptyMessage, ordersEmptyTitle, ordersListTitle;
 import 'package:flipper_dashboard/features/incoming_orders/widgets/bulk_action_bar.dart';
 import 'package:flipper_dashboard/features/incoming_orders/widgets/online_orders_view.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
@@ -26,6 +26,7 @@ class OrdersDesktopView extends StatelessWidget {
     required this.newOnline,
     required this.incomingCount,
     required this.outgoingCount,
+    required this.toReceiveCount,
     required this.orderStatus,
     required this.onStatusChanged,
     required this.onRefresh,
@@ -51,6 +52,7 @@ class OrdersDesktopView extends StatelessWidget {
   final int newOnline;
   final int? incomingCount;
   final int? outgoingCount;
+  final int? toReceiveCount;
   final OrderStatus orderStatus;
   final ValueChanged<OrderStatus> onStatusChanged;
   final VoidCallback onRefresh;
@@ -63,6 +65,7 @@ class OrdersDesktopView extends StatelessWidget {
 
   bool get _isOnline => direction == OmDirection.online;
   bool get _isIncoming => direction == OmDirection.incoming;
+  bool get _isToReceive => direction == OmDirection.toReceive;
 
   @override
   Widget build(BuildContext context) {
@@ -90,6 +93,13 @@ class OrdersDesktopView extends StatelessWidget {
                     outgoingCount,
                     paged: true,
                   ),
+                  _TabSpec(
+                    OmDirection.toReceive,
+                    l10n.incomingOrdersToReceive,
+                    Icons.local_shipping_outlined,
+                    toReceiveCount,
+                    paged: true,
+                  ),
                   if (shopAvailable)
                     _TabSpec(
                       OmDirection.online,
@@ -103,11 +113,14 @@ class OrdersDesktopView extends StatelessWidget {
                 trailing: _isOnline
                     ? const []
                     : [
-                        _StatusFilter(
-                          value: orderStatus,
-                          onChanged: onStatusChanged,
-                        ),
-                        const SizedBox(width: 8),
+                        // Everything here is in transit: nothing to filter.
+                        if (!_isToReceive) ...[
+                          _StatusFilter(
+                            value: orderStatus,
+                            onChanged: onStatusChanged,
+                          ),
+                          const SizedBox(width: 8),
+                        ],
                         IconButton(
                           tooltip: l10n.refresh,
                           onPressed: onRefresh,
@@ -162,9 +175,7 @@ class OrdersDesktopView extends StatelessWidget {
 
   Widget _requests(BuildContext context) {
     final l10n = context.flipperL10n;
-    final title = _isIncoming
-        ? l10n.incomingOrdersReceivedOrders
-        : l10n.incomingOrdersSentOrders;
+    final title = ordersListTitle(l10n, direction);
 
     Widget shell(Widget body, {int? count}) => _Card(
       child: Column(
@@ -231,8 +242,8 @@ class OrdersDesktopView extends StatelessWidget {
               _Message(
                 icon: Icons.move_to_inbox_outlined,
                 tone: PosTokens.ink3,
-                title: l10n.incomingOrdersNoRequests(status),
-                message: l10n.incomingOrdersNothingToShow,
+                title: ordersEmptyTitle(l10n, direction, status),
+                message: ordersEmptyMessage(l10n, direction),
               ),
               count: 0,
             );

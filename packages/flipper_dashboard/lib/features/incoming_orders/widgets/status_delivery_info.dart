@@ -1,5 +1,6 @@
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_dashboard/features/incoming_orders/om_tokens.dart';
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flutter/material.dart';
@@ -28,12 +29,7 @@ class StatusDeliveryInfo extends StatelessWidget {
       children: [
         Text(
           l10n.incomingOrdersStatusDeliveryHeading,
-          style: OmTokens.text(
-            fontSize: 12,
-            fontWeight: FontWeight.w800,
-            color: OmTokens.muted,
-            letterSpacing: 0.05 * 12,
-          ),
+          style: PosTokens.eyebrow,
         ),
         const SizedBox(height: 10),
         LayoutBuilder(
@@ -196,25 +192,20 @@ class OrderNote extends StatelessWidget {
       children: [
         Text(
           context.flipperL10n.incomingOrdersOrderNoteHeading,
-          style: OmTokens.text(
-            fontSize: 12,
-            fontWeight: FontWeight.w800,
-            color: OmTokens.muted,
-            letterSpacing: 0.05 * 12,
-          ),
+          style: PosTokens.eyebrow,
         ),
         const SizedBox(height: 10),
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
-            color: OmTokens.surface,
-            borderRadius: BorderRadius.circular(OmTokens.radiusSm),
-            border: Border.all(color: OmTokens.line),
+            color: PosTokens.surface2,
+            borderRadius: BorderRadius.circular(PosTokens.radiusMd),
+            border: Border.all(color: PosTokens.line),
           ),
           child: Text(
             request.orderNote ?? '',
-            style: OmTokens.text(fontSize: 14, color: OmTokens.ink2),
+            style: PosTokens.body.copyWith(color: PosTokens.ink2),
           ),
         ),
       ],

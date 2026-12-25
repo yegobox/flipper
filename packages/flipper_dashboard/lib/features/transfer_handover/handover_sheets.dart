@@ -1,12 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flipper_dashboard/features/transfer_handover/handover_kit.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_providers.dart';
 import 'package:flipper_dashboard/theme/mpos_tokens.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_dashboard/widgets/mpos/mpos_animated_sheet.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 /// Sheet chrome for the transfer screens: grab handle, title, close button.
 /// With [dialog] it is a centred card instead (desktop).
@@ -24,6 +26,9 @@ class HandoverSheetFrame extends StatelessWidget {
   final Widget child;
   final bool dialog;
 
+  /// Widest the frame gets, on any screen.
+  static const double maxWidth = 520;
+
   @override
   Widget build(BuildContext context) {
     final maxH = MediaQuery.sizeOf(context).height * 0.88;
@@ -36,7 +41,7 @@ class HandoverSheetFrame extends StatelessWidget {
             ),
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxH, maxWidth: 520),
+        constraints: BoxConstraints(maxHeight: maxH, maxWidth: maxWidth),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -109,6 +114,7 @@ class HandoverSheetFrame extends StatelessWidget {
 Future<T?> showHandoverPanel<T>(
   BuildContext context, {
   required Widget Function(bool dialog) builder,
+  double dialogWidth = 460,
 }) {
   final phone = MediaQuery.sizeOf(context).width < 600;
   if (phone) {
@@ -122,9 +128,27 @@ Future<T?> showHandoverPanel<T>(
     builder: (_) => Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
-        child: SizedBox(width: 460, child: builder(true)),
+        child: SizedBox(width: dialogWidth, child: builder(true)),
       ),
     ),
+  );
+}
+
+/// Small bordered field used in the transfer dialogs and item rows.
+InputDecoration transferFieldDecoration() {
+  OutlineInputBorder border(Color color, [double width = 1]) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(PosTokens.radiusMd),
+        borderSide: BorderSide(color: color, width: width),
+      );
+  return InputDecoration(
+    isDense: true,
+    filled: true,
+    fillColor: PosTokens.surface,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+    border: border(PosTokens.lineStrong),
+    enabledBorder: border(PosTokens.lineStrong),
+    focusedBorder: border(PosTokens.blue, 2),
   );
 }
 
@@ -134,10 +158,15 @@ Future<T?> showHandoverPanel<T>(
 
 /// Six boxes for the driver's code. [check] returns null when the code is
 /// accepted (the sheet then closes with true), else the message to show.
+///
+/// With [onSkip], a manager ([canOverrideHandoverProvider]) also gets "Driver
+/// can't hand over": it runs [onSkip], and true closes the sheet with true.
+/// Everyone else is told to ask a manager.
 Future<bool?> showHandoverCodeSheet(
   BuildContext context, {
   required String driverName,
   required String? Function(String code) check,
+  Future<bool> Function()? onSkip,
 }) {
   final l10n = context.flipperL10n;
   return showHandoverPanel<bool>(
@@ -148,15 +177,16 @@ Future<bool?> showHandoverCodeSheet(
       subtitle: driverName.isEmpty
           ? null
           : l10n.handoverTypeCodeHint(driverName),
-      child: _CodeEntry(check: check),
+      child: _CodeEntry(check: check, onSkip: onSkip),
     ),
   );
 }
 
 class _CodeEntry extends StatefulWidget {
-  const _CodeEntry({required this.check});
+  const _CodeEntry({required this.check, this.onSkip});
 
   final String? Function(String code) check;
+  final Future<bool> Function()? onSkip;
 
   @override
   State<_CodeEntry> createState() => _CodeEntryState();
@@ -199,6 +229,44 @@ class _CodeEntryState extends State<_CodeEntry>
     setState(() => _error = error);
     _controller.clear();
   }
+
+  /// True while [_CodeEntry.onSkip] runs, so a double tap never opens the
+  /// reason twice.
+  bool _skipping = false;
+
+  Future<void> _skip() async {
+    if (_skipping) return;
+    setState(() => _skipping = true);
+    var skipped = false;
+    try {
+      skipped = await widget.onSkip!();
+    } finally {
+      if (mounted) setState(() => _skipping = false);
+    }
+    if (!mounted) return;
+    if (skipped) {
+      Navigator.of(context).pop(true);
+    } else {
+      _focus.requestFocus();
+    }
+  }
+
+  /// Watched here, not read by the caller: a user's access loads from a
+  /// stream, so a single read could say "not a manager" too early.
+  Widget _skipRow(FlipperAppLocalizations l10n) => Consumer(
+    builder: (context, ref, _) => ref.watch(canOverrideHandoverProvider)
+        ? TextButton(
+            key: const ValueKey('handover-skip'),
+            onPressed: _skipping ? null : _skip,
+            style: TextButton.styleFrom(foregroundColor: PosTokens.blue),
+            child: Text(l10n.handoverDriverCannot),
+          )
+        : Text(
+            l10n.handoverAskManager,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 13.5, color: PosTokens.ink3),
+          ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -268,6 +336,10 @@ class _CodeEntryState extends State<_CodeEntry>
               color: _error != null ? MposTokens.lossInk : PosTokens.ink3,
             ),
           ),
+          if (widget.onSkip != null) ...[
+            const SizedBox(height: 12),
+            _skipRow(l10n),
+          ],
         ],
       ),
     );
