@@ -37,7 +37,12 @@ abstract class StockInterface {
   ///
   /// Prefer this for sale deducts so concurrent tills merge increments. Falls back
   /// to absolute updates on non-Capella strategies.
-  Future<void> batchDeductStocks(Map<String, double> deltaByStockId);
+  ///
+  /// Never goes below zero, so it returns what was really taken from each
+  /// stock: less than asked when too little was held, 0 with no stock record.
+  Future<Map<String, double>> batchDeductStocks(
+    Map<String, double> deltaByStockId,
+  );
 
   /// Claims the stock deduction of stored sale lines, atomically on this
   /// device: returns the ids that were NOT claimed before. A line that comes

@@ -23,6 +23,10 @@ class FakeWorkOrderCatalog implements WorkOrderCatalog {
   bool failReads = false;
   Variant? details;
 
+  /// Reads that answer only when the test says so.
+  Future<Variant?>? pendingDetails;
+  Future<Map<String, double>>? pendingStock;
+
   @override
   Future<List<Variant>> searchProducts(String search) async {
     if (search.isEmpty) return [];
@@ -40,7 +44,7 @@ class FakeWorkOrderCatalog implements WorkOrderCatalog {
   @override
   Future<Variant?> variant(String id) async {
     if (failReads) throw StateError('offline');
-    return details;
+    return pendingDetails ?? details;
   }
 
   @override
@@ -52,6 +56,6 @@ class FakeWorkOrderCatalog implements WorkOrderCatalog {
   @override
   Future<Map<String, double>> onHand(Iterable<Variant> variants) async {
     if (failReads) throw StateError('offline');
-    return stock;
+    return pendingStock ?? stock;
   }
 }

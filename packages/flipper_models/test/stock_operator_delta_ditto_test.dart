@@ -194,6 +194,17 @@ void main() {
     },
   );
 
+  test('a deduction says what it really took', skip: skip, () async {
+    await seed(10);
+    expect(await sync.batchDeductStocks({'s1': 4, 'gone': 2}), {
+      's1': 4,
+      'gone': 0,
+    });
+    expect(await sync.batchDeductStocks({'s1': 8}), {'s1': 6});
+    expect(await sync.batchDeductStocks({'s1': 1}), {'s1': 0});
+    expect(await sync.batchDeductStocks({}), isEmpty);
+  });
+
   test(
     'two operator edits in a row each apply their own change',
     skip: skip,

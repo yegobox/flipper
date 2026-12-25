@@ -138,7 +138,9 @@ void main() {
       },
     );
 
-    when(() => mockCapella.batchDeductStocks(any())).thenAnswer((_) async {});
+    when(
+      () => mockCapella.batchDeductStocks(any()),
+    ).thenAnswer((_) async => {});
     when(() => mockCapella.batchUpdateStocks(any())).thenAnswer((_) async {});
     // Claims behave like the Ditto compare-and-set: first caller wins.
     claimedLines = <String>{};
@@ -268,6 +270,7 @@ void main() {
       var calls = 0;
       when(() => mockCapella.batchDeductStocks(any())).thenAnswer((_) async {
         if (++calls == 1) throw StateError('ditto down');
+        return {};
       });
       Future<void> run() => applyDeferredSaleStockDeduction(
         transactionItems: [item],

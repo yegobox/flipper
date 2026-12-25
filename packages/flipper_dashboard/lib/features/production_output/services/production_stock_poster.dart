@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flipper_dashboard/manual_purchase/amount_input.dart';
 import 'package:flipper_dashboard/manual_purchase/manual_purchase_stock_in.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/db_model_export.dart';
@@ -27,7 +28,7 @@ class ProductionStockResult {
   final bool stocked;
 
   /// Set when reporting to RRA (EBM) failed, or the components could not be
-  /// used up; the finished product is stocked either way.
+  /// (fully) used up; the finished product is stocked either way.
   final String? rraMessage;
 
   /// For a product made without a recipe: the cost each unit is moved into
@@ -123,6 +124,7 @@ Future<ProductionStockResult> postProductionOutput({
     nextBranchSar: nextBranchSar,
   );
   String? rraMessage = rra.succeeded ? null : rra.message;
+  String? shortMessage;
 
   // The product is in stock now, so nothing below may throw: the output
   // would read as failed, and recording it again would stock it twice.
@@ -138,12 +140,16 @@ Future<ProductionStockResult> postProductionOutput({
       componentVariants = await capella.batchGetVariantsByIds(componentIds);
     }
 
-    final used = await _useUpComponents(
+    final (:used, :short) = await _useUpComponents(
       components,
       componentVariants,
       qty: qty,
+      names: {for (final m in workOrder.materials) m.variantId: m.name},
       capella: capella,
     );
+    if (short.isNotEmpty) {
+      shortMessage = materialsShortMessage(productName, short);
+    }
     if (used.isNotEmpty) {
       final usedRra = await reportPurchaseStockInToRra(
         branchId: workOrder.branchId,
@@ -168,6 +174,8 @@ Future<ProductionStockResult> postProductionOutput({
       e,
       s,
     );
+    // The materials' own message says more than a shortfall would.
+    shortMessage = null;
     rraMessage = componentsNotDeductedMessage(productName, e);
   }
 
@@ -199,7 +207,10 @@ Future<ProductionStockResult> postProductionOutput({
   final ownCost = (variant.supplyPrice ?? 0).toDouble();
   return ProductionStockResult(
     stocked: true,
-    rraMessage: rraMessage,
+    // Wrong stock first: a person has to correct it.
+    rraMessage: shortMessage == null
+        ? rraMessage
+        : [shortMessage, ?rraMessage].join('\n'),
     absorbUnitCost: components.isEmpty && ownCost > 0 ? ownCost : null,
   );
 }
@@ -211,43 +222,72 @@ String componentsNotDeductedMessage(String productName, Object error) =>
     '($error). Adjust the components\' stock by hand; do not record this '
     'output again.';
 
+/// What the user is told when the product was stocked but less of its
+/// [materials] was taken than it needed ("Flour (3 of 5)").
+String materialsShortMessage(String productName, List<String> materials) =>
+    '$productName is in stock, but not all of its materials could be '
+    'deducted: ${materials.join(', ')}. Check the stock of these materials; '
+    'do not record this output again.';
+
 /// Takes [qty] units' worth of each component out of stock in one counter
-/// decrement per stock (concurrent sales on other tills merge), and returns
-/// what was used with each component's on-hand afterwards, for RRA.
-/// Services and components with no stock record are skipped.
-Future<List<PurchaseStockInLine>> _useUpComponents(
+/// decrement per stock (concurrent sales on other tills merge).
+///
+/// `used` is what really left stock, with each component's on-hand
+/// afterwards, for RRA: stock stops at zero, so it can be less than needed.
+/// `short` names every component that wasn't fully taken, also one that is
+/// gone from the catalogue or has no stock record. Services hold no stock.
+Future<({List<PurchaseStockInLine> used, List<String> short})> _useUpComponents(
   List<Composite> components,
   Map<String, Variant> variants, {
   required double qty,
+  required Map<String, String> names,
   required DatabaseSyncInterface capella,
 }) async {
-  if (components.isEmpty || variants.isEmpty) return const [];
-
-  final usedByStock = <String, double>{};
+  final short = <String>[];
+  final neededByStock = <String, double>{};
   final variantByStock = <String, Variant>{};
   for (final component in components) {
     final v = variants[component.variantId];
+    if (v?.itemTyCd == '3') continue;
+    final perUnit = (component.qty ?? 0) > 0 ? component.qty! : 1.0;
+    final needed = perUnit * qty;
     final stockId = v?.stockId;
-    if (v == null || v.itemTyCd == '3' || stockId == null || stockId.isEmpty) {
+    if (v == null || stockId == null || stockId.isEmpty) {
+      final name = v?.name ?? names[component.variantId] ?? '?';
+      short.add('$name (0 of ${formatAmountForEdit(needed)})');
       continue;
     }
-    final perUnit = (component.qty ?? 0) > 0 ? component.qty! : 1.0;
-    usedByStock[stockId] = (usedByStock[stockId] ?? 0) + perUnit * qty;
+    neededByStock[stockId] = (neededByStock[stockId] ?? 0) + needed;
     variantByStock[stockId] = v;
   }
-  if (usedByStock.isEmpty) return const [];
+  if (neededByStock.isEmpty) {
+    return (used: const <PurchaseStockInLine>[], short: short);
+  }
 
-  await capella.batchDeductStocks(usedByStock);
-  final after = await capella.batchGetStocksByIds(usedByStock.keys.toList());
-  return [
-    for (final entry in usedByStock.entries)
-      PurchaseStockInLine(
-        variant: variantByStock[entry.key]!,
-        qty: entry.value,
-        onHandAfter: math.max(0, after[entry.key]?.currentStock ?? 0),
-        stockId: entry.key,
-      ),
-  ];
+  final taken = await capella.batchDeductStocks(neededByStock);
+  for (final MapEntry(key: stockId, value: needed) in neededByStock.entries) {
+    final got = taken[stockId] ?? 0;
+    // Stock is counted in thousandths; less than that isn't a shortage.
+    if (needed - got < 0.001) continue;
+    short.add(
+      '${variantByStock[stockId]!.name} (${formatAmountForEdit(got)} of '
+      '${formatAmountForEdit(needed)})',
+    );
+  }
+  final after = await capella.batchGetStocksByIds(neededByStock.keys.toList());
+  return (
+    used: [
+      for (final stockId in neededByStock.keys)
+        if ((taken[stockId] ?? 0) > 0)
+          PurchaseStockInLine(
+            variant: variantByStock[stockId]!,
+            qty: taken[stockId]!,
+            onHandAfter: math.max(0, after[stockId]?.currentStock ?? 0),
+            stockId: stockId,
+          ),
+    ],
+    short: short,
+  );
 }
 
 /// Whether [workOrder] may move to `in_progress`. Only a planned order
