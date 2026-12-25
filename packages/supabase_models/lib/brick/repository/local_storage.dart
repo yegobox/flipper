@@ -61,6 +61,7 @@ class SharedPreferenceStorage implements LocalStorage {
     // System keys
     '_preferencesVersion',
     'enableTransactionDelegation',
+    'delegationMode',
     'branchId',
     'pmtTyCd',
     'businessId',
