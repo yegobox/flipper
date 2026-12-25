@@ -3,19 +3,21 @@ import 'package:flipper_design_system/flipper_design_system.dart'
     show FlipperDateField;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_typeahead/flutter_typeahead.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:flipper_models/db_model_export.dart';
-import 'package:flipper_services/proxy.dart';
-import 'package:flipper_models/SyncStrategy.dart';
+import 'package:supabase_models/brick/models/work_order_material.dart';
 
+import '../../../manual_purchase/amount_input.dart';
 import '../../../theme/pos_tokens.dart';
+import '../services/work_order_catalog.dart';
 import 'production_dialogs.dart';
 import 'production_ui.dart';
+import 'production_variant_picker.dart';
+import 'work_order_materials_field.dart';
 
-/// Create (or edit) a work order: product, planned quantity, target date,
-/// optional shift and notes.
+/// Create (or edit) a work order: the product to make, the raw materials it
+/// uses, planned quantity, target date, optional shift and notes.
 ///
 /// Used by the desktop inline form, the phone bottom sheet and the incoming
 /// orders "produce" flow; on phones it is drawn without its own card.
@@ -59,9 +61,22 @@ class _WorkOrderFormState extends ConsumerState<WorkOrderForm> {
   String? _selectedShift;
   bool _isSubmitting = false;
 
+  final _plannedFocus = FocusNode();
+  final _materialSearchController = TextEditingController();
+  final List<MaterialDraft> _materials = [];
+  bool _loadingRecipe = false;
+
+  /// Bumped whenever the product changes, so only the latest load counts,
+  /// also when the same product is picked again.
+  int _productLoad = 0;
+
+  /// Submitting waits for the recipe, so a slow network must not hold it.
+  static const _loadLimit = Duration(seconds: 8);
+
   @override
   void initState() {
     super.initState();
+    _plannedFocus.addListener(_onPlannedFocusChange);
     if (widget.initialVariantId != null) {
       _selectedVariantId = widget.initialVariantId;
       _typeAheadController.text = widget.initialVariantName ?? '';
@@ -81,24 +96,149 @@ class _WorkOrderFormState extends ConsumerState<WorkOrderForm> {
       }
     }
     if (widget.initialPlannedQuantity != null) {
-      _plannedQtyController.text = widget.initialPlannedQuantity!
-          .toStringAsFixed(0);
+      _plannedQtyController.text = formatAmountForEdit(
+        widget.initialPlannedQuantity!,
+      );
     }
   }
 
   Future<void> _fetchFullVariantDetails() async {
-    if (_selectedVariantId == null) return;
+    final id = _selectedVariantId;
+    if (id == null) return;
+    final load = ++_productLoad;
+    // Set before the first build: submitting now would leave the recipe out.
+    _loadingRecipe = true;
+    Variant? variant;
     try {
-      final variant = await ProxyService.strategy.getVariant(
-        id: _selectedVariantId!,
-      );
-      if (variant != null && mounted) {
-        setState(() {
-          _selectedVariant = variant;
-        });
-      }
+      variant = await ref
+          .read(workOrderCatalogProvider)
+          .variant(id)
+          .timeout(_loadLimit);
     } catch (e, s) {
       talker.warning('WorkOrderForm: could not load variant details', e, s);
+    }
+    if (!mounted || load != _productLoad) return;
+    if (variant == null) {
+      setState(() => _loadingRecipe = false);
+      return;
+    }
+    setState(() => _selectedVariant = variant);
+    await _loadRecipe(variant);
+  }
+
+  /// The plan as typed, or null while it isn't a quantity.
+  double? get _planned {
+    final quantity = parseAmount(_plannedQtyController.text);
+    return quantity > 0 ? quantity : null;
+  }
+
+  void _selectProduct(Variant variant) {
+    _typeAheadController.text = variant.name;
+    setState(() {
+      _selectedVariantId = variant.id;
+      _selectedVariant = variant;
+      _dropMaterials((m) => m.fromRecipe || m.variant.id == variant.id);
+    });
+    _loadRecipe(variant);
+  }
+
+  void _clearProduct() => setState(() {
+    _selectedVariant = null;
+    _selectedVariantId = null;
+    _productLoad++;
+    _loadingRecipe = false;
+    _dropMaterials((m) => m.fromRecipe);
+  });
+
+  /// Fills in the components of a product made in production. Materials the
+  /// user already added stay as they are.
+  Future<void> _loadRecipe(Variant product) async {
+    final catalog = ref.read(workOrderCatalogProvider);
+    final load = ++_productLoad;
+    bool current() => mounted && load == _productLoad;
+    setState(() => _loadingRecipe = true);
+    final added = <MaterialDraft>[];
+    try {
+      final lines = await catalog.recipe(product).timeout(_loadLimit);
+      if (!current()) return;
+      setState(() {
+        for (final line in lines) {
+          if (_materials.any((m) => m.variant.id == line.variant.id)) continue;
+          added.add(
+            MaterialDraft(
+              variant: line.variant,
+              perUnit: line.qtyPerUnit,
+              fromRecipe: true,
+            )..rescale(_planned),
+          );
+        }
+        _materials.addAll(added);
+      });
+    } catch (e, s) {
+      // The materials can still be added by hand.
+      talker.warning('WorkOrderForm: could not load the recipe', e, s);
+    } finally {
+      if (current()) setState(() => _loadingRecipe = false);
+    }
+    // Stock on hand only informs, so submitting doesn't wait for it.
+    await _loadOnHand(added);
+  }
+
+  Future<void> _loadOnHand(List<MaterialDraft> drafts) async {
+    if (drafts.isEmpty) return;
+    try {
+      final onHand = await ref
+          .read(workOrderCatalogProvider)
+          .onHand(drafts.map((d) => d.variant));
+      if (!mounted) return;
+      setState(() {
+        for (final draft in drafts) {
+          draft.onHand = onHand[draft.variant.id];
+        }
+      });
+    } catch (e, s) {
+      talker.warning('WorkOrderForm: could not read material stock', e, s);
+    }
+  }
+
+  Future<List<Variant>> _searchMaterials(String search) async {
+    final found = await ref
+        .read(workOrderCatalogProvider)
+        .searchMaterials(search);
+    final taken = {
+      _selectedVariantId,
+      for (final m in _materials) m.variant.id,
+    };
+    return found.where((v) => !taken.contains(v.id)).toList();
+  }
+
+  void _addMaterial(Variant variant) {
+    _materialSearchController.clear();
+    // A list opened before the last pick can still offer it.
+    if (_materials.any((m) => m.variant.id == variant.id)) return;
+    final draft = MaterialDraft(variant: variant);
+    setState(() => _materials.add(draft));
+    _loadOnHand([draft]);
+  }
+
+  /// Removes matching drafts. Their controllers go after the frame, once the
+  /// fields showing them are gone.
+  void _dropMaterials(bool Function(MaterialDraft) test) {
+    final dropped = _materials.where(test).toList();
+    _materials.removeWhere(test);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final draft in dropped) {
+        draft.dispose();
+      }
+    });
+  }
+
+  /// Totals typed before the plan are tied to it once the plan is finished,
+  /// not at its first digit ("1" on the way to "10").
+  void _onPlannedFocusChange() {
+    if (_plannedFocus.hasFocus) return;
+    for (final draft in _materials) {
+      draft.settle(_planned);
     }
   }
 
@@ -107,6 +247,11 @@ class _WorkOrderFormState extends ConsumerState<WorkOrderForm> {
     _plannedQtyController.dispose();
     _notesController.dispose();
     _typeAheadController.dispose();
+    _plannedFocus.dispose();
+    _materialSearchController.dispose();
+    for (final draft in _materials) {
+      draft.dispose();
+    }
     super.dispose();
   }
 
@@ -197,7 +342,22 @@ class _WorkOrderFormState extends ConsumerState<WorkOrderForm> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 784),
+            child: WorkOrderMaterialsField(
+              materials: _materials,
+              searchController: _materialSearchController,
+              search: _searchMaterials,
+              onAdd: _addMaterial,
+              onRemove: (draft) =>
+                  setState(() => _dropMaterials((m) => identical(m, draft))),
+              onTotalChanged: (draft) =>
+                  setState(() => draft.totalEdited(_planned)),
+              isLoadingRecipe: _loadingRecipe,
+            ),
+          ),
+          const SizedBox(height: 20),
           _buildShiftField(),
           const SizedBox(height: 16),
           _buildNotesField(),
@@ -217,7 +377,10 @@ class _WorkOrderFormState extends ConsumerState<WorkOrderForm> {
                 flex: isMobile ? 1 : 0,
                 child: ElevatedButton.icon(
                   key: const ValueKey('work-order-submit'),
-                  onPressed: _isSubmitting ? null : _handleSubmit,
+                  // Submitting before the recipe is in would leave parts of it out.
+                  onPressed: _isSubmitting || _loadingRecipe
+                      ? null
+                      : _handleSubmit,
                   style: productionPrimaryButtonStyle().copyWith(
                     minimumSize: const WidgetStatePropertyAll(
                       Size(0, PosTokens.controlHeight + 4),
@@ -256,66 +419,19 @@ class _WorkOrderFormState extends ConsumerState<WorkOrderForm> {
 
   Widget _buildProductField() {
     final l10n = context.flipperL10n;
-    return TypeAheadField<Variant>(
-      constraints: const BoxConstraints(maxHeight: 260),
-      suggestionsCallback: (search) async {
-        if (search.isEmpty) return [];
-        final branchId = ProxyService.box.getBranchId();
-        if (branchId == null) return [];
-
-        final paged = await ProxyService.getStrategy(Strategy.capella).variants(
-          name: search.toLowerCase(),
-          fetchRemote: true,
-          branchId: branchId,
-          page: 0,
-          itemsPerPage: 50,
-          // only deal with raw material
-          itemTyCd: '1',
-          // taxTyCds: ['A', 'B', 'C', 'D', 'TT'],
-        );
-        return paged.variants.cast<Variant>().toList();
-      },
-      // Must be a stable, non-null instance: RawTypeAheadField.didUpdateWidget
-      // disposes its internally-created controller the moment `controller`
-      // goes from null to non-null, which used to kill the live controller.
+    return ProductionVariantPicker(
       controller: _typeAheadController,
-      itemBuilder: (context, Variant variant) {
-        return ListTile(
-          dense: true,
-          leading: Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: PosTokens.surface2,
-              borderRadius: BorderRadius.circular(PosTokens.radiusMd),
-            ),
-            child: const Icon(
-              Icons.inventory_2_outlined,
-              color: PosTokens.ink2,
-              size: 18,
-            ),
-          ),
-          title: Text(variant.name, style: PosTokens.bodyStrong),
-          subtitle: Text(
-            l10n.skuLabel(variant.sku ?? l10n.productionOutputNotAvailable),
-            style: PosTokens.meta,
-          ),
-        );
-      },
-      onSelected: (Variant variant) {
-        setState(() {
-          _typeAheadController.text = variant.name;
-          _selectedVariantId = variant.id;
-          _selectedVariant = variant;
-        });
-      },
+      search: ref.read(workOrderCatalogProvider).searchProducts,
+      onSelected: _selectProduct,
+      emptyTitle: l10n.productionOutputNoProductsFound,
+      emptyHint: l10n.productionOutputNoProductsHint,
       builder: (context, controller, focusNode) {
         if (_selectedVariant != null) {
           // The pick, shown as a filled field with a clear button.
           return InputDecorator(
             decoration:
                 productionInputDecoration(
-                  label: l10n.productionOutputProductMaterialRequired,
+                  label: l10n.productionOutputProductToMake,
                 ).copyWith(
                   prefixIcon: const Icon(
                     Icons.check_circle,
@@ -327,11 +443,8 @@ class _WorkOrderFormState extends ConsumerState<WorkOrderForm> {
                     color: PosTokens.ink3,
                     tooltip: l10n.clear,
                     onPressed: () {
-                      setState(() {
-                        _selectedVariant = null;
-                        _selectedVariantId = null;
-                        controller.text = '';
-                      });
+                      controller.clear();
+                      _clearProduct();
                     },
                   ),
                 ),
@@ -345,17 +458,12 @@ class _WorkOrderFormState extends ConsumerState<WorkOrderForm> {
         }
 
         return TextFormField(
+          key: const ValueKey('work-order-product'),
           controller: controller,
           focusNode: focusNode,
-          onChanged: (text) {
-            setState(() {
-              _selectedVariantId = null;
-              _selectedVariant = null;
-            });
-          },
           style: PosTokens.body.copyWith(fontSize: 14),
           decoration: productionInputDecoration(
-            label: l10n.productionOutputProductMaterialRequired,
+            label: l10n.productionOutputProductToMake,
             hint: l10n.productionOutputSearchProduct,
             prefixIcon: Icons.search,
           ),
@@ -367,33 +475,20 @@ class _WorkOrderFormState extends ConsumerState<WorkOrderForm> {
           },
         );
       },
-      emptyBuilder: (context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.search_off, size: 28, color: PosTokens.ink4),
-            const SizedBox(height: 8),
-            Text(
-              l10n.productionOutputNoProductsFound,
-              style: PosTokens.bodyStrong,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              l10n.productionOutputNoProductsHint,
-              textAlign: TextAlign.center,
-              style: PosTokens.meta,
-            ),
-          ],
-        ),
-      ),
     );
   }
 
   Widget _buildQuantityField() {
     final l10n = context.flipperL10n;
     return TextFormField(
+      key: const ValueKey('work-order-planned'),
       controller: _plannedQtyController,
+      focusNode: _plannedFocus,
+      onChanged: (_) => setState(() {
+        for (final draft in _materials) {
+          draft.rescale(_planned);
+        }
+      }),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       style: PosTokens.body.copyWith(fontSize: 14),
       decoration: productionInputDecoration(
@@ -406,10 +501,7 @@ class _WorkOrderFormState extends ConsumerState<WorkOrderForm> {
         if (value == null || value.isEmpty) {
           return l10n.productionOutputRequired;
         }
-        if (double.tryParse(value) == null || double.parse(value) <= 0) {
-          return l10n.invalidQuantity;
-        }
-        return null;
+        return _planned == null ? l10n.invalidQuantity : null;
       },
     );
   }
@@ -487,15 +579,30 @@ class _WorkOrderFormState extends ConsumerState<WorkOrderForm> {
         _isSubmitting = true;
       });
 
+      final planned = _planned!;
+      // Submitted with Enter or a tap that never left the plan field.
+      for (final draft in _materials) {
+        draft.settle(planned);
+      }
+
       final data = {
         'variantId': _selectedVariantId,
         'variantName': _selectedVariant?.name,
-        'plannedQuantity': double.parse(_plannedQtyController.text),
+        'plannedQuantity': planned,
         'targetDate': _targetDate,
         'shiftId': _selectedShift,
         'notes': _notesController.text.isNotEmpty
             ? _notesController.text
             : null,
+        'materials': [
+          for (final m in _materials)
+            WorkOrderMaterial(
+              variantId: m.variant.id,
+              name: m.variant.name,
+              qtyPerUnit: m.perUnit!,
+              unit: m.variant.unit,
+            ),
+        ],
       };
 
       try {

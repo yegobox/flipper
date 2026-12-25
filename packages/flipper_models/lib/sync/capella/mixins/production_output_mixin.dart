@@ -30,9 +30,12 @@ import 'package:ditto_live/ditto_live.dart' show QueryResult;
 mixin CapellaProductionOutputMixin implements ProductionOutputInterface {
   DittoService get dittoService => DittoService.instance;
 
+  /// Untyped so tests can hand in an in-memory store.
+  dynamic get dittoHandle => dittoService.dittoInstance;
+
   /// The live Ditto handle, or a loud failure. Every write goes through here.
   dynamic _dittoOrThrow(String operation) {
-    final ditto = dittoService.dittoInstance;
+    final ditto = dittoHandle;
     if (ditto == null) {
       talker.error('Ditto not initialized ($operation)');
       throw StateError('Ditto not initialized for $operation');
@@ -107,6 +110,7 @@ mixin CapellaProductionOutputMixin implements ProductionOutputInterface {
     required DateTime targetDate,
     String? shiftId,
     String? notes,
+    List<WorkOrderMaterial> materials = const [],
   }) async {
     final ditto = _dittoOrThrow('createWorkOrder');
 
@@ -141,12 +145,17 @@ mixin CapellaProductionOutputMixin implements ProductionOutputInterface {
       unitOfMeasure: unitOfMeasure,
       createdBy: ProxyService.box.getUserId()?.toString(),
       lastTouched: DateTime.now().toUtc(),
+      materials: materials,
     );
 
     await ditto.store.execute(
       'INSERT INTO work_orders DOCUMENTS (:doc) ON ID CONFLICT DO UPDATE',
       arguments: {
-        'doc': await WorkOrderDittoAdapter.instance.toDittoDocument(workOrder),
+        'doc': {
+          ...await WorkOrderDittoAdapter.instance.toDittoDocument(workOrder),
+          // Not a Brick field, so the generated adapter leaves it out.
+          'materials': [for (final m in materials) m.toJson()],
+        },
       },
     );
 

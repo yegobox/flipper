@@ -7,6 +7,7 @@ import 'package:flipper_models/sync/interfaces/stock_interface.dart';
 import 'package:flipper_models/sync/dql_for_sync_subscription.dart';
 import 'package:flipper_models/sync/keyed_sync_subscriptions.dart';
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
+import 'package:flipper_models/sync/utils/stock_deductions.dart';
 import 'package:flipper_models/sync/utils/stock_ditto_doc.dart';
 import 'package:flipper_models/sync/utils/stock_qty_milli.dart';
 import 'package:flipper_models/sync/utils/inventory_request_doc.dart';
@@ -729,8 +730,10 @@ mixin CapellaStockMixin implements StockInterface {
   }
 
   @override
-  Future<void> batchDeductStocks(Map<String, double> deltaByStockId) async {
-    if (deltaByStockId.isEmpty) return;
+  Future<Map<String, double>> batchDeductStocks(
+    Map<String, double> deltaByStockId,
+  ) async {
+    if (deltaByStockId.isEmpty) return const {};
 
     final ditto = dittoService.dittoInstance;
     if (ditto == null) {
@@ -739,8 +742,11 @@ mixin CapellaStockMixin implements StockInterface {
     }
 
     // Atomic COUNTER INCREMENT (milli) + register dual-write for old clients.
-    Future<void> deductOne(String stockId, double delta) async {
-      if (delta <= 0) return;
+    Future<void> deductOne(
+      String stockId,
+      double delta,
+      void Function(double quantity) took,
+    ) async {
       final data = await _selectStockRaw(stockId);
       if (data == null) {
         talker.warning(
@@ -761,22 +767,18 @@ mixin CapellaStockMixin implements StockInterface {
         return;
       }
       await _incrementStockMilli(stockId: stockId, deltaMilli: -deduct);
+      took(fromMilli(deduct));
       await _dualWriteRegistersFromMilli(
         stockId: stockId,
         milli: available - deduct,
       );
     }
 
-    final entries = deltaByStockId.entries.toList();
-    for (var i = 0; i < entries.length; i += _batchUpdateStocksConcurrency) {
-      final end = (i + _batchUpdateStocksConcurrency < entries.length)
-          ? i + _batchUpdateStocksConcurrency
-          : entries.length;
-      await Future.wait([
-        for (var j = i; j < end; j++)
-          deductOne(entries[j].key, entries[j].value),
-      ], eagerError: true);
-    }
+    return runStockDeductions(
+      deltaByStockId,
+      concurrency: _batchUpdateStocksConcurrency,
+      take: deductOne,
+    );
   }
 
   @override

@@ -13930,7 +13930,39 @@
     "productionOutputCreateWorkOrder": "Create Work Order",
     "productionOutputUpdateWorkOrder": "Update Work Order",
     "productionOutputFormSubtitle": "Plan production output for your products",
-    "productionOutputProductMaterialRequired": "Product/Material *",
+    "productionOutputProductToMake": "Product to make *",
+    "productionOutputMaterials": "Raw materials *",
+    "productionOutputMaterialsHint": "Everything this order uses up. Quantities are for the whole order.",
+    "productionOutputAddMaterial": "Add a raw material",
+    "productionOutputMaterialRequired": "Add at least one raw material",
+    "productionOutputMaterialQuantity": "Quantity",
+    "productionOutputMaterialInStock": "In stock: {quantity}",
+    "@productionOutputMaterialInStock": {
+        "placeholders": {
+            "quantity": {
+                "type": "String"
+            }
+        }
+    },
+    "productionOutputMaterialLowStock": "Not enough: {quantity} in stock",
+    "@productionOutputMaterialLowStock": {
+        "placeholders": {
+            "quantity": {
+                "type": "String"
+            }
+        }
+    },
+    "productionOutputNoMaterialsFound": "No raw materials found",
+    "productionOutputNoMaterialsHint": "Only items with the type Raw Material are listed here.",
+    "productionOutputMaterialsFromRecipe": "Filled in from this product's recipe. Changes apply to this order only.",
+    "productionOutputMaterialRemove": "Remove {name}",
+    "@productionOutputMaterialRemove": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
     "productionOutputSearchProduct": "Search product",
     "productionOutputSelectProduct": "Please select a product",
     "productionOutputNoProductsFound": "No products found",
@@ -17420,6 +17452,7 @@
     "uiWorkOrderTargetDate": "Target Date",
     "uiWorkOrderShift": "Shift",
     "uiWorkOrderNotApplicable": "N/A",
+    "uiWorkOrderMaterials": "Raw materials",
     "uiWorkOrderNotes": "Notes",
     "uiWorkOrderTimeline": "Timeline",
     "uiWorkOrderCreated": "Created",

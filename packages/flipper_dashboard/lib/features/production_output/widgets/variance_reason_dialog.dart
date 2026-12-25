@@ -3,59 +3,29 @@ import 'package:flutter/material.dart';
 
 import '../../../theme/pos_tokens.dart';
 import '../models/production_output_models.dart';
+import 'production_dialogs.dart';
 
-/// SAP Fiori-inspired Value Help Dialog for variance reasons
-///
-/// A dialog to select or input variance reasons following
-/// SAP standard categories (machine, material, labor, quality).
+/// Why the output is off plan, and what the user added about it.
+typedef VarianceReasonResult = ({String reason, String? notes});
+
+/// Asks why the recorded output is far off plan. Pops a
+/// [VarianceReasonResult], or null when the user goes back.
 class VarianceReasonDialog extends StatefulWidget {
-  final Function(String reason, String? notes)? onSubmit;
-  final VoidCallback? onCancel;
-  final String? initialReason;
-  final String? initialNotes;
+  const VarianceReasonDialog({super.key});
 
-  const VarianceReasonDialog({
-    Key? key,
-    this.onSubmit,
-    this.onCancel,
-    this.initialReason,
-    this.initialNotes,
-  }) : super(key: key);
-
-  static Future<Map<String, String>?> show(BuildContext context) {
-    return showDialog<Map<String, String>>(
-      context: context,
-      builder: (context) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        child: SizedBox(
-          width: 400,
-          child: VarianceReasonDialog(
-            onSubmit: (reason, notes) {
-              Navigator.of(
-                context,
-              ).pop({'reason': reason, 'notes': notes ?? ''});
-            },
-            onCancel: () => Navigator.of(context).pop(),
-          ),
-        ),
-      ),
-    );
-  }
+  static Future<VarianceReasonResult?> show(BuildContext context) =>
+      showDialog<VarianceReasonResult>(
+        context: context,
+        builder: (_) => const VarianceReasonDialog(),
+      );
 
   @override
   State<VarianceReasonDialog> createState() => _VarianceReasonDialogState();
 }
 
 class _VarianceReasonDialogState extends State<VarianceReasonDialog> {
-  String? _selectedReason;
+  VarianceReasonCategory? _selected;
   final _notesController = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedReason = widget.initialReason;
-    _notesController.text = widget.initialNotes ?? '';
-  }
 
   @override
   void dispose() {
@@ -63,98 +33,88 @@ class _VarianceReasonDialogState extends State<VarianceReasonDialog> {
     super.dispose();
   }
 
+  void _confirm() {
+    final notes = _notesController.text.trim();
+    Navigator.of(context).pop<VarianceReasonResult>((
+      reason: _selected!.name,
+      notes: notes.isEmpty ? null : notes,
+    ));
+  }
+
+  Widget _tile(VarianceReasonCategory reason) => _ReasonTile(
+    key: ValueKey('variance-reason-${reason.name}'),
+    reason: reason,
+    isSelected: _selected == reason,
+    onTap: () => setState(() => _selected = reason),
+  );
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.flipperL10n;
-    return Padding(
-      padding: const EdgeInsets.all(24),
+    const reasons = VarianceReasonCategory.values;
+    return ProductionDialogShell(
+      title: l10n.productionOutputVarianceReason,
+      icon: Icons.warning_amber_rounded,
+      tone: PosTokens.warnAmber,
+      maxWidth: 520,
+      actions: [
+        TextButton(
+          style: productionGhostButtonStyle(),
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.cancel),
+        ),
+        ElevatedButton(
+          style: productionPrimaryButtonStyle(),
+          onPressed: _selected == null ? null : _confirm,
+          child: Text(l10n.confirm),
+        ),
+      ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header
-          Row(
-            children: [
-              Icon(
-                Icons.warning_amber_outlined,
-                color: Color(VarianceColors.warning),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                l10n.productionOutputVarianceReason,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              const Spacer(),
-              if (widget.onCancel != null)
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: widget.onCancel,
-                  iconSize: 20,
-                ),
-            ],
+          Text(l10n.productionOutputVarianceReasonHint),
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 400 ? 2 : 1;
+              return Column(
+                children: [
+                  for (var i = 0; i < reasons.length; i += columns) ...[
+                    if (i > 0) const SizedBox(height: 8),
+                    if (columns == 1)
+                      _tile(reasons[i])
+                    else
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: _tile(reasons[i])),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: i + 1 < reasons.length
+                                  ? _tile(reasons[i + 1])
+                                  : const SizedBox.shrink(),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ],
+              );
+            },
           ),
-          const SizedBox(height: 8),
-          Text(
-            l10n.productionOutputVarianceReasonHint,
-            style: TextStyle(fontSize: 14, color: PosTokens.ink3),
-          ),
-          const SizedBox(height: 20),
-          // Reason categories
-          ...VarianceReasonCategory.values.map((reason) {
-            final isSelected =
-                _selectedReason?.toLowerCase() == reason.name.toLowerCase();
-            return _ReasonTile(
-              reason: reason,
-              isSelected: isSelected,
-              onTap: () {
-                setState(() {
-                  _selectedReason = reason.name;
-                });
-              },
-            );
-          }),
           const SizedBox(height: 16),
-          // Notes field
-          TextFormField(
+          TextField(
+            key: const ValueKey('variance-notes'),
             controller: _notesController,
-            maxLines: 2,
-            decoration: InputDecoration(
-              labelText: l10n.productionOutputAdditionalNotes,
-              hintText: l10n.productionOutputVarianceNotesHint,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-              filled: true,
-              fillColor: PosTokens.surface2,
+            minLines: 2,
+            maxLines: 4,
+            style: PosTokens.body.copyWith(fontSize: 14),
+            decoration: productionInputDecoration(
+              label: l10n.productionOutputAdditionalNotes,
+              hint: l10n.productionOutputVarianceNotesHint,
             ),
-          ),
-          const SizedBox(height: 24),
-          // Action buttons
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(onPressed: widget.onCancel, child: Text(l10n.cancel)),
-              const SizedBox(width: 12),
-              ElevatedButton(
-                onPressed: _selectedReason != null
-                    ? () {
-                        widget.onSubmit?.call(
-                          _selectedReason!,
-                          _notesController.text.isNotEmpty
-                              ? _notesController.text
-                              : null,
-                        );
-                      }
-                    : null,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Color(VarianceColors.neutral),
-                  foregroundColor: Colors.white,
-                ),
-                child: Text(l10n.confirm),
-              ),
-            ],
           ),
         ],
       ),
@@ -162,98 +122,75 @@ class _VarianceReasonDialogState extends State<VarianceReasonDialog> {
   }
 }
 
-/// Individual reason tile
 class _ReasonTile extends StatelessWidget {
-  final VarianceReasonCategory reason;
-  final bool isSelected;
-  final VoidCallback? onTap;
-
   const _ReasonTile({
-    Key? key,
+    super.key,
     required this.reason,
     required this.isSelected,
-    this.onTap,
-  }) : super(key: key);
+    required this.onTap,
+  });
+
+  final VarianceReasonCategory reason;
+  final bool isSelected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final color = _getReasonColor(reason);
     final l10n = context.flipperL10n;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? color.withValues(alpha: 0.1)
-                : PosTokens.surface2,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: isSelected ? color : PosTokens.line,
-              width: isSelected ? 2 : 1,
-            ),
+    return Semantics(
+      selected: isSelected,
+      button: true,
+      child: Material(
+        color: isSelected ? PosTokens.blueTint : PosTokens.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(PosTokens.radiusMd),
+          side: BorderSide(
+            color: isSelected ? PosTokens.blue : PosTokens.lineStrong,
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(8),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Icon(
+                  _icon(reason),
+                  size: 18,
+                  color: isSelected ? PosTokens.blue : PosTokens.ink3,
                 ),
-                child: Icon(_getReasonIcon(reason), color: color, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      reason.localizedLabel(l10n),
-                      style: TextStyle(
-                        fontWeight: isSelected
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                        color: PosTokens.ink1,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        reason.localizedLabel(l10n),
+                        style: PosTokens.bodyStrong,
                       ),
-                    ),
-                    Text(
-                      reason.localizedDescription(l10n),
-                      style: TextStyle(fontSize: 12, color: PosTokens.ink3),
-                    ),
-                  ],
+                      Text(
+                        reason.localizedDescription(l10n),
+                        style: PosTokens.meta,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              if (isSelected) Icon(Icons.check_circle, color: color, size: 20),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Color _getReasonColor(VarianceReasonCategory reason) =>
-      Color(varianceReasonColor(reason.name));
-
-  IconData _getReasonIcon(VarianceReasonCategory reason) {
-    switch (reason) {
-      case VarianceReasonCategory.machine:
-        return Icons.precision_manufacturing;
-      case VarianceReasonCategory.material:
-        return Icons.inventory_2;
-      case VarianceReasonCategory.labor:
-        return Icons.people;
-      case VarianceReasonCategory.quality:
-        return Icons.verified;
-      case VarianceReasonCategory.planning:
-        return Icons.event_note;
-      case VarianceReasonCategory.other:
-        return Icons.help_outline;
-    }
-  }
+  static IconData _icon(VarianceReasonCategory reason) => switch (reason) {
+    VarianceReasonCategory.machine => Icons.precision_manufacturing_outlined,
+    VarianceReasonCategory.material => Icons.inventory_2_outlined,
+    VarianceReasonCategory.labor => Icons.people_outline,
+    VarianceReasonCategory.quality => Icons.verified_outlined,
+    VarianceReasonCategory.planning => Icons.event_note_outlined,
+    VarianceReasonCategory.other => Icons.help_outline,
+  };
 }

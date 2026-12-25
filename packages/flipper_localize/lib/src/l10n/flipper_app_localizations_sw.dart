@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -11485,8 +11486,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Tiketi $count zisizoweza kufutwa zimerukwa (malipo ya sehemu au zimekaguliwa)',
-      one:
-          'Tiketi 1 isiyoweza kufutwa imerukwa (malipo ya sehemu au imekaguliwa)',
+      one: 'Tiketi 1 isiyoweza kufutwa imerukwa (malipo ya sehemu au imekaguliwa)',
     );
     return '$_temp0';
   }
@@ -15278,8 +15278,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Bidhaa $count zinahitaji bei ya kununua na ya kuuza, au kuunganishwa na mojawapo ya bidhaa zako',
-      one:
-          'Bidhaa 1 inahitaji bei ya kununua na ya kuuza, au kuunganishwa na mojawapo ya bidhaa zako',
+      one: 'Bidhaa 1 inahitaji bei ya kununua na ya kuuza, au kuunganishwa na mojawapo ya bidhaa zako',
     );
     return '$_temp0';
   }
@@ -16377,7 +16376,51 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get productionOutputFormSubtitle => 'Panga uzalishaji wa bidhaa zako';
 
   @override
-  String get productionOutputProductMaterialRequired => 'Bidhaa/Malighafi *';
+  String get productionOutputProductToMake => 'Bidhaa ya kutengeneza *';
+
+  @override
+  String get productionOutputMaterials => 'Malighafi *';
+
+  @override
+  String get productionOutputMaterialsHint =>
+      'Kila kitu kinachotumika kwa agizo hili. Kiasi ni cha agizo zima.';
+
+  @override
+  String get productionOutputAddMaterial => 'Ongeza malighafi';
+
+  @override
+  String get productionOutputMaterialRequired =>
+      'Ongeza angalau malighafi moja';
+
+  @override
+  String get productionOutputMaterialQuantity => 'Kiasi';
+
+  @override
+  String productionOutputMaterialInStock(String quantity) {
+    return 'Iliyopo: $quantity';
+  }
+
+  @override
+  String productionOutputMaterialLowStock(String quantity) {
+    return 'Haitoshi: $quantity ipo';
+  }
+
+  @override
+  String get productionOutputNoMaterialsFound =>
+      'Hakuna malighafi iliyopatikana';
+
+  @override
+  String get productionOutputNoMaterialsHint =>
+      'Bidhaa za aina ya Malighafi pekee ndizo zinaonyeshwa hapa.';
+
+  @override
+  String get productionOutputMaterialsFromRecipe =>
+      'Imejazwa kutoka kwenye mapishi ya bidhaa. Mabadiliko ni ya agizo hili tu.';
+
+  @override
+  String productionOutputMaterialRemove(String name) {
+    return 'Ondoa $name';
+  }
 
   @override
   String get productionOutputSearchProduct => 'Tafuta bidhaa';
@@ -19988,8 +20031,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Watu $count wanaripoti kwake, hivyo ataidhinisha likizo zao kwa jukumu lolote utakalochagua. Jukumu la meneja linaongeza orodha na mishahara ya wote.',
-      one:
-          'Mtu 1 anaripoti kwake, hivyo ataidhinisha likizo yake kwa jukumu lolote utakalochagua. Jukumu la meneja linaongeza orodha na mishahara ya wote.',
+      one: 'Mtu 1 anaripoti kwake, hivyo ataidhinisha likizo yake kwa jukumu lolote utakalochagua. Jukumu la meneja linaongeza orodha na mishahara ya wote.',
     );
     return '$_temp0';
   }
@@ -21911,6 +21953,9 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get uiWorkOrderNotApplicable => 'Haipo';
+
+  @override
+  String get uiWorkOrderMaterials => 'Malighafi';
 
   @override
   String get uiWorkOrderNotes => 'Maelezo';

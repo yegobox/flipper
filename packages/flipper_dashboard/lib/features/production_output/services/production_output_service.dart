@@ -84,6 +84,7 @@ class ProductionOutputService {
     required DateTime targetDate,
     String? shiftId,
     String? notes,
+    List<WorkOrderMaterial> materials = const [],
   }) async {
     final deps = _deps();
     final branchId = deps.branchId;
@@ -100,6 +101,7 @@ class ProductionOutputService {
       targetDate: targetDate,
       shiftId: shiftId,
       notes: notes,
+      materials: materials,
     );
   }
 

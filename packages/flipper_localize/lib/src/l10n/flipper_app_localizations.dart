@@ -26948,11 +26948,77 @@ abstract class FlipperAppLocalizations {
   /// **'Plan production output for your products'**
   String get productionOutputFormSubtitle;
 
-  /// No description provided for @productionOutputProductMaterialRequired.
+  /// No description provided for @productionOutputProductToMake.
   ///
   /// In en, this message translates to:
-  /// **'Product/Material *'**
-  String get productionOutputProductMaterialRequired;
+  /// **'Product to make *'**
+  String get productionOutputProductToMake;
+
+  /// No description provided for @productionOutputMaterials.
+  ///
+  /// In en, this message translates to:
+  /// **'Raw materials *'**
+  String get productionOutputMaterials;
+
+  /// No description provided for @productionOutputMaterialsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything this order uses up. Quantities are for the whole order.'**
+  String get productionOutputMaterialsHint;
+
+  /// No description provided for @productionOutputAddMaterial.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a raw material'**
+  String get productionOutputAddMaterial;
+
+  /// No description provided for @productionOutputMaterialRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Add at least one raw material'**
+  String get productionOutputMaterialRequired;
+
+  /// No description provided for @productionOutputMaterialQuantity.
+  ///
+  /// In en, this message translates to:
+  /// **'Quantity'**
+  String get productionOutputMaterialQuantity;
+
+  /// No description provided for @productionOutputMaterialInStock.
+  ///
+  /// In en, this message translates to:
+  /// **'In stock: {quantity}'**
+  String productionOutputMaterialInStock(String quantity);
+
+  /// No description provided for @productionOutputMaterialLowStock.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough: {quantity} in stock'**
+  String productionOutputMaterialLowStock(String quantity);
+
+  /// No description provided for @productionOutputNoMaterialsFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No raw materials found'**
+  String get productionOutputNoMaterialsFound;
+
+  /// No description provided for @productionOutputNoMaterialsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Only items with the type Raw Material are listed here.'**
+  String get productionOutputNoMaterialsHint;
+
+  /// No description provided for @productionOutputMaterialsFromRecipe.
+  ///
+  /// In en, this message translates to:
+  /// **'Filled in from this product\'s recipe. Changes apply to this order only.'**
+  String get productionOutputMaterialsFromRecipe;
+
+  /// No description provided for @productionOutputMaterialRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String productionOutputMaterialRemove(String name);
 
   /// No description provided for @productionOutputSearchProduct.
   ///
@@ -36179,6 +36245,12 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'N/A'**
   String get uiWorkOrderNotApplicable;
+
+  /// No description provided for @uiWorkOrderMaterials.
+  ///
+  /// In en, this message translates to:
+  /// **'Raw materials'**
+  String get uiWorkOrderMaterials;
 
   /// No description provided for @uiWorkOrderNotes.
   ///

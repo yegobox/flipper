@@ -2,6 +2,7 @@ import 'package:flipper_dashboard/features/production_output/models/production_o
 import 'package:flipper_dashboard/features/production_output/providers/production_output_derived_providers.dart';
 import 'package:flipper_dashboard/features/production_output/screens/production_output_screen.dart';
 import 'package:flipper_dashboard/features/production_output/services/production_output_service.dart';
+import 'package:flipper_dashboard/features/production_output/services/work_order_catalog.dart';
 import 'package:flipper_dashboard/features/production_output/widgets/production_dialogs.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +10,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_models/brick/models/actual_output.model.dart';
 import 'package:supabase_models/brick/models/work_order.model.dart';
+
+import '../fake_work_order_catalog.dart';
 
 // flutter test test/features/production_output/screens/production_output_screen_test.dart --dart-define=FLUTTER_TEST_ENV=true
 //
@@ -24,6 +27,22 @@ class _FakeService extends ProductionOutputService {
   final String? rraMessage;
   final List<WorkOrder> started = [];
   final List<double> recorded = [];
+  final List<String?> recordedNotes = [];
+  final List<List<WorkOrderMaterial>> createdWith = [];
+
+  @override
+  Future<WorkOrder?> createWorkOrder({
+    required String variantId,
+    String? variantName,
+    required double plannedQuantity,
+    required DateTime targetDate,
+    String? shiftId,
+    String? notes,
+    List<WorkOrderMaterial> materials = const [],
+  }) async {
+    createdWith.add(materials);
+    return null;
+  }
 
   @override
   Future<void> startWorkOrder(WorkOrder workOrder) async =>
@@ -38,6 +57,7 @@ class _FakeService extends ProductionOutputService {
     String? notes,
   }) async {
     recorded.add(actualQuantity);
+    recordedNotes.add(notes);
     return (
       output: ActualOutput(
         workOrderId: workOrder.id,
@@ -69,6 +89,8 @@ void main() {
     _FakeService service, {
     Size size = const Size(1600, 1200),
   }) async {
+    final catalog = FakeWorkOrderCatalog()
+      ..recipes['Bread'] = [(variant: catalogItem('Flour'), qtyPerUnit: 0.5)];
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -85,6 +107,7 @@ void main() {
             const AsyncData(<VarianceDataPoint>[]),
           ),
           productionDayCountsProvider.overrideWithValue(const {}),
+          workOrderCatalogProvider.overrideWithValue(catalog),
         ],
         child: MaterialApp(
           localizationsDelegates: FlipperLocalizationDelegates.delegates,
@@ -114,6 +137,47 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(service.started.single.variantId, 'bread-v');
+  });
+
+  testWidgets('a new order is created with its raw materials', (tester) async {
+    final service = _FakeService();
+    await pumpScreen(tester, service);
+    await tester.tap(find.text('New Order'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('work-order-product')),
+      'br',
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Bread'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('work-order-planned')),
+      '4',
+    );
+    await tester.tap(find.byKey(const ValueKey('work-order-submit')));
+    await tester.pumpAndSettle();
+    expect(service.createdWith.single.single.variantId, 'Flour');
+  });
+
+  testWidgets('the notes about a shortfall reach the service', (tester) async {
+    final service = _FakeService();
+    await pumpScreen(tester, service);
+    await tester.tap(find.byTooltip('Record Output'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '5');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Record'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('variance-reason-machine')));
+    await tester.enterText(
+      find.byKey(const ValueKey('variance-notes')),
+      'Oven down',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Confirm'));
+    await tester.pumpAndSettle();
+    expect(service.recordedNotes, ['Oven down']);
   });
 
   testWidgets('a stock failure after saving is shown as an error', (

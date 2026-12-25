@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -11526,8 +11527,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Amatike $count adashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
-      one:
-          'Itike 1 itashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
+      one: 'Itike 1 itashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
     );
     return '$_temp0';
   }
@@ -15331,8 +15331,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Ibicuruzwa $count bikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
-      one:
-          'Igicuruzwa 1 gikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
+      one: 'Igicuruzwa 1 gikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
     );
     return '$_temp0';
   }
@@ -16437,8 +16436,51 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       'Tegura umusaruro w\'ibicuruzwa byawe';
 
   @override
-  String get productionOutputProductMaterialRequired =>
-      'Igicuruzwa/Ibikoresho *';
+  String get productionOutputProductToMake => 'Igicuruzwa gikorwa *';
+
+  @override
+  String get productionOutputMaterials => 'Ibikoresho fatizo *';
+
+  @override
+  String get productionOutputMaterialsHint =>
+      'Ibikoreshwa byose muri iyi gahunda. Ingano ni iza gahunda yose.';
+
+  @override
+  String get productionOutputAddMaterial => 'Ongeraho igikoresho fatizo';
+
+  @override
+  String get productionOutputMaterialRequired =>
+      'Ongeraho nibura igikoresho fatizo kimwe';
+
+  @override
+  String get productionOutputMaterialQuantity => 'Ingano';
+
+  @override
+  String productionOutputMaterialInStock(String quantity) {
+    return 'Mu bubiko: $quantity';
+  }
+
+  @override
+  String productionOutputMaterialLowStock(String quantity) {
+    return 'Ntibihagije: $quantity mu bubiko';
+  }
+
+  @override
+  String get productionOutputNoMaterialsFound =>
+      'Nta bikoresho fatizo bibonetse';
+
+  @override
+  String get productionOutputNoMaterialsHint =>
+      'Hano hagaragara gusa ibicuruzwa by\'ubwoko bw\'Ibikoresho fatizo.';
+
+  @override
+  String get productionOutputMaterialsFromRecipe =>
+      'Byujujwe hakurikijwe uko iki gicuruzwa gikorwa. Impinduka zireba iyi gahunda gusa.';
+
+  @override
+  String productionOutputMaterialRemove(String name) {
+    return 'Kuraho $name';
+  }
 
   @override
   String get productionOutputSearchProduct => 'Shakisha igicuruzwa';
@@ -20056,8 +20098,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Abantu $count bayoborwa na we, bityo azemeza ibiruhuko byabo uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
-      one:
-          'Umuntu 1 ayoborwa na we, bityo azemeza ikiruhuko cye uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
+      one: 'Umuntu 1 ayoborwa na we, bityo azemeza ikiruhuko cye uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
     );
     return '$_temp0';
   }
@@ -21988,6 +22029,9 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get uiWorkOrderNotApplicable => 'Ntabwo';
+
+  @override
+  String get uiWorkOrderMaterials => 'Ibikoresho fatizo';
 
   @override
   String get uiWorkOrderNotes => 'Ibisobanuro';

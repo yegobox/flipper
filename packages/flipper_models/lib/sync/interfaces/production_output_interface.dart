@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:supabase_models/brick/models/work_order_material.dart';
+
 /// Interface for production output operations (SAP-inspired Work Order concept)
 ///
 /// This interface defines methods for managing work orders (production plans)
@@ -13,7 +15,7 @@ abstract class ProductionOutputInterface {
     String? status,
   });
 
-  /// Create a new work order
+  /// Create a new work order. [materials] are the raw materials it uses.
   Future<dynamic> createWorkOrder({
     required String branchId,
     required String businessId,
@@ -23,6 +25,7 @@ abstract class ProductionOutputInterface {
     required DateTime targetDate,
     String? shiftId,
     String? notes,
+    List<WorkOrderMaterial> materials = const [],
   });
 
   /// Update an existing work order. With [fromStatus] set, the update
