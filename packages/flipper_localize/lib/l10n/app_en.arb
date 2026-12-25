@@ -21847,5 +21847,26 @@
     "delegationOtherTill": "another till",
     "@delegationOtherTill": {
         "description": "Used in place of the name of the till that sent a receipt"
+    },
+    "delegationPrinterUnchecked": "On. Send a test print to check its printer.",
+    "@delegationPrinterUnchecked": {
+        "description": "Setup: that computer is on, but has not looked for its printer yet"
+    },
+    "delegationTestPageTitle": "FLIPPER TEST PRINT",
+    "@delegationTestPageTitle": {
+        "description": "Test page: first line"
+    },
+    "delegationTestPageFrom": "From {name}",
+    "@delegationTestPageFrom": {
+        "description": "Test page: which till asked for it",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "delegationTestPageWorks": "It works.",
+    "@delegationTestPageWorks": {
+        "description": "Test page: printing works"
     }
 }

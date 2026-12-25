@@ -666,7 +666,7 @@ class TaxController<OBJ> {
         ? null
         : printElsewhere.deviceFor(transaction);
     if (elsewhere != null) {
-      final sent = await printElsewhere.send(
+      await printElsewhere.send(
         toDeviceId: elsewhere,
         transaction: transaction,
         transactionItems: transactionItems,
@@ -674,15 +674,13 @@ class TaxController<OBJ> {
         reply: responses,
         receipt: receipt,
         originalInvoiceNumber: originalInvoiceNumber,
-      );
-      onSuccess?.call();
-      if (sent) {
-        await _markPrinted(
+        onSent: () => _markPrinted(
           transaction,
           receiptType,
           persist: persistReceiptTransactionFields,
-        );
-      }
+        ),
+      );
+      onSuccess?.call();
       return null;
     }
 
@@ -904,14 +902,14 @@ class TaxController<OBJ> {
   }) async {
     final elsewhere = printElsewhere.deviceFor(transaction);
     if (elsewhere != null) {
-      final sent = await printElsewhere.send(
+      await printElsewhere.send(
         toDeviceId: elsewhere,
         transaction: transaction,
         transactionItems: transactionItems,
         receiptType: TransactionReceptType.NS,
+        onSent: () => _markPrinted(transaction, TransactionReceptType.NS),
       );
       onSuccess?.call();
-      if (sent) await _markPrinted(transaction, TransactionReceptType.NS);
       return null;
     }
 

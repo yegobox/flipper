@@ -14,6 +14,7 @@ class UnattendedReceiptPrinter {
     required this.defaultPrinterName,
     BuiltinPrinterService? builtin,
     this.listPrinters = listPrintersSafely,
+    this.listKnown = knownPrinters,
     this.printPdf = _directPrint,
   }) : _builtin = builtin ?? BuiltinPrinterService.instance;
 
@@ -21,6 +22,7 @@ class UnattendedReceiptPrinter {
   final String? Function() defaultPrinterName;
   final BuiltinPrinterService _builtin;
   final Future<List<Printer>> Function({bool refresh}) listPrinters;
+  final List<Printer>? Function({Duration? within}) listKnown;
   final Future<bool> Function(Printer printer, Uint8List pdf) printPdf;
 
   /// As long as this computer gives its own receipts. A printer that never
@@ -33,8 +35,10 @@ class UnattendedReceiptPrinter {
         onLayout: (_) async => pdf,
       );
 
-  Future<Printer?> _printer(String? saved) async {
-    final printers = await listPrinters(refresh: true);
+  Future<Printer?> _printer(String? saved) async =>
+      _pick(await listPrinters(refresh: true), saved);
+
+  static Printer? _pick(List<Printer> printers, String? saved) {
     final printer = printers.where((p) => p.name == saved).firstOrNull;
     // A saved printer that is gone is a fault to report, not a reason to
     // print a customer's receipt somewhere else.
@@ -42,37 +46,46 @@ class UnattendedReceiptPrinter {
     return pickAutoReceiptPrinter(printers);
   }
 
-  /// The printer a receipt would go to now, or null when there is none.
-  /// Prints nothing.
-  Future<String?> findPrinter() async {
-    final builtin = _builtin.savedTarget;
-    if (builtin != null) return builtin.label;
-    final printer = await _printer(defaultPrinterName());
-    return printer != null && printer.isAvailable ? printer.name : null;
+  /// The printer a receipt would go to, as far as this computer knows. Never
+  /// asks the OS: that can freeze the till, and hold up a real receipt.
+  ({String? name, bool hasProblem}) expectedPrinter() {
+    // A4 receipts never go to the built-in printer.
+    final builtin = _builtin.receiptsUseA4 ? null : _builtin.savedTarget;
+    if (builtin != null) return (name: builtin.label, hasProblem: false);
+    final saved = defaultPrinterName();
+    final printer = _pick(listKnown() ?? const [], saved);
+    // A fault may have been fixed since; only a fresh look counts.
+    final lately = listKnown(within: const Duration(minutes: 10));
+    return (
+      name: printer?.name ?? (saved == null || saved.isEmpty ? null : saved),
+      hasProblem: lately != null && !(printer?.isAvailable ?? false),
+    );
   }
 
-  /// Prints a small page naming the computer that asked for it.
-  Future<void> printTestPage(String from) async {
-    if (_builtin.savedTarget != null) {
-      final problem = await _builtin.testPrint();
+  /// Prints a small page that says [lines], where a receipt would go.
+  Future<void> printTestPage(List<String> lines) async {
+    final builtin = _builtin.receiptsUseA4
+        ? null
+        : await _builtin.ensureTarget();
+    if (builtin != null) {
+      final problem = await _builtin.testPrint(target: builtin);
       if (problem != null) throw Exception(problem);
       return;
     }
-    // The built-in fonts only have Latin letters.
-    final name = from.replaceAll(RegExp(r'[^\x20-\xFF]'), '?');
     final page = pw.Document()
       ..addPage(
         pw.Page(
           pageFormat: PdfPageFormat.roll80,
           build: (_) => pw.Column(
             children: [
-              pw.Text(
-                'FLIPPER TEST PRINT',
-                style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-              ),
-              pw.SizedBox(height: 6),
-              pw.Text('From $name'),
-              pw.Text('It works.'),
+              for (final (i, line) in lines.indexed)
+                pw.Text(
+                  // The built-in fonts only have Latin letters.
+                  line.replaceAll(RegExp(r'[^\x20-\xFF]'), '?'),
+                  style: i == 0
+                      ? pw.TextStyle(fontWeight: pw.FontWeight.bold)
+                      : null,
+                ),
             ],
           ),
         ),

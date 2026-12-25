@@ -216,7 +216,7 @@ class DelegationReceiver {
     // The stream can still deliver a step this job has already moved past.
     // An ended job only starts again when it is due, or someone retried it.
     final due = _due.remove(job.key);
-    if (job.isPrintOnly) return _printOnly(job);
+    if (job.isPrintOnly) return _printOnly(job, due: due);
     if (job.status == 'failed' && !due && !job.keepsTrying) return;
     if (job.isUnsaved && job.step != DelegationStep.signed) {
       await _saveSigned(job, job.signedReply!, at: job.step!);
@@ -282,11 +282,15 @@ class DelegationReceiver {
   }
 
   /// The sender finished this receipt. RRA is not involved here, so whatever
-  /// was interrupted is simply printed.
-  Future<void> _printOnly(DelegationJob job) async {
+  /// was interrupted is simply printed. One that failed earlier is not: it may
+  /// have come out late, or been dealt with another way.
+  Future<void> _printOnly(DelegationJob job, {required bool due}) async {
     if (job.status == job.statusFor(DelegationStep.printed)) return;
+    if (job.step == DelegationStep.printFailed && !job.isAskedFor && !due) {
+      return;
+    }
     final sentAt = DateTime.tryParse(job.sentAt);
-    if (!job.isAskedFor &&
+    if (!job.isRetry &&
         sentAt != null &&
         _now().difference(sentAt) > _printStaleAfter) {
       _gaveUp.add(job.key);

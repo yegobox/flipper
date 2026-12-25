@@ -27,6 +27,7 @@ class _Jobs extends Fake implements DittoDelegationJobStore {
   List<DelegationJob> sent = const [];
   final trouble = StreamController<List<DelegationJob>>();
   final asked = <String>[];
+  Object? failure;
 
   @override
   Stream<List<DelegationJob>> watchSent({
@@ -35,7 +36,7 @@ class _Jobs extends Fake implements DittoDelegationJobStore {
     required DateTime since,
   }) {
     asked.add('$branchId/$sentFrom');
-    return Stream.value(sent);
+    return failure == null ? Stream.value(sent) : Stream.error(failure!);
   }
 
   @override
@@ -139,6 +140,55 @@ void main() {
     expect(find.text('Aline'), findsNothing);
     expect(find.text(l10n.delegationEmptyTitle), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('one list failing does not hide the other', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 1000);
+    addTearDown(tester.view.reset);
+    jobs.failure = 'no store';
+    await tester.pumpWidget(
+      app(const DelegationListScreen(), [
+        delegationStoreProvider.overrideWithValue(jobs),
+        delegationSenderProvider.overrideWithValue('this-till'),
+        delegationsProvider.overrideWith(
+          (ref) => Stream.value(<TransactionDelegation>[]),
+        ),
+      ]),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(l10n.errorWithValue('no store')), findsOneWidget);
+    await tester.tap(find.text(l10n.delegationToPrintHere));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(l10n.delegationEmptyTitle), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('after a branch switch the lists are read again', (tester) async {
+    late WidgetRef screen;
+    await tester.pumpWidget(
+      app(
+        Consumer(
+          builder: (_, ref, _) {
+            screen = ref;
+            ref.watch(sentDelegationsProvider);
+            return const SizedBox();
+          },
+        ),
+        [
+          delegationStoreProvider.overrideWithValue(jobs),
+          delegationSenderProvider.overrideWithValue('this-till'),
+        ],
+      ),
+    );
+    await tester.pump();
+    when(() => box.getBranchId()).thenReturn('b2');
+    refreshDelegations(screen);
+    await tester.pump();
+    expect(jobs.asked, ['b1/this-till', 'b2/this-till']);
+    await tester.pumpWidget(const SizedBox());
   });
 
   test('one that is signed but has no paper is not called done', () {

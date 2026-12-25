@@ -106,8 +106,8 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
   /// Sends a receipt to this computer's printer, or throws.
   final Future<void> Function(Uint8List pdf) printUnattended;
 
-  /// Prints a small page naming the computer that asked for it.
-  final Future<void> Function(String from)? printTestPage;
+  /// Prints a small page with these lines.
+  final Future<void> Function(List<String> lines)? printTestPage;
   final TaxController<ITransaction> Function(ITransaction) controllerFor;
 
   static TaxController<ITransaction> _controller(ITransaction transaction) =>
@@ -212,7 +212,9 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
     Receipt? receipt,
   }) => _forSender(job, () async {
     if (job.isTest) {
-      return printTestPage!(job.doc['customerName'] as String? ?? '');
+      return printTestPage!([
+        for (final line in job.data['page'] as List? ?? const []) '$line',
+      ]);
     }
     final sale = await _sale(job);
     final lines = await _lines(job);
@@ -344,13 +346,18 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
   /// This computer's copy of the sale, else the one sent with the job, with
   /// the customer and amounts the sender signed for. Never saved as a whole.
   Future<ITransaction> _sale(DelegationJob job) async {
-    final stored = await capella.transactions(id: job.transactionId) as List;
     final snapshot = job.data['transactionSnapshot'];
-    var sale = stored.isEmpty ? null : stored.first as ITransaction;
-    if (sale == null && snapshot is Map) {
-      sale = await ITransactionDittoAdapter.instance.fromDittoDocument(
-        Map<String, dynamic>.from(snapshot),
-      );
+    Future<ITransaction?> sent() async => snapshot is Map
+        ? await ITransactionDittoAdapter.instance.fromDittoDocument(
+            Map<String, dynamic>.from(snapshot),
+          )
+        : null;
+    // What is only printed says what the sender saw. This computer's copy may
+    // be behind, on the cash received for one.
+    var sale = job.isPrintOnly ? await sent() : null;
+    if (sale == null) {
+      final stored = await capella.transactions(id: job.transactionId) as List;
+      sale = stored.isEmpty ? await sent() : stored.first as ITransaction;
     }
     if (sale == null) throw Exception('Transaction not found');
 

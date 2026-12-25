@@ -1,3 +1,4 @@
+import 'package:flipper_web/core/local_mode/local_mode.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
 
 /// Where this computer's receipts are signed and printed. Chosen per computer
@@ -19,6 +20,8 @@ enum DelegationMode {
   static const _switchKey = 'enableTransactionDelegation';
 
   static DelegationMode of(LocalStorage box) {
+    // Nothing leaves this device in local mode, so no other one can print.
+    if (LocalMode.isOn) return printHere;
     final switchedOn = box.readBool(key: _switchKey) ?? false;
     if (switchedOn) return signAndPrint;
     // The switch decides about signing, so a leftover choice cannot.

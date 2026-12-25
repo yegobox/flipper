@@ -23,6 +23,10 @@ folios stay on this computer.
   sign it** (`DelegationJob.canGoElsewhere`). A print-only job can always go
   elsewhere, because the receiver never calls RRA.
 - **Pay never waits** for the other computer.
+- **A failed print is never repeated by a restart**, only by its own retries or
+  when someone asks. The first one may still come out of the printer.
+- **Not in local mode.** Nothing leaves that device, so `DelegationMode.of` is
+  always "Print here" and the setting is hidden.
 - **The receiver never opens a dialog.** It uses the saved default printer or
   the till's built-in one.
 
@@ -42,6 +46,9 @@ Ditto collection `transaction_delegations`.
 
 Computers that print for others write `printer_stations/<deviceId>` every
 minute. The sender judges it by when the message arrives, not by its clock.
+They never ask the OS for its printers to do so: on macOS and Linux that can
+freeze the till, and on Windows a stuck lookup would hold up real receipts. They
+name the saved printer, plus what the last real lookup found.
 
 ## Where things are
 

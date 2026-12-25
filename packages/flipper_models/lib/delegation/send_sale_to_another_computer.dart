@@ -4,7 +4,9 @@ import 'package:flipper_models/delegation/receipt_snapshot.dart';
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
 import 'package:flipper_models/mixins/TaxController.dart';
 import 'package:flipper_services/event_bus.dart';
+import 'package:flipper_services/locator.dart';
 import 'package:flipper_services/proxy.dart';
+import 'package:supabase_models/brick/repository/storage.dart';
 
 /// Hands [transaction] to the computer chosen in settings, which signs it with
 /// RRA and prints it. The caller has checked that sending is on and that a
@@ -28,7 +30,7 @@ Future<ReceiptHandleResult> sendSaleToAnotherComputer({
     );
   }
 
-  final toDeviceId = ProxyService.box.selectedDelegationDeviceId();
+  final toDeviceId = getIt<LocalStorage>().selectedDelegationDeviceId();
   await ProxyService.getStrategy(Strategy.capella).createDelegation(
     transactionId: transaction.id,
     branchId: transaction.branchId!,

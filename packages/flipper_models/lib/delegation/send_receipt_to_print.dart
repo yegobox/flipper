@@ -5,12 +5,12 @@ import 'package:flipper_models/delegation/receipt_snapshot.dart';
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
 import 'package:uuid/uuid.dart';
 
-/// Asks another computer to print a small test page, [from] this one.
+/// Asks another computer to print a small test page that says [lines].
 Future<DelegationJob> sendTestPrint({
   required DelegationJobStore store,
   required String toDeviceId,
   required String branchId,
-  required String from,
+  required List<String> lines,
   DateTime? now,
 }) async {
   final sentAt = (now ?? DateTime.now()).toIso8601String();
@@ -26,7 +26,7 @@ Future<DelegationJob> sendTestPrint({
     'receiptType': 'TEST',
     'delegatedAt': sentAt,
     'updatedAt': sentAt,
-    'customerName': from,
+    'additionalData': {'page': lines},
     'isAutoPrint': true,
     'subTotal': 0,
     'paymentType': '',
@@ -37,14 +37,13 @@ Future<DelegationJob> sendTestPrint({
   return job;
 }
 
-/// Asks another computer to print a receipt that is finished here: signed with
+/// The job that asks another computer to print a receipt finished here: signed with
 /// RRA by this computer ([reply]), or a plain one of a shop not on EBM (no
 /// [reply]). That computer never contacts RRA and never changes the sale, so
 /// sending one again is always safe.
 ///
 /// Sends what the receipt says, not the finished PDF, which is about 1 MB.
-Future<DelegationJob> sendReceiptToPrint({
-  required DelegationJobStore store,
+Future<DelegationJob> receiptPrintJob({
   required String toDeviceId,
   required String branchId,
   required String? businessId,
@@ -93,7 +92,5 @@ Future<DelegationJob> sendReceiptToPrint({
   if (reply != null) {
     doc.addAll(DelegationJob(doc).signedFields(reply, at: at));
   }
-  final job = DelegationJob(doc);
-  await store.sendToPrint(job);
-  return job;
+  return DelegationJob(doc);
 }

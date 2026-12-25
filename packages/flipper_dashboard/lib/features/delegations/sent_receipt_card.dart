@@ -220,8 +220,8 @@ class _SentReceiptCardState extends ConsumerState<SentReceiptCard> {
       ),
     );
     if (computer == null || !mounted) return null;
-    // It may have moved on while they were choosing.
-    if (!await store.sendTo(_latest!, computer.id)) {
+    // As it was when they asked: it may be printing there by now.
+    if (!await store.sendTo(job, computer.id)) {
       return l10n.delegationRetryError;
     }
     if (mounted) setState(() => _other = computer);

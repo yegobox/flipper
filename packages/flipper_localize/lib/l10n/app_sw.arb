@@ -9825,5 +9825,9 @@
   "delegationTillNoAnswer": "{name} haijajibu",
   "delegationHerePrinted": "Risiti kutoka {name} imechapishwa",
   "delegationHereNotPrinted": "Risiti kutoka {name} haijachapishwa",
-  "delegationOtherTill": "kompyuta nyingine"
+  "delegationOtherTill": "kompyuta nyingine",
+  "delegationPrinterUnchecked": "Imewashwa. Tuma jaribio kukagua printa yake.",
+  "delegationTestPageTitle": "JARIBIO LA KUCHAPISHA LA FLIPPER",
+  "delegationTestPageFrom": "Kutoka {name}",
+  "delegationTestPageWorks": "Inafanya kazi."
 }

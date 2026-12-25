@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -11377,7 +11376,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Amatike $count adashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
-      one: 'Itike 1 itashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
+      one:
+          'Itike 1 itashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
     );
     return '$_temp0';
   }
@@ -15181,7 +15181,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Ibicuruzwa $count bikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
-      one: 'Igicuruzwa 1 gikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
+      one:
+          'Igicuruzwa 1 gikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
     );
     return '$_temp0';
   }
@@ -19958,7 +19959,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Abantu $count bayoborwa na we, bityo azemeza ibiruhuko byabo uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
-      one: 'Umuntu 1 ayoborwa na we, bityo azemeza ikiruhuko cye uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
+      one:
+          'Umuntu 1 ayoborwa na we, bityo azemeza ikiruhuko cye uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
     );
     return '$_temp0';
   }
@@ -29516,7 +29518,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String delegationTillSending(String name) {
-    return 'Inyemezabwishyu yoherejwe kuri $name';
+    return 'Inyemezabwishyu irimo koherezwa kuri $name';
   }
 
   @override
@@ -29595,4 +29597,19 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get delegationOtherTill => 'indi mudasobwa';
+
+  @override
+  String get delegationPrinterUnchecked =>
+      'Iraka. Ohereza igerageza urebe printa yayo.';
+
+  @override
+  String get delegationTestPageTitle => 'IGERAGEZA RYO GUCAPA RYA FLIPPER';
+
+  @override
+  String delegationTestPageFrom(String name) {
+    return 'Bivuye kuri $name';
+  }
+
+  @override
+  String get delegationTestPageWorks => 'Birakora.';
 }

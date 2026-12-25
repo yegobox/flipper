@@ -17,10 +17,21 @@ class _Builtin extends Fake implements BuiltinPrinterService {
   bool found = false;
   bool foundByProbing = false;
   final probes = <bool>[];
+  PrinterTarget? attached;
+  @override
+  bool receiptsUseA4 = false;
   String? testProblem;
+  final tested = <PrinterTarget?>[];
 
   @override
-  Future<String?> testPrint({PrinterTarget? target}) async => testProblem;
+  Future<PrinterTarget?> ensureTarget({bool probeSerial = false}) async =>
+      savedTarget ?? attached;
+
+  @override
+  Future<String?> testPrint({PrinterTarget? target}) async {
+    tested.add(target);
+    return testProblem;
+  }
 
   @override
   Future<bool> tryPrint(Uint8List escpos, {bool probeSerial = false}) async {
@@ -98,29 +109,45 @@ void main() {
     }
   });
 
-  test(
-    'says which printer a receipt would go to, and prints nothing',
-    () async {
-      Future<String?> find(String? saved, List<Printer> attached) =>
-          UnattendedReceiptPrinter(
-            defaultPrinterName: () => saved,
-            builtin: builtin,
-            listPrinters: ({bool refresh = false}) async => attached,
-          ).findPrinter();
-      expect(await find('POS-80', [office, till]), 'POS-80');
-      expect(await find(null, [toFile, till]), 'POS-80');
-      expect(await find('POS-80', [office]), isNull);
-      expect(
-        await find('POS-80', [
-          const Printer(url: 'till', name: 'POS-80', isAvailable: false),
-        ]),
-        isNull,
-      );
-      builtin.savedTarget = PrinterTarget.parallel('LPT1');
-      expect(await find(null, []), builtin.savedTarget!.label);
-      expect(builtin.probes, isEmpty);
-    },
-  );
+  test('says which printer a receipt would go to without asking the OS', () {
+    (String?, bool) expected(
+      String? saved,
+      List<Printer>? known, {
+      bool lately = true,
+    }) {
+      final printer = UnattendedReceiptPrinter(
+        defaultPrinterName: () => saved,
+        builtin: builtin,
+        listPrinters: ({bool refresh = false}) => fail('asked the OS'),
+        listKnown: ({Duration? within}) =>
+            within == null || lately ? known : null,
+      ).expectedPrinter();
+      return (printer.name, printer.hasProblem);
+    }
+
+    expect(expected('POS-80', null), ('POS-80', false));
+    expect(expected('', null), (null, false));
+    expect(expected('POS-80', [office, till]), ('POS-80', false));
+    expect(expected(null, [toFile, till]), ('POS-80', false));
+    expect(expected('POS-80', [office]), ('POS-80', true));
+    expect(expected(null, []), (null, true));
+    expect(
+      expected('POS-80', [
+        const Printer(url: 'till', name: 'POS-80', isAvailable: false),
+      ]),
+      ('POS-80', true),
+    );
+    // Some time ago: what worked still counts, a fault may be fixed by now.
+    expect(expected(null, [till], lately: false), ('POS-80', false));
+    expect(expected('POS-80', [office], lately: false), ('POS-80', false));
+    expect(expected(null, [], lately: false), (null, false));
+
+    builtin.savedTarget = PrinterTarget.parallel('LPT1');
+    expect(expected(null, []), (builtin.savedTarget!.label, false));
+    builtin.receiptsUseA4 = true;
+    expect(expected('Office Laser', [office]), ('Office Laser', false));
+    expect(builtin.probes, isEmpty);
+  });
 
   test('a test page goes the way a receipt does', () async {
     Future<void> testPage() => UnattendedReceiptPrinter(
@@ -132,15 +159,31 @@ void main() {
         printedOn.add(printer.name);
         return accepts;
       },
-    ).printTestPage('Till 2 \u4e2d');
+    ).printTestPage(['TEST', 'Till 2 \u4e2d']);
     await testPage();
     expect(printedOn, ['POS-80']);
 
     builtin.savedTarget = PrinterTarget.parallel('LPT1');
     await testPage();
     expect(printedOn, ['POS-80'], reason: 'the built-in printer took it');
-    builtin.testProblem = 'No paper';
-    expect(testPage(), throwsA(predicate((e) => '$e'.contains('No paper'))));
+    // Attached, but not saved yet: a receipt would find it too.
+    final lpt2 = builtin.attached = PrinterTarget.parallel('LPT2');
+    builtin.savedTarget = null;
+    await testPage();
+    expect(builtin.tested.last, lpt2);
+    expect(printedOn, ['POS-80']);
+
+    builtin.receiptsUseA4 = true;
+    await testPage();
+    expect(printedOn, ['POS-80', 'POS-80'], reason: 'A4 goes to Windows');
+
+    builtin
+      ..receiptsUseA4 = false
+      ..testProblem = 'No paper';
+    await expectLater(
+      testPage(),
+      throwsA(predicate((e) => '$e'.contains('No paper'))),
+    );
   });
 
   test('a printer that refuses the receipt is a failure', () {

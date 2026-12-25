@@ -366,7 +366,7 @@ void main() {
 
   late _Store store;
   late List<Uint8List> paper;
-  late List<String> testPages;
+  late List<List<String>> testPages;
   Object? printerError;
 
   setUp(() {
@@ -402,7 +402,7 @@ void main() {
       if (printerError != null) throw printerError!;
       paper.add(pdf);
     },
-    printTestPage: (from) async => testPages.add(from),
+    printTestPage: (lines) async => testPages.add(lines),
     controllerFor: (tx) =>
         TaxController<ITransaction>(object: tx, printer: printer),
   );
@@ -663,15 +663,56 @@ void main() {
     );
   });
 
+  test(
+    'print only shows what the sender saw, not an older copy here',
+    () async {
+      // Fresh from this computer's store: nothing received yet.
+      final sent = await ITransactionDittoAdapter.instance.toDittoDocument(
+        ITransaction(
+          id: 'sale-1',
+          branchId: 'b1',
+          agentId: 'a1',
+          status: 'completed',
+          transactionType: 'Sale',
+          paymentType: 'CASH',
+          subTotal: 1000,
+          cashReceived: 2000,
+          customerChangeDue: 1000,
+          isIncome: true,
+          isExpense: false,
+          updatedAt: DateTime.utc(2026, 12, 25),
+        ),
+      );
+      ITransaction? shown;
+      await pdfOfSentReceipt(
+        job('NS', doc: {'kind': 'print'}, data: {'transactionSnapshot': sent}),
+        capella: capella,
+        store: store,
+        controllerFor: (tx) =>
+            TaxController<ITransaction>(object: shown = tx, printer: printer),
+      );
+      expect(shown!.cashReceived, 2000);
+      verifyNever(() => capella.transactions(id: any(named: 'id')));
+    },
+  );
+
   test('a test print is a small page, not a receipt', () async {
     await work().print(
       job(
         'TEST',
-        doc: {'kind': 'print', 'test': true, 'customerName': 'Till 2'},
+        doc: {
+          'kind': 'print',
+          'test': true,
+          'additionalData': {
+            'page': ['TEST', 'Till 2'],
+          },
+        },
       ),
       null,
     );
-    expect(testPages, ['Till 2']);
+    expect(testPages, [
+      ['TEST', 'Till 2'],
+    ]);
     expect(paper, isEmpty);
     expect(store.onSale, isEmpty);
   });

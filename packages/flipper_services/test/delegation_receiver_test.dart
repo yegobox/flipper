@@ -813,6 +813,39 @@ void main() {
       expect(work.printed, ['p1#null']);
     });
 
+    test(
+      'one that failed is not printed by a restart, only when asked',
+      () async {
+        work.printErrors.add(TimeoutException('spooler'));
+        send('p1');
+        final first = await run();
+        expect(store.docs['p1']!['step'], 'printFailed');
+        await first.stop();
+        // Restarted, or back on this branch.
+        final r = await run();
+        expect(work.printed, isEmpty);
+        store.docs['p1']!['status'] = 'print_queued';
+        store.notify();
+        await settle(r);
+        expect(work.printed, ['p1#null']);
+      },
+    );
+
+    test('handed over while the first computer still wrote to it: printed as '
+        'signed', () async {
+      send(
+        'p1',
+        invoice: 41,
+        fields: {
+          'status': 'print_failed',
+          'step': 'printFailed',
+          'stepFor': 'an earlier sending',
+        },
+      );
+      await run();
+      expect(work.printed, ['p1#41']);
+    });
+
     test('no paper: says why, tries again, and Print again works', () async {
       work.printErrors.addAll([Exception('no paper'), Exception('no paper')]);
       send('p1');
@@ -831,17 +864,26 @@ void main() {
     });
 
     test('a day later it is not printed by surprise, only if asked', () async {
-      for (final step in ['printing', 'printFailed']) {
+      // Never picked up, stopped halfway, and failed.
+      for (final step in ['sent', 'printing', 'printFailed']) {
         store.send(
           step,
           at: '2026-12-23T08:00:00',
-          fields: {'kind': 'print', 'status': 'print_working', 'step': step},
+          fields: {
+            'kind': 'print',
+            'status': step == 'sent' ? 'print_queued' : 'print_working',
+            'step': step,
+          },
         );
       }
       final r = await run();
       expect(work.printed, isEmpty);
-      expect(store.docs['printing']!['errorMessage'], 'Not printed in time.');
-      store.docs['printing']!['status'] = 'print_queued';
+      for (final late in ['sent', 'printing']) {
+        expect(store.docs[late]!['errorMessage'], 'Not printed in time.');
+      }
+      store.docs['printing']!
+        ..['status'] = 'print_queued'
+        ..['askedAgainFor'] = '2026-12-23T08:00:00';
       store.notify();
       await settle(r);
       expect(work.printed, ['printing#null']);

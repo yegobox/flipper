@@ -288,10 +288,11 @@ class DittoDelegationJobStore implements DelegationJobStore {
   /// With [hasIt] the job is over; without, it is signed. Only for the very
   /// try they looked at. Returns whether it was still waiting for that.
   Future<bool> answerUnknown(DelegationJob job, {required bool hasIt}) async {
-    if (job.step != DelegationStep.signUnknown) return false;
+    if (!job.mayBeSigned) return false;
     final step = hasIt ? DelegationStep.confirmed : DelegationStep.received;
     return _updateIfUnchanged(job, {
       'step': step.name,
+      'stepFor': job.sentAt,
       // "delegated" wakes the receiving computer.
       'status': hasIt ? step.status : 'delegated',
       'errorMessage': null,
@@ -309,17 +310,19 @@ class DittoDelegationJobStore implements DelegationJobStore {
   Future<bool> retry(String id) async {
     final job = await read(id);
     if (job == null || job.isAskedFor) return false;
-    if (job.step == DelegationStep.signUnknown) return false;
+    if (job.mayBeSigned) return false;
     if (job.status != 'failed' && job.step != DelegationStep.printFailed) {
       return false;
     }
     return _updateIfUnchanged(job, {
       // "delegated" would have a print-only one signed.
       'status': job.isPrintOnly ? DelegationJob.printQueued : 'delegated',
+      'askedAgainFor': job.sentAt,
     });
   }
 
-  /// Hands [job] to another computer; the first one drops it once it hears.
+  /// Hands [job], as it was when the person chose to, to another computer; the
+  /// first one drops it once it hears.
   /// Returns whether it was handed over.
   Future<bool> sendTo(DelegationJob job, String deviceId) async {
     if (!job.canGoElsewhere) return false;

@@ -7,35 +7,33 @@ import 'package:flipper_models/helperModels/talker.dart';
 class PrinterStationAnnouncer {
   PrinterStationAnnouncer({
     required this.announce,
-    required this.findPrinter,
+    required this.printer,
     this.every = StationTracker.every,
   });
 
   final Future<void> Function(PrinterStation station) announce;
 
-  /// The printer a receipt from another till would go to, or null.
-  final Future<String?> Function() findPrinter;
+  /// The printer a receipt from another till would go to. Called on a timer,
+  /// so it must not ask the OS.
+  final ({String? name, bool hasProblem}) Function() printer;
   final Duration every;
 
   Timer? _timer;
 
   void start({required String branchId, required String deviceId}) {
     stop();
-    late final Timer timer;
     var busy = false;
     Future<void> tell() async {
-      // Asking Windows for its printers can be slow.
       if (busy) return;
       busy = true;
       try {
-        final printer = await findPrinter();
-        // Stopped, or started for another branch, meanwhile.
-        if (!identical(_timer, timer)) return;
+        final (:name, :hasProblem) = printer();
         await announce(
           PrinterStation(
             deviceId: deviceId,
             branchId: branchId,
-            printer: printer,
+            printer: name,
+            hasProblem: hasProblem,
             at: DateTime.now().toUtc().toIso8601String(),
           ),
         );
@@ -46,7 +44,7 @@ class PrinterStationAnnouncer {
       }
     }
 
-    _timer = timer = Timer.periodic(every, (_) => unawaited(tell()));
+    _timer = Timer.periodic(every, (_) => unawaited(tell()));
     unawaited(tell());
   }
 

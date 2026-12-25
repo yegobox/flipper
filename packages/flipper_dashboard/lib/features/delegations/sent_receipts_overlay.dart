@@ -10,7 +10,8 @@ class SentReceiptsOverlay {
   /// The app's navigator overlay, once there is one.
   final OverlayState? Function() _overlay;
 
-  /// Older ones are still on the Print Delegation screen.
+  /// Older ones are still on the Print Delegation screen. One that could not
+  /// be sent is nowhere else, so it stays and shows once there is room.
   static const _most = 3;
 
   final _receipts = ValueNotifier<List<ReceiptSentAwayEvent>>(const []);
@@ -25,7 +26,11 @@ class SentReceiptsOverlay {
         // A sale and its refund share one job; only the last one counts.
         if (id == null || r.jobId != id) r,
     ];
-    _receipts.value = [receipt, ...others.take(_most - 1)];
+    _receipts.value = [
+      receipt,
+      for (final (i, r) in others.indexed)
+        if (r.jobId == null || i < _most - 1) r,
+    ];
     if (_entry == null) {
       _entry = OverlayEntry(builder: (_) => _Cards(_receipts, _remove));
       overlay.insert(_entry!);
@@ -78,7 +83,7 @@ class _Cards extends StatelessWidget {
               : VerticalDirection.up,
           spacing: 8,
           children: [
-            for (final receipt in shown)
+            for (final receipt in shown.take(SentReceiptsOverlay._most))
               SentReceiptCard(
                 key: ObjectKey(receipt),
                 receipt: receipt,

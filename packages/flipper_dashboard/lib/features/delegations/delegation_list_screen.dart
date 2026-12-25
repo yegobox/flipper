@@ -10,6 +10,8 @@ import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_models/delegation/delegation_mode.dart';
 import 'package:flipper_models/helperModels/talker.dart';
+import 'package:supabase_models/brick/repository/storage.dart';
+import 'package:flipper_services/locator.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:flipper_web/services/ditto_service.dart';
@@ -26,11 +28,11 @@ Future<String?> _waitForThisDeviceId({
   Duration retryDelay = const Duration(seconds: 1),
 }) async {
   for (var attempt = 0; attempt < maxAttempts; attempt++) {
-    final deviceId = ProxyService.box.getThisDeviceId();
+    final deviceId = getIt<LocalStorage>().getThisDeviceId();
     if (deviceId != null) return deviceId;
     await Future.delayed(retryDelay);
   }
-  return ProxyService.box.getThisDeviceId();
+  return getIt<LocalStorage>().getThisDeviceId();
 }
 
 /// The jobs as this branch's computers share them.
@@ -41,10 +43,17 @@ final delegationStoreProvider = Provider(
 /// How far back the lists of sent receipts go.
 const _sentFor = Duration(days: 7);
 
+/// Has the lists and the menu count read the branch again, after a switch.
+void refreshDelegations(WidgetRef ref) {
+  ref.invalidate(delegationsProvider);
+  ref.invalidate(sentDelegationsProvider);
+  ref.invalidate(delegationTroubleCountProvider);
+}
+
 /// The receipts this device sent away.
 final sentDelegationsProvider =
     StreamProvider.autoDispose<List<TransactionDelegation>>((ref) {
-      final branchId = ProxyService.box.getBranchId();
+      final branchId = getIt<LocalStorage>().getBranchId();
       if (branchId == null) return Stream.value(const []);
       return ref
           .watch(delegationStoreProvider)
@@ -68,7 +77,7 @@ final delegationSenderProvider = Provider.autoDispose<String>(
 
 /// How many receipts sent to or from this device need a person.
 final delegationTroubleCountProvider = StreamProvider.autoDispose<int>((ref) {
-  final branchId = ProxyService.box.getBranchId();
+  final branchId = getIt<LocalStorage>().getBranchId();
   if (branchId == null) return Stream.value(0);
   final counts = StreamController<int>();
   var jobs = const <DelegationJob>[];
@@ -81,7 +90,7 @@ final delegationTroubleCountProvider = StreamProvider.autoDispose<int>((ref) {
       .watch(delegationStoreProvider)
       .watchTrouble(
         branchId: branchId,
-        deviceId: ProxyService.box.getThisDeviceId() ?? '',
+        deviceId: getIt<LocalStorage>().getThisDeviceId() ?? '',
         sentFrom: ref.watch(delegationSenderProvider),
         since: DateTime.now().subtract(_sentFor),
       )
@@ -111,7 +120,7 @@ bool needsAPerson(DelegationJob job, DateTime now) {
 final delegationsProvider = StreamProvider.autoDispose<List<TransactionDelegation>>((
   ref,
 ) async* {
-  final branchId = ProxyService.box.getBranchId();
+  final branchId = getIt<LocalStorage>().getBranchId();
   if (branchId == null) {
     talker.warning(
       '[delegation-ui] delegationsProvider: branchId is null — yielding empty',
@@ -120,7 +129,7 @@ final delegationsProvider = StreamProvider.autoDispose<List<TransactionDelegatio
     return;
   }
 
-  var deviceId = ProxyService.box.getThisDeviceId();
+  var deviceId = getIt<LocalStorage>().getThisDeviceId();
   // The web never registers a desktop device record (no id to wait for).
   if (deviceId == null && !kIsWeb && !Platform.isAndroid && !Platform.isIOS) {
     deviceId = await _waitForThisDeviceId();
@@ -142,7 +151,7 @@ final delegationsProvider = StreamProvider.autoDispose<List<TransactionDelegatio
     '[delegation-ui] delegationsProvider params: '
     'branchId=$branchId '
     'thisDeviceId(onDeviceId)=$deviceId '
-    'selectedDelegationDeviceId(setting)=${ProxyService.box.selectedDelegationDeviceId()} '
+    'selectedDelegationDeviceId(setting)=${getIt<LocalStorage>().selectedDelegationDeviceId()} '
     'dittoReady=${ProxyService.ditto.isReady()}',
   );
 
@@ -164,7 +173,7 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
 
   /// A device that sends its receipts away looks for those first.
   late bool _sentFromHere =
-      DelegationMode.of(ProxyService.box) != DelegationMode.printHere;
+      DelegationMode.of(getIt<LocalStorage>()) != DelegationMode.printHere;
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
   String _searchQuery = '';
@@ -192,7 +201,13 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
 
   /// What the refresh button of [delegation] does; null shows none.
   VoidCallback? _retryFor(TransactionDelegation delegation) {
-    if (delegation.step == DelegationStep.signUnknown.name) {
+    final mayBeSigned =
+        delegation.step == DelegationStep.signUnknown.name ||
+        // From an older version, which does not say where it failed.
+        delegation.status == 'failed' &&
+            (delegation.step ?? DelegationStep.sent.name) ==
+                DelegationStep.sent.name;
+    if (mayBeSigned) {
       return () => _checkWithRra(delegation);
     }
     // One that was signed but not printed only prints again.
@@ -316,7 +331,7 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final branchId = ProxyService.box.getBranchId();
+    final branchId = getIt<LocalStorage>().getBranchId();
     if (branchId == null) {
       return Scaffold(
         backgroundColor: PosTokens.posBg,
@@ -335,12 +350,18 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
 
     return Scaffold(
       backgroundColor: PosTokens.posBg,
-      body: delegationsAsync.when(
-        // The other tab has its own list to load.
-        skipLoadingOnReload: false,
-        data: (delegations) {
+      body: Builder(
+        builder: (context) {
+          // The other tab has its own list to load. Until then, and when that
+          // fails, everything around the list stays.
+          final delegations = delegationsAsync.when(
+            skipLoadingOnReload: false,
+            data: (all) => all,
+            loading: () => const <TransactionDelegation>[],
+            error: (_, _) => const <TransactionDelegation>[],
+          );
           final bySearch = _filterBySearch(delegations);
-          final visible = _applyStatusFilter(bySearch)
+          final visible = [..._applyStatusFilter(bySearch)]
             ..sort((a, b) => b.delegatedAt.compareTo(a.delegatedAt));
 
           return SingleChildScrollView(
@@ -408,25 +429,37 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
                             setState(() => _filterStatus = key),
                       ),
                       const SizedBox(height: 22),
-                      if (visible.isEmpty)
-                        _EmptyState(
-                          showDeviceHint:
-                              delegations.isEmpty &&
-                              _searchQuery.isEmpty &&
-                              _filterStatus == 'all',
-                        )
-                      else
-                        ListView.separated(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: visible.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 14),
-                          itemBuilder: (context, index) => _DelegationCard(
-                            delegation: visible[index],
-                            onRetry: _retryFor(visible[index]),
-                          ),
-                        ),
+                      delegationsAsync.when(
+                        skipLoadingOnReload: false,
+                        // One that failed is tried again; meanwhile it says why.
+                        loading: () => delegationsAsync.hasError
+                            ? _ListError(delegationsAsync.error!)
+                            : const Center(
+                                child: CircularProgressIndicator(
+                                  color: PosTokens.blue,
+                                ),
+                              ),
+                        error: (error, _) => _ListError(error),
+                        data: (_) => visible.isEmpty
+                            ? _EmptyState(
+                                showDeviceHint:
+                                    delegations.isEmpty &&
+                                    _searchQuery.isEmpty &&
+                                    _filterStatus == 'all',
+                              )
+                            : ListView.separated(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                itemCount: visible.length,
+                                separatorBuilder: (_, __) =>
+                                    const SizedBox(height: 14),
+                                itemBuilder: (context, index) =>
+                                    _DelegationCard(
+                                      delegation: visible[index],
+                                      onRetry: _retryFor(visible[index]),
+                                    ),
+                              ),
+                      ),
                     ],
                   ),
                 ),
@@ -434,15 +467,6 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
             ),
           );
         },
-        loading: () => const Center(
-          child: CircularProgressIndicator(color: PosTokens.blue),
-        ),
-        error: (error, stack) => Center(
-          child: Text(
-            context.flipperL10n.errorWithValue(error.toString()),
-            style: PosTokens.body.copyWith(color: PosTokens.lossInk),
-          ),
-        ),
       ),
     );
   }
@@ -956,6 +980,20 @@ class _DetailRow extends StatelessWidget {
   }
 }
 
+class _ListError extends StatelessWidget {
+  const _ListError(this.error);
+
+  final Object error;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Text(
+      context.flipperL10n.errorWithValue('$error'),
+      style: PosTokens.body.copyWith(color: PosTokens.lossInk),
+    ),
+  );
+}
+
 class _EmptyState extends StatelessWidget {
   const _EmptyState({required this.showDeviceHint});
 
@@ -963,7 +1001,7 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final thisDeviceId = ProxyService.box.getThisDeviceId();
+    final thisDeviceId = getIt<LocalStorage>().getThisDeviceId();
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 64),

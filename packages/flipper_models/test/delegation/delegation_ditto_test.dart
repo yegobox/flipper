@@ -183,6 +183,27 @@ void main() {
     }
   });
 
+  test(
+    'one an older version left failed is asked about, not retried',
+    () async {
+      await send('NS');
+      final sent = (await store.read('sale-1'))!;
+      // It only wrote the status; the step is not from it.
+      await store.saveStep(sent, DelegationStep.signFailed);
+      await ditto.store.execute(
+        "UPDATE transaction_delegations SET stepFor = 'earlier' "
+        "WHERE _id = 'sale-1'",
+      );
+      final failed = (await store.read('sale-1'))!;
+      expect((failed.status, failed.step), ('failed', null));
+      expect(await store.retry('sale-1'), isFalse);
+      expect(await store.answerUnknown(failed, hasIt: false), isTrue);
+      final job = (await store.read('sale-1'))!;
+      expect((job.status, job.step), ('delegated', DelegationStep.received));
+    },
+    skip: skip,
+  );
+
   test('an answer about an earlier try does not count', skip: skip, () async {
     await send('NS');
     Future<DelegationJob> unknown() async {
@@ -425,16 +446,19 @@ void main() {
       DelegationJobStore? to,
     }) => TillFallbacks.runForJob(
       const TillFallbacks(paymentTypeCode: '01'),
-      () => sendReceiptToPrint(
-        store: to ?? store,
-        toDeviceId: 'd1',
-        branchId: 'b1',
-        businessId: 'biz',
-        transaction: sale,
-        transactionItems: items ?? [line],
-        receiptType: 'NS',
-        reply: reply,
-      ),
+      () async {
+        final job = await receiptPrintJob(
+          toDeviceId: 'd1',
+          branchId: 'b1',
+          businessId: 'biz',
+          transaction: sale,
+          transactionItems: items ?? [line],
+          receiptType: 'NS',
+          reply: reply,
+        );
+        await (to ?? store).sendToPrint(job);
+        return job;
+      },
     );
 
     test(
@@ -471,7 +495,9 @@ void main() {
         expect(seen.current!.status, 'print_failed');
 
         expect(await store.retry(signed.id), isTrue);
-        expect((await store.read(signed.id))!.isAskedFor, isTrue);
+        final again = (await store.read(signed.id))!;
+        expect((again.isAskedFor, again.isRetry), (true, true));
+        expect(arrived.isRetry, isFalse);
         expect(await store.retry(signed.id), isFalse, reason: 'on its way');
         expect(await store.watchJob('gone').first, isNull);
       },

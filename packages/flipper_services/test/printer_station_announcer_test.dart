@@ -12,46 +12,37 @@ void main() {
     tester,
   ) async {
     final said = <PrinterStation>[];
-    String? printer = 'POS-80';
+    var printer = (name: 'POS-80', hasProblem: false);
     final announcer = PrinterStationAnnouncer(
       announce: (s) async => said.add(s),
-      findPrinter: () async => printer,
+      printer: () => printer,
     )..start(branchId: 'b1', deviceId: 'd1');
     await tester.pump();
     expect(said.single.toDoc(), containsPair('printer', 'POS-80'));
     expect(said.single.deviceId, 'd1');
 
-    printer = null;
+    printer = (name: 'POS-80', hasProblem: true);
     await tester.pump(const Duration(minutes: 1));
-    expect(said.last.printer, isNull);
+    expect(PrinterStation.fromDoc(said.last.toDoc()).hasProblem, isTrue);
 
     announcer.stop();
     await tester.pump(const Duration(minutes: 5));
     expect(said, hasLength(2));
   });
 
-  testWidgets('a slow answer for the old branch is dropped, and a failure '
-      'does not end it', (tester) async {
-    final said = <String>[];
-    final slow = Completer<String?>();
-    var asked = 0;
+  testWidgets('a store that is slow or fails does not end it', (tester) async {
+    final slow = Completer<void>();
+    var said = 0;
     final announcer = PrinterStationAnnouncer(
-      announce: (s) async {
-        said.add(s.branchId);
-        if (said.length == 1) throw StateError('Ditto closing');
-      },
-      findPrinter: () => asked++ == 0 ? slow.future : Future.value('POS-80'),
+      announce: (_) => ++said == 1 ? slow.future : Future.value(),
+      printer: () => (name: null, hasProblem: false),
     )..start(branchId: 'b1', deviceId: 'd1');
-    // Still asking after a minute: it is not asked a second time.
     await tester.pump(const Duration(minutes: 1));
-    expect(asked, 1);
-
-    announcer.start(branchId: 'b2', deviceId: 'd1');
-    slow.complete('POS-80');
+    expect(said, 1, reason: 'one at a time');
+    slow.completeError(StateError('Ditto closing'));
     await tester.pump();
-    expect(said, ['b2']);
     await tester.pump(const Duration(minutes: 1));
-    expect(said, ['b2', 'b2']);
+    expect(said, 2);
     announcer.stop();
   });
 }

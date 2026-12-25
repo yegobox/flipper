@@ -465,6 +465,8 @@ class _DashboardDrawerState extends ConsumerState<DashboardDrawer>
           _ModernMenuRow(
             iconSvg: DashboardQuickAccessSvgs.drawerOnlinePrintSyncIcon(),
             title: context.flipperL10n.onlinePrint,
+            // Nothing leaves this device in local mode.
+            isShown: !LocalMode.isOn,
             subtitle: context.flipperL10n.managePrintSettings,
             onTap: () {
               Navigator.pop(context); // Close the drawer
@@ -1521,17 +1523,20 @@ class _ModernMenuRow extends StatelessWidget {
   final String iconSvg;
   final String title;
   final String? subtitle;
+  final bool isShown;
   final VoidCallback onTap;
 
   const _ModernMenuRow({
     required this.iconSvg,
     required this.title,
     this.subtitle,
+    this.isShown = true,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (!isShown) return const SizedBox.shrink();
     return _ModernBaseRow(
       iconSvg: iconSvg,
       title: title,

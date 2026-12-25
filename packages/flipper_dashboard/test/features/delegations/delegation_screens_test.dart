@@ -214,6 +214,18 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('one an older version left failed is checked with RRA first', (
+      tester,
+    ) async {
+      final store = _Store();
+      when(() => store.read('failed')).thenAnswer((_) async => null);
+      await pump(tester, [_job('failed', 'Eric', 2)], store: store);
+      await tester.tap(find.byIcon(Icons.refresh_rounded));
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+      verify(() => store.read('failed')).called(1);
+      verifyNever(() => store.retry(any()));
+    });
+
     testWidgets('signed but not printed can be printed again', (tester) async {
       final store = _Store();
       await pump(tester, [
@@ -467,7 +479,12 @@ void main() {
           printer: 'POS-80',
           at: now,
         ),
-        PrinterStation(deviceId: 'office', branchId: 'b1', at: now),
+        PrinterStation(
+          deviceId: 'office',
+          branchId: 'b1',
+          hasProblem: true,
+          at: now,
+        ),
       ];
       await pump(tester);
       expect(
@@ -514,6 +531,16 @@ void main() {
       await tester.pumpAndSettle();
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
+    testWidgets('a computer that has not looked for its printer says so', (
+      tester,
+    ) async {
+      stations.said = [
+        PrinterStation(deviceId: 'counter', branchId: 'b1', at: now),
+      ];
+      await pump(tester);
+      expect(find.text(l10n.delegationPrinterUnchecked), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
     testWidgets('an old message is checked first; a computer that never said '
         'anything is not seen yet', (tester) async {
       stations.said = [
@@ -541,7 +568,7 @@ void main() {
       final job = jobs.sent.single;
       expect(job.isTest, isTrue);
       expect(job.doc['selectedDelegationDeviceId'], 'counter');
-      expect(job.doc['customerName'], 'Till 2');
+      expect(job.data['page'], contains(l10n.delegationTestPageFrom('Till 2')));
       expect(
         find.text(l10n.delegationTillSending('Front counter')),
         findsOneWidget,
@@ -551,6 +578,9 @@ void main() {
         colorOf(tester, l10n.delegationNoAnswer('Front counter')),
         PosTokens.warnInk,
       );
+      // It can be tried again.
+      await send();
+      expect(jobs.sent, hasLength(2));
       // It was only slow.
       jobs.report(DelegationStep.received);
       await tester.pump();

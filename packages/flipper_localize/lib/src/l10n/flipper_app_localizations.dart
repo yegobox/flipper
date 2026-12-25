@@ -49034,6 +49034,30 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'another till'**
   String get delegationOtherTill;
+
+  /// Setup: that computer is on, but has not looked for its printer yet
+  ///
+  /// In en, this message translates to:
+  /// **'On. Send a test print to check its printer.'**
+  String get delegationPrinterUnchecked;
+
+  /// Test page: first line
+  ///
+  /// In en, this message translates to:
+  /// **'FLIPPER TEST PRINT'**
+  String get delegationTestPageTitle;
+
+  /// Test page: which till asked for it
+  ///
+  /// In en, this message translates to:
+  /// **'From {name}'**
+  String delegationTestPageFrom(String name);
+
+  /// Test page: printing works
+  ///
+  /// In en, this message translates to:
+  /// **'It works.'**
+  String get delegationTestPageWorks;
 }
 
 class _FlipperAppLocalizationsDelegate

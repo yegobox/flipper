@@ -8,10 +8,10 @@ import 'package:flipper_services/delegation_receiver.dart';
 import 'package:flipper_services/event_bus.dart';
 import 'package:flipper_services/locator.dart';
 import 'package:flipper_services/printer_station_announcer.dart';
+import 'package:flipper_web/core/local_mode/local_mode.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flipper_services/printers/printer_directory.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:printing/printing.dart';
 import 'package:supabase_models/brick/models/device.model.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
 
@@ -128,15 +128,22 @@ void main() {
     cron.dispose();
   });
 
-  test('the real announcer looks for this computer\'s saved printer', () async {
-    debugPrinterLister = () async => [const Printer(url: 'u', name: 'POS-80')];
+  test('the real announcer names the saved printer, asking no OS', () {
+    debugPrinterLister = () => fail('asked the OS');
     addTearDown(debugResetPrinterDirectory);
     when(() => box.readString(key: any(named: 'key'))).thenReturn(null);
     when(() => box.readString(key: 'defaultPrinter')).thenReturn('POS-80');
-    final announcer = CronService().buildAnnouncer();
-    expect(await announcer.findPrinter(), 'POS-80');
-    when(() => box.readString(key: 'defaultPrinter')).thenReturn('Gone');
-    expect(await announcer.findPrinter(), isNull);
+    when(() => box.A4()).thenReturn(false);
+    final printer = CronService().buildAnnouncer().printer();
+    expect((printer.name, printer.hasProblem), ('POS-80', false));
+  });
+
+  test('in local mode it does not offer to print for others', () async {
+    LocalMode.debugSet(true);
+    addTearDown(() => LocalMode.debugSet(false));
+    final cron = _Cron();
+    await cron.setupDelegationMonitoringIfNeeded();
+    expect(cron.announcer.calls, isEmpty);
   });
 
   test('without Ditto it waits for the next try', () async {

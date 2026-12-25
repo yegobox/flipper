@@ -274,6 +274,8 @@ final List<SettingsEntry> settingsCatalog = [
     icon: Icons.print_outlined,
     title: (l) => l.printDelegationTitle,
     keywords: (l) => l.settingsKwPrintDelegation,
+    // Nothing leaves this device in local mode.
+    visibleWhen: _notLocalMode,
   ),
   SettingsEntry(
     id: 'devices.till_hardware',

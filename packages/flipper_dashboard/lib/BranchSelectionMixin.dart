@@ -1,6 +1,8 @@
 // ignore_for_file: unused_result
 
 import 'package:flipper_localize/flipper_localize.dart';
+import 'package:flipper_dashboard/features/delegations/delegation_list_screen.dart'
+    show refreshDelegations;
 import 'package:flipper_dashboard/utils/branch_switch_trace.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/services/bar_mode_branch_settings_service.dart';
@@ -186,6 +188,7 @@ mixin BranchSelectionMixin<T extends ConsumerStatefulWidget>
       // Both read the box's branch, so they would keep the old branch's EBM.
       ref.invalidate(ebmOnProvider);
       ref.invalidate(ebmVatEnabledProvider);
+      refreshDelegations(ref);
 
       await BarModeBranchSettingsService.hydrateForActiveBranch();
 
@@ -482,6 +485,7 @@ mixin BranchSelectionMixin<T extends ConsumerStatefulWidget>
       ref.invalidate(transactionItemsStreamProvider);
       ref.invalidate(ebmOnProvider);
       ref.invalidate(ebmVatEnabledProvider);
+      refreshDelegations(ref);
 
       // Set a flag in storage to indicate a branch switch occurred
       // This can be used by other widgets to detect when they should refresh

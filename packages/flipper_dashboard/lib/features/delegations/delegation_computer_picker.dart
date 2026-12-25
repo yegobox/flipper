@@ -99,6 +99,11 @@ class StationHealthLine extends StatelessWidget {
         PosTokens.warnAmber,
         PosTokens.warnInk,
       ),
+      StationHealth.unchecked => (
+        l10n.delegationPrinterUnchecked,
+        PosTokens.warnAmber,
+        PosTokens.ink3,
+      ),
       StationHealth.offline => (
         l10n.delegationOffline,
         PosTokens.loss,
@@ -178,6 +183,22 @@ class _DelegationTestPrintState extends ConsumerState<DelegationTestPrint> {
     });
   }
 
+  /// After [time] without news it can be tried again. This one is still
+  /// followed: the computer may only be slow.
+  void _waitFor(Duration time, String name) {
+    _patience?.cancel();
+    _patience = Timer(time, () {
+      if (!mounted) return;
+      _measure('no_answer');
+      _say(
+        context.flipperL10n.delegationNoAnswer(name),
+        PosTokens.warnInk,
+        done: false,
+      );
+      setState(() => _busy = false);
+    });
+  }
+
   void _measure(String outcome) {
     ref.read(delegationMeasureProvider)('delegation_test_print', {
       'outcome': outcome,
@@ -199,14 +220,14 @@ class _DelegationTestPrintState extends ConsumerState<DelegationTestPrint> {
         store: store,
         toDeviceId: widget.computer.id,
         branchId: widget.branchId,
-        from: widget.from,
+        lines: [
+          l10n.delegationTestPageTitle,
+          l10n.delegationTestPageFrom(widget.from),
+          l10n.delegationTestPageWorks,
+        ],
       );
       if (!mounted) return;
-      // Keeps following it: the computer may only be slow.
-      _patience = Timer(const Duration(seconds: 10), () {
-        _measure('no_answer');
-        _say(l10n.delegationNoAnswer(name), PosTokens.warnInk, done: false);
-      });
+      _waitFor(const Duration(seconds: 10), name);
       _job = store.watchJob(sent.id).listen((job) {
         switch (job?.step) {
           case DelegationStep.printed:
@@ -221,12 +242,13 @@ class _DelegationTestPrintState extends ConsumerState<DelegationTestPrint> {
           case null || DelegationStep.sent:
             break;
           default:
-            _patience?.cancel();
             _say(
               l10n.delegationTillPrinting(name),
               PosTokens.ink3,
               done: false,
             );
+            // Longer than it gives its printer.
+            _waitFor(const Duration(minutes: 1), name);
         }
       }, onError: (Object e) => _say('$e', PosTokens.lossInk));
     } catch (e) {

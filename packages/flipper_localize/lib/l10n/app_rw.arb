@@ -9797,7 +9797,7 @@
   "delegationReceivesHint": "Izindi kasi zishobora gusohorera hano igihe Flipper ifunguye.",
   "delegationDeviceDetails": "Amakuru y'igikoresho",
   "delegationOtherComputer": "indi mudasobwa",
-  "delegationTillSending": "Inyemezabwishyu yoherejwe kuri {name}",
+  "delegationTillSending": "Inyemezabwishyu irimo koherezwa kuri {name}",
   "delegationTillPrinting": "Birasohoka kuri {name}",
   "delegationTillPrinted": "Byasohotse kuri {name}",
   "delegationTillSignWaits": "Izasinya isohore inyemezabwishyu igarutse. Ntiwongere gukora iri gurisha.",
@@ -9817,5 +9817,9 @@
   "delegationTillNoAnswer": "{name} ntirasubiza",
   "delegationHerePrinted": "Inyemezabwishyu ivuye kuri {name} yasohotse",
   "delegationHereNotPrinted": "Inyemezabwishyu ivuye kuri {name} ntiyasohotse",
-  "delegationOtherTill": "indi mudasobwa"
+  "delegationOtherTill": "indi mudasobwa",
+  "delegationPrinterUnchecked": "Iraka. Ohereza igerageza urebe printa yayo.",
+  "delegationTestPageTitle": "IGERAGEZA RYO GUCAPA RYA FLIPPER",
+  "delegationTestPageFrom": "Bivuye kuri {name}",
+  "delegationTestPageWorks": "Birakora."
 }

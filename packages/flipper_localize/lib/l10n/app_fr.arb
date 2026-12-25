@@ -8232,5 +8232,9 @@
     "delegationTillNoAnswer": "{name} n'a pas répondu",
     "delegationHerePrinted": "Reçu de {name} imprimé",
     "delegationHereNotPrinted": "Reçu de {name} pas imprimé",
-    "delegationOtherTill": "une autre caisse"
+    "delegationOtherTill": "une autre caisse",
+    "delegationPrinterUnchecked": "Allumé. Envoyez un test pour vérifier son imprimante.",
+    "delegationTestPageTitle": "TEST D'IMPRESSION FLIPPER",
+    "delegationTestPageFrom": "De {name}",
+    "delegationTestPageWorks": "Ça marche."
 }

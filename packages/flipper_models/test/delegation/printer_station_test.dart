@@ -4,13 +4,17 @@ import 'package:flutter_test/flutter_test.dart';
 // flutter test test/delegation/printer_station_test.dart
 void main() {
   final noon = DateTime.utc(2026, 12, 25, 12);
-  PrinterStation station(DateTime at, {String? printer = 'POS-80'}) =>
-      PrinterStation(
-        deviceId: 'd1',
-        branchId: 'b1',
-        printer: printer,
-        at: at.toIso8601String(),
-      );
+  PrinterStation station(
+    DateTime at, {
+    String? printer = 'POS-80',
+    bool hasProblem = false,
+  }) => PrinterStation(
+    deviceId: 'd1',
+    branchId: 'b1',
+    printer: printer,
+    hasProblem: hasProblem,
+    at: at.toIso8601String(),
+  );
 
   test('a computer heard from lately is ready, or lacks a printer', () {
     final tracker = StationTracker()..update([station(noon)], noon);
@@ -18,8 +22,11 @@ void main() {
     expect(tracker.printerOf('d1'), 'POS-80');
 
     final later = noon.add(const Duration(minutes: 1));
-    tracker.update([station(later, printer: null)], later);
+    tracker.update([station(later, hasProblem: true)], later);
     expect(tracker.healthOf('d1', later), StationHealth.printerProblem);
+    final last = later.add(const Duration(minutes: 1));
+    tracker.update([station(last, printer: null)], last);
+    expect(tracker.healthOf('d1', last), StationHealth.unchecked);
     expect(tracker.healthOf('other', later), StationHealth.unknown);
   });
 

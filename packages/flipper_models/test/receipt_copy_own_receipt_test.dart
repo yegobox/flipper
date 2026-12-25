@@ -648,7 +648,11 @@ void main() {
       expect(told.single.jobId, isNull);
 
       store.failure = null;
+      // This till serves someone else by now.
+      when(() => box.customerName()).thenReturn('Next Buyer');
       await told.single.sendAgain!();
+      expect(store.sent.single.senderTill.customerName, isNot('Next Buyer'));
+      expect(sale.receiptPrinted, isTrue);
       expect(store.sent, hasLength(1));
       expect(tax.calls, 1);
       await pumpEventQueue();

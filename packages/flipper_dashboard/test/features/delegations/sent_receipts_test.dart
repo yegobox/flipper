@@ -382,6 +382,30 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('one that was not sent stays until there is room for it', (
+    tester,
+  ) async {
+    await open(tester);
+    await send(tester, jobId: null, sendAgain: () async {});
+    for (final id in ['a', 'b', 'c', 'd']) {
+      await send(tester, jobId: id);
+    }
+    expect(find.byType(SentReceiptCard), findsNWidgets(3));
+    expect(find.text(l10n.delegationTillNotSent), findsNothing);
+    await tester.tap(find.byIcon(Icons.close_rounded).first);
+    await tester.pump();
+    expect(find.text(l10n.delegationTillNotSent), findsOneWidget);
+    expect(find.byType(SentReceiptCard), findsNWidgets(3));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('analytics that never started does not matter to the receipt', () async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    container.read(delegationMeasureProvider)('delegated_receipt', const {});
+    await pumpEventQueue();
+  });
+
   test('an older version there only changes the status', () {
     SentReceiptState of(String status, {bool silent = false}) =>
         SentReceiptState.of(

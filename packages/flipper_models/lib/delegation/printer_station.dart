@@ -13,20 +13,25 @@ class PrinterStation {
     required this.branchId,
     required this.at,
     this.printer,
+    this.hasProblem = false,
   });
 
   factory PrinterStation.fromDoc(Map<String, dynamic> doc) => PrinterStation(
     deviceId: '${doc['_id']}',
     branchId: '${doc['branchId'] ?? ''}',
     printer: doc['printer'] as String?,
+    hasProblem: doc['hasProblem'] == true,
     at: '${doc['at'] ?? ''}',
   );
 
   final String deviceId;
   final String branchId;
 
-  /// The printer it would print on, or null when none can take a receipt.
+  /// The printer it would print on, or null when it does not know yet.
   final String? printer;
+
+  /// It looked lately, and no printer could take a receipt.
+  final bool hasProblem;
 
   /// Its own clock when it said so. Clocks differ between computers, so this
   /// mostly tells one message from the next (see [StationTracker]).
@@ -37,6 +42,7 @@ class PrinterStation {
     'id': deviceId,
     'branchId': branchId,
     'printer': printer,
+    'hasProblem': hasProblem,
     'at': at,
   };
 }
@@ -47,6 +53,9 @@ enum StationHealth {
 
   /// Heard from, but no printer can take a receipt.
   printerProblem,
+
+  /// Heard from, but it has not looked for a printer yet.
+  unchecked,
 
   /// Known, and it may answer any moment.
   checking,
@@ -96,8 +105,9 @@ class StationTracker {
     if (station == null) return StationHealth.unknown;
     final heard = _heard[deviceId];
     if (heard != null && now.difference(heard) < _lostAfter) {
+      if (station.hasProblem) return StationHealth.printerProblem;
       return station.printer == null
-          ? StationHealth.printerProblem
+          ? StationHealth.unchecked
           : StationHealth.ready;
     }
     return heard == null &&

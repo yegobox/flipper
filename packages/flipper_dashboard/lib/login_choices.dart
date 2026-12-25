@@ -2,6 +2,8 @@ import 'package:flipper_analytics/flipper_analytics.dart';
 import 'package:flipper_models/providers/active_branch_provider.dart';
 import 'package:flipper_models/providers/branch_business_provider.dart';
 import 'package:flipper_models/helperModels/talker.dart';
+import 'package:flipper_dashboard/features/delegations/delegation_list_screen.dart'
+    show refreshDelegations;
 import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
@@ -1022,6 +1024,7 @@ class _LoginChoicesState extends ConsumerState<LoginChoices>
     ref.invalidate(businessesProvider);
     ref.invalidate(activeBranchProvider);
     ref.invalidate(customersProvider);
+    refreshDelegations(ref);
     final businessId = ref.read(selectedBusinessIdProvider);
     if (businessId != null) {
       ref.invalidate(branchesProvider(businessId: businessId));

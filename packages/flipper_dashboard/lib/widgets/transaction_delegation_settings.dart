@@ -7,11 +7,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_computer_picker.dart';
 import 'package:flipper_dashboard/providers/navigation_providers.dart';
+import 'package:flipper_dashboard/features/delegations/delegation_offline_note.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_models/delegation/delegation_mode.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/providers/device_provider.dart';
+import 'package:supabase_models/brick/repository/storage.dart';
+import 'package:flipper_services/locator.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:supabase_models/brick/models/device.model.dart';
@@ -61,7 +64,7 @@ class _TransactionDelegationSettingsState
     _loadSettings();
     _loadFriendlyName();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final branchId = ProxyService.box.getBranchId();
+      final branchId = getIt<LocalStorage>().getBranchId();
       if (branchId == null) return;
 
       ref.invalidate(devicesForBranchProvider(branchId: branchId));
@@ -70,18 +73,20 @@ class _TransactionDelegationSettingsState
       // wait briefly (same race as delegation cron) then reload the list.
       for (var attempt = 0; attempt < 10; attempt++) {
         if (!mounted) return;
-        if (ProxyService.box.getThisDeviceId() != null) break;
+        if (getIt<LocalStorage>().getThisDeviceId() != null) break;
         await Future<void>.delayed(const Duration(milliseconds: 500));
       }
       if (!mounted) return;
       ref.invalidate(devicesForBranchProvider(branchId: branchId));
       setState(() {});
+      // There was no id to look the name up with before.
+      if (!_friendlyNameLoaded) await _loadFriendlyName();
     });
   }
 
   Future<void> _loadFriendlyName() async {
-    final branchId = ProxyService.box.getBranchId();
-    final thisDeviceId = ProxyService.box.getThisDeviceId();
+    final branchId = getIt<LocalStorage>().getBranchId();
+    final thisDeviceId = getIt<LocalStorage>().getThisDeviceId();
     if (branchId == null || thisDeviceId == null) return;
     _deviceId = thisDeviceId;
 
@@ -119,14 +124,14 @@ class _TransactionDelegationSettingsState
   }
 
   void _loadSettings() {
-    _mode = DelegationMode.of(ProxyService.box);
-    _selectedDeviceId = ProxyService.box.selectedDelegationDeviceId();
+    _mode = DelegationMode.of(getIt<LocalStorage>());
+    _selectedDeviceId = getIt<LocalStorage>().selectedDelegationDeviceId();
     _isLoading = false;
   }
 
   Future<void> _saveFriendlyName() async {
-    final branchId = ProxyService.box.getBranchId();
-    final thisDeviceId = ProxyService.box.getThisDeviceId();
+    final branchId = getIt<LocalStorage>().getBranchId();
+    final thisDeviceId = getIt<LocalStorage>().getThisDeviceId();
     if (branchId == null || thisDeviceId == null) return;
 
     // Capture before the first await: the panel can close mid-save.
@@ -171,7 +176,7 @@ class _TransactionDelegationSettingsState
   }
 
   Future<void> _selectDevice(Device device) async {
-    final box = ProxyService.box;
+    final box = getIt<LocalStorage>();
     try {
       await box.writeString(
         key: 'selectedDelegationDeviceId',
@@ -182,7 +187,9 @@ class _TransactionDelegationSettingsState
         key: 'selectedDelegationDeviceName',
         value: device.displayLabel,
       );
-      if (mounted) setState(() => _selectedDeviceId = device.id);
+      if (!mounted) return;
+      ref.invalidate(delegationTargetProvider);
+      setState(() => _selectedDeviceId = device.id);
     } catch (e) {
       if (!mounted) return;
       showErrorNotification(
@@ -198,7 +205,7 @@ class _TransactionDelegationSettingsState
     // if the panel is gone by then.
     final menu = ref.read(transactionDelegationEnabledProvider.notifier);
     try {
-      await mode.save(ProxyService.box);
+      await mode.save(getIt<LocalStorage>());
       menu.state = mode != DelegationMode.printHere;
       if (mounted) setState(() => _mode = mode);
     } catch (e) {
@@ -221,11 +228,11 @@ class _TransactionDelegationSettingsState
   }
 
   bool _showDebugDeviceActions() {
-    return kDebugMode || (ProxyService.box.enableDebug() ?? false);
+    return kDebugMode || (getIt<LocalStorage>().enableDebug() ?? false);
   }
 
   Future<void> _deleteDevice(Device device) async {
-    final branchId = ProxyService.box.getBranchId();
+    final branchId = getIt<LocalStorage>().getBranchId();
     if (branchId == null) return;
 
     showDeletionConfirmationSnackBar(
@@ -252,8 +259,13 @@ class _TransactionDelegationSettingsState
           ref.invalidate(devicesForBranchProvider(branchId: branchId));
 
           if (_selectedDeviceId == device.id) {
-            await ProxyService.box.remove(key: 'selectedDelegationDeviceId');
-            setState(() => _selectedDeviceId = null);
+            await getIt<LocalStorage>().remove(
+              key: 'selectedDelegationDeviceId',
+            );
+            if (mounted) {
+              ref.invalidate(delegationTargetProvider);
+              setState(() => _selectedDeviceId = null);
+            }
           }
 
           if (mounted) {
@@ -392,15 +404,15 @@ class _TransactionDelegationSettingsState
   }
 
   Widget _buildThisDeviceSection(BuildContext context) {
-    final thisDeviceId = ProxyService.box.getThisDeviceId();
+    final thisDeviceId = getIt<LocalStorage>().getThisDeviceId();
     final dittoName =
         widget.debugDittoName ?? ProxyService.ditto.dittoInstance?.deviceName;
-    final branchId = ProxyService.box.getBranchId();
+    final branchId = getIt<LocalStorage>().getBranchId();
 
     talker.info(
       '[delegation-settings] thisDeviceId=$thisDeviceId '
       'dittoDeviceName=$dittoName branchId=$branchId '
-      'selectedDelegationDeviceId=${ProxyService.box.selectedDelegationDeviceId()}',
+      'selectedDelegationDeviceId=${getIt<LocalStorage>().selectedDelegationDeviceId()}',
     );
 
     return Material(
@@ -519,7 +531,7 @@ class _TransactionDelegationSettingsState
   }
 
   Widget _buildDeviceSelectionSection(BuildContext context) {
-    final branchId = ProxyService.box.getBranchId();
+    final branchId = getIt<LocalStorage>().getBranchId();
 
     if (branchId == null) {
       return const SizedBox.shrink();
@@ -562,7 +574,7 @@ class _TransactionDelegationSettingsState
             const SizedBox(height: 12),
             devicesAsync.when(
               data: (devices) {
-                final thisDeviceId = ProxyService.box.getThisDeviceId();
+                final thisDeviceId = getIt<LocalStorage>().getThisDeviceId();
                 final targetDevices = otherComputers(devices, thisDeviceId);
 
                 talker.info(

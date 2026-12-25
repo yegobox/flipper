@@ -1,4 +1,5 @@
 import 'package:flipper_models/delegation/delegation_mode.dart';
+import 'package:flipper_web/core/local_mode/local_mode.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_models/brick/repository/local_storage.dart';
 
@@ -27,4 +28,14 @@ void main() {
       );
     }
   });
+
+  test(
+    'in local mode no other computer can print, whatever was chosen',
+    () async {
+      addTearDown(() => LocalMode.debugSet(false));
+      await DelegationMode.printOnly.save(box);
+      LocalMode.debugSet(true);
+      expect(DelegationMode.of(box), DelegationMode.printHere);
+    },
+  );
 }

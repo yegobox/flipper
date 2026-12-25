@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_services/posthog_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,6 +9,9 @@ final delegationMeasureProvider =
     Provider<void Function(String event, Map<String, Object> properties)>(
       (ref) =>
           (event, properties) => unawaited(
-            PosthogService.instance.capture(event, properties: properties),
+            // The receipt matters, not the count: analytics may be off.
+            PosthogService.instance
+                .capture(event, properties: properties)
+                .catchError((Object e) => talker.warning('$event: $e')),
           ),
     );

@@ -25,7 +25,7 @@ void main() {
       store: store,
       toDeviceId: 'counter',
       branchId: 'b1',
-      from: 'Till 2',
+      lines: ['TEST', 'From Till 2'],
     );
     expect(store.sent, [same(job)]);
     expect(job.isTest, isTrue);
@@ -34,7 +34,7 @@ void main() {
     expect(job.step, DelegationStep.sent);
     expect(job.canGoElsewhere, isTrue);
     expect(job.doc['selectedDelegationDeviceId'], 'counter');
-    expect(job.doc['customerName'], 'Till 2');
+    expect(job.data['page'], ['TEST', 'From Till 2']);
     // Older versions sign what is "delegated".
     expect(job.status, isNot('delegated'));
   });

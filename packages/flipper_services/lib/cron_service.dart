@@ -195,7 +195,9 @@ class CronService {
       await _delegationReceiver.listen(branchId: branchId, deviceId: deviceId);
       // Another branch, or a logout, may have come in between.
       if (_delegationMonitoring == monitoring &&
-          identical(_delegationDitto, ditto)) {
+          identical(_delegationDitto, ditto) &&
+          // Nobody else can hear it in local mode.
+          !LocalMode.isOn) {
         _stationAnnouncer.start(branchId: branchId, deviceId: deviceId);
       }
     } catch (e, stackTrace) {
@@ -232,9 +234,9 @@ class CronService {
   ) async {
     String? from;
     try {
-      final tills = await ProxyService.getStrategy(
-        Strategy.capella,
-      ).getDevicesByBranch(branchId: job.branchId!);
+      final tills = await getIt<SyncStrategy>(instanceName: 'strategy')
+          .getStrategy(Strategy.capella)
+          .getDevicesByBranch(branchId: job.branchId!);
       from = tills
           .where((till) => till.id == job.doc['sentFrom'])
           .firstOrNull
@@ -263,9 +265,9 @@ class CronService {
     final box = getIt<LocalStorage>();
     return PrinterStationAnnouncer(
       announce: PrinterStationStore(() => openDitto as Ditto?).announce,
-      findPrinter: UnattendedReceiptPrinter(
+      printer: UnattendedReceiptPrinter(
         defaultPrinterName: () => box.readString(key: 'defaultPrinter'),
-      ).findPrinter,
+      ).expectedPrinter,
     );
   }
 

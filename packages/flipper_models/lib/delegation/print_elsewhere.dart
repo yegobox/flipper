@@ -1,4 +1,5 @@
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_models/delegation/delegation_mode.dart';
 import 'package:flipper_models/delegation/send_receipt_to_print.dart';
@@ -32,12 +33,11 @@ class PrintElsewhere {
   }
 
   /// Sends the receipt and tells the till, which follows it from there.
-  /// Returns whether it was sent.
   ///
   /// When it was not, a copy or refund throws, as its screen offers Print
   /// again. A sale is already signed and must not look failed, so the till is
   /// told instead, with a way to try again.
-  Future<bool> send({
+  Future<void> send({
     required String toDeviceId,
     required ITransaction transaction,
     required List<TransactionItem> transactionItems,
@@ -45,17 +45,19 @@ class PrintElsewhere {
     RwApiResponse? reply,
     Receipt? receipt,
     int? originalInvoiceNumber,
+
+    /// Runs once it is sent, also when that took Send again.
+    Future<void> Function()? onSent,
   }) async {
     final box = getIt<LocalStorage>();
     // The other computer rebuilds the receipt from the reply, which only
     // knows its invoice number when it came straight from signing.
     if (reply != null) reply.usedInvcNo ??= receipt?.invcNo;
 
+    // Made once: by the time of Send again this till may serve someone else.
+    DelegationJob? made;
     Future<void> attempt() async {
-      final job = await sendReceiptToPrint(
-        store:
-            store ??
-            DittoDelegationJobStore(() => DittoService.instance.dittoInstance),
+      final job = made ??= await receiptPrintJob(
         toDeviceId: toDeviceId,
         branchId: transaction.branchId ?? box.getBranchId()!,
         businessId: box.getBusinessId(),
@@ -66,14 +68,23 @@ class PrintElsewhere {
         receiptRowId: receipt?.transactionId,
         originalInvoiceNumber: originalInvoiceNumber,
       );
+      final to =
+          store ??
+          DittoDelegationJobStore(() => DittoService.instance.dittoInstance);
+      await to.sendToPrint(job);
       EventBus().fire(
         ReceiptSentAwayEvent(jobId: job.id, toDeviceId: toDeviceId),
       );
+      try {
+        await onSent?.call();
+      } catch (e, s) {
+        // It is on its way; failing here would send it twice.
+        talker.error('[delegation] ${job.key} sent, not noted: $e', s);
+      }
     }
 
     try {
       await attempt();
-      return true;
     } catch (e, s) {
       talker.error('[delegation] ${transaction.id} not sent to print: $e', s);
       if (printFailureFollowsSigning(receiptType)) rethrow;
@@ -84,7 +95,6 @@ class PrintElsewhere {
           sendAgain: attempt,
         ),
       );
-      return false;
     }
   }
 }
