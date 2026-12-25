@@ -1,4 +1,3 @@
-import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/sync/mixins/stock_mixin.dart';
 import 'package:flutter_test/flutter_test.dart';
 
