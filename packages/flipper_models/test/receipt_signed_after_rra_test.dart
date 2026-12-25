@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flipper_models/helpers/rra_signing_watch.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
@@ -49,6 +50,7 @@ class _FakeTax extends Mock implements TaxApi {
     required DateTime timeToUser,
     List<TransactionItem>? preloadedItems,
     bool deferStockSync = false,
+    RraSigningWatch? watch,
   }) async {
     calls++;
     return reply;

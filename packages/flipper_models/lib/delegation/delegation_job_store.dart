@@ -18,12 +18,17 @@ abstract class DelegationJobStore {
 
   Future<DelegationJob?> read(String id);
 
-  /// Saves [step] on [job], unless a newer job replaced it meanwhile.
+  /// Saves [step] on [job]. Throws [DelegationReplacedException] when a newer
+  /// job replaced it meanwhile.
   Future<void> saveStep(
     DelegationJob job,
     DelegationStep step, {
     Map<String, dynamic> fields = const {},
   });
+
+  /// Keeps what RRA signed for [job] after a newer job replaced it, so that
+  /// one does not sign it again.
+  Future<void> keepSigned(DelegationJob job, Map<String, dynamic> fields);
 
   /// Writes [fields] on the sale, and nothing else: the computer that took
   /// the payment owns the rest of the row.
@@ -71,7 +76,8 @@ class DittoDelegationJobStore implements DelegationJobStore {
                 'SELECT * FROM $_collection WHERE branchId = :branchId '
                 'AND selectedDelegationDeviceId = :deviceId '
                 "AND (status = 'delegated' OR status = 'processing' "
-                "OR step = 'printFailed')",
+                "OR step = 'printFailed' OR unsaved = true "
+                'OR keepsTrying = true)',
             arguments: {'branchId': branchId, 'deviceId': deviceId},
             onChange: (QueryResult result) {
               if (controller.isClosed) return;
@@ -118,12 +124,50 @@ class DittoDelegationJobStore implements DelegationJobStore {
       if (step.status == 'completed') 'completedAt': now,
       ...fields,
     };
-    await ditto.store.execute(
+    final saved = await ditto.store.execute(
       'UPDATE $_collection SET '
       '${values.keys.map((k) => '$k = :$k').join(', ')} '
       'WHERE _id = :id AND delegatedAt = :sentAt',
       arguments: {...values, 'id': job.id, 'sentAt': job.sentAt},
     );
+    if (saved.mutatedDocumentIDs().isEmpty) {
+      throw const DelegationReplacedException();
+    }
+  }
+
+  @override
+  Future<void> keepSigned(
+    DelegationJob job,
+    Map<String, dynamic> fields,
+  ) async {
+    final kept = DelegationJob({...job.doc, ...fields}).signedEarlier();
+    if (kept == null) return;
+    await _open.store.execute(
+      'UPDATE $_collection SET signed${job.receiptType} = :kept '
+      'WHERE _id = :id',
+      arguments: {'kept': kept, 'id': job.id},
+    );
+  }
+
+  /// Someone checked RRA for a receipt whose signing was cut off. With
+  /// [hasIt] the job is over; without, it is signed. Only while it still
+  /// waits for that answer. Returns whether it did.
+  Future<bool> answerUnknown(String id, {required bool hasIt}) async {
+    final step = hasIt ? DelegationStep.confirmed : DelegationStep.received;
+    final result = await _open.store.execute(
+      'UPDATE $_collection SET step = :step, status = :status, '
+      'errorMessage = :none, updatedAt = :now '
+      "WHERE _id = :id AND step = 'signUnknown'",
+      arguments: {
+        'step': step.name,
+        // "delegated" wakes the receiving computer.
+        'status': hasIt ? step.status : 'delegated',
+        'none': null,
+        'now': DateTime.now().toIso8601String(),
+        'id': id,
+      },
+    );
+    return result.mutatedDocumentIDs().isNotEmpty;
   }
 
   @override

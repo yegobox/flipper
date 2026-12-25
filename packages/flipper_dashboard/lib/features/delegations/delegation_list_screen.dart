@@ -5,10 +5,13 @@ import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/SyncStrategy.dart';
+import 'package:flipper_models/delegation/delegation_job.dart';
+import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/isolateHandelr.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_ui/snack_bar_utils.dart';
+import 'package:flipper_web/services/ditto_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,6 +31,13 @@ Future<String?> _waitForThisDeviceId({
   }
   return ProxyService.box.getThisDeviceId();
 }
+
+/// Saves a person's answer to "does RRA have this receipt?".
+final delegationAnswerProvider = Provider(
+  (ref) => DittoDelegationJobStore(
+    () => DittoService.instance.dittoInstance,
+  ).answerUnknown,
+);
 
 final delegationsProvider = StreamProvider.autoDispose<List<TransactionDelegation>>((
   ref,
@@ -105,6 +115,61 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
+  }
+
+  /// What the refresh button of [delegation] does; null shows none.
+  VoidCallback? _retryFor(TransactionDelegation delegation) {
+    if (delegation.step == DelegationStep.signUnknown.name) {
+      return () => _checkWithRra(delegation);
+    }
+    // One that was signed but not printed only prints again.
+    return delegation.status == 'failed' ||
+            delegation.step == DelegationStep.printFailed.name
+        ? () => _retryDelegation(delegation)
+        : null;
+  }
+
+  /// Nobody here knows whether RRA signed it, so the person decides.
+  Future<void> _checkWithRra(TransactionDelegation delegation) async {
+    final l10n = context.flipperL10n;
+    final hasIt = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: PosTokens.surface,
+        title: Text(l10n.delegationCheckRraTitle),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Text(l10n.delegationCheckRraBody),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.delegationCheckRraSignNow),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.delegationCheckRraHasIt),
+          ),
+        ],
+      ),
+    );
+    if (hasIt == null || !mounted) return;
+    var message = l10n.delegationRetryError;
+    try {
+      final answer = ref.read(delegationAnswerProvider);
+      if (await answer(delegation.id, hasIt: hasIt)) {
+        message = hasIt
+            ? l10n.delegationCheckRraConfirmed
+            : l10n.delegationRetryQueued;
+      }
+    } catch (e, s) {
+      talker.error('[delegation-ui] answer not saved: $e', s);
+    }
+    if (mounted) showCustomSnackBarUtil(context, message);
   }
 
   Future<void> _retryDelegation(TransactionDelegation delegation) async {
@@ -286,9 +351,7 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
                               const SizedBox(height: 14),
                           itemBuilder: (context, index) => _DelegationCard(
                             delegation: visible[index],
-                            onRetry: visible[index].status == 'failed'
-                                ? () => _retryDelegation(visible[index])
-                                : null,
+                            onRetry: _retryFor(visible[index]),
                           ),
                         ),
                     ],

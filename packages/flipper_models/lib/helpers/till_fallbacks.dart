@@ -1,6 +1,5 @@
-import 'dart:async';
-
 import 'package:flipper_services/proxy.dart';
+import 'package:supabase_models/brick/repository/sent_job_zone.dart';
 
 /// What signing and printing a receipt take from the till when the sale does
 /// not say: the customer being served, the tender picked, the refund reason.
@@ -45,9 +44,7 @@ class TillFallbacks {
     'paymentTypeCode': paymentTypeCode,
   };
 
-  static const _key = #flipperTillFallbacks;
-
-  static TillFallbacks? get _job => Zone.current[_key] as TillFallbacks?;
+  static TillFallbacks? get _job => SentJobZone.current?.till as TillFallbacks?;
 
   /// The running job's values, else this till's.
   static TillFallbacks get current => _job ?? const _ThisTill();
@@ -55,11 +52,18 @@ class TillFallbacks {
   /// Whether this code runs for a receipt another till sent.
   static bool get isForAnotherTill => _job != null;
 
-  /// Runs [body], and everything it starts, for the till that sent the job.
+  /// Runs [body], and everything it starts, for the till that sent the job and
+  /// on its branch.
   static Future<T> runForJob<T>(
     TillFallbacks sender,
-    Future<T> Function() body,
-  ) => runZoned(body, zoneValues: {_key: sender});
+    Future<T> Function() body, {
+    String? branchId,
+    String? businessId,
+  }) => SentJobZone(
+    branchId: branchId,
+    businessId: businessId,
+    till: sender,
+  ).run(body);
 }
 
 /// This till's own values, read when asked for.

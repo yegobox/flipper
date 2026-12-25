@@ -11,13 +11,12 @@ import 'dart:io';
 import 'package:ditto_live/ditto_live.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/delegation/delegation_job_store.dart';
+import 'package:flipper_models/helperModels/RwApiResponse.dart';
 import 'package:flipper_models/sync/capella/mixins/delegation_mixin.dart';
 import 'package:flipper_web/services/ditto_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
-import 'package:supabase_models/brick/repository.dart';
-import 'package:talker/talker.dart';
 
 class _FakePaths extends Fake
     with MockPlatformInterfaceMixin
@@ -43,10 +42,6 @@ class _Sender with CapellaDelegationMixin {
   _Sender(Ditto? ditto) : dittoService = _FakeDittoService(ditto);
   @override
   final DittoService dittoService;
-  @override
-  Repository get repository => throw UnimplementedError();
-  @override
-  final Talker talker = Talker();
 }
 
 void main() {
@@ -129,7 +124,10 @@ void main() {
     expect(refund.doc['signedInvcNo'], isNull);
 
     // A late write for the sale leaves the refund alone.
-    await store.saveStep(sold, DelegationStep.printFailed);
+    await expectLater(
+      store.saveStep(sold, DelegationStep.printFailed),
+      throwsA(isA<DelegationReplacedException>()),
+    );
     expect((await store.read('sale-1'))!.step, DelegationStep.sent);
   });
 
@@ -148,6 +146,62 @@ void main() {
           contains('RRA'),
         ),
       ),
+    );
+  });
+
+  test('a person answers for RRA, once', skip: skip, () async {
+    for (final hasIt in [true, false]) {
+      final id = 'sale-$hasIt';
+      await send('NS', id: id);
+      await store.saveStep(
+        (await store.read(id))!,
+        DelegationStep.signUnknown,
+        fields: {'errorMessage': 'check'},
+      );
+      expect(await store.answerUnknown(id, hasIt: hasIt), isTrue);
+      expect(await store.answerUnknown(id, hasIt: hasIt), isFalse);
+      final job = (await store.read(id))!;
+      expect(
+        (job.step, job.status),
+        hasIt
+            ? (DelegationStep.confirmed, 'completed')
+            : (DelegationStep.received, 'delegated'),
+      );
+      expect(job.doc['errorMessage'], isNull);
+    }
+  });
+
+  test('what RRA signed outlives the job it was for', skip: skip, () async {
+    final reply = RwApiResponse(
+      resultCd: '000',
+      resultMsg: 'ok',
+      usedInvcNo: 9,
+    );
+    await send('NS');
+    final job = (await store.read('sale-1'))!;
+    final fields = job.signedFields(reply, at: DateTime.utc(2026, 12, 25));
+    await store.saveStep(job, DelegationStep.signFailed);
+    await send('NS');
+    // The first request was answered after all.
+    await store.keepSigned(job, fields);
+    final again = (await store.read('sale-1'))!;
+    expect(again.step, DelegationStep.sent);
+    expect(again.signedEarlier()!['signedInvcNo'], 9);
+    await send('NS');
+    expect((await store.read('sale-1'))!.sentAt, again.sentAt);
+    await expectLater(
+      sender.createDelegation(
+        transactionId: 'sale-1',
+        branchId: 'b1',
+        receiptType: 'NS',
+        subTotal: 2000,
+      ),
+      throwsA(isA<DelegationNotSentException>()),
+    );
+    // A copy has nothing to keep.
+    await store.keepSigned(
+      DelegationJob({'_id': 'sale-1', 'receiptType': 'CS'}),
+      const {},
     );
   });
 
@@ -175,7 +229,23 @@ void main() {
       expect(await next((j) => j.single.step == DelegationStep.printFailed), [
         'sale-1:printFailed',
       ]);
-      await store.saveStep(job, DelegationStep.printed);
+      await store.saveStep(
+        job,
+        DelegationStep.printed,
+        fields: {'unsaved': true},
+      );
+      expect(await next((j) => j.single.isUnsaved), ['sale-1:printed']);
+      await store.saveStep(
+        job,
+        DelegationStep.signFailed,
+        fields: {'unsaved': false, 'keepsTrying': true},
+      );
+      expect(await next((j) => j.single.keepsTrying), ['sale-1:signFailed']);
+      await store.saveStep(
+        job,
+        DelegationStep.printed,
+        fields: {'keepsTrying': null},
+      );
       expect(await next((j) => j.isEmpty), isEmpty);
     },
   );

@@ -21,6 +21,7 @@ import 'package:flipper_models/helpers/till_fallbacks.dart';
 import 'package:receipt/print.dart';
 import 'package:flipper_models/helpers/escpos_receipt.dart';
 import 'package:flipper_models/services/branch_document_settings_service.dart';
+import 'package:flipper_models/helpers/rra_signing_watch.dart';
 import 'package:flipper_services/builtin_printer/builtin_printer_service.dart';
 import 'package:printing/printing.dart';
 
@@ -1048,8 +1049,8 @@ class TaxController<OBJ> {
     List<TransactionItem>? transactionItems,
     bool deferPostSignReceiptPersist = false,
 
-    /// Runs as soon as RRA has signed, before anything is saved here.
-    Future<void> Function(RwApiResponse signed)? onSigned,
+    /// Told when the request goes out and when RRA has signed.
+    RraSigningWatch? watch,
 
     /// RRA's reply from before a restart: saves it without asking RRA again.
     RwApiResponse? alreadySigned,
@@ -1133,6 +1134,7 @@ class TaxController<OBJ> {
             sarTyCd: sarTyCd,
             preloadedItems: transactionItems,
             deferStockSync: deferPostSignReceiptPersist,
+            watch: watch,
           );
 
       if (receiptSignature.resultCd != "000" ||
@@ -1143,8 +1145,6 @@ class TaxController<OBJ> {
           deferredPersist: deferredPersist,
         );
       }
-
-      if (alreadySigned == null) await onSigned?.call(receiptSignature);
 
       // RRA has signed it. A copy or refund that then fails to save here was
       // reported as a failed receipt, and trying again signed a second one

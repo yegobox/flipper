@@ -6,6 +6,7 @@ import 'package:flipper_web/services/ditto_service.dart';
 import 'package:path/path.dart' as path;
 import 'package:supabase_models/brick/databasePath.dart';
 import 'package:supabase_models/brick/repository/legacy_preferences_migration.dart';
+import 'package:supabase_models/brick/repository/sent_job_zone.dart';
 import 'package:supabase_models/brick/repository/session_prefs_keys.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
 // ignore: depend_on_referenced_packages
@@ -789,12 +790,12 @@ class SharedPreferenceStorage implements LocalStorage {
 
   @override
   String? getBranchId() {
-    return _cache['branchId'] as String?;
+    return SentJobZone.current?.branchId ?? _cache['branchId'] as String?;
   }
 
   @override
   String? getBusinessId() {
-    return _cache['businessId'] as String?;
+    return SentJobZone.current?.businessId ?? _cache['businessId'] as String?;
   }
 
   @override

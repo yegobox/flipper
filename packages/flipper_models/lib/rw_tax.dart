@@ -39,6 +39,7 @@ import 'package:flipper_web/core/local_mode/local_mode.dart';
 import 'package:supabase_models/brick/models/all_models.dart' as models;
 // ignore: unused_import
 import 'package:flipper_models/view_models/mixins/riverpod_states.dart';
+import 'package:flipper_models/helpers/rra_signing_watch.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:http/http.dart' as http;
@@ -1087,6 +1088,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
     Customer? customer,
     List<TransactionItem>? preloadedItems,
     bool deferStockSync = false,
+    RraSigningWatch? watch,
   }) async {
     if ((isAndroid || isIos) && URI.contains('localhost')) {
       return RwApiResponse(
@@ -1209,6 +1211,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
         // the loop below can send up to three requests. At the inherited 120s
         // bound a hung tax server held the till for up to six minutes before it
         // reported anything; RRA answers a healthy saveSales in seconds.
+        await watch?.beforeSend();
         final response = await sendPostRequest(
           url,
           requestData,
@@ -1312,10 +1315,10 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
 
           Exception exception = data.isNoReply
               ? RequestOutcomeUnknownException(msg)
-              : Exception(msg);
+              : RequestRefusedException(msg);
 
           if (msg == "Invoice number already exists.") {
-            exception = Exception(
+            exception = RequestRefusedException(
               "Error occurred, please try again. If the problem persists, contact support.",
             );
           }
@@ -1334,6 +1337,7 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
         }
 
         data.usedInvcNo = currentHighestInvcNo;
+        await watch?.onSigned(data);
         // RRA has an exchange return from here on, whatever fails next.
         markExchangeReturnSigned(transaction, currentHighestInvcNo);
         await notifyExchangeReturnSigned(transaction);

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -34,10 +35,18 @@ class _Client with NetworkHelper {
   dynamic get talkerInstance => null;
 }
 
+class _RealClient with NetworkHelper {
+  @override
+  final Dio dioInstance = Dio();
+  @override
+  dynamic get talkerInstance => null;
+}
+
 void main() {
-  Future<Object> failing(DioExceptionType type) async {
+  Future<Object> failing(DioExceptionType type, {Object? error}) async {
     final client = _Client(
-      (o) async => throw DioException(requestOptions: o, type: type),
+      (o) async =>
+          throw DioException(requestOptions: o, type: type, error: error),
     );
     try {
       await client.sendPostRequest('http://vsdc/x', {});
@@ -77,12 +86,34 @@ void main() {
     });
   }
 
+  test('the server hung up after it got the request: it may have', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      await request.drain<void>();
+      (await request.response.detachSocket(writeHeaders: false)).destroy();
+    });
+    final client = _RealClient();
+    await expectLater(
+      client.sendPostRequest('http://127.0.0.1:${server.port}/x', {'a': 1}),
+      throwsA(isA<RequestOutcomeUnknownException>()),
+    );
+    // How newer versions of dio report the same thing.
+    expect(
+      await failing(
+        DioExceptionType.connectionError,
+        error: const HttpException('Connection closed before full header'),
+      ),
+      isA<RequestOutcomeUnknownException>(),
+    );
+  });
+
   test(
     'a gateway error may hide a finished request; a refusal does not',
     () async {
       expect(await answering(504), isA<RequestOutcomeUnknownException>());
       final refused = await answering(400);
-      expect(refused, isNot(isA<RequestOutcomeUnknownException>()));
+      expect(refused, isA<RequestRefusedException>());
       expect('$refused', 'Exception: Error sending POST request: no');
     },
   );

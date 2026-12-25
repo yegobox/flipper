@@ -38,6 +38,7 @@ void main() {
         'printFailed': 'completed',
         'signFailed': 'failed',
         'signUnknown': 'failed',
+        'confirmed': 'completed',
       },
     );
     expect(DelegationStep.values.where((s) => s.isSigned).map((s) => s.name), [
@@ -46,6 +47,7 @@ void main() {
       'printing',
       'printed',
       'printFailed',
+      'confirmed',
     ]);
     expect(DelegationStep.parse('from-a-newer-version'), isNull);
   });
@@ -72,7 +74,7 @@ void main() {
     );
     final job = _job(
       step: DelegationStep.signed,
-      extra: DelegationJob.signedFields(reply, at: DateTime.utc(2026, 12, 25)),
+      extra: _job().signedFields(reply, at: DateTime.utc(2026, 12, 25)),
     );
     expect(job.signedReply!.usedInvcNo, 42);
     expect(job.signedReply!.data!.rcptSign, 'SIGN');
@@ -124,8 +126,13 @@ void main() {
       DelegationJob? existing,
       String type, {
       DateTime? at,
-    }) =>
-        delegationResend(existing: existing, receiptType: type, now: at ?? now);
+      double? total,
+    }) => delegationResend(
+      existing: existing,
+      receiptType: type,
+      now: at ?? now,
+      subTotal: total,
+    );
 
     test('nothing sent before: send', () {
       expect(again(null, 'NS'), DelegationResend.send);
@@ -182,6 +189,60 @@ void main() {
       );
     });
 
+    test('a sale or refund not signed yet is not replaced by another', () {
+      final failed = _job(step: DelegationStep.signFailed);
+      expect(again(failed, 'CS'), DelegationResend.busy);
+      expect(again(failed, 'NR'), DelegationResend.busy);
+    });
+
+    test('a copy that failed is in nobody\'s way', () {
+      for (final step in [
+        DelegationStep.signFailed,
+        DelegationStep.signUnknown,
+      ]) {
+        final copy = _job(step: step, type: 'CS');
+        expect(again(copy, 'NR'), DelegationResend.send);
+        expect(again(copy, 'CS'), DelegationResend.send);
+      }
+    });
+
+    test('a sale or refund signed earlier is never signed again', () {
+      final reply = RwApiResponse(resultCd: '000', resultMsg: 'ok');
+      final at = DateTime.utc(2026, 12, 25);
+      // A copy made since has taken over the document.
+      final job = _job(
+        type: 'CS',
+        step: DelegationStep.printed,
+        extra: {
+          'signedNS': _job(
+            extra: {'subTotal': 1000},
+          ).signedFields(reply, at: at)['signedNS'],
+          'signedNR': _job(type: 'NR').signedFields(reply, at: at)['signedNR'],
+        },
+      );
+      expect(again(job, 'NS', total: 1000), DelegationResend.alreadySent);
+      expect(again(job, 'NR'), DelegationResend.alreadySent);
+      expect(again(job, 'NS', total: 1500), DelegationResend.changed);
+      expect(_job(type: 'CS').signedFields(reply, at: at), hasLength(3));
+      expect(
+        again(_job(step: DelegationStep.printed, type: 'NR'), 'NR'),
+        DelegationResend.alreadySent,
+      );
+    });
+
+    test('a sale changed after it was sent is not passed off as sent', () {
+      final sent = _job(extra: {'subTotal': 1000});
+      expect(again(sent, 'NS', total: 1500), DelegationResend.changed);
+      expect(again(sent, 'NS', total: 1000), DelegationResend.alreadySent);
+    });
+
+    test('a receipt a person confirmed is signed', () {
+      final job = _job(step: DelegationStep.confirmed);
+      expect(job.step!.isSigned, isTrue);
+      expect(job.status, 'completed');
+      expect(again(job, 'NS'), DelegationResend.alreadySent);
+    });
+
     test('one an older version left halfway stops blocking other receipts', () {
       final stuck = _job(status: 'processing', extra: {'updatedAt': _at});
       final later = now.add(const Duration(hours: 1));
@@ -201,6 +262,11 @@ void main() {
       '${const DelegationNotSentException.busy()}',
       contains('still waiting'),
     );
+    expect(
+      '${const DelegationNotSentException.changed()}',
+      contains('different total'),
+    );
+    expect('${const DelegationReplacedException()}', contains('sent again'));
     expect(
       '${const DelegationNotSentException.checkRra()}',
       contains('Check whether RRA has it'),

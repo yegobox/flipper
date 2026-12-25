@@ -7,6 +7,7 @@ import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
+import 'package:flipper_models/helpers/rra_signing_watch.dart';
 import 'package:flipper_models/helpers/till_fallbacks.dart';
 import 'package:flipper_models/mixins/TaxController.dart';
 import 'package:flipper_models/tax_api.dart';
@@ -18,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:receipt/print.dart';
 import 'package:supabase_models/brick/models/all_models.dart' as brick;
+import 'package:supabase_models/brick/repository/sent_job_zone.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
 
 // flutter test test/delegated_receipt_test.dart
@@ -44,6 +46,7 @@ class _MockSyncStrategy extends Mock implements SyncStrategy {}
 class _FakeTax extends Mock implements TaxApi {
   int calls = 0;
   int? originalInvoice;
+  String? branchWhileSigning;
   String? mobile;
   String? refundReason;
   String? tender;
@@ -65,7 +68,9 @@ class _FakeTax extends Mock implements TaxApi {
     required DateTime timeToUser,
     List<TransactionItem>? preloadedItems,
     bool deferStockSync = false,
+    RraSigningWatch? watch,
   }) async {
+    await watch?.beforeSend();
     calls++;
     originalInvoice = originalInvoiceNumber;
     mobile = custMblNo;
@@ -75,7 +80,10 @@ class _FakeTax extends Mock implements TaxApi {
     if (resultCd != '000') {
       return RwApiResponse(resultCd: resultCd, resultMsg: 'Invalid TIN');
     }
-    return _signed();
+    branchWhileSigning = SentJobZone.current?.branchId;
+    final reply = _signed();
+    await watch?.onSigned(reply);
+    return reply;
   }
 }
 
@@ -431,7 +439,10 @@ void main() {
     final told = <int?>[];
     final receipt = await work().sign(
       job,
-      onSigned: (r) async => told.add(r.usedInvcNo),
+      watch: RraSigningWatch(
+        beforeSend: () async => told.add(null),
+        onSigned: (r) async => told.add(r.usedInvcNo),
+      ),
     );
     return (told, receipt);
   }
@@ -441,7 +452,8 @@ void main() {
     final refund = job('NR');
     final (told, receipt) = await sign(refund);
 
-    expect(told, [7]);
+    expect(told, [null, 7]);
+    expect(tax.branchWhileSigning, 'b1');
     expect(tax.originalInvoice, 5);
     expect(tax.refundReason, '06');
     expect(tax.tender, '06');
@@ -556,7 +568,7 @@ void main() {
       final (told, _) = await sign(
         job('NS', data: {'transactionSnapshot': doc}),
       );
-      expect(told, [7]);
+      expect(told, [null, 7]);
     });
 
     test('and the job has none: said, before RRA', () async {
@@ -654,9 +666,10 @@ class _FakeWork implements DelegatedReceiptWork {
   @override
   Future<Receipt?> sign(
     DelegationJob job, {
-    required Future<void> Function(RwApiResponse reply) onSigned,
+    required RraSigningWatch watch,
   }) async {
-    await onSigned(_signed());
+    await watch.beforeSend();
+    await watch.onSigned(_signed());
     return null;
   }
 
@@ -698,6 +711,12 @@ class _Store implements DelegationJobStore {
     'stepFor': job.sentAt,
     ...fields,
   });
+
+  @override
+  Future<void> keepSigned(
+    DelegationJob job,
+    Map<String, dynamic> fields,
+  ) async {}
 
   @override
   Future<void> recordOnSale({

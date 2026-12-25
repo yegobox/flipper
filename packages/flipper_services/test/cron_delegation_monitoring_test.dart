@@ -46,6 +46,8 @@ class _Cron extends CronService {
   @override
   bool get dittoReady => true;
   @override
+  Object? openDitto = Object();
+  @override
   DelegationReceiver buildReceiver() => receiver;
 }
 
@@ -83,6 +85,29 @@ void main() {
     await cron.setupDelegationMonitoringIfNeeded();
     await cron.setupDelegationMonitoringIfNeeded();
     expect(cron.receiver.calls, ['b1/d1']);
+  });
+
+  test('follows a branch switch, a new login, and a failed start', () async {
+    final cron = _Cron();
+    await cron.followDelegationBranch();
+    expect(cron.receiver.calls, isEmpty, reason: 'not started yet');
+
+    await cron.setupDelegationMonitoringIfNeeded();
+    await cron.followDelegationBranch();
+    when(() => box.getBranchId()).thenReturn('b2');
+    cron.receiver.failOnce = StateError('Ditto closing');
+    await cron.followDelegationBranch();
+    await cron.followDelegationBranch();
+    expect(cron.receiver.calls, ['b1/d1', 'b2/d1']);
+
+    // Logged out, then in again on the same branch.
+    when(() => box.getBranchId()).thenReturn(null);
+    await cron.followDelegationBranch();
+    when(() => box.getBranchId()).thenReturn('b2');
+    cron.openDitto = Object();
+    await cron.followDelegationBranch();
+    expect(cron.receiver.calls, ['b1/d1', 'b2/d1', 'b2/d1']);
+    cron.dispose();
   });
 
   test('without Ditto it waits for the next try', () async {

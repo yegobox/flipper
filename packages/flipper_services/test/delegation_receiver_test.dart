@@ -6,6 +6,7 @@ import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
 import 'package:flipper_models/helpers/receipt_signed_not_printed.dart';
 import 'package:flipper_models/helpers/request_outcome.dart';
+import 'package:flipper_models/helpers/rra_signing_watch.dart';
 import 'package:flipper_services/delegation_receiver.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -22,13 +23,16 @@ class _Store implements DelegationJobStore {
   final _changes = StreamController<List<DelegationJob>>.broadcast();
   DelegationStep? failStep;
   Object? cancelError;
+  Object? keepError;
 
   /// What the observer answers with: everything that is not finished.
   List<DelegationJob> get open => [
     for (final d in docs.values)
       if (d['status'] == 'delegated' ||
           d['status'] == 'processing' ||
-          d['step'] == 'printFailed')
+          d['step'] == 'printFailed' ||
+          d['unsaved'] == true ||
+          d['keepsTrying'] == true)
         DelegationJob({...d}),
   ];
 
@@ -39,7 +43,9 @@ class _Store implements DelegationJobStore {
     String branch = 'b1',
     Map<String, dynamic> fields = const {},
   }) {
+    // An upsert, as in Ditto: other fields stay.
     docs[id] = {
+      ...?docs[id],
       '_id': id,
       'transactionId': id,
       'branchId': branch,
@@ -96,7 +102,9 @@ class _Store implements DelegationJobStore {
       throw StateError('store busy');
     }
     final doc = docs[job.id];
-    if (doc == null || doc['delegatedAt'] != job.sentAt) return;
+    if (doc == null || doc['delegatedAt'] != job.sentAt) {
+      throw const DelegationReplacedException();
+    }
     doc.addAll({
       'status': step.status,
       'step': step.name,
@@ -105,6 +113,16 @@ class _Store implements DelegationJobStore {
     });
     steps.add('${job.id}:${step.name}');
     notify();
+  }
+
+  @override
+  Future<void> keepSigned(
+    DelegationJob job,
+    Map<String, dynamic> fields,
+  ) async {
+    if (keepError != null) throw keepError!;
+    docs[job.id]!['signed${job.receiptType}'] =
+        fields['signed${job.receiptType}'];
   }
 
   @override
@@ -124,7 +142,12 @@ class _Work implements DelegatedReceiptWork {
   int signing = 0;
   int mostAtOnce = 0;
 
-  /// Thrown instead of reaching RRA, once each.
+  /// Thrown before anything is sent.
+  Object? early;
+  void Function()? onWayToRra;
+  void Function()? whileSigning;
+
+  /// Thrown after the request went out, once each.
   final signErrors = <Object>[];
 
   /// Thrown after RRA signed.
@@ -138,17 +161,21 @@ class _Work implements DelegatedReceiptWork {
   @override
   Future<Receipt?> sign(
     DelegationJob job, {
-    required Future<void> Function(RwApiResponse reply) onSigned,
+    required RraSigningWatch watch,
   }) async {
     signing++;
     mostAtOnce = signing > mostAtOnce ? signing : mostAtOnce;
     try {
       await Future<void>.delayed(Duration.zero);
+      if (early != null) throw early!;
+      onWayToRra?.call();
+      await watch.beforeSend();
       if (signErrors.isNotEmpty) throw signErrors.removeAt(0);
       signed.add(job.id);
       final reply = _reply(++invoice);
       if (silent) return null;
-      await onSigned(reply);
+      whileSigning?.call();
+      await watch.onSigned(reply);
       if (afterSigning != null) throw afterSigning!;
       return null;
     } finally {
@@ -280,7 +307,7 @@ void main() {
           'status': step.status,
           'step': step.name,
           if (step.isSigned)
-            ...DelegationJob.signedFields(
+            ...DelegationJob({'receiptType': 'NS'}).signedFields(
               _reply(41),
               at: now.subtract(const Duration(minutes: 1)),
             ),
@@ -367,7 +394,9 @@ void main() {
         fields: {
           'status': 'completed',
           'step': 'printFailed',
-          ...DelegationJob.signedFields(_reply(41), at: now),
+          ...DelegationJob({
+            'receiptType': 'NS',
+          }).signedFields(_reply(41), at: now),
           ...old,
         },
       );
@@ -418,16 +447,22 @@ void main() {
       expect(received, ['s1'], reason: 'announced once');
     });
 
-    test('never reached: stops trying, says why, and Retry works', () async {
+    test('never reached: says why, keeps trying, and Retry works', () async {
       work.signErrors.addAll([
-        for (var i = 0; i < 2; i++) RequestNotSentException('no route'),
+        for (var i = 0; i < 4; i++) RequestNotSentException('no route'),
       ]);
       store.send('s1');
-      final r = await run(delays: [const Duration(milliseconds: 5)]);
+      final r = await run(
+        delays: [
+          for (var i = 0; i < 3; i++) const Duration(milliseconds: 1),
+          const Duration(minutes: 5),
+        ],
+      );
       await settle(r);
       expect(work.signed, isEmpty);
       expect(store.docs['s1']!['step'], 'signFailed');
       expect(store.docs['s1']!['errorMessage'], 'no route');
+      expect(store.docs['s1']!['keepsTrying'], isTrue);
 
       store.retry('s1');
       await settle(r);
@@ -435,7 +470,7 @@ void main() {
     });
 
     test('refused: says why, and does not try again', () async {
-      work.signErrors.add(Exception('Invalid TIN'));
+      work.signErrors.add(RequestRefusedException('Invalid TIN'));
       store.send('s1');
       final r = await run(delays: [const Duration(milliseconds: 2)]);
       await settle(r);
@@ -460,6 +495,77 @@ void main() {
         expect(store.docs['s1']!['step'], 'signUnknown');
       });
     }
+
+    test('longer than the last wait: keeps trying at that pace', () async {
+      work.signErrors.addAll([
+        for (var i = 0; i < 3; i++) RequestNotSentException('no route'),
+      ]);
+      store.send('s1');
+      final r = await run(delays: [const Duration(milliseconds: 2)]);
+      await settle(r);
+      expect(work.printed, ['s1#1']);
+    });
+
+    test(
+      'something broke before the request: not signed, Retry signs',
+      () async {
+        work.early = StateError('EBM settings not loaded');
+        store.send('s1');
+        final r = await run();
+        expect(store.docs['s1']!['step'], 'signFailed');
+        expect(store.steps, isNot(contains('s1:signing')));
+
+        work.early = null;
+        store.retry('s1');
+        await settle(r);
+        expect(work.printed, ['s1#1']);
+      },
+    );
+
+    test(
+      'an error of our own after the request: unknown, not "safe"',
+      () async {
+        work.signErrors.add(Exception('could not save the counter'));
+        store.send('s1');
+        await run();
+        expect(store.docs['s1']!['step'], 'signUnknown');
+      },
+    );
+
+    test('someone switched branch first: nothing is sent, it waits', () async {
+      var branch = 'b1';
+      work.onWayToRra = () => branch = 'b2';
+      store.send('s1');
+      final r = DelegationReceiver(
+        store: store,
+        work: work,
+        canServeBranch: (b) => b == branch,
+      );
+      addTearDown(r.stop);
+      await r.listen(branchId: 'b1', deviceId: 'd1');
+      await settle(r);
+      expect(work.signed, isEmpty);
+      expect(store.docs['s1']!['step'], 'received');
+
+      work.onWayToRra = null;
+      branch = 'b1';
+      await r.listen(branchId: 'b1', deviceId: 'd1');
+      await settle(r);
+      expect(work.printed, ['s1#1']);
+    });
+
+    test('sent again before the request: only the new one is signed', () async {
+      work.onWayToRra = () {
+        work.onWayToRra = null;
+        store.send('s1', at: '2026-12-25T10:00:00');
+      };
+      store.send('s1');
+      final r = await run();
+      store.notify();
+      await settle(r);
+      expect(work.signed, ['s1']);
+      expect(work.printed, ['s1#1']);
+    });
 
     test('no reply reported at all: unknown', () async {
       work.silent = true;
@@ -515,6 +621,70 @@ void main() {
         expect(work.printed, ['s1#1']);
       });
     }
+
+    test('saving that failed is tried again, without printing twice', () async {
+      work
+        ..afterSigning = StateError('disk busy')
+        ..saveError = StateError('disk busy');
+      store.send('s1');
+      final r = await run(
+        delays: [for (var i = 0; i < 9; i++) const Duration(milliseconds: 4)],
+      );
+      expect(store.docs['s1']!['unsaved'], isTrue);
+      work.saveError = null;
+      await settle(r);
+      await settle(r);
+      expect(store.docs['s1']!['unsaved'], isFalse);
+      expect(store.docs['s1']!['step'], 'printed');
+      expect(work.savedAgain, isNotEmpty);
+      expect(work.signed, ['s1']);
+      expect(work.printed, ['s1#1']);
+    });
+
+    test('a printer that never answers is not sent it twice', () async {
+      work.printErrors.add(TimeoutException('spooler'));
+      store.send('s1');
+      final r = await run(delays: [const Duration(milliseconds: 2)]);
+      await settle(r);
+      expect(store.docs['s1']!['step'], 'printFailed');
+      expect(work.printed, isEmpty);
+    });
+
+    test('the same sale sent again prints that receipt, unsigned', () async {
+      store.send('s1');
+      final r = await run();
+      store.send('s1', at: '2026-12-25T10:00:00');
+      store.notify();
+      await settle(r);
+      expect(work.signed, ['s1']);
+      expect(work.printed, ['s1#1', 's1#1']);
+    });
+
+    for (final keeps in [true, false]) {
+      test(
+        'replaced while RRA signed it${keeps ? '' : ', not kept'}',
+        () async {
+          work.whileSigning = () {
+            work.whileSigning = null;
+            store.send('s1', at: '2026-12-25T10:00:00');
+          };
+          if (!keeps) store.keepError = StateError('store busy');
+          store.send('s1');
+          final r = await run();
+          store.notify();
+          await settle(r);
+          expect(work.signed, hasLength(keeps ? 1 : 2));
+          expect(work.printed, hasLength(1));
+        },
+      );
+    }
+
+    test('a person said RRA has it: left alone', () async {
+      store.send('s1', fields: {'step': 'confirmed'});
+      await run();
+      expect(work.signed, isEmpty);
+      expect(work.printed, isEmpty);
+    });
 
     test('not being able to note it does not lose the reply', () async {
       store.failStep = DelegationStep.signed;
@@ -590,6 +760,11 @@ void main() {
     await r.stop();
     await Future<void>.delayed(const Duration(milliseconds: 80));
     expect(work.signed, isEmpty);
+
+    // Started again, it does not wait for someone to press Retry.
+    await r.listen(branchId: 'b1', deviceId: 'd1');
+    await settle(r);
+    expect(work.printed, ['s1#1']);
   });
 
   test('a lost stream or a stale subscription is survived', () async {

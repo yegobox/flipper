@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flipper_services/builtin_printer/builtin_printer_service.dart';
@@ -97,6 +98,22 @@ void main() {
       print(attached: [till]),
       throwsA(predicate((e) => '$e'.contains('did not take'))),
     );
+  });
+
+  testWidgets('a printer that never answers does not hold up the next one', (
+    tester,
+  ) async {
+    Object? error;
+    final printing = UnattendedReceiptPrinter(
+      defaultPrinterName: () => null,
+      builtin: builtin,
+      listPrinters: ({refresh = false}) async => [till],
+      printPdf: (_, _) => Completer<bool>().future,
+    ).print(Uint8List(0));
+    unawaited(printing.catchError((Object e) => error = e));
+    await tester.pump();
+    await tester.pump(UnattendedReceiptPrinter.submitTimeout);
+    expect(error, isA<TimeoutException>());
   });
 
   test('last of all, a built-in printer on a serial port', () async {

@@ -122,6 +122,7 @@ mixin CapellaDelegationMixin implements DelegationInterface {
               ),
         receiptType: receiptType,
         now: sentAt,
+        subTotal: subTotal,
       )) {
         case DelegationResend.send:
           break;
@@ -130,6 +131,8 @@ mixin CapellaDelegationMixin implements DelegationInterface {
           return;
         case DelegationResend.busy:
           throw const DelegationNotSentException.busy();
+        case DelegationResend.changed:
+          throw const DelegationNotSentException.changed();
         case DelegationResend.unknown:
           throw const DelegationNotSentException.checkRra();
       }

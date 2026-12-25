@@ -46,6 +46,10 @@ class CronService {
   /// Branch and device whose delegated receipts are being received.
   String? _delegationMonitoring;
 
+  /// The Ditto [_delegationMonitoring] listens on: a login opens another one.
+  Object? _delegationDitto;
+  bool _checkingDelegation = false;
+
   /// Constants for timer durations
   static const int _isolateMessageSeconds = 40;
 
@@ -110,6 +114,8 @@ class CronService {
   /// A test has no open Ditto, and answers for it.
   @visibleForTesting
   bool get dittoReady => ProxyService.ditto.isReady();
+  @visibleForTesting
+  Object? get openDitto => ProxyService.ditto.dittoInstance;
 
   /// Polls for this device's own stable id. Desktop self-registration
   /// (which sets it) runs later in the login flow than this cron setup, so
@@ -159,7 +165,11 @@ class CronService {
 
     // Per branch too: after a branch switch the jobs to watch are others.
     final monitoring = '$branchId/$deviceId';
-    if (_delegationMonitoring == monitoring) return;
+    final ditto = openDitto;
+    if (_delegationMonitoring == monitoring &&
+        identical(_delegationDitto, ditto)) {
+      return;
+    }
 
     try {
       talker.info(
@@ -175,10 +185,32 @@ class CronService {
       );
 
       _delegationMonitoring = monitoring;
+      _delegationDitto = ditto;
       await _delegationReceiver.listen(branchId: branchId, deviceId: deviceId);
     } catch (e, stackTrace) {
-      _delegationMonitoring = null;
+      // Not listening, but [followDelegationBranch] tries again.
+      _delegationMonitoring = '';
       talker.error('Failed to setup delegation monitoring: $e', stackTrace);
+    }
+  }
+
+  /// Follows a branch switch or a new login. Many places change the branch, so
+  /// this looks for the change instead of being told.
+  @visibleForTesting
+  Future<void> followDelegationBranch() async {
+    final monitoring = _delegationMonitoring;
+    if (monitoring == null || _checkingDelegation || !dittoReady) return;
+    final branchId = ProxyService.box.getBranchId();
+    if (branchId == null) return;
+    if (monitoring.startsWith('$branchId/') &&
+        identical(_delegationDitto, openDitto)) {
+      return;
+    }
+    _checkingDelegation = true;
+    try {
+      await setupDelegationMonitoringIfNeeded();
+    } finally {
+      _checkingDelegation = false;
     }
   }
 
@@ -415,6 +447,13 @@ class CronService {
           }
         }
       }),
+    );
+
+    _activeTimers.add(
+      Timer.periodic(
+        const Duration(seconds: 10),
+        (_) => unawaited(followDelegationBranch()),
+      ),
     );
 
     _activeTimers.add(

@@ -4,6 +4,7 @@ import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
 import 'package:flipper_models/helpers/request_outcome.dart';
+import 'package:flipper_models/helpers/rra_signing_watch.dart';
 import 'package:flipper_models/helpers/till_fallbacks.dart';
 import 'package:flipper_models/rw_tax.dart';
 import 'package:flipper_services/keypad_service.dart';
@@ -125,43 +126,45 @@ void main() {
   });
   tearDown(getIt.reset);
 
-  Future<RwApiResponse> refund() => tax.generateReceiptSignature(
-    transaction: ITransaction(
-      id: 'sale-1',
-      branchId: 'b1',
-      agentId: 'a1',
-      status: 'completed',
-      transactionType: 'sale',
-      paymentType: 'CASH',
-      cashReceived: 1000,
-      customerChangeDue: 0,
-      updatedAt: DateTime.utc(2026, 12, 25),
-      isIncome: true,
-      isExpense: false,
-      subTotal: 1000,
-    ),
-    receiptType: 'NR',
-    timeToUser: DateTime(2026, 12, 25, 8),
-    URI: 'http://vsdc/',
-    salesSttsCd: '05',
-    originalInvoiceNumber: 5,
-    customerName: '',
-    preloadedItems: [
-      TransactionItem(
-        name: 'Soap',
-        qty: 1,
-        price: 1000,
-        prc: 1000,
-        discount: 0,
-        dcRt: 0,
-        taxTyCd: 'B',
-        ttCatCd: 'B',
-        itemTyCd: '2',
-        itemCd: 'RW1',
-      ),
-    ],
-    deferStockSync: true,
-  );
+  Future<RwApiResponse> refund({RraSigningWatch? watch}) =>
+      tax.generateReceiptSignature(
+        transaction: ITransaction(
+          id: 'sale-1',
+          branchId: 'b1',
+          agentId: 'a1',
+          status: 'completed',
+          transactionType: 'sale',
+          paymentType: 'CASH',
+          cashReceived: 1000,
+          customerChangeDue: 0,
+          updatedAt: DateTime.utc(2026, 12, 25),
+          isIncome: true,
+          isExpense: false,
+          subTotal: 1000,
+        ),
+        receiptType: 'NR',
+        timeToUser: DateTime(2026, 12, 25, 8),
+        URI: 'http://vsdc/',
+        salesSttsCd: '05',
+        originalInvoiceNumber: 5,
+        customerName: '',
+        preloadedItems: [
+          TransactionItem(
+            name: 'Soap',
+            qty: 1,
+            price: 1000,
+            prc: 1000,
+            discount: 0,
+            dcRt: 0,
+            taxTyCd: 'B',
+            ttCatCd: 'B',
+            itemTyCd: '2',
+            itemCd: 'RW1',
+          ),
+        ],
+        deferStockSync: true,
+        watch: watch,
+      );
 
   void neverTouchedTheBox() {
     verifyNever(() => box.remove(key: any(named: 'key')));
@@ -205,6 +208,36 @@ void main() {
     await expectLater(refund(), throwsA(isA<RequestOutcomeUnknownException>()));
   });
 
+  test('told before it is sent, and as soon as RRA signed, even if what '
+      'follows fails', () async {
+    final told = <String>[];
+    // The next invoice number cannot be saved.
+    var reads = 0;
+    when(() => box.getBranchId()).thenAnswer((_) {
+      if (told.contains('signed') && reads++ == 0) throw Exception('busy');
+      return 'b1';
+    });
+    final watch = RraSigningWatch(
+      beforeSend: () async => told.add(tax.sent == null ? 'before' : 'late'),
+      onSigned: (r) async => told.add('signed'),
+    );
+    await expectLater(refund(watch: watch), throwsException);
+    expect(told, ['before', 'signed']);
+  });
+
+  test('stopped before it is sent: RRA hears nothing', () async {
+    await expectLater(
+      refund(
+        watch: RraSigningWatch(
+          beforeSend: () async => throw StateError('branch left'),
+          onSigned: (_) async {},
+        ),
+      ),
+      throwsStateError,
+    );
+    expect(tax.sent, isNull);
+  });
+
   test('a refusal is certain', () async {
     tax.reply = {'resultCd': '910', 'resultMsg': 'Must be a valid TIN'};
     await expectLater(
@@ -212,7 +245,7 @@ void main() {
       throwsA(
         allOf(
           isException,
-          isNot(isA<RequestOutcomeUnknownException>()),
+          isA<RequestRefusedException>(),
           predicate((e) => '$e'.contains('valid TIN')),
         ),
       ),

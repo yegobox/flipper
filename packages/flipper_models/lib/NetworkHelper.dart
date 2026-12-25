@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io' show HttpException;
+
 import 'package:dio/dio.dart';
 import 'package:flipper_models/helpers/request_outcome.dart';
 
@@ -61,9 +63,12 @@ mixin NetworkHelper {
         if ((e.response?.statusCode ?? 0) >= 500) {
           throw RequestOutcomeUnknownException(message);
         }
-        throw Exception(message);
-      } else if (e.type == DioExceptionType.connectionError ||
-          e.type == DioExceptionType.badCertificate) {
+        throw RequestRefusedException(message);
+      } else if (e.type == DioExceptionType.badCertificate ||
+          // Newer versions of dio also call it a connection error when the
+          // server hangs up after it got the request.
+          (e.type == DioExceptionType.connectionError &&
+              e.error is! HttpException)) {
         talkerInstance?.error(s);
         throw RequestNotSentException('Unexpected error occurred: $detail');
       } else {

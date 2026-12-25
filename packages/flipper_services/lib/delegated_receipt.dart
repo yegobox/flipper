@@ -7,6 +7,7 @@ import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
 import 'package:flipper_models/helpers/deferred_sale_receipt_persist.dart';
 import 'package:flipper_models/helpers/receipt_signed_not_printed.dart';
+import 'package:flipper_models/helpers/rra_signing_watch.dart';
 import 'package:flipper_models/helpers/till_fallbacks.dart';
 import 'package:flipper_models/mixins/TaxController.dart';
 import 'package:flipper_services/constants.dart';
@@ -74,10 +75,8 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
       TaxController<ITransaction>(object: transaction);
 
   @override
-  Future<Receipt?> sign(
-    DelegationJob job, {
-    required Future<void> Function(RwApiResponse reply) onSigned,
-  }) => _signAndSave(job, onSigned: onSigned);
+  Future<Receipt?> sign(DelegationJob job, {required RraSigningWatch watch}) =>
+      _signAndSave(job, watch: watch);
 
   @override
   Future<Receipt?> saveSigned(DelegationJob job, RwApiResponse reply) =>
@@ -85,9 +84,9 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
 
   Future<Receipt?> _signAndSave(
     DelegationJob job, {
-    Future<void> Function(RwApiResponse reply)? onSigned,
+    RraSigningWatch? watch,
     RwApiResponse? alreadySigned,
-  }) => TillFallbacks.runForJob(_tillFor(job), () async {
+  }) => _forSender(job, () async {
     final sale = await _sale(job);
     final lines = await _lines(job);
     final now = DateTime.now();
@@ -121,7 +120,7 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
       transactionItems: lines,
       // Recorded below, without the rest of this computer's older copy.
       persistReceiptTransactionFields: false,
-      onSigned: onSigned,
+      watch: watch,
       alreadySigned: alreadySigned,
       signedRowId: rowId,
     );
@@ -132,9 +131,14 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
     return signed.presentationReceipt ?? await _storedReceipt(sale.id);
   });
 
-  /// A copy's or refund's own row, the same each time this job is saved.
-  static String receiptRowId(DelegationJob job) =>
-      const Uuid().v5(Namespace.url.value, 'delegated-receipt:${job.key}');
+  /// A copy's or refund's own row, the same each time this job is saved. A
+  /// refund is signed once, so sending it again gives the same row too.
+  static String receiptRowId(DelegationJob job) => const Uuid().v5(
+    Namespace.url.value,
+    DelegationJob.signedOnce(job.receiptType)
+        ? 'delegated-receipt:${job.id}:${job.receiptType}'
+        : 'delegated-receipt:${job.key}',
+  );
 
   Future<void> _recordOnSale(DelegationJob job, ITransaction sale) async {
     await store.recordOnSale(
@@ -169,7 +173,7 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
     DelegationJob job,
     RwApiResponse reply, {
     Receipt? receipt,
-  }) => TillFallbacks.runForJob(_tillFor(job), () async {
+  }) => _forSender(job, () async {
     final sale = await _sale(job);
     final lines = await _lines(job);
     final controller = controllerFor(sale);
@@ -238,6 +242,16 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
     )..transactionId = rowId;
   }
 
+  /// Runs [body] with the sending till's values and on its branch, also if
+  /// someone here switches branch meanwhile.
+  Future<T> _forSender<T>(DelegationJob job, Future<T> Function() body) =>
+      TillFallbacks.runForJob(
+        _tillFor(job),
+        body,
+        branchId: job.branchId,
+        businessId: job.data['businessId'] as String?,
+      );
+
   TillFallbacks _tillFor(DelegationJob job) {
     final till = job.senderTill;
     if (till.paymentTypeCode != null) return till;
@@ -273,6 +287,10 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
       ..customerTin = doc['customerTin'] as String? ?? sale.customerTin
       ..customerBhfId = doc['customerBhfId'] as String? ?? sale.customerBhfId
       ..paymentType = doc['paymentType'] as String? ?? sale.paymentType;
+    if (printFailureFollowsSigning(job.receiptType)) {
+      // Not here yet when the job arrives before the sale does.
+      sale.invoiceNumber ??= job.originalInvoiceNumber;
+    }
     final subTotal = (doc['subTotal'] as num?)?.toDouble() ?? 0;
     if (subTotal > 0) sale.subTotal = subTotal;
     if (snapshot is Map) {

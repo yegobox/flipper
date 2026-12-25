@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flipper_models/helpers/receipt_printer_autoselect.dart';
@@ -19,6 +20,10 @@ class UnattendedReceiptPrinter {
   final BuiltinPrinterService _builtin;
   final Future<List<Printer>> Function({bool refresh}) listPrinters;
   final Future<bool> Function(Printer printer, Uint8List pdf) printPdf;
+
+  /// As long as this computer gives its own receipts. A printer that never
+  /// answers must not hold up the receipts after this one.
+  static const submitTimeout = Duration(seconds: 30);
 
   static Future<bool> _directPrint(Printer printer, Uint8List pdf) async =>
       await Printing.directPrintPdf(
@@ -42,7 +47,7 @@ class UnattendedReceiptPrinter {
       printer = pickAutoReceiptPrinter(printers);
     }
     if (printer != null) {
-      if (await printPdf(printer, pdf)) return;
+      if (await printPdf(printer, pdf).timeout(submitTimeout)) return;
       throw Exception('${printer.name} did not take the receipt.');
     }
     if (escpos != null && await _builtin.tryPrint(escpos, probeSerial: true)) {

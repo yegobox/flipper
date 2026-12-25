@@ -33,7 +33,10 @@ enum DelegationStep {
   signFailed,
 
   /// RRA may or may not have signed it. A person has to check.
-  signUnknown;
+  signUnknown,
+
+  /// A person checked: RRA has it. There is nothing here to print.
+  confirmed;
 
   static DelegationStep? parse(Object? value) {
     for (final step in values) {
@@ -44,7 +47,7 @@ enum DelegationStep {
 
   /// RRA has signed the receipt.
   bool get isSigned => switch (this) {
-    signed || saved || printing || printed || printFailed => true,
+    signed || saved || printing || printed || printFailed || confirmed => true,
     _ => false,
   };
 
@@ -52,7 +55,7 @@ enum DelegationStep {
   String get status => switch (this) {
     sent => 'delegated',
     received || signing || signed || saved || printing => 'processing',
-    printed || printFailed => 'completed',
+    printed || printFailed || confirmed => 'completed',
     signFailed || signUnknown => 'failed',
   };
 }
@@ -109,15 +112,43 @@ class DelegationJob {
     )..usedInvcNo = (doc['signedInvcNo'] as num?)?.toInt();
   }
 
+  /// Signed, but saving the receipt failed; it still has to be saved.
+  bool get isUnsaved => step != null && doc['unsaved'] == true;
+
+  /// Not signed, and the receiving computer keeps trying by itself.
+  bool get keepsTrying => step != null && doc['keepsTrying'] == true;
+
+  /// Receipts RRA signs once per sale: the sale itself and its (always full)
+  /// refund. Copies, training and proforma receipts can be made again.
+  static bool signedOnce(String receiptType) =>
+      const {'NS', 'NR'}.contains(receiptType.trim().toUpperCase());
+
+  /// Where a [signedOnce] signature is kept when the sale's next receipt
+  /// reuses the document.
+  static String _signedKey(String type) => 'signed$type';
+
+  /// The [signedFields] of an earlier sending of this same receipt.
+  Map<String, dynamic>? signedEarlier([String? type]) {
+    final kept = doc[_signedKey(type ?? receiptType)];
+    return kept is Map ? Map<String, dynamic>.from(kept) : null;
+  }
+
   /// The fields that keep [reply] on the job.
-  static Map<String, dynamic> signedFields(
+  Map<String, dynamic> signedFields(
     RwApiResponse reply, {
     required DateTime at,
-  }) => {
-    'signedReply': jsonEncode(reply),
-    'signedInvcNo': reply.usedInvcNo,
-    'signedAt': at.toUtc().toIso8601String(),
-  };
+  }) {
+    final fields = {
+      'signedReply': jsonEncode(reply),
+      'signedInvcNo': reply.usedInvcNo,
+      'signedAt': at.toUtc().toIso8601String(),
+    };
+    return {
+      ...fields,
+      if (signedOnce(receiptType))
+        _signedKey(receiptType): {...fields, 'subTotal': doc['subTotal']},
+    };
+  }
 
   /// Clears what an earlier job of the same sale left on the document.
   static Map<String, dynamic> freshStep(String sentAt) => {
@@ -130,6 +161,8 @@ class DelegationJob {
     'errorMessage': null,
     'completedAt': null,
     'processingDevice': null,
+    'unsaved': null,
+    'keepsTrying': null,
   };
 }
 
@@ -148,6 +181,9 @@ enum DelegationResend {
 
   /// RRA may already have signed this one.
   unknown,
+
+  /// The sale was already sent, with another total.
+  changed,
 }
 
 /// Decides [DelegationResend] for a new [receiptType] receipt over [existing].
@@ -155,16 +191,36 @@ DelegationResend delegationResend({
   required DelegationJob? existing,
   required String receiptType,
   required DateTime now,
+  double? subTotal,
 }) {
   if (existing == null) return DelegationResend.send;
   final type = receiptType.trim().toUpperCase();
   final same = existing.receiptType == type;
+
+  // The other computer has a sale as it was sent, and may have signed that.
+  DelegationResend alreadySent(Object? sentTotal) =>
+      type == 'NS' &&
+          subTotal != null &&
+          sentTotal is num &&
+          (sentTotal - subTotal).abs() > 0.01
+      ? DelegationResend.changed
+      : DelegationResend.alreadySent;
+
+  final signed = DelegationJob.signedOnce(type)
+      ? existing.signedEarlier(type)
+      : null;
+  if (signed != null) return alreadySent(signed['subTotal']);
+
+  final sentTotal = existing.doc['subTotal'];
+  // A copy that failed can simply be made again, and is in nobody's way.
+  final matters = DelegationJob.signedOnce(existing.receiptType);
   if (existing.step == DelegationStep.signUnknown) {
+    if (!matters) return DelegationResend.send;
     return same ? DelegationResend.unknown : DelegationResend.busy;
   }
   switch (existing.status) {
     case 'delegated':
-      return same ? DelegationResend.alreadySent : DelegationResend.busy;
+      return same ? alreadySent(sentTotal) : DelegationResend.busy;
     case 'processing':
       // An older version that stopped halfway leaves "processing" for ever.
       final at = DateTime.tryParse('${existing.doc['updatedAt']}');
@@ -173,15 +229,22 @@ DelegationResend delegationResend({
           at != null &&
           now.difference(at) > const Duration(minutes: 10);
       if (abandoned && !same) return DelegationResend.send;
-      return same ? DelegationResend.alreadySent : DelegationResend.busy;
+      return same ? alreadySent(sentTotal) : DelegationResend.busy;
     case 'completed':
-      // A sale is signed once. Copies and later refunds are new receipts.
-      return same && type == 'NS'
-          ? DelegationResend.alreadySent
-          : DelegationResend.send;
+      return same && matters ? alreadySent(sentTotal) : DelegationResend.send;
     default:
-      return DelegationResend.send;
+      // Not signed yet. Replacing it with another receipt would lose it.
+      return !same && matters && existing.step != null
+          ? DelegationResend.busy
+          : DelegationResend.send;
   }
+}
+
+/// The job was replaced or deleted, so a step for it was not saved.
+class DelegationReplacedException implements Exception {
+  const DelegationReplacedException();
+  @override
+  String toString() => 'This receipt was sent again meanwhile.';
 }
 
 /// The receipt cannot be handed to the other computer right now, so the sale
@@ -196,6 +259,11 @@ class DelegationNotSentException implements Exception {
     : message =
           'Another receipt for this sale is still waiting on the other '
           'computer. Try again once it is done.';
+
+  const DelegationNotSentException.changed()
+    : message =
+          'This sale was already sent to the other computer with a different '
+          'total. Put it back as it was, or start a new sale.';
 
   const DelegationNotSentException.checkRra()
     : message =

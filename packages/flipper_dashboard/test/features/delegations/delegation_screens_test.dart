@@ -26,19 +26,24 @@ import 'package:supabase_models/brick/repository/storage.dart';
 
 import '../../test_helpers/mocks.dart';
 
-TransactionDelegation _job(String status, String customer, int minute) =>
-    TransactionDelegation(
-      id: status,
-      transactionId: 'txn-$status',
-      branchId: 'b1',
-      status: status,
-      receiptType: 'NS',
-      paymentType: 'CASH',
-      subTotal: 1500,
-      customerName: customer,
-      delegatedFromDevice: 'till-2',
-      delegatedAt: DateTime(2026, 12, 24, 10, minute),
-    );
+TransactionDelegation _job(
+  String status,
+  String customer,
+  int minute, {
+  String? step,
+}) => TransactionDelegation(
+  id: status,
+  transactionId: 'txn-$status',
+  branchId: 'b1',
+  status: status,
+  receiptType: 'NS',
+  paymentType: 'CASH',
+  subTotal: 1500,
+  customerName: customer,
+  delegatedFromDevice: 'till-2',
+  delegatedAt: DateTime(2026, 12, 24, 10, minute),
+  step: step,
+);
 
 /// The print delegation screens use the app's own tokens. They had a green
 /// theme of their own, so these pin the colours that must not come back.
@@ -94,13 +99,16 @@ void main() {
   group('list', () {
     Future<void> pump(
       WidgetTester tester,
-      List<TransactionDelegation> jobs,
-    ) async {
+      List<TransactionDelegation> jobs, {
+      Future<bool> Function(String id, {required bool hasIt})? answer,
+    }) async {
       desktop(tester);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             delegationsProvider.overrideWith((ref) => Stream.value(jobs)),
+            if (answer != null)
+              delegationAnswerProvider.overrideWithValue(answer),
           ],
           child: app(const DelegationListScreen()),
         ),
@@ -147,6 +155,42 @@ void main() {
       );
       expect(chip.color, PosTokens.blue);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('signed but not printed can be printed again', (tester) async {
+      await pump(tester, [_job('completed', 'Aline', 1, step: 'printFailed')]);
+      expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
+    });
+
+    testWidgets('nobody knows if RRA signed it: the person is asked', (
+      tester,
+    ) async {
+      final answers = <(String, bool)>[];
+      Object? failure;
+      await pump(
+        tester,
+        [_job('failed', 'Eric', 2, step: 'signUnknown')],
+        answer: (id, {required hasIt}) async {
+          if (failure != null) throw failure;
+          answers.add((id, hasIt));
+          return true;
+        },
+      );
+      Future<void> choose(String button) async {
+        await tester.tap(find.byIcon(Icons.refresh_rounded));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.delegationCheckRraTitle), findsOneWidget);
+        await tester.tap(find.text(button));
+        await tester.pumpAndSettle(const Duration(seconds: 5));
+      }
+
+      await choose(l10n.cancel);
+      expect(answers, isEmpty);
+      await choose(l10n.delegationCheckRraHasIt);
+      await choose(l10n.delegationCheckRraSignNow);
+      failure = StateError('no store');
+      await choose(l10n.delegationCheckRraHasIt);
+      expect(answers, [('failed', true), ('failed', false)]);
     });
 
     testWidgets('nothing yet shows this device id; About explains', (

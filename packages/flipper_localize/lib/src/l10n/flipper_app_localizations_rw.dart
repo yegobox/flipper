@@ -10702,6 +10702,22 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get delegationFilter => 'Yungurura';
 
   @override
+  String get delegationCheckRraTitle => 'RRA ifite iyi nyemezabuguzi?';
+
+  @override
+  String get delegationCheckRraBody =>
+      'Itumanaho na RRA ryacitse iyi nyemezabuguzi irimo gusinywa. Banza urebe iri gurisha muri EBM yawe. Niba RRA isanzwe iyifite ukongera kuyisinyisha, igurisha rizabarwa kabiri.';
+
+  @override
+  String get delegationCheckRraHasIt => 'RRA irayifite';
+
+  @override
+  String get delegationCheckRraSignNow => 'Ntirimo, sinyisha nonaha';
+
+  @override
+  String get delegationCheckRraConfirmed => 'Byemejwe ko RRA yayisinye.';
+
+  @override
   String get delegationRetryTooltip => 'Ongera wohereze';
 
   @override

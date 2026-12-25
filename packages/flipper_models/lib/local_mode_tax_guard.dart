@@ -2,6 +2,7 @@ import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/helperModels/ICustomer.dart';
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
 import 'package:flipper_models/tax_api.dart';
+import 'package:flipper_models/helpers/rra_signing_watch.dart';
 import 'package:flipper_web/core/local_mode/local_mode.dart';
 import 'package:supabase_models/brick/models/notice.model.dart';
 
@@ -192,6 +193,7 @@ class LocalModeTaxGuard implements TaxApi {
     required DateTime timeToUser,
     List<TransactionItem>? preloadedItems,
     bool deferStockSync = false,
+    RraSigningWatch? watch,
   }) async {
     if (LocalMode.isOn) return _unavailable();
     return _inner.generateReceiptSignature(
@@ -208,6 +210,7 @@ class LocalModeTaxGuard implements TaxApi {
       timeToUser: timeToUser,
       preloadedItems: preloadedItems,
       deferStockSync: deferStockSync,
+      watch: watch,
     );
   }
 

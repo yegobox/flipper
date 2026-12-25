@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:math';
 
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
@@ -8,16 +9,13 @@ import 'package:flipper_models/helperModels/RwApiResponse.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/helpers/receipt_signed_not_printed.dart';
 import 'package:flipper_models/helpers/request_outcome.dart';
+import 'package:flipper_models/helpers/rra_signing_watch.dart';
 
 /// Signs and prints one receipt. Kept apart from [DelegationReceiver], which
 /// only decides what may be done and when.
 abstract class DelegatedReceiptWork {
-  /// Has RRA sign the receipt and saves it. [onSigned] runs the moment RRA
-  /// answers, before anything is saved.
-  Future<Receipt?> sign(
-    DelegationJob job, {
-    required Future<void> Function(RwApiResponse reply) onSigned,
-  });
+  /// Has RRA sign the receipt and saves it, telling [watch] on the way.
+  Future<Receipt?> sign(DelegationJob job, {required RraSigningWatch watch});
 
   /// Saves a receipt RRA signed before a restart. Never calls RRA.
   Future<Receipt?> saveSigned(DelegationJob job, RwApiResponse reply);
@@ -67,13 +65,17 @@ class DelegationReceiver {
   final Future<void> Function(DelegationJob job, DelegationStep step)?
   onFinished;
 
-  /// Waits before trying again when RRA was not reached or paper did not come
-  /// out. After the last one the job stays as it is until someone retries it.
+  /// Waits before trying again. A receipt RRA was not reached for keeps the
+  /// last one for as long as it takes; a print or a save that failed is left
+  /// after it, until someone retries it or this computer starts again.
   final List<Duration> retryDelays;
   final DateTime Function() _now;
 
   /// A receipt nobody waits for any more is not printed by surprise.
   static const _printStaleAfter = Duration(hours: 24);
+
+  /// How soon to look again at a job of a branch this computer is not on.
+  static const _branchCheck = Duration(seconds: 30);
 
   StreamSubscription<List<DelegationJob>>? _jobs;
   final _queue = Queue<DelegationJob>();
@@ -175,7 +177,8 @@ class DelegationReceiver {
     // It may have changed, or been replaced, while it waited.
     final job = await store.read(queued.id);
     if (job == null || job.key != queued.key) return;
-    if (!canServeBranch(job.branchId)) return;
+    // Someone may be back on this branch before the next [listen].
+    if (!canServeBranch(job.branchId)) return _wait(job, _branchCheck);
     if (job.status == 'delegated' && !_due.contains(job.key)) {
       // Someone asked for it, so an earlier wait or giving up is over.
       _waiting.remove(job.key)?.cancel();
@@ -185,7 +188,10 @@ class DelegationReceiver {
     // The stream can still deliver a step this job has already moved past.
     // An ended job only starts again when it is due, or someone retried it.
     final due = _due.remove(job.key);
-    if (job.status == 'failed' && !due) return;
+    if (job.status == 'failed' && !due && !job.keepsTrying) return;
+    if (job.isUnsaved && job.step != DelegationStep.signed) {
+      await _saveSigned(job, job.signedReply!, at: job.step!);
+    }
     if (job.status == 'completed' && job.step == DelegationStep.printed) return;
 
     switch (job.step) {
@@ -200,9 +206,19 @@ class DelegationReceiver {
         await store.saveStep(
           job,
           DelegationStep.received,
-          fields: {'errorMessage': null},
+          fields: {'errorMessage': null, 'keepsTrying': null},
         );
-        return _sign(job);
+        final earlier = DelegationJob.signedOnce(job.receiptType)
+            ? job.signedEarlier()
+            : null;
+        if (earlier == null) return _sign(job);
+        // Sent again after RRA had signed it.
+        await store.saveStep(
+          job,
+          DelegationStep.signed,
+          fields: earlier..remove('subTotal'),
+        );
+        return _handle(job);
       case DelegationStep.signing:
       case DelegationStep.signUnknown:
         // This computer stopped while RRA was answering.
@@ -230,6 +246,8 @@ class DelegationReceiver {
         return _print(job, job.signedReply!, null);
       case DelegationStep.printed:
         return _finish(job, DelegationStep.printed);
+      case DelegationStep.confirmed:
+        return;
     }
   }
 
@@ -247,89 +265,136 @@ class DelegationReceiver {
       'this receipt before trying again.';
 
   Future<void> _sign(DelegationJob job) async {
-    await store.saveStep(job, DelegationStep.signing);
     RwApiResponse? reply;
     Receipt? receipt;
+    var sent = false;
+    var replaced = false;
+    var saved = true;
+    // [work] runs on the job's branch; this asks about the open one.
+    final outside = Zone.current;
     try {
       receipt = await work.sign(
         job,
-        onSigned: (signed) async {
-          reply = signed;
-          try {
-            await store.saveStep(
-              job,
-              DelegationStep.signed,
-              fields: DelegationJob.signedFields(signed, at: _now()),
-            );
-          } catch (e, s) {
-            // RRA has signed: carry on, the next step saves it again.
-            talker.error('[delegation] ${job.key} signed, not noted: $e', s);
-          }
-        },
+        watch: RraSigningWatch(
+          beforeSend: () async {
+            if (!outside.run(() => canServeBranch(job.branchId))) {
+              throw const _BranchLeftException();
+            }
+            await store.saveStep(job, DelegationStep.signing);
+            sent = true;
+          },
+          onSigned: (signed) async {
+            reply = signed;
+            final fields = job.signedFields(signed, at: _now());
+            try {
+              await store.saveStep(job, DelegationStep.signed, fields: fields);
+            } on DelegationReplacedException {
+              replaced = true;
+              await _keepSigned(job, fields);
+            } catch (e, s) {
+              // RRA has signed: carry on, the next step saves it again.
+              talker.error('[delegation] ${job.key} signed, not noted: $e', s);
+            }
+          },
+        ),
       );
     } on ReceiptSignedNotPrintedException catch (e) {
       talker.warning('[delegation] ${job.key}: $e');
-      reply = e.response;
+      reply ??= e.response;
       receipt = e.receipt;
+      saved = false;
     } catch (e, s) {
       if (reply == null) {
         talker.error('[delegation] ${job.key} not signed: $e', s);
-        return _notSigned(job, e);
+        return _notSigned(job, e, sent: sent);
       }
       // Signed, then something could not be saved. It still has to print.
       talker.error('[delegation] ${job.key} signed, not saved: $e', s);
+      saved = false;
     }
     final signed = reply;
     if (signed == null) {
-      return _finish(job, DelegationStep.signUnknown, error: unknownMessage);
+      return _notSigned(
+        job,
+        Exception('This computer did not get an answer from RRA.'),
+        sent: sent,
+      );
     }
+    // Sent again while RRA was signing: the new job prints it.
+    if (replaced) return;
     await store.saveStep(
       job,
       DelegationStep.saved,
       fields: {
-        ...DelegationJob.signedFields(signed, at: _now()),
+        ...job.signedFields(signed, at: _now()),
         'receiptRowId': receipt?.transactionId,
+        'unsaved': !saved,
       },
     );
     await _print(job, signed, receipt);
+    if (!saved) _later(job);
   }
 
-  Future<void> _notSigned(DelegationJob job, Object error) async {
+  Future<void> _keepSigned(
+    DelegationJob job,
+    Map<String, dynamic> fields,
+  ) async {
+    try {
+      await store.keepSigned(job, fields);
+    } catch (e, s) {
+      talker.error('[delegation] ${job.key} signed, not kept: $e', s);
+    }
+  }
+
+  Future<void> _notSigned(
+    DelegationJob job,
+    Object error, {
+    required bool sent,
+  }) async {
+    if (error is DelegationReplacedException) return;
+    if (error is _BranchLeftException) return _wait(job, _branchCheck);
     if (error is RequestNotSentException) {
-      await _finish(
+      return _finish(
         job,
         DelegationStep.signFailed,
         error: _message(error),
+        fields: {'keepsTrying': true},
         retry: true,
       );
-      return;
     }
-    // RRA's refusals are plain Exceptions. Anything else, such as a broken
-    // reply, could have come after RRA signed.
-    final refused =
-        error is Exception &&
-        error is! RequestOutcomeUnknownException &&
-        error is! FormatException;
+    // Once the request is out, only a clear no from RRA means "not signed".
+    final notSigned = !sent || error is RequestRefusedException;
     await _finish(
       job,
-      refused ? DelegationStep.signFailed : DelegationStep.signUnknown,
-      error: refused ? _message(error) : unknownMessage,
+      notSigned ? DelegationStep.signFailed : DelegationStep.signUnknown,
+      error: notSigned ? _message(error) : unknownMessage,
     );
   }
 
-  Future<Receipt?> _saveSigned(DelegationJob job, RwApiResponse reply) async {
+  /// Saves a receipt RRA has signed, leaving the job [at] its step.
+  Future<Receipt?> _saveSigned(
+    DelegationJob job,
+    RwApiResponse reply, {
+    DelegationStep at = DelegationStep.saved,
+  }) async {
+    Receipt? receipt;
+    var saved = false;
     try {
-      final receipt = await work.saveSigned(job, reply);
-      await store.saveStep(
-        job,
-        DelegationStep.saved,
-        fields: {'receiptRowId': receipt?.transactionId},
-      );
-      return receipt;
+      receipt = await work.saveSigned(job, reply);
+      saved = true;
     } catch (e, s) {
       talker.error('[delegation] ${job.key} signed, not saved: $e', s);
-      return null;
     }
+    await store.saveStep(
+      job,
+      at,
+      fields: {
+        'unsaved': !saved,
+        if (saved) 'receiptRowId': receipt?.transactionId,
+      },
+    );
+    if (!saved) _later(job);
+    return receipt;
   }
 
   Future<void> _print(
@@ -346,7 +411,8 @@ class DelegationReceiver {
         job,
         DelegationStep.printFailed,
         error: 'Signed, but not printed: ${_message(e)}',
-        retry: true,
+        // A printer that never answered may still print it.
+        retry: e is! TimeoutException,
       );
     }
     await _finish(job, DelegationStep.printed);
@@ -356,15 +422,16 @@ class DelegationReceiver {
     DelegationJob job,
     DelegationStep step, {
     String? error,
+    Map<String, dynamic> fields = const {},
     bool retry = false,
   }) async {
     // Before the write: the observer can answer it at once.
     if (retry) {
-      _later(job);
+      _later(job, forever: step == DelegationStep.signFailed);
     } else if (step == DelegationStep.printFailed) {
       _gaveUp.add(job.key);
     }
-    await store.saveStep(job, step, fields: {'errorMessage': error});
+    await store.saveStep(job, step, fields: {...fields, 'errorMessage': error});
     try {
       await onFinished?.call(job, step);
     } catch (e, s) {
@@ -372,15 +439,19 @@ class DelegationReceiver {
     }
   }
 
-  void _later(DelegationJob job) {
+  void _later(DelegationJob job, {bool forever = false}) {
     final tried = _attempts[job.key] ?? 0;
-    if (tried >= retryDelays.length) {
+    if (retryDelays.isEmpty || (tried >= retryDelays.length && !forever)) {
       _gaveUp.add(job.key);
       return;
     }
     _attempts[job.key] = tried + 1;
+    _wait(job, retryDelays[min(tried, retryDelays.length - 1)]);
+  }
+
+  void _wait(DelegationJob job, Duration delay) {
     _waiting[job.key]?.cancel();
-    _waiting[job.key] = Timer(retryDelays[tried], () {
+    _waiting[job.key] = Timer(delay, () {
       _waiting.remove(job.key);
       _due.add(job.key);
       enqueue([job]);
@@ -391,4 +462,9 @@ class DelegationReceiver {
     final text = error.toString();
     return text.startsWith('Exception: ') ? text.substring(11) : text;
   }
+}
+
+/// Someone here switched branch before the request to RRA went out.
+class _BranchLeftException implements Exception {
+  const _BranchLeftException();
 }
