@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flipper_models/helperModels/extensions.dart';
 import 'package:flipper_models/helpers/receipt_totals.dart';
+import 'package:flipper_models/helpers/till_fallbacks.dart';
 import 'package:flipper_services/builtin_printer/escpos.dart';
 import 'package:supabase_models/brick/models/all_models.dart';
 
@@ -22,7 +23,7 @@ class EscPosReceipt {
     required this.brandTel,
     required this.brandTIN,
     required this.customerName,
-    required this.paymentTypeCode,
+    this.paymentTypeCode,
     required this.invoiceNum,
     required this.saleDate,
     required this.whenCreated,
@@ -63,6 +64,8 @@ class EscPosReceipt {
   final String? customerTin;
   final String? customerPhone;
   final int? originalInvoiceNumber;
+
+  /// Left out, it is the payment the till taking the sale has set.
   final String? paymentTypeCode;
   final int invoiceNum;
 
@@ -216,7 +219,7 @@ class EscPosReceipt {
     p
       ..rule()
       ..row(
-        '${ReceiptTotals.paymentTypeName(paymentTypeCode)}:',
+        '${ReceiptTotals.paymentTypeName(paymentTypeCode ?? TillFallbacks.current.paymentTypeCode)}:',
         totals.paidAmount,
       )
       ..row('ITEMS NUMBER:', '${items.length}')
