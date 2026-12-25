@@ -422,7 +422,6 @@ void main() {
       ),
     );
     await tester.pump();
-    tester.binding.scheduleFrame();
     await tester.pump();
     await tester.pumpAndSettle();
     expect(colorOf(tester, 'New receipt to print'), Colors.white);
@@ -448,10 +447,7 @@ void main() {
         body: 'RWF 1,500 from Till 2',
       ),
     );
-    // The listener shows the banner on the next frame but does not ask for
-    // one, and an idle test has none coming.
     await tester.pump();
-    tester.binding.scheduleFrame();
     await tester.pump();
     await tester.pump();
 

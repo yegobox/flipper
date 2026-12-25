@@ -147,13 +147,8 @@ class DelegationReceiver {
 
   bool _isNew(DelegationJob job) {
     if (_queued.contains(job.key)) return false;
-    // "Retry" on the Print Delegation screen sets the status back.
-    if (job.status == 'delegated' && job.step != null) {
-      _waiting.remove(job.key)?.cancel();
-      _attempts.remove(job.key);
-      _gaveUp.remove(job.key);
-      return true;
-    }
+    // New, or sent back by "Retry" on the Print Delegation screen.
+    if (job.status == 'delegated') return true;
     return !_waiting.containsKey(job.key) && !_gaveUp.contains(job.key);
   }
 
@@ -181,6 +176,12 @@ class DelegationReceiver {
     final job = await store.read(queued.id);
     if (job == null || job.key != queued.key) return;
     if (!canServeBranch(job.branchId)) return;
+    if (job.status == 'delegated' && !_due.contains(job.key)) {
+      // Someone asked for it, so an earlier wait or giving up is over.
+      _waiting.remove(job.key)?.cancel();
+      _attempts.remove(job.key);
+      _gaveUp.remove(job.key);
+    }
     // The stream can still deliver a step this job has already moved past.
     // An ended job only starts again when it is due, or someone retried it.
     final due = _due.remove(job.key);
