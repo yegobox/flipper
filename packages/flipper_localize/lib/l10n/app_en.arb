@@ -4602,6 +4602,16 @@
         }
     },
     "transferReceiveArrived": "Arrived",
+    "transferWaitingForBranch": "Waiting for {branch} to confirm",
+    "@transferWaitingForBranch": {
+        "placeholders": {
+            "branch": {
+                "type": "String"
+            }
+        }
+    },
+    "transferColSent": "Sent",
+    "transferColLost": "Lost",
     "transferReceiveLost": "Lost in transit: {count}",
     "@transferReceiveLost": {
         "placeholders": {
@@ -4751,6 +4761,7 @@
     },
     "handoverTypeCode": "Type code instead",
     "handoverDriverCannot": "Driver can't hand over",
+    "handoverAskManager": "Ask a manager to skip this.",
     "handoverCameraOff": "The camera is off. Type the code instead.",
     "handoverDeliveredBy": "Delivered by",
     "handoverErrorWrongTransfer": "This code is for another transfer.",
@@ -4887,6 +4898,14 @@
     "dispatchSearchDriver": "Search staff",
     "dispatchNoDriver": "No driver",
     "dispatchNoDriverHint": "The branch confirms on arrival",
+    "dispatchDriverNeedsPhone": "{name} needs Flipper on their phone to hand this over.",
+    "@dispatchDriverNeedsPhone": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
     "dispatchNoDriversYet": "Give staff the Driver permission in User management to see them here.",
     "dispatchSend": "Send",
     "dispatchSendWith": "Send with {name}",
@@ -14149,6 +14168,7 @@
         "description": "Request stock: stay on the request"
     },
     "incomingOrdersOutgoing": "Outgoing",
+    "incomingOrdersToReceive": "To receive",
     "incomingOrdersBranchNotFound": "Branch not found",
     "incomingOrdersBranchLoadFailed": "Could not load active branch",
     "incomingOrdersReceivedOrders": "Received Orders",
@@ -14167,6 +14187,8 @@
         }
     },
     "incomingOrdersNothingToShow": "Nothing to show here right now.",
+    "incomingOrdersNothingToReceive": "Nothing to receive",
+    "incomingOrdersNothingToReceiveHint": "Stock sent to this branch shows here until you confirm it arrived.",
     "incomingOrdersTryAgain": "Try Again",
     "incomingOrdersSelectedCount": "{count} selected",
     "@incomingOrdersSelectedCount": {

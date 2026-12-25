@@ -134,7 +134,7 @@ class _DispatchBodyState extends ConsumerState<_DispatchBody> {
                         selected: _driver == null,
                         onTap: () => setState(() => _driver = null),
                       ),
-                      for (final d in shown)
+                      for (final d in shown) ...[
                         _DriverRow(
                           key: ValueKey('driver-${d.userId}'),
                           title: d.name,
@@ -143,6 +143,21 @@ class _DispatchBodyState extends ConsumerState<_DispatchBody> {
                           selected: _driver?.userId == d.userId,
                           onTap: () => setState(() => _driver = d),
                         ),
+                        if (_driver?.userId == d.userId)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(64, 4, 12, 8),
+                            child: Text(
+                              l10n.dispatchDriverNeedsPhone(
+                                d.name.split(' ').first,
+                              ),
+                              key: const ValueKey('driver-needs-phone'),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: PosTokens.ink3,
+                              ),
+                            ),
+                          ),
+                      ],
                       // A failed lookup is not an empty roster: say so and
                       // offer it again. Sending without a driver still works.
                       if (drivers.hasError && drivers.value == null)

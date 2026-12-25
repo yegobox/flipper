@@ -5959,6 +5959,17 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get transferReceiveArrived => 'Arrived';
 
   @override
+  String transferWaitingForBranch(String branch) {
+    return 'Waiting for $branch to confirm';
+  }
+
+  @override
+  String get transferColSent => 'Sent';
+
+  @override
+  String get transferColLost => 'Lost';
+
+  @override
   String transferReceiveLost(int count) {
     return 'Lost in transit: $count';
   }
@@ -6131,6 +6142,9 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get handoverDriverCannot => 'Driver can\'t hand over';
+
+  @override
+  String get handoverAskManager => 'Ask a manager to skip this.';
 
   @override
   String get handoverCameraOff => 'The camera is off. Type the code instead.';
@@ -6307,6 +6321,11 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get dispatchNoDriverHint => 'The branch confirms on arrival';
+
+  @override
+  String dispatchDriverNeedsPhone(String name) {
+    return '$name needs Flipper on their phone to hand this over.';
+  }
 
   @override
   String get dispatchNoDriversYet =>
@@ -16578,6 +16597,9 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get incomingOrdersOutgoing => 'Outgoing';
 
   @override
+  String get incomingOrdersToReceive => 'To receive';
+
+  @override
   String get incomingOrdersBranchNotFound => 'Branch not found';
 
   @override
@@ -16620,6 +16642,13 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get incomingOrdersNothingToShow => 'Nothing to show here right now.';
+
+  @override
+  String get incomingOrdersNothingToReceive => 'Nothing to receive';
+
+  @override
+  String get incomingOrdersNothingToReceiveHint =>
+      'Stock sent to this branch shows here until you confirm it arrived.';
 
   @override
   String get incomingOrdersTryAgain => 'Try Again';

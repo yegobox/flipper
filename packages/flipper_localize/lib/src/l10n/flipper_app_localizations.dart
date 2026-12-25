@@ -10331,6 +10331,24 @@ abstract class FlipperAppLocalizations {
   /// **'Arrived'**
   String get transferReceiveArrived;
 
+  /// No description provided for @transferWaitingForBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for {branch} to confirm'**
+  String transferWaitingForBranch(String branch);
+
+  /// No description provided for @transferColSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get transferColSent;
+
+  /// No description provided for @transferColLost.
+  ///
+  /// In en, this message translates to:
+  /// **'Lost'**
+  String get transferColLost;
+
   /// No description provided for @transferReceiveLost.
   ///
   /// In en, this message translates to:
@@ -10588,6 +10606,12 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'Driver can\'t hand over'**
   String get handoverDriverCannot;
+
+  /// No description provided for @handoverAskManager.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask a manager to skip this.'**
+  String get handoverAskManager;
 
   /// No description provided for @handoverCameraOff.
   ///
@@ -10870,6 +10894,12 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'The branch confirms on arrival'**
   String get dispatchNoDriverHint;
+
+  /// No description provided for @dispatchDriverNeedsPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} needs Flipper on their phone to hand this over.'**
+  String dispatchDriverNeedsPhone(String name);
 
   /// No description provided for @dispatchNoDriversYet.
   ///
@@ -27434,6 +27464,12 @@ abstract class FlipperAppLocalizations {
   /// **'Outgoing'**
   String get incomingOrdersOutgoing;
 
+  /// No description provided for @incomingOrdersToReceive.
+  ///
+  /// In en, this message translates to:
+  /// **'To receive'**
+  String get incomingOrdersToReceive;
+
   /// No description provided for @incomingOrdersBranchNotFound.
   ///
   /// In en, this message translates to:
@@ -27499,6 +27535,18 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'Nothing to show here right now.'**
   String get incomingOrdersNothingToShow;
+
+  /// No description provided for @incomingOrdersNothingToReceive.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to receive'**
+  String get incomingOrdersNothingToReceive;
+
+  /// No description provided for @incomingOrdersNothingToReceiveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock sent to this branch shows here until you confirm it arrived.'**
+  String get incomingOrdersNothingToReceiveHint;
 
   /// No description provided for @incomingOrdersTryAgain.
   ///

@@ -24,9 +24,35 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:flipper_dashboard/features/branch_location/branch_services.dart';
 import 'package:flipper_dashboard/stock_transfer_receive_logic.dart';
 
-/// Which list the screen shows. [online] is orders from the public online
+/// Which list the screen shows. [toReceive] is stock sent to this branch that
+/// it has not confirmed yet, whatever the status filter says; the same
+/// requests are also under [outgoing]. [online] is orders from the public online
 /// shop (`features/online_shop`), not stock requests.
-enum OmDirection { incoming, outgoing, online }
+enum OmDirection { incoming, outgoing, toReceive, online }
+
+/// Heading above a tab's list.
+String ordersListTitle(FlipperAppLocalizations l10n, OmDirection direction) =>
+    switch (direction) {
+      OmDirection.incoming => l10n.incomingOrdersReceivedOrders,
+      OmDirection.toReceive => l10n.incomingOrdersToReceive,
+      _ => l10n.incomingOrdersSentOrders,
+    };
+
+/// What an empty tab says.
+String ordersEmptyTitle(
+  FlipperAppLocalizations l10n,
+  OmDirection direction,
+  String status,
+) => direction == OmDirection.toReceive
+    ? l10n.incomingOrdersNothingToReceive
+    : l10n.incomingOrdersNoRequests(status);
+
+String ordersEmptyMessage(
+  FlipperAppLocalizations l10n,
+  OmDirection direction,
+) => direction == OmDirection.toReceive
+    ? l10n.incomingOrdersNothingToReceiveHint
+    : l10n.incomingOrdersNothingToShow;
 
 class IncomingOrdersScreen extends HookConsumerWidget {
   const IncomingOrdersScreen({Key? key, this.showTitle = true})
@@ -52,6 +78,16 @@ class IncomingOrdersScreen extends HookConsumerWidget {
     final outgoingRequestsAsync = ref.watch(
       outgoingStockRequestsProvider(status: status, search: search),
     );
+    final toReceiveProvider = outgoingStockRequestsProvider(
+      status: RequestStatus.inTransit,
+      search: search,
+    );
+    // Phones have their own inbox and never show this tab, so they don't pay
+    // for a second list.
+    final toReceiveAsync =
+        MediaQuery.sizeOf(context).width < OmTokens.compactBreakpoint
+        ? null
+        : ref.watch(toReceiveProvider);
     final branchAsync = ref.watch(activeBranchProvider);
     // Finish this device's transfer receives (credits cut short, duplicates
     // another device already received), then re-send this branch's RRA legs
@@ -84,9 +120,13 @@ class IncomingOrdersScreen extends HookConsumerWidget {
     final newOnline = shopAvailable
         ? ref.watch(newOnlineOrdersCountProvider)
         : 0;
+    final isToReceive = direction == OmDirection.toReceive;
     final requestsAsync = isIncoming
         ? incomingRequestsAsync
+        : isToReceive
+        ? toReceiveAsync ?? const AsyncValue.loading()
         : outgoingRequestsAsync;
+    final toReceiveCount = toReceiveAsync?.value?.length ?? 0;
     final l10n = context.flipperL10n;
 
     return LayoutBuilder(
@@ -107,9 +147,21 @@ class IncomingOrdersScreen extends HookConsumerWidget {
           };
         }
 
-        final provider = isIncoming
-            ? stockRequestsProvider(status: status, search: search)
-            : outgoingStockRequestsProvider(status: status, search: search);
+        final listStatus = isToReceive ? RequestStatus.inTransit : status;
+        final incomingProvider = stockRequestsProvider(
+          status: status,
+          search: search,
+        );
+        final outgoingProvider = outgoingStockRequestsProvider(
+          status: listStatus,
+          search: search,
+        );
+        void reload() => isIncoming
+            ? ref.invalidate(incomingProvider)
+            : ref.invalidate(outgoingProvider);
+        void loadMore() => isIncoming
+            ? ref.read(incomingProvider.notifier).loadMore()
+            : ref.read(outgoingProvider.notifier).loadMore();
 
         // Phones: an inbox by what happens next (Needs you, Waiting, Done),
         // each request on its own page with its actions pinned to the bottom.
@@ -132,34 +184,15 @@ class IncomingOrdersScreen extends HookConsumerWidget {
             newOnline: newOnline,
             incomingCount: incomingRequestsAsync.value?.length,
             outgoingCount: outgoingRequestsAsync.value?.length,
+            toReceiveCount: toReceiveAsync?.value?.length,
             orderStatus: orderStatus,
             onStatusChanged: onStatusChanged,
-            onRefresh: () => ref.invalidate(provider),
+            onRefresh: reload,
             requestsAsync: requestsAsync,
             branchAsync: branchAsync,
-            status: status,
-            onLoadMore: () {
-              if (isIncoming) {
-                ref
-                    .read(
-                      stockRequestsProvider(
-                        status: status,
-                        search: search,
-                      ).notifier,
-                    )
-                    .loadMore();
-              } else {
-                ref
-                    .read(
-                      outgoingStockRequestsProvider(
-                        status: status,
-                        search: search,
-                      ).notifier,
-                    )
-                    .loadMore();
-              }
-            },
-            onRetryRequests: () => ref.invalidate(provider),
+            status: listStatus,
+            onLoadMore: loadMore,
+            onRetryRequests: reload,
             onRetryBranch: () => ref.invalidate(activeBranchProvider),
           );
         }
@@ -187,7 +220,7 @@ class IncomingOrdersScreen extends HookConsumerWidget {
                           children: [
                             _OmHeader(
                               showTitle: showTitle,
-                              showStatus: !isOnline,
+                              showStatus: !isOnline && !isToReceive,
                               compact: compact,
                               orderStatus: orderStatus,
                               onStatusChanged: onStatusChanged,
@@ -207,6 +240,13 @@ class IncomingOrdersScreen extends HookConsumerWidget {
                                   value: OmDirection.outgoing,
                                   label: l10n.incomingOrdersOutgoing,
                                   icon: Icons.outbox_outlined,
+                                ),
+                                OmSegOption(
+                                  value: OmDirection.toReceive,
+                                  label: toReceiveCount > 0
+                                      ? '${l10n.incomingOrdersToReceive} · ${pagedCountLabel(toReceiveCount)}'
+                                      : l10n.incomingOrdersToReceive,
+                                  icon: Icons.local_shipping_outlined,
                                 ),
                                 if (shopAvailable)
                                   OmSegOption(
@@ -236,9 +276,10 @@ class IncomingOrdersScreen extends HookConsumerWidget {
                                 ref: ref,
                                 requestsAsync: requestsAsync,
                                 branchAsync: branchAsync,
-                                isIncoming: isIncoming,
-                                status: status,
-                                search: search,
+                                direction: direction,
+                                status: listStatus,
+                                onLoadMore: loadMore,
+                                onRetry: reload,
                                 compact: compact,
                                 hPad: hPad,
                                 loadMoreGate: loadMoreGate,
@@ -266,9 +307,10 @@ class IncomingOrdersScreen extends HookConsumerWidget {
     required WidgetRef ref,
     required AsyncValue<List<InventoryRequest>> requestsAsync,
     required AsyncValue<Branch?> branchAsync,
-    required bool isIncoming,
+    required OmDirection direction,
     required String status,
-    String? search,
+    required VoidCallback onLoadMore,
+    required VoidCallback onRetry,
     required bool compact,
     required double hPad,
     required ObjectRef<bool> loadMoreGate,
@@ -285,10 +327,9 @@ class IncomingOrdersScreen extends HookConsumerWidget {
               );
             }
 
+            final isIncoming = direction == OmDirection.incoming;
             final isPending = status == RequestStatus.pending;
-            final sectionTitle = isIncoming
-                ? l10n.incomingOrdersReceivedOrders
-                : l10n.incomingOrdersSentOrders;
+            final sectionTitle = ordersListTitle(l10n, direction);
 
             final listPadding = EdgeInsets.fromLTRB(
               hPad,
@@ -324,25 +365,7 @@ class IncomingOrdersScreen extends HookConsumerWidget {
                 if (atEnd) {
                   if (!loadMoreGate.value) {
                     loadMoreGate.value = true;
-                    if (isIncoming) {
-                      ref
-                          .read(
-                            stockRequestsProvider(
-                              status: status,
-                              search: search,
-                            ).notifier,
-                          )
-                          .loadMore();
-                    } else {
-                      ref
-                          .read(
-                            outgoingStockRequestsProvider(
-                              status: status,
-                              search: search,
-                            ).notifier,
-                          )
-                          .loadMore();
-                    }
+                    onLoadMore();
                   }
                 } else {
                   loadMoreGate.value = false;
@@ -354,7 +377,10 @@ class IncomingOrdersScreen extends HookConsumerWidget {
                       padding: listPadding,
                       children: [
                         header(),
-                        _OmEmptyState(status: status),
+                        _OmEmptyState(
+                          title: ordersEmptyTitle(l10n, direction, status),
+                          message: ordersEmptyMessage(l10n, direction),
+                        ),
                       ],
                     )
                   : ListView.builder(
@@ -391,13 +417,7 @@ class IncomingOrdersScreen extends HookConsumerWidget {
       error: (err, _) => _OmErrorState(
         title: l10n.incomingOrdersErrorLoadingRequests,
         message: err.toString(),
-        onRetry: () {
-          ref.refresh(
-            isIncoming
-                ? stockRequestsProvider(status: status, search: search)
-                : outgoingStockRequestsProvider(status: status, search: search),
-          );
-        },
+        onRetry: onRetry,
       ),
     );
   }
@@ -567,9 +587,10 @@ class _OmStatCard extends StatelessWidget {
 }
 
 class _OmEmptyState extends StatelessWidget {
-  const _OmEmptyState({required this.status});
+  const _OmEmptyState({required this.title, required this.message});
 
-  final String status;
+  final String title;
+  final String message;
 
   @override
   Widget build(BuildContext context) {
@@ -599,12 +620,13 @@ class _OmEmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            context.flipperL10n.incomingOrdersNoRequests(status),
+            title,
+            textAlign: TextAlign.center,
             style: OmTokens.text(fontSize: 16, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 6),
           Text(
-            context.flipperL10n.incomingOrdersNothingToShow,
+            message,
             textAlign: TextAlign.center,
             style: OmTokens.text(fontSize: 14, color: OmTokens.muted),
           ),

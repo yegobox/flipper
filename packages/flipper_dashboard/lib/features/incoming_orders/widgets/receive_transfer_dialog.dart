@@ -1,4 +1,5 @@
-import 'package:flipper_dashboard/features/incoming_orders/om_tokens.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_kit.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_sheets.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/db_model_export.dart';
@@ -19,9 +20,15 @@ class ReceiveTransferDialog extends StatefulWidget {
   static Future<Map<String, int>?> show(
     BuildContext context,
     InventoryRequest request,
-  ) => showDialog<Map<String, int>>(
-    context: context,
-    builder: (_) => ReceiveTransferDialog(request: request),
+  ) => showHandoverPanel<Map<String, int>>(
+    context,
+    dialogWidth: HandoverSheetFrame.maxWidth,
+    builder: (dialog) => HandoverSheetFrame(
+      dialog: dialog,
+      title: context.flipperL10n.transferReceiveTitle,
+      subtitle: context.flipperL10n.transferReceiveHint,
+      child: ReceiveTransferDialog(request: request),
+    ),
   );
 
   @override
@@ -56,106 +63,115 @@ class _ReceiveTransferDialogState extends State<ReceiveTransferDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.flipperL10n;
-    return AlertDialog(
-      title: Text(
-        l10n.transferReceiveTitle,
-        style: const TextStyle(fontWeight: FontWeight.w700),
-      ),
-      content: SizedBox(
-        width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+    Widget heading(String text) => Text(
+      text.toUpperCase(),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.right,
+      style: PosTokens.eyebrow,
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+          child: _ReceiveRow(
+            name: const SizedBox.shrink(),
+            sent: heading(l10n.transferColSent),
+            arrived: heading(l10n.transferReceiveArrived),
+            lost: heading(l10n.transferColLost),
+          ),
+        ),
+        const Divider(height: 1, color: PosTokens.line),
+        Flexible(
+          child: ListView.separated(
+            shrinkWrap: true,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+            itemCount: _lines.length,
+            separatorBuilder: (_, _) =>
+                const Divider(height: 1, color: PosTokens.line),
+            itemBuilder: (context, i) => _line(_lines[i]),
+          ),
+        ),
+        HandoverFooter(
           children: [
-            Text(
-              l10n.transferReceiveHint,
-              style: OmTokens.text(color: OmTokens.ink2, fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            Flexible(
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: _lines.length,
-                separatorBuilder: (_, __) => const Divider(height: 20),
-                itemBuilder: (context, i) {
-                  final line = _lines[i];
-                  final arrived = _arrived[line.item.id] ?? 0;
-                  final lost = line.sent - arrived;
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              line.item.name,
-                              style: OmTokens.text(fontWeight: FontWeight.w700),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              l10n.transferReceiveSent(line.sent),
-                              style: OmTokens.text(
-                                color: OmTokens.ink2,
-                                fontSize: 13,
-                              ),
-                            ),
-                            if (lost > 0)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Text(
-                                  l10n.transferReceiveLost(lost),
-                                  key: ValueKey('lost-${line.item.id}'),
-                                  style: OmTokens.text(
-                                    color: PosTokens.warnAmber,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: 96,
-                        child: TextFormField(
-                          key: ValueKey('arrived-${line.item.id}'),
-                          initialValue: '${line.sent}',
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          decoration: InputDecoration(
-                            labelText: l10n.transferReceiveArrived,
-                            border: const OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                          onChanged: (v) =>
-                              _setArrived(line.item.id, line.sent, v),
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
+            HandoverPrimaryButton(
+              key: const ValueKey('confirm-receipt'),
+              label: l10n.transferReceiveConfirm,
+              onPressed: _lines.isEmpty
+                  ? null
+                  : () => Navigator.of(context).pop(Map.of(_arrived)),
             ),
           ],
         ),
+      ],
+    );
+  }
+
+  Widget _line(({TransactionItem item, int sent}) line) {
+    final id = line.item.id;
+    final lost = line.sent - (_arrived[id] ?? 0);
+    final number = PosTokens.bodyStrong.copyWith(
+      fontSize: 14,
+      fontFeatures: kTabular,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: _ReceiveRow(
+        name: Text(
+          line.item.name,
+          style: PosTokens.bodyStrong.copyWith(fontSize: 14),
+        ),
+        sent: Text('${line.sent}', textAlign: TextAlign.right, style: number),
+        arrived: TextFormField(
+          key: ValueKey('arrived-$id'),
+          initialValue: '${line.sent}',
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          textAlign: TextAlign.right,
+          style: number,
+          decoration: transferFieldDecoration(),
+          onChanged: (v) => _setArrived(id, line.sent, v),
+        ),
+        lost: Text(
+          '$lost',
+          key: ValueKey('lost-$id'),
+          textAlign: TextAlign.right,
+          style: number.copyWith(
+            color: lost > 0 ? PosTokens.warnAmber : PosTokens.ink4,
+          ),
+        ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          key: const ValueKey('confirm-receipt'),
-          style: FilledButton.styleFrom(backgroundColor: PosTokens.blue),
-          onPressed: _lines.isEmpty
-              ? null
-              : () => Navigator.of(context).pop(Map.of(_arrived)),
-          child: Text(l10n.transferReceiveConfirm),
-        ),
+    );
+  }
+}
+
+/// One row of the Sent / Arrived / Lost table; the header uses it too, so the
+/// columns always line up.
+class _ReceiveRow extends StatelessWidget {
+  const _ReceiveRow({
+    required this.name,
+    required this.sent,
+    required this.arrived,
+    required this.lost,
+  });
+
+  final Widget name;
+  final Widget sent;
+  final Widget arrived;
+  final Widget lost;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(child: name),
+        for (final cell in [sent, arrived, lost]) ...[
+          const SizedBox(width: 10),
+          SizedBox(width: 82, child: cell),
+        ],
       ],
     );
   }

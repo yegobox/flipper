@@ -5,7 +5,8 @@ Stock moves between two branches of the same business in two steps:
 1. **Dispatch.** The sending branch approves a request. Its stock goes down
    at once, and RRA gets a `13` (outgoing stock movement).
 2. **Receive.** The goods are now *in transit*. When they arrive, the
-   requesting branch opens the request under Orders → Outgoing, taps
+   requesting branch opens the request under Orders → **To receive** on a
+   computer or tablet (Needs you on a phone; it is also under Outgoing), taps
    **Receive**, and enters how many of each item arrived. Only that quantity
    goes into its stock and into RRA as a `04` (incoming stock movement).
    Anything sent but not received is recorded as **lost in transit**. The
@@ -180,8 +181,14 @@ Code: `flipper_models/lib/sync/utils/transfer_handover.dart`, screens in
   pickup from before it belongs to the earlier dispatch: the new driver needs
   their own handover and sees the delivery as not yet picked up
   (`transferHandedOver`, `currentPickupAt`).
-- Desktop: the receiver types the 6 digits before the existing dialog; the
-  manager skip is on phones.
+- Desktop: the receiver types the 6 digits, then counts what arrived. The same
+  managers can choose *Driver can't hand over* there and give a reason, so a
+  transfer never needs a phone to be finished. Other staff are told to ask a
+  manager.
+- Only the receiving branch can close a transfer. The sender's side shows
+  "Waiting for {branch} to confirm" until then.
+- From/To always follows the goods: from `mainBranchId` to `subBranchId`, on
+  both sides.
 
 ### Tap (NFC)
 

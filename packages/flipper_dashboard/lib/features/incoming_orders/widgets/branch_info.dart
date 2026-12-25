@@ -1,13 +1,14 @@
 import 'package:flipper_localize/flipper_localize.dart';
-import 'package:flipper_dashboard/features/incoming_orders/om_tokens.dart';
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_dashboard/features/incoming_orders/widgets/request_branch_names.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/providers/branch_by_id_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-/// From/To flow strip. Incoming: requester → active branch.
-/// Outgoing: active branch (requester) → main/fulfiller branch.
+/// From/To strip. It follows the goods on both sides of a request: from the
+/// branch that sends them (`mainBranchId`) to the one that asked for them
+/// (`subBranchId`).
 class BranchInfo extends ConsumerWidget {
   final InventoryRequest request;
   final Branch activeBranch;
@@ -28,28 +29,21 @@ class BranchInfo extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unknown = context.flipperL10n.incomingOrdersUnknown;
-    if (isIncoming) {
-      final lookup = request.subBranchId == null
-          ? null
-          : ref.watch(branchByIdProvider(branchId: request.subBranchId));
-      return _FlowStrip(
-        fromName:
-            requesterBranchName(request, lookedUp: lookup?.value?.name) ??
-            _pendingOr(lookup, unknown),
-        toName: activeBranch.name ?? unknown,
-        embedded: embedded,
-      );
-    }
-
-    // Outgoing: this store is requester (sub); destination is mainBranch.
-    final lookup = request.mainBranchId == null
+    // This shop's own name is at hand; only the other branch is looked up.
+    final otherId = isIncoming ? request.subBranchId : request.mainBranchId;
+    final lookup = otherId == null
         ? null
-        : ref.watch(branchByIdProvider(branchId: request.mainBranchId));
+        : ref.watch(branchByIdProvider(branchId: otherId));
+    final lookedUp = lookup?.value?.name;
     return _FlowStrip(
-      fromName: activeBranch.name ?? request.branch?.name ?? unknown,
-      toName:
-          supplierBranchName(request, lookedUp: lookup?.value?.name) ??
-          _pendingOr(lookup, unknown),
+      fromName: isIncoming
+          ? activeBranch.name ?? supplierBranchName(request) ?? unknown
+          : supplierBranchName(request, lookedUp: lookedUp) ??
+                _pendingOr(lookup, unknown),
+      toName: isIncoming
+          ? requesterBranchName(request, lookedUp: lookedUp) ??
+                _pendingOr(lookup, unknown)
+          : activeBranch.name ?? requesterBranchName(request) ?? unknown,
       embedded: embedded,
     );
   }
@@ -80,9 +74,9 @@ class _FlowStrip extends StatelessWidget {
       decoration: embedded
           ? null
           : BoxDecoration(
-              color: OmTokens.surface2,
-              borderRadius: BorderRadius.circular(OmTokens.radius),
-              border: Border.all(color: OmTokens.line),
+              color: PosTokens.surface2,
+              borderRadius: BorderRadius.circular(PosTokens.radiusMd),
+              border: Border.all(color: PosTokens.line),
             ),
       child: Row(
         children: [
@@ -90,14 +84,14 @@ class _FlowStrip extends StatelessWidget {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: OmTokens.surface,
-              borderRadius: BorderRadius.circular(OmTokens.radiusSm),
-              border: Border.all(color: OmTokens.line2),
+              color: PosTokens.surface,
+              borderRadius: BorderRadius.circular(PosTokens.radiusSm),
+              border: Border.all(color: PosTokens.line),
             ),
             child: const Icon(
               Icons.swap_horiz,
               size: 17,
-              color: OmTokens.accentStrong,
+              color: PosTokens.blue,
             ),
           ),
           const SizedBox(width: 14),
@@ -108,13 +102,11 @@ class _FlowStrip extends StatelessWidget {
                 _FlowLine(
                   label: '${context.flipperL10n.incomingOrdersFromLabel} ',
                   value: fromName,
-                  valueColor: OmTokens.ink,
                 ),
                 const SizedBox(height: 4),
                 _FlowLine(
                   label: '${context.flipperL10n.incomingOrdersToLabel} ',
                   value: toName,
-                  valueColor: OmTokens.ink,
                 ),
               ],
             ),
@@ -126,30 +118,21 @@ class _FlowStrip extends StatelessWidget {
 }
 
 class _FlowLine extends StatelessWidget {
-  const _FlowLine({
-    required this.label,
-    required this.value,
-    required this.valueColor,
-  });
+  const _FlowLine({required this.label, required this.value});
 
   final String label;
   final String value;
-  final Color valueColor;
 
   @override
   Widget build(BuildContext context) {
     return Text.rich(
       TextSpan(
-        style: OmTokens.text(fontSize: 14, color: OmTokens.ink2),
+        style: PosTokens.body.copyWith(fontSize: 14, color: PosTokens.ink2),
         children: [
           TextSpan(text: label),
           TextSpan(
             text: value,
-            style: OmTokens.text(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: valueColor,
-            ),
+            style: PosTokens.bodyStrong.copyWith(fontSize: 14),
           ),
         ],
       ),

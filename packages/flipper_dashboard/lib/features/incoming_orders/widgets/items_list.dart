@@ -2,9 +2,11 @@
 
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_dashboard/SnackBarMixin.dart';
-import 'package:flipper_dashboard/features/incoming_orders/om_tokens.dart';
 import 'package:flipper_dashboard/features/incoming_orders/providers/incoming_orders_provider.dart';
+import 'package:flipper_dashboard/features/transfer_handover/handover_sheets.dart'
+    show transferFieldDecoration;
 import 'package:flipper_dashboard/stockApprovalMixin.dart';
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/providers/orders_provider.dart';
 import 'package:flipper_models/providers/selection_provider.dart';
@@ -33,15 +35,7 @@ class ItemsList extends HookConsumerWidget
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          l10n.incomingOrdersItemsHeading,
-          style: OmTokens.text(
-            fontSize: 12,
-            fontWeight: FontWeight.w800,
-            color: OmTokens.muted,
-            letterSpacing: 0.05 * 12,
-          ),
-        ),
+        Text(l10n.incomingOrdersItemsHeading, style: PosTokens.eyebrow),
         const SizedBox(height: 10),
         itemsAsync.when(
           data: (items) {
@@ -50,7 +44,7 @@ class ItemsList extends HookConsumerWidget
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Text(
                   l10n.incomingOrdersNoItems,
-                  style: OmTokens.text(color: OmTokens.muted),
+                  style: PosTokens.body.copyWith(color: PosTokens.ink3),
                 ),
               );
             }
@@ -77,7 +71,7 @@ class ItemsList extends HookConsumerWidget
           ),
           error: (error, _) => Text(
             l10n.incomingOrdersErrorLoadingItems('$error'),
-            style: OmTokens.text(color: OmTokens.red),
+            style: PosTokens.body.copyWith(color: PosTokens.lossInk),
           ),
         ),
       ],
@@ -113,7 +107,7 @@ class ItemsList extends HookConsumerWidget
       showCustomSnackBar(
         context,
         context.flipperL10n.incomingOrdersUpdateItemFailed(e.toString()),
-        backgroundColor: OmTokens.red,
+        backgroundColor: PosTokens.loss,
       );
     }
   }
@@ -154,151 +148,127 @@ class _ItemRow extends HookConsumerWidget {
     final isPending = request.status == RequestStatus.pending;
     final l10n = context.flipperL10n;
 
+    final editing = isEditing.value && canEditOutgoing;
+
+    void save() {
+      onUpdate(item, double.tryParse(quantityController.text) ?? 0);
+      isEditing.value = false;
+    }
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: OmTokens.surface2,
-        borderRadius: BorderRadius.circular(OmTokens.radiusSm),
-        border: Border.all(color: OmTokens.line),
+        color: PosTokens.surface2,
+        borderRadius: BorderRadius.circular(PosTokens.radiusMd),
+        border: Border.all(color: PosTokens.line),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
+          Row(
+            children: [
+              Expanded(
+                child: Text(
                   item.name,
-                  style: OmTokens.text(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: PosTokens.bodyStrong.copyWith(fontSize: 14),
                 ),
-                const SizedBox(height: 3),
-                if (isEditing.value && canEditOutgoing)
-                  Row(
-                    children: [
-                      Text(
-                        '${l10n.incomingOrdersUpdateQtyLabel} ',
-                        style: OmTokens.text(
-                          fontSize: 13,
-                          color: OmTokens.muted,
-                        ),
-                      ),
-                      SizedBox(
-                        width: 72,
-                        child: TextFormField(
-                          controller: quantityController,
-                          keyboardType: TextInputType.number,
-                          style: OmTokens.text(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 8,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                OmTokens.radiusXs,
-                              ),
-                              borderSide: const BorderSide(
-                                color: OmTokens.line2,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  )
-                else
-                  Text.rich(
-                    TextSpan(
-                      style: OmTokens.text(fontSize: 13, color: OmTokens.muted),
-                      children: isPending
-                          ? [
-                              TextSpan(
-                                text: '${l10n.incomingOrdersRequestedLabel} ',
-                              ),
-                              TextSpan(
-                                text: '${item.quantityRequested ?? 0}',
-                                style: OmTokens.text(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                  color: OmTokens.ink,
-                                ),
-                              ),
-                            ]
-                          : [
-                              TextSpan(
-                                text: '${l10n.incomingOrdersApprovedLabel} ',
-                              ),
-                              TextSpan(
-                                text:
-                                    '${item.quantityApproved ?? 0}/${item.quantityRequested ?? 0}',
-                                style: OmTokens.text(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                  color: OmTokens.greenStrong,
-                                ),
-                              ),
-                            ],
+              ),
+              if (!editing) ...[
+                const SizedBox(width: 12),
+                _quantity(l10n, isPending: isPending),
+              ],
+              if (canEditOutgoing) ...[
+                const SizedBox(width: 8),
+                IconButton(
+                  key: ValueKey('edit-${item.id}'),
+                  tooltip: editing ? l10n.cancel : l10n.edit,
+                  onPressed: () => isEditing.value = !isEditing.value,
+                  iconSize: 17,
+                  style: IconButton.styleFrom(
+                    backgroundColor: PosTokens.surface,
+                    foregroundColor: PosTokens.blue,
+                    fixedSize: const Size.square(36),
+                    minimumSize: const Size.square(36),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    side: const BorderSide(color: PosTokens.line),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(PosTokens.radiusMd),
                     ),
                   ),
+                  icon: Icon(editing ? Icons.close : Icons.edit_outlined),
+                ),
               ],
-            ),
+            ],
           ),
-          if (canEditOutgoing) ...[
-            const SizedBox(width: 8),
-            Material(
-              color: OmTokens.surface,
-              borderRadius: BorderRadius.circular(9),
-              child: InkWell(
-                onTap: () => isEditing.value = !isEditing.value,
-                borderRadius: BorderRadius.circular(9),
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(9),
-                    border: Border.all(color: OmTokens.line2),
-                  ),
-                  child: Icon(
-                    isEditing.value ? Icons.close : Icons.edit_outlined,
-                    size: 17,
-                    color: OmTokens.accentStrong,
+          if (editing) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.incomingOrdersUpdateQtyLabel,
+                    style: PosTokens.body.copyWith(color: PosTokens.ink3),
                   ),
                 ),
-              ),
-            ),
-            TextButton.icon(
-              onPressed: () {
-                final qty = double.tryParse(quantityController.text) ?? 0;
-                onUpdate(item, qty);
-                isEditing.value = false;
-              },
-              icon: const Icon(Icons.save_outlined, size: 17),
-              label: Text(
-                l10n.incomingOrdersUpdate,
-                style: OmTokens.text(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: OmTokens.accentStrong,
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 80,
+                  child: TextFormField(
+                    controller: quantityController,
+                    autofocus: true,
+                    keyboardType: TextInputType.number,
+                    textAlign: TextAlign.right,
+                    onFieldSubmitted: (_) => save(),
+                    style: PosTokens.bodyStrong,
+                    decoration: transferFieldDecoration(),
+                  ),
                 ),
-              ),
-              style: TextButton.styleFrom(
-                foregroundColor: OmTokens.accentStrong,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: save,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: PosTokens.blue,
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(PosTokens.radiusMd),
+                    ),
+                  ),
+                  child: Text(l10n.incomingOrdersUpdate),
                 ),
-              ),
+              ],
             ),
           ],
         ],
       ),
+    );
+  }
+
+  /// "Requested: 10", or "Approved: 5/10" once sent, on the right edge so the
+  /// numbers of every row line up.
+  Widget _quantity(FlipperAppLocalizations l10n, {required bool isPending}) {
+    final requested = item.quantityRequested ?? 0;
+    return Text.rich(
+      TextSpan(
+        style: PosTokens.body.copyWith(color: PosTokens.ink3),
+        children: [
+          TextSpan(
+            text: isPending
+                ? '${l10n.incomingOrdersRequestedLabel} '
+                : '${l10n.incomingOrdersApprovedLabel} ',
+          ),
+          TextSpan(
+            text: isPending
+                ? '$requested'
+                : '${item.quantityApproved ?? 0}/$requested',
+            style: PosTokens.bodyStrong.copyWith(
+              color: isPending ? PosTokens.ink1 : PosTokens.gainInk,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+      textAlign: TextAlign.right,
     );
   }
 }

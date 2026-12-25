@@ -5988,6 +5988,17 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get transferReceiveArrived => 'Zilizofika';
 
   @override
+  String transferWaitingForBranch(String branch) {
+    return 'Inasubiri $branch ithibitishe';
+  }
+
+  @override
+  String get transferColSent => 'Zilizotumwa';
+
+  @override
+  String get transferColLost => 'Zilizopotea';
+
+  @override
   String transferReceiveLost(int count) {
     return 'Zilizopotea njiani: $count';
   }
@@ -6152,6 +6163,9 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get handoverDriverCannot => 'Dereva hawezi kukabidhi';
+
+  @override
+  String get handoverAskManager => 'Mwombe meneja aruke hatua hii.';
 
   @override
   String get handoverCameraOff => 'Kamera imezimwa. Andika msimbo.';
@@ -6323,6 +6337,11 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get dispatchNoDriverHint => 'Tawi linathibitisha zikifika';
+
+  @override
+  String dispatchDriverNeedsPhone(String name) {
+    return '$name anahitaji Flipper kwenye simu yake ili kukabidhi.';
+  }
 
   @override
   String get dispatchNoDriversYet =>
@@ -16656,6 +16675,9 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get incomingOrdersOutgoing => 'Zinazotoka';
 
   @override
+  String get incomingOrdersToReceive => 'Za kupokea';
+
+  @override
   String get incomingOrdersBranchNotFound => 'Tawi halikupatikana';
 
   @override
@@ -16699,6 +16721,13 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get incomingOrdersNothingToShow => 'Hakuna cha kuonyesha kwa sasa.';
+
+  @override
+  String get incomingOrdersNothingToReceive => 'Hakuna cha kupokea';
+
+  @override
+  String get incomingOrdersNothingToReceiveHint =>
+      'Bidhaa zilizotumwa kwa tawi hili huonekana hapa hadi uthibitishe zimefika.';
 
   @override
   String get incomingOrdersTryAgain => 'Jaribu tena';

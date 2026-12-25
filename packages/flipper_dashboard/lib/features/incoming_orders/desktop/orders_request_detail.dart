@@ -150,8 +150,8 @@ class _FactGrid extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: PosTokens.surface,
-        borderRadius: BorderRadius.circular(PosTokens.radiusSm),
+        color: PosTokens.surface2,
+        borderRadius: BorderRadius.circular(PosTokens.radiusMd),
         border: Border.all(color: PosTokens.line),
       ),
       child: Column(children: rows),

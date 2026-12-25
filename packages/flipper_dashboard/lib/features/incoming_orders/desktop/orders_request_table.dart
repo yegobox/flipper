@@ -223,7 +223,7 @@ class OrdersTableCaption extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 52,
-      padding: const EdgeInsets.symmetric(horizontal: _hPad + 4),
+      padding: const EdgeInsets.symmetric(horizontal: _hPad),
       alignment: Alignment.centerLeft,
       child: Row(
         children: [
@@ -583,7 +583,9 @@ class _TableCheckbox extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onChanged,
         child: Padding(
-          padding: const EdgeInsets.all(6),
+          // The box itself starts on the column edge; the extra tap area is
+          // on its other sides.
+          padding: const EdgeInsets.fromLTRB(0, 6, 12, 6),
           child: AnimatedContainer(
             duration: PosTokens.pressTransition,
             width: 16,

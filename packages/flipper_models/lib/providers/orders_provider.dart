@@ -123,6 +123,11 @@ class StockRequests extends _$StockRequests {
 /// Used by Incoming Orders "Outgoing" tab and POS transfer destination alerts.
 @riverpod
 class OutgoingStockRequests extends _$OutgoingStockRequests {
+  /// Alerts already raised in this run. Orders watches two of these lists at
+  /// once (Outgoing and To receive), and each loads the stored "seen" ids on
+  /// its own, so without this a dispatch would alert twice.
+  static final Set<String> _alerted = {};
+
   int _limit = 50;
   String _status = RequestStatus.pending;
   String? _search;
@@ -187,6 +192,7 @@ class OutgoingStockRequests extends _$OutgoingStockRequests {
               if (seenRequestIds.contains(key)) continue;
               if (!isTransferInTransit(request)) continue;
               seenRequestIds.add(key);
+              if (!_alerted.add(key)) continue;
               Future.microtask(() async {
                 await NotificationHandler().showStockTransferNotification(
                   requestId: request.id,
