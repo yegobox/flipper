@@ -14,9 +14,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stacked_services/stacked_services.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
 
-import 'test_helpers/mocks.dart';
-
 class _Router extends Mock implements RouterService {}
+
+class _Box extends Mock implements LocalStorage {}
+
+class _Strategies extends Mock implements SyncStrategy {}
 
 class _Capella extends Fake implements DatabaseSyncInterface {
   @override
@@ -57,9 +59,9 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await getIt.reset();
     addTearDown(getIt.reset);
-    final box = MockBox();
+    final box = _Box();
     when(() => box.getBranchId()).thenReturn('B');
-    final strategy = MockSyncStrategy();
+    final strategy = _Strategies();
     final capella = _Capella();
     when(() => strategy.getStrategy(any())).thenReturn(capella);
     when(() => strategy.current).thenReturn(capella);
