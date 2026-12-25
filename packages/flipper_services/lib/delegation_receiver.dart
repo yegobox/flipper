@@ -450,6 +450,8 @@ class DelegationReceiver {
   }
 
   void _wait(DelegationJob job, Duration delay) {
+    // Stopped while this job was under way: the next [listen] finds it.
+    if (_jobs == null) return;
     _waiting[job.key]?.cancel();
     _waiting[job.key] = Timer(delay, () {
       _waiting.remove(job.key);
