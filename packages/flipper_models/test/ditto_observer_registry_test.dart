@@ -26,6 +26,22 @@ class _FakeStore {
   }
 }
 
+/// A store that runs [during] while an observer is being registered.
+class _MarkerProbeStore {
+  _MarkerProbeStore(this.during);
+
+  final void Function() during;
+
+  Object registerObserver(
+    String query, {
+    Map<String, dynamic>? arguments,
+    required void Function(dynamic) onChange,
+  }) {
+    during();
+    return Object();
+  }
+}
+
 class _FakeDitto {
   _FakeDitto({Duration registerDelay = Duration.zero})
     : store = _FakeStore(registerDelay: registerDelay);
@@ -316,6 +332,62 @@ void main() {
     );
 
     expect(PerfOpTrail.instance.recent(), before);
+  });
+
+  group('a critical registration', () {
+    late Directory tmp;
+    late File marker;
+
+    setUp(() {
+      tmp = Directory.systemTemp.createTempSync('obs_open_');
+      marker = File('${tmp.path}/inflight.json');
+      PerfOpTrail.instance.useMarkerFile(marker);
+    });
+
+    tearDown(() {
+      PerfOpTrail.instance.useMarkerFile(null);
+      tmp.deleteSync(recursive: true);
+    });
+
+    test('names itself in the marker a kill would leave', () {
+      String? leftDuring;
+      final store = _MarkerProbeStore(
+        () => leftDuring =
+            PerfOpTrail.readLeftoverMarker(marker)?['op'] as String?,
+      );
+
+      registerTrackedObserver(
+        store: store,
+        name: 'reviewQueue',
+        collection: 'transactions',
+        query: 'SELECT * FROM transactions',
+        critical: true,
+        onChange: (_) {},
+      );
+
+      expect(leftDuring, 'obs-open:reviewQueue');
+      expect(marker.existsSync(), isFalse, reason: 'cleared once it returns');
+    });
+
+    test('is in the trail once, even when slow', () {
+      registerTrackedObserver(
+        ditto: _FakeDitto(
+          registerDelay: const Duration(
+            milliseconds: kSlowObserverRegisterMs + 20,
+          ),
+        ),
+        name: 'slowCritical',
+        collection: 'transactions',
+        query: 'SELECT * FROM transactions',
+        critical: true,
+        onChange: (_) {},
+      );
+
+      final named = PerfOpTrail.instance.recent().where(
+        (op) => op.startsWith('obs-open:slowCritical('),
+      );
+      expect(named, hasLength(1));
+    });
   });
 
   test('the slow-callback threshold is the documented one', () {

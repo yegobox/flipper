@@ -80,27 +80,49 @@ class PerfOpTrail {
     Future<T> Function() body, {
     bool critical = false,
   }) async {
+    final op = _begin(label, critical: critical);
+    try {
+      return await body();
+    } finally {
+      _end(op);
+    }
+  }
+
+  /// [track] for work that blocks without awaiting, such as registering a
+  /// Ditto store observer (a synchronous FFI call). A hang inside [body] can
+  /// only be named afterwards by the watchdog, or, when [critical], by the
+  /// marker a kill leaves behind.
+  T trackSync<T>(String label, T Function() body, {bool critical = false}) {
+    final op = _begin(label, critical: critical);
+    try {
+      return body();
+    } finally {
+      _end(op);
+    }
+  }
+
+  PerfOp _begin(String label, {required bool critical}) {
     final op = PerfOp(label, _clock());
     _running.add(op);
     if (critical) {
       _critical.add(op);
       _writeMarker(op);
     }
-    try {
-      return await body();
-    } finally {
-      op.duration = _clock().difference(op.startedAt);
-      _running.remove(op);
-      _remember(op);
-      // Not found after [markCleanExit]: the app was already quitting.
-      if (_critical.remove(op)) {
-        // An overlapping op that is still running takes the marker back, so
-        // a kill now names it rather than the one that just finished.
-        if (_critical.isEmpty) {
-          _clearMarker();
-        } else {
-          _writeMarker(_critical.last);
-        }
+    return op;
+  }
+
+  void _end(PerfOp op) {
+    op.duration = _clock().difference(op.startedAt);
+    _running.remove(op);
+    _remember(op);
+    // Not found after [markCleanExit]: the app was already quitting.
+    if (_critical.remove(op)) {
+      // An overlapping op that is still running takes the marker back, so
+      // a kill now names it rather than the one that just finished.
+      if (_critical.isEmpty) {
+        _clearMarker();
+      } else {
+        _writeMarker(_critical.last);
       }
     }
   }

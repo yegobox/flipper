@@ -130,6 +130,12 @@ String dqlCollection(String query) =>
 /// window (the first at once, then only the newest; see [LatestThrottle]).
 /// Every call to [onChange] is timed, including the ones the window's timer
 /// makes after Ditto's callback has returned.
+///
+/// With [critical], the registration holds the perf trail's in-flight marker
+/// while it runs. A till that hangs inside it and is killed from Task Manager
+/// can report nothing at the time; the marker makes the next start report
+/// `ui_hang_killed` with `obs-open:<name>`. It costs a small synchronous file
+/// write, so it is for observers registered once and kept (shared ones).
 TrackedDittoObserver registerTrackedObserver<R>({
   dynamic ditto,
   dynamic store,
@@ -138,6 +144,7 @@ TrackedDittoObserver registerTrackedObserver<R>({
   required String query,
   Map<String, dynamic>? arguments,
   Duration? coalesce,
+  bool critical = false,
   required void Function(R queryResult) onChange,
 }) {
   assert(ditto != null || store != null, 'pass ditto or store');
@@ -151,21 +158,31 @@ TrackedDittoObserver registerTrackedObserver<R>({
       ? null
       : LatestThrottle<dynamic>(coalesce, timed);
   final registering = Stopwatch()..start();
-  final inner = target.registerObserver(
+  dynamic register() => target.registerObserver(
     query,
     arguments: arguments ?? const <String, dynamic>{},
     onChange: throttle?.add ?? timed,
   );
+  final inner = critical
+      ? PerfOpTrail.instance.trackSync(
+          'obs-open:$name',
+          register,
+          critical: true,
+        )
+      : register();
   final registerMs = registering.elapsedMilliseconds;
   // Counted once it exists: a registration that throws opened nothing.
   dittoObserverStats.opened(name: name, collection: collection);
   if (registerMs >= kSlowObserverRegisterMs) {
     // Noted before the UI thread is free again, so the stall report the
-    // watchdog sends next names this observer.
-    PerfOpTrail.instance.note(
-      'obs-open:$name',
-      took: Duration(milliseconds: registerMs),
-    );
+    // watchdog sends next names this observer. A critical registration is
+    // already in the trail.
+    if (!critical) {
+      PerfOpTrail.instance.note(
+        'obs-open:$name',
+        took: Duration(milliseconds: registerMs),
+      );
+    }
     talker.warning(
       '[ditto_observer] opening $name blocked the UI for ${registerMs}ms '
       '(live: ${dittoObserverStats.summary()})',

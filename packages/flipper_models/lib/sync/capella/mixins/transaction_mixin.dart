@@ -821,6 +821,7 @@ mixin CapellaTransactionMixin implements TransactionInterface {
       dynamic observer;
       var cancelled = false;
       var listenStarted = false;
+      var emitted = false;
 
       List<ITransaction> convertItems(dynamic queryResult) {
         final transactions = <ITransaction>[];
@@ -850,6 +851,7 @@ mixin CapellaTransactionMixin implements TransactionInterface {
               Future<void> emitIfOpen(dynamic queryResult) async {
                 if (cancelled || controller.isClosed) return;
                 controller.add(convertItems(queryResult));
+                emitted = true;
               }
 
               Future<void> executeAndEmit() async {
@@ -860,28 +862,47 @@ mixin CapellaTransactionMixin implements TransactionInterface {
                 );
                 if (cancelled || controller.isClosed) return;
                 controller.add(convertItems(snapshot));
+                emitted = true;
               }
 
               if (cancelled || controller.isClosed) return;
 
-              observer = registerTrackedObserver(
+              // Rows first, then the blocking registration after the screen
+              // has painted. Registering is a synchronous FFI call: on a
+              // Windows till it froze the sales screen for 13 s on the way
+              // back from Books, and a branch switch reopened it again.
+              try {
+                await executeAndEmit();
+              } catch (e, s) {
+                talker.error('Review queue first read failed: $e', s);
+              }
+              await afterFirstPaint();
+              if (cancelled || controller.isClosed) return;
+
+              // Shared and kept for a while, like the open-tickets observer:
+              // the POS banner is rebuilt every time the sales screen
+              // mounts, and each rebuild used to register again.
+              final live = sharedStoreObservers.register(
                 ditto: ditto,
                 name: 'reviewQueueTransactionsStream',
                 collection: 'transactions',
                 query: query,
                 arguments: arguments,
+                linger: _posObserverLinger,
                 onChange: (queryResult) {
                   unawaited(emitIfOpen(queryResult));
                 },
               );
-
-              await executeAndEmit();
+              observer = live;
+              // A joined observer sends nothing until the next change, so
+              // read again for a change between the first read and now.
+              if (live.joined) await executeAndEmit();
             } catch (e, s) {
               talker.error(
                 'Error in reviewQueueTransactionsStream setup: $e',
                 s,
               );
-              if (!cancelled && !controller.isClosed) {
+              if (!emitted && !cancelled && !controller.isClosed) {
                 controller.add(const <ITransaction>[]);
               }
             }

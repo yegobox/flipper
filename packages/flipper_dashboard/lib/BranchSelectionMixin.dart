@@ -1,6 +1,7 @@
 // ignore_for_file: unused_result
 
 import 'package:flipper_localize/flipper_localize.dart';
+import 'package:flipper_dashboard/utils/branch_switch_trace.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/services/bar_mode_branch_settings_service.dart';
 import 'package:flipper_models/providers/branch_business_provider.dart';
@@ -100,16 +101,22 @@ mixin BranchSelectionMixin<T extends ConsumerStatefulWidget>
     required VoidCallback onComplete,
     required void Function(bool) setIsLoading,
   }) async {
-    // Prevent multiple branch switches at once
-    if (ProxyService.box.readBool(key: 'branch_switching') ?? false) {
+    // One switch at a time, held in memory: the flag this used to keep in
+    // the box survived a Task Manager kill and refused every later switch.
+    final trace = BranchSwitchTrace.begin();
+    if (trace == null) {
       print('Branch switch already in progress, ignoring request');
       return;
     }
-    setLoadingState(branch.id.toString());
-    setIsLoading(true);
-    final appService = loc.getIt<AppService>();
 
+    // Everything after begin() sits inside the try: a callback on a disposed
+    // widget or a missing AppService must still release the guard, or every
+    // later switch is refused until the app restarts.
     try {
+      setLoadingState(branch.id.toString());
+      setIsLoading(true);
+      final appService = loc.getIt<AppService>();
+
       // Store the current branch ID before making changes
       final currentBranchId = ProxyService.box.getBranchId();
 
@@ -133,21 +140,8 @@ mixin BranchSelectionMixin<T extends ConsumerStatefulWidget>
 
         // Call setDefaultBranch but wrap it in try/catch to prevent app reload
         try {
-          // We're manually setting a flag to prevent app reload during branch switch
-          await ProxyService.box.writeBool(
-            key: 'branch_switching',
-            value: true,
-          );
           await setDefaultBranch(branch);
-          await ProxyService.box.writeBool(
-            key: 'branch_switching',
-            value: false,
-          );
         } catch (e) {
-          await ProxyService.box.writeBool(
-            key: 'branch_switching',
-            value: false,
-          );
           print('Error in setDefaultBranch: $e');
           // Continue even if setDefaultBranch fails
         }
@@ -161,8 +155,9 @@ mixin BranchSelectionMixin<T extends ConsumerStatefulWidget>
     } catch (e) {
       // Log the error but don't rethrow to prevent app from crashing
       print('Error switching branch: $e');
-      await ProxyService.box.writeBool(key: 'branch_switching', value: false);
     } finally {
+      // Release first, so a throwing callback below cannot keep it held.
+      unawaited(trace.end());
       setLoadingState(null);
       setIsLoading(false); // Set isLoading to false
     }
