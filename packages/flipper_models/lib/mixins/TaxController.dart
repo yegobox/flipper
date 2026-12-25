@@ -13,6 +13,7 @@ import 'package:supabase_models/brick/models/transaction.model.dart';
 import 'package:supabase_models/brick/models/transactionItem.model.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:uuid/uuid.dart';
+import 'package:flipper_models/delegation/send_sale_to_another_computer.dart';
 import 'package:flipper_models/helpers/deferred_sale_receipt_persist.dart';
 import 'package:flipper_models/helpers/receipt_signed_not_printed.dart';
 import 'package:flipper_models/helpers/signed_receipt_row.dart';
@@ -531,7 +532,7 @@ class TaxController<OBJ> {
               enableTransactionDelegation != null &&
               enableTransactionDelegation &&
               ProxyService.box.selectedDelegationDeviceId() != null) {
-            return await _handleDelegationFallback(
+            return await sendSaleToAnotherComputer(
               transaction: transaction,
               receiptType: receiptType,
               purchaseCode: purchaseCode,
@@ -1414,101 +1415,6 @@ class TaxController<OBJ> {
     ];
 
     return qrCodeParts.join('#');
-  }
-
-  /// Handles delegation when local receipt signing should be skipped.
-  ///
-  /// Mobile or desktop can delegate to another device when delegation is enabled
-  /// and a target device is selected. Not used when fulfilling an incoming job
-  /// ([allowDelegationFallback] is false on [printReceipt]).
-  Future<ReceiptHandleResult> _handleDelegationFallback({
-    required ITransaction transaction,
-    required String receiptType,
-    String? purchaseCode,
-    required String salesSttsCd,
-    int? originalInvoiceNumber,
-    String? sarTyCd,
-    required List<TransactionItem> transactionItems,
-    required bool skiGenerateRRAReceiptSignature,
-    void Function()? onSuccess,
-  }) async {
-    final enableTransactionDelegation = ProxyService.box.readBool(
-      key: 'enableTransactionDelegation',
-    );
-    if (enableTransactionDelegation != null &&
-        enableTransactionDelegation &&
-        ProxyService.box.selectedDelegationDeviceId() != null &&
-        !skiGenerateRRAReceiptSignature) {
-      try {
-        if (transactionItems.isEmpty) {
-          throw Exception(
-            'Cannot delegate: cart has no line items to send to the printer device.',
-          );
-        }
-
-        final till = TillFallbacks.current;
-        final itemSnapshots = <Map<String, dynamic>>[];
-        for (final item in transactionItems) {
-          itemSnapshots.add(
-            await TransactionItemDittoAdapter.instance.toDittoDocument(item),
-          );
-        }
-        final transactionSnapshot = await ITransactionDittoAdapter.instance
-            .toDittoDocument(transaction);
-
-        await ProxyService.getStrategy(Strategy.capella).createDelegation(
-          transactionId: transaction.id,
-          branchId: transaction.branchId!,
-          selectedDelegationDeviceId: ProxyService.box
-              .selectedDelegationDeviceId(),
-          receiptType: receiptType,
-          customerName: transaction.customerName,
-          customerTin: transaction.customerTin,
-          customerBhfId: transaction.customerBhfId,
-          isAutoPrint: ProxyService.box.isAutoPrintEnabled(),
-          subTotal: transaction.subTotal,
-          paymentType: transaction.paymentType,
-          additionalData: {
-            'salesSttsCd': salesSttsCd,
-            'purchaseCode': purchaseCode,
-            'originalInvoiceNumber': originalInvoiceNumber,
-            'sarTyCd': sarTyCd,
-            'businessId': ProxyService.box.getBusinessId(),
-            'items': transactionItems.map((item) => item.id).toList(),
-            'itemSnapshots': itemSnapshots,
-            'transactionSnapshot': transactionSnapshot,
-            // What this till would have used; the other one serves someone
-            // else.
-            'till': TillFallbacks(
-              customerName: till.customerName,
-              customerPhone: till.customerPhone,
-              customerTin: till.customerTin,
-              purchaseCode: till.purchaseCode,
-              refundReason: till.refundReason,
-              paymentTypeCode: till.paymentTypeCode,
-            ).toJson(),
-            'senderCompletesSale': true,
-          },
-        );
-
-        /// return dummy data
-        Uint8List? bytes;
-        onSuccess?.call();
-        return (
-          response: RwApiResponse(
-            resultCd: "000",
-            resultMsg: "Delegated",
-            delegated: true,
-          ),
-          bytes: bytes,
-          presentationReceipt: null,
-          deferredPersist: null,
-        );
-      } catch (delegationError) {
-        throw delegationError;
-      }
-    }
-    throw "Invalid action";
   }
 }
 
