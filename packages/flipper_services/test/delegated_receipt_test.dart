@@ -349,11 +349,13 @@ void main() {
 
   late _Store store;
   late List<Uint8List> paper;
+  late List<String> testPages;
   Object? printerError;
 
   setUp(() {
     store = _Store();
     paper = [];
+    testPages = [];
     printerError = null;
     registerFallbackValue(_line);
     when(
@@ -398,6 +400,7 @@ void main() {
       if (printerError != null) throw printerError!;
       paper.add(pdf);
     },
+    printTestPage: (from) async => testPages.add(from),
     controllerFor: (tx) =>
         TaxController<ITransaction>(object: tx, printer: printer),
   );
@@ -576,6 +579,19 @@ void main() {
         receiptPrinted: any(named: 'receiptPrinted'),
       ),
     );
+  });
+
+  test('a test print is a small page, not a receipt', () async {
+    await work().print(
+      job(
+        'TEST',
+        doc: {'kind': 'print', 'test': true, 'customerName': 'Till 2'},
+      ),
+      null,
+    );
+    expect(testPages, ['Till 2']);
+    expect(paper, isEmpty);
+    expect(store.onSale, isEmpty);
   });
 
   test('no paper is a failure', () async {

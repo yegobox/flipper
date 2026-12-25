@@ -5,9 +5,11 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flipper_dashboard/features/delegations/delegation_computer_picker.dart';
 import 'package:flipper_dashboard/providers/navigation_providers.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_design_system/flipper_design_system.dart';
+import 'package:flipper_models/delegation/delegation_mode.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/providers/device_provider.dart';
 import 'package:flipper_services/proxy.dart';
@@ -22,36 +24,7 @@ bool _isDesktopDeviceRecord(Device device) {
   return _desktopOperatingSystems.contains(platform);
 }
 
-String _emptyTargetDevicesMessage({
-  required List<Device> devices,
-  required String? thisDeviceId,
-  required FlipperAppLocalizations l10n,
-}) {
-  final active = devices.where((d) => d.deletedAt == null).toList();
-  if (active.isEmpty) {
-    return l10n.printDelegationNoDevicesLoaded;
-  }
-
-  final otherActive = active
-      .where((device) => device.id != thisDeviceId)
-      .toList();
-  if (otherActive.isEmpty) {
-    return l10n.printDelegationOnlyThisDesktop;
-  }
-
-  final nonDesktop = otherActive
-      .where((d) => !_isDesktopDeviceRecord(d))
-      .length;
-  if (nonDesktop == otherActive.length) {
-    return l10n.printDelegationNoDesktops;
-  }
-
-  return l10n.printDelegationNoOtherDesktops;
-}
-
-/// Widget to manage Print Delegation settings
-/// Allows users to enable/disable the feature where mobile devices
-/// delegate transaction completion to desktop machines
+/// Where this device's receipts are signed and printed, and on which computer.
 class TransactionDelegationSettings extends ConsumerStatefulWidget {
   const TransactionDelegationSettings({
     super.key,
@@ -68,7 +41,7 @@ class TransactionDelegationSettings extends ConsumerStatefulWidget {
 
 class _TransactionDelegationSettingsState
     extends ConsumerState<TransactionDelegationSettings> {
-  bool _isEnabled = false;
+  DelegationMode _mode = DelegationMode.printHere;
   bool _isLoading = true;
   String? _selectedDeviceId;
   final _friendlyNameController = TextEditingController();
@@ -153,22 +126,10 @@ class _TransactionDelegationSettingsState
     _showName(saved.name);
   }
 
-  Future<void> _loadSettings() async {
-    final enabled = ProxyService.box.readBool(
-      key: 'enableTransactionDelegation',
-    );
-
-    final selectedDeviceId = ProxyService.box.readString(
-      key: 'selectedDelegationDeviceId',
-    );
-
-    final isEnabled = enabled ?? false;
-    ref.read(transactionDelegationEnabledProvider.notifier).state = isEnabled;
-    setState(() {
-      _isEnabled = isEnabled;
-      _selectedDeviceId = selectedDeviceId;
-      _isLoading = false;
-    });
+  void _loadSettings() {
+    _mode = DelegationMode.of(ProxyService.box);
+    _selectedDeviceId = ProxyService.box.selectedDelegationDeviceId();
+    _isLoading = false;
   }
 
   Future<void> _saveFriendlyName() async {
@@ -217,74 +178,46 @@ class _TransactionDelegationSettingsState
     }
   }
 
-  Future<void> _selectDevice(String deviceId) async {
+  Future<void> _selectDevice(Device device) async {
+    final box = ProxyService.box;
     try {
-      await ProxyService.box.writeString(
+      await box.writeString(
         key: 'selectedDelegationDeviceId',
-        value: deviceId,
+        value: device.id,
       );
+      // The till says where a receipt went without looking the device up.
+      await box.writeString(
+        key: 'selectedDelegationDeviceName',
+        value: device.displayLabel,
+      );
+      if (mounted) setState(() => _selectedDeviceId = device.id);
+    } catch (e) {
       if (!mounted) return;
+      showErrorNotification(
+        context,
+        context.flipperL10n.printDelegationSelectDeviceError(e.toString()),
+      );
+    }
+  }
 
-      setState(() {
-        _selectedDeviceId = deviceId;
-      });
-
-      if (mounted) {
-        showSuccessNotification(
-          context,
-          context.flipperL10n.printDelegationDeviceSelected,
-          duration: const Duration(seconds: 2),
-        );
-      }
+  Future<void> _chooseMode(DelegationMode mode) async {
+    setState(() => _isLoading = true);
+    // Read before the await: the side menu must follow the saved value even
+    // if the panel is gone by then.
+    final menu = ref.read(transactionDelegationEnabledProvider.notifier);
+    try {
+      await mode.save(ProxyService.box);
+      menu.state = mode != DelegationMode.printHere;
+      if (mounted) setState(() => _mode = mode);
     } catch (e) {
       if (mounted) {
         showErrorNotification(
           context,
-          context.flipperL10n.printDelegationSelectDeviceError(e.toString()),
+          context.flipperL10n.errorMessage(e.toString()),
         );
       }
-    }
-  }
-
-  Future<void> _toggleDelegation(bool value) async {
-    setState(() {
-      _isLoading = true;
-    });
-
-    // Read before the await: the side menu must follow the saved value even
-    // if the panel is gone by then.
-    final enabled = ref.read(transactionDelegationEnabledProvider.notifier);
-    try {
-      await ProxyService.box.writeBool(
-        key: 'enableTransactionDelegation',
-        value: value,
-      );
-
-      enabled.state = value;
-      if (!mounted) return;
-      setState(() {
-        _isEnabled = value;
-        _isLoading = false;
-      });
-
-      if (mounted) {
-        showSuccessNotification(
-          context,
-          value
-              ? context.flipperL10n.printDelegationEnabled
-              : context.flipperL10n.printDelegationDisabled,
-          duration: const Duration(seconds: 2),
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-      });
-      showErrorNotification(
-        context,
-        context.flipperL10n.errorMessage(e.toString()),
-      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -293,12 +226,6 @@ class _TransactionDelegationSettingsState
         (defaultTargetPlatform == TargetPlatform.windows ||
             defaultTargetPlatform == TargetPlatform.macOS ||
             defaultTargetPlatform == TargetPlatform.linux);
-  }
-
-  bool _isMobilePlatform() {
-    return !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS);
   }
 
   bool _showDebugDeviceActions() {
@@ -401,7 +328,7 @@ class _TransactionDelegationSettingsState
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      _getPlatformDescription(),
+                      context.flipperL10n.delegationSettingsIntro,
                       style: PosTokens.body.copyWith(
                         height: 1.4,
                         color: PosTokens.ink3,
@@ -410,41 +337,66 @@ class _TransactionDelegationSettingsState
                   ],
                 ),
               ),
-              Switch(
-                value: _isEnabled,
-                onChanged: _toggleDelegation,
-                activeTrackColor: PosTokens.blue,
-                inactiveTrackColor: PosTokens.lineStrong,
-                inactiveThumbColor: Colors.white,
-                activeThumbColor: Colors.white,
-              ),
             ],
           ),
-          const SizedBox(height: 14),
-          _buildInfoSection(context),
-          if (_isDesktopPlatform() && _isEnabled) ...[
-            const SizedBox(height: 16),
-            _buildThisDeviceSection(context),
+          const SizedBox(height: 10),
+          _buildModes(context),
+          if (_mode != DelegationMode.printHere) ...[
             const SizedBox(height: 12),
             _buildDeviceSelectionSection(context),
           ],
-          if (_isMobilePlatform() && _isEnabled) ...[
-            const SizedBox(height: 16),
-            _buildMobileTargetHintSection(context),
+          // Every computer can print for the others, whatever it does itself.
+          if (_isDesktopPlatform()) ...[
+            const SizedBox(height: 12),
+            _buildThisDeviceSection(context),
           ],
         ],
       ),
     );
   }
 
-  String _getPlatformDescription() {
+  Widget _buildModes(BuildContext context) {
     final l10n = context.flipperL10n;
-    if (_isMobilePlatform()) {
-      return l10n.printDelegationMobileDescription;
-    } else if (_isDesktopPlatform()) {
-      return l10n.printDelegationDesktopDescription;
-    }
-    return l10n.printDelegationGenericDescription;
+    return RadioGroup<DelegationMode>(
+      groupValue: _mode,
+      onChanged: (mode) {
+        if (mode != null && mode != _mode) _chooseMode(mode);
+      },
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          children: [
+            for (final (mode, title, hint) in [
+              (
+                DelegationMode.printHere,
+                l10n.delegationModeHere,
+                l10n.delegationModeHereHint,
+              ),
+              (
+                DelegationMode.signAndPrint,
+                l10n.delegationModeSign,
+                l10n.delegationModeSignHint,
+              ),
+              (
+                DelegationMode.printOnly,
+                l10n.delegationModePrint,
+                l10n.delegationModePrintHint,
+              ),
+            ])
+              RadioListTile<DelegationMode>(
+                value: mode,
+                contentPadding: EdgeInsets.zero,
+                activeColor: PosTokens.blue,
+                title: Text(title, style: PosTokens.bodyStrong),
+                subtitle: Text(
+                  hint,
+                  style: PosTokens.body.copyWith(color: PosTokens.ink3),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildThisDeviceSection(BuildContext context) {
@@ -485,7 +437,7 @@ class _TransactionDelegationSettingsState
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    context.flipperL10n.printDelegationThisDevice,
+                    context.flipperL10n.delegationNameComputer,
                     style: PosTokens.sectionTitle,
                   ),
                 ),
@@ -493,7 +445,8 @@ class _TransactionDelegationSettingsState
             ),
             const SizedBox(height: 10),
             Text(
-              context.flipperL10n.printDelegationThisDeviceHint,
+              '${context.flipperL10n.delegationNameComputerHint} '
+              '${context.flipperL10n.delegationReceivesHint}',
               style: PosTokens.body.copyWith(
                 height: 1.4,
                 color: PosTokens.ink2,
@@ -506,18 +459,6 @@ class _TransactionDelegationSettingsState
                 style: PosTokens.body.copyWith(color: PosTokens.warnInk),
               )
             else ...[
-              if (dittoName != null) ...[
-                Text(
-                  context.flipperL10n.printDelegationDeviceName(dittoName),
-                  style: PosTokens.body.copyWith(color: PosTokens.ink3),
-                ),
-                const SizedBox(height: 6),
-              ],
-              Text(
-                context.flipperL10n.printDelegationFriendlyName,
-                style: PosTokens.bodyStrong.copyWith(color: PosTokens.ink2),
-              ),
-              const SizedBox(height: 6),
               FlowyTextField(
                 controller: _friendlyNameController,
                 autoFocus: false,
@@ -561,24 +502,25 @@ class _TransactionDelegationSettingsState
                       : null,
                 ),
               ),
-              const SizedBox(height: 12),
-              _DeviceIdRow(deviceId: thisDeviceId),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                shape: const Border(),
+                title: Text(
+                  context.flipperL10n.delegationDeviceDetails,
+                  style: PosTokens.body.copyWith(color: PosTokens.ink2),
+                ),
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (dittoName != null)
+                    Text(
+                      context.flipperL10n.printDelegationDeviceName(dittoName),
+                      style: PosTokens.body.copyWith(color: PosTokens.ink3),
+                    ),
+                  _DeviceIdRow(deviceId: thisDeviceId),
+                ],
+              ),
             ],
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMobileTargetHintSection(BuildContext context) {
-    return Material(
-      color: PosTokens.surface2,
-      borderRadius: BorderRadius.circular(PosTokens.radiusMd),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Text(
-          context.flipperL10n.printDelegationMobileTargetHint,
-          style: PosTokens.body.copyWith(height: 1.4, color: PosTokens.ink2),
         ),
       ),
     );
@@ -620,7 +562,7 @@ class _TransactionDelegationSettingsState
                 ),
                 const SizedBox(width: 12),
                 Text(
-                  context.flipperL10n.printDelegationDelegateToDesktop,
+                  context.flipperL10n.delegationChooseComputer,
                   style: PosTokens.sectionTitle,
                 ),
               ],
@@ -647,78 +589,46 @@ class _TransactionDelegationSettingsState
                   return Padding(
                     padding: const EdgeInsets.all(8.0),
                     child: Text(
-                      _emptyTargetDevicesMessage(
-                        devices: devices,
-                        thisDeviceId: thisDeviceId,
-                        l10n: context.flipperL10n,
-                      ),
+                      context.flipperL10n.delegationNoComputers,
                       style: PosTokens.body.copyWith(color: PosTokens.ink3),
                     ),
                   );
                 }
 
-                return RadioGroup<String>(
-                  groupValue: _selectedDeviceId,
-                  onChanged: (value) {
-                    if (value != null) {
-                      _selectDevice(value);
-                    }
-                  },
-                  child: Column(
-                    children: targetDevices.map((device) {
-                      return RadioListTile<String>(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                device.displayLabel,
-                                style: PosTokens.body,
+                final chosen = targetDevices
+                    .where((device) => device.id == _selectedDeviceId)
+                    .firstOrNull;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    DelegationComputerPicker(
+                      branchId: branchId,
+                      computers: targetDevices,
+                      selectedId: _selectedDeviceId,
+                      onSelected: _selectDevice,
+                      actionFor: _showDebugDeviceActions()
+                          ? (device) => IconButton(
+                              visualDensity: VisualDensity.compact,
+                              tooltip: 'Delete device (debug)',
+                              icon: const Icon(
+                                Icons.delete_outline,
+                                size: 18,
+                                color: PosTokens.lossInk,
                               ),
-                            ),
-                            if (_showDebugDeviceActions())
-                              IconButton(
-                                visualDensity: VisualDensity.compact,
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(
-                                  minWidth: 32,
-                                  minHeight: 32,
-                                ),
-                                tooltip: 'Delete device (debug)',
-                                icon: Icon(
-                                  Icons.delete_outline,
-                                  size: 18,
-                                  color: PosTokens.lossInk,
-                                ),
-                                onPressed: () => _deleteDevice(device),
-                              ),
-                          ],
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (device.friendlyName != null &&
-                                device.friendlyName!.trim().isNotEmpty)
-                              Text(
-                                context.flipperL10n.printDelegationPlatform(
-                                  device.deviceName ?? '—',
-                                ),
-                              ),
-                            if (device.phone != null)
-                              Text(
-                                context.flipperL10n.printDelegationPhone(
-                                  '${device.phone}',
-                                ),
-                              ),
-                            _DeviceIdRow(deviceId: device.id, compact: true),
-                          ],
-                        ),
-                        value: device.id,
-                        activeColor: PosTokens.blue,
-                      );
-                    }).toList(),
-                  ),
+                              onPressed: () => _deleteDevice(device),
+                            )
+                          : null,
+                    ),
+                    if (chosen != null) ...[
+                      const SizedBox(height: 8),
+                      DelegationTestPrint(
+                        key: ValueKey(chosen.id),
+                        branchId: branchId,
+                        computer: chosen,
+                        from: _shownName.isEmpty ? 'Flipper' : _shownName,
+                      ),
+                    ],
+                  ],
                 );
               },
               loading: () => const Center(
@@ -742,67 +652,12 @@ class _TransactionDelegationSettingsState
       ),
     );
   }
-
-  Widget _buildInfoSection(BuildContext context) {
-    final l10n = context.flipperL10n;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: PosTokens.blueTint,
-        borderRadius: BorderRadius.circular(PosTokens.radiusMd),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.info_outline_rounded,
-                size: PosTokens.iconSm,
-                color: PosTokens.blue,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                l10n.printDelegationHowItWorks,
-                style: PosTokens.sectionTitle.copyWith(color: PosTokens.blue),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (_isMobilePlatform()) ...[
-            _buildInfoItem('• ${l10n.printDelegationMobileStep1}'),
-            _buildInfoItem('• ${l10n.printDelegationMobileStep2}'),
-            _buildInfoItem('• ${l10n.printDelegationMobileStep3}'),
-            _buildInfoItem('• ${l10n.printDelegationMobileStep4}'),
-          ] else if (_isDesktopPlatform()) ...[
-            _buildInfoItem('• ${l10n.printDelegationDesktopStep1}'),
-            _buildInfoItem('• ${l10n.printDelegationDesktopStep2}'),
-            _buildInfoItem('• ${l10n.printDelegationDesktopStep3}'),
-            _buildInfoItem('• ${l10n.printDelegationDesktopStep4}'),
-            _buildInfoItem('• ${l10n.printDelegationDesktopStep5}'),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInfoItem(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Text(
-        text,
-        style: PosTokens.body.copyWith(height: 1.4, color: PosTokens.ink2),
-      ),
-    );
-  }
 }
 
 class _DeviceIdRow extends StatelessWidget {
   final String deviceId;
-  final bool compact;
 
-  const _DeviceIdRow({required this.deviceId, this.compact = false});
+  const _DeviceIdRow({required this.deviceId});
 
   Future<void> _copy(BuildContext context) async {
     await Clipboard.setData(ClipboardData(text: deviceId));
@@ -816,10 +671,7 @@ class _DeviceIdRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final idStyle = FlipperFonts.mono(
-      fontSize: compact ? 11 : 12,
-      color: PosTokens.ink1,
-    );
+    final idStyle = FlipperFonts.mono(fontSize: 12, color: PosTokens.ink1);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -830,11 +682,7 @@ class _DeviceIdRow extends StatelessWidget {
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
           tooltip: context.flipperL10n.printDelegationCopyDeviceId,
-          icon: Icon(
-            Icons.copy,
-            size: compact ? 16 : 18,
-            color: PosTokens.ink2,
-          ),
+          icon: Icon(Icons.copy, size: 18, color: PosTokens.ink2),
           onPressed: () => _copy(context),
         ),
       ],

@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flipper_dashboard/features/delegations/delegation_helpers.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_list_screen.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_notification_listener.dart';
+import 'package:flipper_dashboard/features/delegations/printer_stations_provider.dart';
 import 'package:flipper_dashboard/features/incoming_orders/desktop/orders_status_chip.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_dashboard/widgets/transaction_delegation_settings.dart';
-import 'package:flipper_design_system/flipper_design_system.dart'
-    show FlipperButton;
 import 'package:flipper_localize/flipper_localize.dart';
+import 'package:flipper_models/delegation/delegation_job.dart';
+import 'package:flipper_models/delegation/delegation_job_store.dart';
+import 'package:flipper_models/delegation/printer_station.dart';
 import 'package:flipper_models/providers/device_provider.dart';
 import 'package:flipper_overlay/flipper_overlay.dart';
 import 'package:flipper_services/constants.dart';
@@ -44,6 +46,32 @@ TransactionDelegation _job(
   delegatedAt: DateTime(2026, 12, 24, 10, minute),
   step: step,
 );
+
+class _Stations extends Fake implements PrinterStationStore {
+  List<PrinterStation> said = const [];
+  @override
+  Stream<List<PrinterStation>> watch(String branchId) => Stream.value(said);
+}
+
+class _Jobs extends Fake implements DittoDelegationJobStore {
+  final sent = <DelegationJob>[];
+  Object? failure;
+  final _changes = StreamController<DelegationJob?>.broadcast();
+
+  @override
+  Future<void> sendToPrint(DelegationJob job) async {
+    if (failure != null) throw failure!;
+    sent.add(job);
+  }
+
+  @override
+  Stream<DelegationJob?> watchJob(String id) =>
+      _changes.stream.where((job) => job?.id == id);
+
+  void report(DelegationStep step, {String? error}) => _changes.add(
+    DelegationJob({...sent.last.doc, 'step': step.name, 'errorMessage': error}),
+  );
+}
 
 /// The print delegation screens use the app's own tokens. They had a green
 /// theme of their own, so these pin the colours that must not come back.
@@ -266,192 +294,253 @@ void main() {
     });
   });
 
-  testWidgets('settings: name this till and pick the computer that prints', (
-    tester,
-  ) async {
-    desktop(tester);
+  group('settings', () {
+    final now = DateTime.now().toUtc().toIso8601String();
     final devices = [
       Device(id: 'this-till', deviceName: 'macos', friendlyName: 'Till 2'),
       Device(
         id: 'counter',
         deviceName: 'windows',
         friendlyName: 'Front counter',
-        phone: '0780000000',
       ),
       Device(id: 'office', deviceName: 'windows'),
+      Device(id: 'phone', deviceName: 'android', friendlyName: 'Aline phone'),
     ];
-    when(
-      () => db.getDevicesByBranch(branchId: 'b1'),
-    ).thenAnswer((_) async => devices);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          devicesForBranchProvider(
-            branchId: 'b1',
-          ).overrideWith((ref) async => devices),
-        ],
-        child: app(
-          const Scaffold(
-            body: SingleChildScrollView(child: TransactionDelegationSettings()),
+    late _Stations stations;
+    late _Jobs jobs;
+
+    setUp(() {
+      stations = _Stations();
+      jobs = _Jobs();
+    });
+
+    Future<void> pump(
+      WidgetTester tester, {
+      Future<List<Device>> Function()? load,
+      String? dittoName,
+      bool settle = true,
+    }) async {
+      desktop(tester);
+      when(
+        () => db.getDevicesByBranch(branchId: 'b1'),
+      ).thenAnswer((_) async => devices);
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (_, _) => null,
+          overrides: [
+            devicesForBranchProvider(
+              branchId: 'b1',
+            ).overrideWith((ref) => load != null ? load() : devices),
+            printerStationStoreProvider.overrideWithValue(stations),
+            delegationStoreProvider.overrideWithValue(jobs),
+          ],
+          child: app(
+            Scaffold(
+              body: SingleChildScrollView(
+                child: TransactionDelegationSettings(debugDittoName: dittoName),
+              ),
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      if (settle) await tester.pumpAndSettle();
+    }
 
-    expect(find.text(l10n.printDelegationTitle), findsOneWidget);
-    expect(find.text('Till 2'), findsOneWidget);
-    expect(find.text('Front counter'), findsOneWidget);
-    expect(
-      tester.widget<Switch>(find.byType(Switch)).activeTrackColor,
-      PosTokens.blue,
-    );
+    Color? colorOf(WidgetTester tester, String text) =>
+        tester.widget<Text>(find.text(text)).style?.color;
 
-    expect(
-      tester.widget<FlipperButton>(find.byType(FlipperButton)).color,
-      PosTokens.blue,
-    );
+    void printsHere() => when(
+      () => box.readBool(key: 'enableTransactionDelegation'),
+    ).thenReturn(false);
 
-    await tester.tap(find.text('windows').last);
-    await tester.pumpAndSettle();
-    verify(
-      () => box.writeString(key: 'selectedDelegationDeviceId', value: 'office'),
-    ).called(1);
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-  }, variant: TargetPlatformVariant.desktop());
+    testWidgets('three choices; printing here needs no computer', (
+      tester,
+    ) async {
+      printsHere();
+      await pump(tester);
+      expect(find.text(l10n.delegationModeHere), findsOneWidget);
+      expect(find.text(l10n.delegationModeSign), findsOneWidget);
+      expect(find.text(l10n.delegationChooseComputer), findsNothing);
+      expect(find.text('Till 2'), findsOneWidget, reason: 'its own name');
 
-  testWidgets('settings: says when no other computer is there', (tester) async {
-    desktop(tester);
-    when(
-      () => db.getDevicesByBranch(branchId: 'b1'),
-    ).thenAnswer((_) async => const []);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          devicesForBranchProvider(
-            branchId: 'b1',
-          ).overrideWith((ref) async => const []),
-        ],
-        child: app(
-          const Scaffold(
-            body: SingleChildScrollView(child: TransactionDelegationSettings()),
-          ),
+      await tester.tap(find.text(l10n.delegationModePrint));
+      await tester.pumpAndSettle();
+      verify(
+        () => box.writeString(key: 'delegationMode', value: 'printOnly'),
+      ).called(1);
+      verify(
+        () => box.writeBool(key: 'enableTransactionDelegation', value: false),
+      ).called(1);
+      expect(find.text(l10n.delegationChooseComputer), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }, variant: TargetPlatformVariant.desktop());
+
+    testWidgets('a choice that could not be saved is not shown as made', (
+      tester,
+    ) async {
+      printsHere();
+      when(
+        () => box.writeString(
+          key: 'delegationMode',
+          value: any(named: 'value'),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text(l10n.printDelegationNoDevicesLoaded), findsOneWidget);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+      ).thenThrow(StateError('disk full'));
+      await pump(tester);
+      await tester.tap(find.text(l10n.delegationModeSign));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(l10n.delegationChooseComputer), findsNothing);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+    });
 
-  Widget settings(
-    Future<List<Device>> Function() devices, {
-    String? dittoName,
-  }) => ProviderScope(
-    retry: (_, _) => null,
-    overrides: [
-      devicesForBranchProvider(branchId: 'b1').overrideWith((ref) => devices()),
-    ],
-    child: app(
-      Scaffold(
-        body: SingleChildScrollView(
-          child: TransactionDelegationSettings(debugDittoName: dittoName),
+    testWidgets('the other computers show how they are doing, and one is '
+        'picked', (tester) async {
+      stations.said = [
+        PrinterStation(
+          deviceId: 'counter',
+          branchId: 'b1',
+          printer: 'POS-80',
+          at: now,
         ),
-      ),
-    ),
-  );
+        PrinterStation(deviceId: 'office', branchId: 'b1', at: now),
+      ];
+      await pump(tester);
+      expect(
+        colorOf(tester, '${l10n.delegationReady} · POS-80'),
+        PosTokens.gainInk,
+      );
+      expect(colorOf(tester, l10n.delegationPrinterProblem), PosTokens.warnInk);
+      expect(find.text('Aline phone'), findsNothing);
 
-  void noDevices() => when(
-    () => db.getDevicesByBranch(branchId: 'b1'),
-  ).thenAnswer((_) async => const []);
+      await tester.tap(find.text('windows'));
+      await tester.pumpAndSettle();
+      verify(
+        () =>
+            box.writeString(key: 'selectedDelegationDeviceId', value: 'office'),
+      ).called(1);
+      verify(
+        () => box.writeString(
+          key: 'selectedDelegationDeviceName',
+          value: any(named: 'value'),
+        ),
+      ).called(1);
+    }, variant: TargetPlatformVariant.desktop());
+
+    testWidgets('an old message is checked first; a computer that never said '
+        'anything is not seen yet', (tester) async {
+      stations.said = [
+        PrinterStation(
+          deviceId: 'counter',
+          branchId: 'b1',
+          printer: 'POS-80',
+          at: '2020-01-01T00:00:00Z',
+        ),
+      ];
+      await pump(tester);
+      expect(find.text(l10n.delegationChecking), findsOneWidget);
+      expect(find.text(l10n.delegationNotSeen), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets('a test print says it works, or why not', (tester) async {
+      await pump(tester);
+      Future<void> send() async {
+        await tester.tap(find.text(l10n.delegationTestSend));
+        await tester.pump();
+        await tester.pump();
+      }
+
+      await send();
+      final job = jobs.sent.single;
+      expect(job.isTest, isTrue);
+      expect(job.doc['selectedDelegationDeviceId'], 'counter');
+      expect(job.doc['customerName'], 'Till 2');
+      expect(
+        find.text(l10n.delegationTillSending('Front counter')),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 11));
+      expect(
+        colorOf(tester, l10n.delegationNoAnswer('Front counter')),
+        PosTokens.warnInk,
+      );
+      // It was only slow.
+      jobs.report(DelegationStep.received);
+      await tester.pump();
+      expect(
+        find.text(l10n.delegationTillPrinting('Front counter')),
+        findsOneWidget,
+      );
+      jobs.report(DelegationStep.printed);
+      await tester.pumpAndSettle();
+      expect(
+        colorOf(tester, l10n.delegationTestWorks('Front counter')),
+        PosTokens.gainInk,
+      );
+
+      await send();
+      jobs.report(DelegationStep.printFailed, error: 'No printer is set up.');
+      await tester.pumpAndSettle();
+      expect(
+        colorOf(tester, l10n.delegationTestFailed('No printer is set up.')),
+        PosTokens.lossInk,
+      );
+
+      jobs.failure = StateError('Ditto is not open');
+      await send();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Ditto is not open'), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets('no other computer: says what to do', (tester) async {
+      await pump(tester, load: () async => const []);
+      expect(find.text(l10n.delegationNoComputers), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets('a till with no id yet says so in amber', (tester) async {
+      when(() => box.getThisDeviceId()).thenReturn(null);
+      await pump(tester, settle: false);
+      // It waits up to 5 seconds, half a second at a time, for the id.
+      for (var i = 0; i < 11; i++) {
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      await tester.pumpAndSettle();
+      expect(
+        colorOf(tester, l10n.printDelegationDeviceIdMissing),
+        PosTokens.warnInk,
+      );
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets('technical names stay out of the way; a failed list is red', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        load: () async => throw 'offline',
+        dittoName: 'till-2-ditto',
+      );
+      final ditto = l10n.printDelegationDeviceName('till-2-ditto');
+      expect(find.text(ditto), findsNothing);
+      await tester.tap(find.text(l10n.delegationDeviceDetails));
+      await tester.pumpAndSettle();
+      expect(colorOf(tester, ditto), PosTokens.ink3);
+      expect(
+        colorOf(tester, l10n.printDelegationLoadDevicesError('offline')),
+        PosTokens.lossInk,
+      );
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets('a phone picks a computer too, but does not print for others', (
+      tester,
+    ) async {
+      await pump(tester);
+      expect(find.text('Front counter'), findsOneWidget);
+      expect(find.text(l10n.delegationNameComputer), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+  });
 
   Color? colorOf(WidgetTester tester, String text) =>
       tester.widget<Text>(find.text(text)).style?.color;
-
-  testWidgets('settings: a card holds the place while the switch saves', (
-    tester,
-  ) async {
-    desktop(tester);
-    noDevices();
-    final saved = Completer<void>();
-    when(
-      () => box.writeBool(key: 'enableTransactionDelegation', value: false),
-    ).thenAnswer((_) => saved.future);
-    await tester.pumpWidget(settings(() async => const []));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byType(Switch));
-    await tester.pump();
-    expect(find.byType(Switch), findsNothing);
-    final card = tester.widget<Container>(
-      find
-          .ancestor(
-            of: find.byType(CircularProgressIndicator),
-            matching: find.byType(Container),
-          )
-          .first,
-    );
-    expect(
-      (card.decoration! as BoxDecoration).border,
-      Border.all(color: PosTokens.line),
-    );
-
-    saved.complete();
-    await tester.pump();
-    await tester.pump();
-    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
-  });
-
-  testWidgets('settings: a till with no id yet says so in amber', (
-    tester,
-  ) async {
-    desktop(tester);
-    when(() => box.getThisDeviceId()).thenReturn(null);
-    await tester.pumpWidget(settings(() async => const []));
-    // It waits up to 5 seconds, half a second at a time, for the id.
-    for (var i = 0; i < 11; i++) {
-      await tester.pump(const Duration(milliseconds: 500));
-    }
-    await tester.pumpAndSettle();
-    expect(
-      colorOf(tester, l10n.printDelegationDeviceIdMissing),
-      PosTokens.warnInk,
-    );
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
-
-  testWidgets('settings: shows the Ditto name, and a failed list in red', (
-    tester,
-  ) async {
-    desktop(tester);
-    noDevices();
-    await tester.pumpWidget(
-      settings(() async => throw 'offline', dittoName: 'till-2-ditto'),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      colorOf(tester, l10n.printDelegationDeviceName('till-2-ditto')),
-      PosTokens.ink3,
-    );
-    expect(
-      colorOf(tester, l10n.printDelegationLoadDevicesError('offline')),
-      PosTokens.lossInk,
-    );
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
-
-  testWidgets('settings: a phone is told what to pick', (tester) async {
-    desktop(tester);
-    noDevices();
-    await tester.pumpWidget(settings(() async => const []));
-    await tester.pumpAndSettle();
-    expect(
-      colorOf(tester, l10n.printDelegationMobileTargetHint),
-      PosTokens.ink2,
-    );
-    expect(find.text(l10n.printDelegationThisDevice), findsNothing);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('a waiting request is amber, a finished one green', (
     tester,

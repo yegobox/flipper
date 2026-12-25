@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:flipper_models/helpers/receipt_printer_autoselect.dart';
 import 'package:flipper_services/builtin_printer/builtin_printer_service.dart';
 import 'package:flipper_services/printers/printer_directory.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 /// Prints a receipt when nobody is at this computer: no picker, no dialog.
@@ -47,6 +49,35 @@ class UnattendedReceiptPrinter {
     if (builtin != null) return builtin.label;
     final printer = await _printer(defaultPrinterName());
     return printer != null && printer.isAvailable ? printer.name : null;
+  }
+
+  /// Prints a small page naming the computer that asked for it.
+  Future<void> printTestPage(String from) async {
+    if (_builtin.savedTarget != null) {
+      final problem = await _builtin.testPrint();
+      if (problem != null) throw Exception(problem);
+      return;
+    }
+    // The built-in fonts only have Latin letters.
+    final name = from.replaceAll(RegExp(r'[^\x20-\xFF]'), '?');
+    final page = pw.Document()
+      ..addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat.roll80,
+          build: (_) => pw.Column(
+            children: [
+              pw.Text(
+                'FLIPPER TEST PRINT',
+                style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+              ),
+              pw.SizedBox(height: 6),
+              pw.Text('From $name'),
+              pw.Text('It works.'),
+            ],
+          ),
+        ),
+      );
+    await print(await page.save());
   }
 
   /// Tries what this computer prints its own receipts on: its built-in

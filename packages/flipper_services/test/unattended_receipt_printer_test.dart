@@ -17,6 +17,10 @@ class _Builtin extends Fake implements BuiltinPrinterService {
   bool found = false;
   bool foundByProbing = false;
   final probes = <bool>[];
+  String? testProblem;
+
+  @override
+  Future<String?> testPrint({PrinterTarget? target}) async => testProblem;
 
   @override
   Future<bool> tryPrint(Uint8List escpos, {bool probeSerial = false}) async {
@@ -117,6 +121,27 @@ void main() {
       expect(builtin.probes, isEmpty);
     },
   );
+
+  test('a test page goes the way a receipt does', () async {
+    Future<void> testPage() => UnattendedReceiptPrinter(
+      defaultPrinterName: () => 'POS-80',
+      builtin: builtin,
+      listPrinters: ({bool refresh = false}) async => [till],
+      printPdf: (printer, pdf) async {
+        expect(String.fromCharCodes(pdf.take(4)), '%PDF');
+        printedOn.add(printer.name);
+        return accepts;
+      },
+    ).printTestPage('Till 2 \u4e2d');
+    await testPage();
+    expect(printedOn, ['POS-80']);
+
+    builtin.savedTarget = PrinterTarget.parallel('LPT1');
+    await testPage();
+    expect(printedOn, ['POS-80'], reason: 'the built-in printer took it');
+    builtin.testProblem = 'No paper';
+    expect(testPage(), throwsA(predicate((e) => '$e'.contains('No paper'))));
+  });
 
   test('a printer that refuses the receipt is a failure', () {
     accepts = false;

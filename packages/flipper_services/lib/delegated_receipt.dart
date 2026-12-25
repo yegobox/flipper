@@ -29,29 +29,33 @@ DelegationReceiver buildDelegationReceiver({
   required Future<void> Function(TransactionDelegation job) notify,
   required Future<void> Function(TransactionDelegation job) mirror,
   @visibleForTesting DelegatedReceiptWork? work,
-}) => DelegationReceiver(
-  store: store,
-  work:
-      work ??
-      TaxControllerReceiptWork(
-        capella: capella,
-        store: store,
-        printUnattended: UnattendedReceiptPrinter(
-          defaultPrinterName: () => box.readString(key: 'defaultPrinter'),
-        ).print,
-      ),
-  canServeBranch: (branchId) => branchId == box.getBranchId(),
-  onReceived: (job) =>
-      unawaited(notify(TransactionDelegation.fromJson(job.doc))),
-  onFinished: (job, step) async {
-    if (job.isPrintOnly) return;
-    await mirror(
-      TransactionDelegation.fromJson(
-        job.doc,
-      ).copyWith(status: step.status, updatedAt: DateTime.now().toUtc()),
-    );
-  },
-);
+}) {
+  final printer = UnattendedReceiptPrinter(
+    defaultPrinterName: () => box.readString(key: 'defaultPrinter'),
+  );
+  return DelegationReceiver(
+    store: store,
+    work:
+        work ??
+        TaxControllerReceiptWork(
+          capella: capella,
+          store: store,
+          printUnattended: printer.print,
+          printTestPage: printer.printTestPage,
+        ),
+    canServeBranch: (branchId) => branchId == box.getBranchId(),
+    onReceived: (job) =>
+        unawaited(notify(TransactionDelegation.fromJson(job.doc))),
+    onFinished: (job, step) async {
+      if (job.isPrintOnly) return;
+      await mirror(
+        TransactionDelegation.fromJson(
+          job.doc,
+        ).copyWith(status: step.status, updatedAt: DateTime.now().toUtc()),
+      );
+    },
+  );
+}
 
 /// Signs and prints another till's receipt through [TaxController], the way
 /// this computer signs and prints its own.
@@ -63,6 +67,7 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
     required this.capella,
     required this.store,
     required this.printUnattended,
+    this.printTestPage,
     this.controllerFor = _controller,
   });
 
@@ -72,6 +77,9 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
 
   /// Sends a receipt to this computer's printer, or throws.
   final Future<void> Function(Uint8List pdf) printUnattended;
+
+  /// Prints a small page naming the computer that asked for it.
+  final Future<void> Function(String from)? printTestPage;
   final TaxController<ITransaction> Function(ITransaction) controllerFor;
 
   static TaxController<ITransaction> _controller(ITransaction transaction) =>
@@ -177,6 +185,9 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
     RwApiResponse? reply, {
     Receipt? receipt,
   }) => _forSender(job, () async {
+    if (job.isTest) {
+      return printTestPage!(job.doc['customerName'] as String? ?? '');
+    }
     final sale = await _sale(job);
     final lines = await _lines(job);
     final controller = controllerFor(sale);

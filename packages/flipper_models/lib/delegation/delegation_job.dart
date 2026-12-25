@@ -81,6 +81,9 @@ class DelegationJob {
   /// Finished on the computer that sent it; this one only prints it.
   bool get isPrintOnly => doc['kind'] == printKind;
 
+  /// A small page to see that printing there works. Belongs to no sale.
+  bool get isTest => isPrintOnly && doc['test'] == true;
+
   /// Newly sent, or someone asked for it again.
   bool get isAskedFor =>
       status == (isPrintOnly ? printQueued : DelegationStep.sent.status);

@@ -5,6 +5,38 @@ import 'package:flipper_models/delegation/receipt_snapshot.dart';
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
 import 'package:uuid/uuid.dart';
 
+/// Asks another computer to print a small test page, [from] this one.
+Future<DelegationJob> sendTestPrint({
+  required DelegationJobStore store,
+  required String toDeviceId,
+  required String branchId,
+  required String from,
+  DateTime? now,
+}) async {
+  final sentAt = (now ?? DateTime.now()).toIso8601String();
+  final id = const Uuid().v4();
+  final job = DelegationJob({
+    '_id': id,
+    'id': id,
+    'kind': DelegationJob.printKind,
+    'test': true,
+    'status': DelegationJob.printQueued,
+    'transactionId': id,
+    'branchId': branchId,
+    'receiptType': 'TEST',
+    'delegatedAt': sentAt,
+    'updatedAt': sentAt,
+    'customerName': from,
+    'isAutoPrint': true,
+    'subTotal': 0,
+    'paymentType': '',
+    'selectedDelegationDeviceId': toDeviceId,
+    ...DelegationJob.freshStep(sentAt),
+  });
+  await store.sendToPrint(job);
+  return job;
+}
+
 /// Asks another computer to print a receipt that is finished here: signed with
 /// RRA by this computer ([reply]), or a plain one of a shop not on EBM (no
 /// [reply]). That computer never contacts RRA and never changes the sale, so
