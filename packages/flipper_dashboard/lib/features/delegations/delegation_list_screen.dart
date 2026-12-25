@@ -14,6 +14,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_models/brick/models/transaction_delegation.model.dart';
 
+/// Widest the list grows on a large screen.
+const double _maxContentWidth = 1080;
+
 Future<String?> _waitForThisDeviceId({
   int maxAttempts = 10,
   Duration retryDelay = const Duration(seconds: 1),
@@ -186,7 +189,7 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
             Expanded(
               child: Text(
                 context.flipperL10n.delegationAboutTitle,
-                style: PosTokens.sectionTitle.copyWith(fontSize: 16),
+                style: PosTokens.sectionTitle,
               ),
             ),
           ],
@@ -236,7 +239,7 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
           return SingleChildScrollView(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1080),
+                constraints: const BoxConstraints(maxWidth: _maxContentWidth),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(24, 24, 24, 64),
                   child: Column(
@@ -577,7 +580,7 @@ class _FilterChipState extends State<_FilterChip> {
                     color: active
                         ? Colors.white.withValues(alpha: 0.22)
                         : PosTokens.line,
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(PosTokens.radiusPill),
                   ),
                   child: Text(
                     '${widget.count}',
@@ -656,10 +659,7 @@ class _DelegationCardState extends State<_DelegationCard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        name,
-                        style: PosTokens.bodyStrong.copyWith(fontSize: 15),
-                      ),
+                      Text(name, style: PosTokens.bodyStrong),
                       const SizedBox(height: 4),
                       Row(
                         children: [
@@ -690,7 +690,7 @@ class _DelegationCardState extends State<_DelegationCard> {
                   ),
                   decoration: BoxDecoration(
                     color: DelegationHelpers.statusTint(status),
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(PosTokens.radiusPill),
                   ),
                   child: Text(
                     DelegationHelpers.statusLabel(status).toUpperCase(),
@@ -767,7 +767,7 @@ class _DelegationCardState extends State<_DelegationCard> {
                         delegation.subTotal,
                       ),
                       iconColor: PosTokens.blue,
-                      valueStyle: PosTokens.sectionTitle.copyWith(fontSize: 16),
+                      valueStyle: PosTokens.sectionTitle,
                     ),
                   ),
                 ],
@@ -846,7 +846,7 @@ class _EmptyState extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             context.flipperL10n.delegationEmptyTitle,
-            style: PosTokens.sectionTitle.copyWith(fontSize: 16),
+            style: PosTokens.sectionTitle,
           ),
           const SizedBox(height: 6),
           ConstrainedBox(

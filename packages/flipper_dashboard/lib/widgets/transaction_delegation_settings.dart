@@ -1,6 +1,7 @@
 import 'package:flipper_dashboard/widgets/device_name_saves.dart';
 import 'package:flipper_localize/flipper_localize.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kDebugMode, kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,7 +13,6 @@ import 'package:flipper_models/providers/device_provider.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:supabase_models/brick/models/device.model.dart';
-import 'dart:io';
 
 const _desktopOperatingSystems = {'windows', 'macos', 'linux'};
 
@@ -53,7 +53,13 @@ String _emptyTargetDevicesMessage({
 /// Allows users to enable/disable the feature where mobile devices
 /// delegate transaction completion to desktop machines
 class TransactionDelegationSettings extends ConsumerStatefulWidget {
-  const TransactionDelegationSettings({super.key});
+  const TransactionDelegationSettings({
+    super.key,
+    @visibleForTesting this.debugDittoName,
+  });
+
+  /// Stands in for the open Ditto's device name, which a test cannot fake.
+  final String? debugDittoName;
 
   @override
   ConsumerState<TransactionDelegationSettings> createState() =>
@@ -284,11 +290,15 @@ class _TransactionDelegationSettingsState
 
   bool _isDesktopPlatform() {
     return !kIsWeb &&
-        (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+        (defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.macOS ||
+            defaultTargetPlatform == TargetPlatform.linux);
   }
 
   bool _isMobilePlatform() {
-    return !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+    return !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
   }
 
   bool _showDebugDeviceActions() {
@@ -439,7 +449,8 @@ class _TransactionDelegationSettingsState
 
   Widget _buildThisDeviceSection(BuildContext context) {
     final thisDeviceId = ProxyService.box.getThisDeviceId();
-    final dittoName = ProxyService.ditto.dittoInstance?.deviceName;
+    final dittoName =
+        widget.debugDittoName ?? ProxyService.ditto.dittoInstance?.deviceName;
     final branchId = ProxyService.box.getBranchId();
 
     talker.info(

@@ -28,7 +28,7 @@ abstract final class DelegationHelpers {
 
   /// Tint behind a status icon or badge. Amber is only for "not done yet".
   static Color statusTint(String status) => switch (status) {
-    'completed' => PosTokens.gain.withValues(alpha: 0.12),
+    'completed' => PosTokens.gainTint,
     'delegated' => PosTokens.warnTint,
     'failed' => PosTokens.lossTint,
     _ => PosTokens.surface2,

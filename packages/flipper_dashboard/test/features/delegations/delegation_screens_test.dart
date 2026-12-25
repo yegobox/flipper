@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:flipper_dashboard/features/delegations/delegation_helpers.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_list_screen.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_notification_listener.dart';
+import 'package:flipper_dashboard/features/incoming_orders/desktop/orders_status_chip.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_dashboard/widgets/transaction_delegation_settings.dart';
 import 'package:flipper_design_system/flipper_design_system.dart'
     show FlipperButton;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/providers/device_provider.dart';
+import 'package:flipper_overlay/flipper_overlay.dart';
+import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/event_bus.dart';
 import 'package:flipper_services/locator.dart';
 import 'package:flutter/material.dart';
@@ -183,6 +188,7 @@ void main() {
       expect(DelegationHelpers.statusColor('delegated'), PosTokens.warnInk);
       expect(DelegationHelpers.statusColor('failed'), PosTokens.lossInk);
       expect(DelegationHelpers.statusColor('processing'), PosTokens.ink2);
+      expect(DelegationHelpers.statusTint('completed'), PosTokens.gainTint);
       expect(DelegationHelpers.statusTint('failed'), PosTokens.lossTint);
       expect(DelegationHelpers.statusTint('processing'), PosTokens.surface2);
     });
@@ -265,6 +271,166 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text(l10n.printDelegationNoDevicesLoaded), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  Widget settings(
+    Future<List<Device>> Function() devices, {
+    String? dittoName,
+  }) => ProviderScope(
+    retry: (_, _) => null,
+    overrides: [
+      devicesForBranchProvider(branchId: 'b1').overrideWith((ref) => devices()),
+    ],
+    child: app(
+      Scaffold(
+        body: SingleChildScrollView(
+          child: TransactionDelegationSettings(debugDittoName: dittoName),
+        ),
+      ),
+    ),
+  );
+
+  void noDevices() => when(
+    () => db.getDevicesByBranch(branchId: 'b1'),
+  ).thenAnswer((_) async => const []);
+
+  Color? colorOf(WidgetTester tester, String text) =>
+      tester.widget<Text>(find.text(text)).style?.color;
+
+  testWidgets('settings: a card holds the place while the switch saves', (
+    tester,
+  ) async {
+    desktop(tester);
+    noDevices();
+    final saved = Completer<void>();
+    when(
+      () => box.writeBool(key: 'enableTransactionDelegation', value: false),
+    ).thenAnswer((_) => saved.future);
+    await tester.pumpWidget(settings(() async => const []));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    expect(find.byType(Switch), findsNothing);
+    final card = tester.widget<Container>(
+      find
+          .ancestor(
+            of: find.byType(CircularProgressIndicator),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    expect(
+      (card.decoration! as BoxDecoration).border,
+      Border.all(color: PosTokens.line),
+    );
+
+    saved.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('settings: a till with no id yet says so in amber', (
+    tester,
+  ) async {
+    desktop(tester);
+    when(() => box.getThisDeviceId()).thenReturn(null);
+    await tester.pumpWidget(settings(() async => const []));
+    // It waits up to 5 seconds, half a second at a time, for the id.
+    for (var i = 0; i < 11; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    await tester.pumpAndSettle();
+    expect(
+      colorOf(tester, l10n.printDelegationDeviceIdMissing),
+      PosTokens.warnInk,
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('settings: shows the Ditto name, and a failed list in red', (
+    tester,
+  ) async {
+    desktop(tester);
+    noDevices();
+    await tester.pumpWidget(
+      settings(() async => throw 'offline', dittoName: 'till-2-ditto'),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      colorOf(tester, l10n.printDelegationDeviceName('till-2-ditto')),
+      PosTokens.ink3,
+    );
+    expect(
+      colorOf(tester, l10n.printDelegationLoadDevicesError('offline')),
+      PosTokens.lossInk,
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('settings: a phone is told what to pick', (tester) async {
+    desktop(tester);
+    noDevices();
+    await tester.pumpWidget(settings(() async => const []));
+    await tester.pumpAndSettle();
+    expect(
+      colorOf(tester, l10n.printDelegationMobileTargetHint),
+      PosTokens.ink2,
+    );
+    expect(find.text(l10n.printDelegationThisDevice), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('a waiting request is amber, a finished one green', (
+    tester,
+  ) async {
+    Future<Color?> ink(String status) async {
+      await tester.pumpWidget(
+        app(Scaffold(body: OrdersStatusChip(status: status))),
+      );
+      return tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byType(OrdersStatusChip),
+              matching: find.byType(Text),
+            ),
+          )
+          .style
+          ?.color;
+    }
+
+    expect(await ink(RequestStatus.pending), PosTokens.warnInk);
+    expect(await ink(RequestStatus.fulfilled), PosTokens.gainInk);
+  });
+
+  testWidgets('with no navigator yet the banner falls back to a toast', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      OverlaySupport.global(
+        child: const DelegationNotificationListener(
+          child: MaterialApp(home: Scaffold()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    EventBus().fire(
+      const DelegationReceivedEvent(
+        transactionId: 'toast-1',
+        title: 'New receipt to print',
+        body: 'RWF 900 from Till 3',
+      ),
+    );
+    await tester.pump();
+    tester.binding.scheduleFrame();
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(colorOf(tester, 'New receipt to print'), Colors.white);
+    expect(colorOf(tester, 'RWF 900 from Till 3'), Colors.white);
+    // The toast leaves by itself; its timer only starts once it is shown.
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+    expect(find.text('New receipt to print'), findsNothing);
   });
 
   testWidgets('an arriving job shows a blue banner that can be closed', (
