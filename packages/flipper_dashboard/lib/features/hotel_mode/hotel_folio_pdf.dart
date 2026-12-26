@@ -7,6 +7,7 @@ import 'package:flipper_models/models/branch_document_settings.dart';
 import 'package:flipper_models/models/hotel_stay.dart';
 import 'package:flipper_models/sync/utils/hotel_mode_utils.dart';
 import 'package:flipper_services/constants.dart';
+import 'package:flipper_services/pdf_emoji.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -64,6 +65,15 @@ abstract final class HotelFolioPdf {
   }) async {
     final logoSvg = await PdfAssets.flipperLogoMarkup();
     final fallback = await PdfAssets.unicodeFallback();
+    await PdfEmoji.prepare([
+      issuer.businessName,
+      issuer.branchName,
+      issuer.address,
+      stay.guestName,
+      stay.roomName,
+      folio?.customerName,
+      for (final line in lines) line.name,
+    ]);
     final money = NumberFormat('#,##0.##');
     String amount(num v) => '$currency ${money.format(v)}';
     final issued = generatedAt ?? DateTime.now();
@@ -183,7 +193,7 @@ abstract final class HotelFolioPdf {
           child: pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
-              pw.Text(
+              pdfText(
                 (issuer.businessName ?? '').isNotEmpty
                     ? issuer.businessName!
                     : 'Flipper',
@@ -193,7 +203,7 @@ abstract final class HotelFolioPdf {
                 ),
               ),
               for (final line in lines)
-                pw.Text(
+                pdfText(
                   line,
                   style: const pw.TextStyle(
                     fontSize: 9,
@@ -264,7 +274,7 @@ abstract final class HotelFolioPdf {
             ),
           ),
           pw.SizedBox(height: 2),
-          pw.Text(
+          pdfText(
             value,
             style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
           ),
@@ -463,7 +473,7 @@ abstract final class HotelFolioPdf {
   }) {
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-      child: pw.Text(
+      child: pdfText(
         text,
         textAlign: alignRight ? pw.TextAlign.right : pw.TextAlign.left,
         style: pw.TextStyle(

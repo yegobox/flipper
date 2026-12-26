@@ -6,6 +6,7 @@ import 'package:flipper_dashboard/services/stamp_ink.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/models/branch_document_settings.dart';
 import 'package:flipper_models/models/hotel_quotation.dart';
+import 'package:flipper_services/pdf_emoji.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -110,6 +111,15 @@ abstract final class HotelQuotationPdf {
   }) async {
     final logoSvg = await PdfAssets.flipperLogoMarkup();
     final fallback = await PdfAssets.unicodeFallback();
+    await PdfEmoji.prepare([
+      issuer.businessName,
+      issuer.branchName,
+      issuer.address,
+      quotation.guestName,
+      quotation.roomName,
+      quotation.roomType,
+      quotation.note,
+    ]);
     final money = NumberFormat('#,##0.##');
     final issued = generatedAt ?? DateTime.now();
 
@@ -196,7 +206,7 @@ abstract final class HotelQuotationPdf {
           child: pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
-              pw.Text(
+              pdfText(
                 (issuer.businessName ?? '').isNotEmpty
                     ? issuer.businessName!
                     : 'Flipper',
@@ -206,7 +216,7 @@ abstract final class HotelQuotationPdf {
                 ),
               ),
               for (final line in lines)
-                pw.Text(
+                pdfText(
                   line,
                   style: const pw.TextStyle(
                     fontSize: 9,
@@ -245,7 +255,7 @@ abstract final class HotelQuotationPdf {
     return _panel(
       title: FlipperL10n.current.hotelPreparedFor,
       children: [
-        pw.Text(
+        pdfText(
           q.guestName,
           style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12),
         ),
@@ -293,7 +303,7 @@ abstract final class HotelQuotationPdf {
                   ),
                   pw.Padding(
                     padding: const pw.EdgeInsets.symmetric(vertical: 3),
-                    child: pw.Text(
+                    child: pdfText(
                       row[1],
                       style: const pw.TextStyle(fontSize: 10),
                     ),
@@ -398,7 +408,7 @@ abstract final class HotelQuotationPdf {
   }) {
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-      child: pw.Text(
+      child: pdfText(
         text,
         textAlign: alignRight ? pw.TextAlign.right : pw.TextAlign.left,
         style: pw.TextStyle(
@@ -434,7 +444,7 @@ abstract final class HotelQuotationPdf {
 
   static pw.Widget _note(String note) => _panel(
     title: FlipperL10n.current.hotelNote,
-    children: [pw.Text(note, style: const pw.TextStyle(fontSize: 10))],
+    children: [pdfText(note, style: const pw.TextStyle(fontSize: 10))],
   );
 
   static pw.Widget _terms() {
