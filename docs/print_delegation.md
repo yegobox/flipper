@@ -100,3 +100,28 @@ two computers. That has not been tested on real machines.
 **Open PDF** (both lists, and the till's card when nothing was printed) lays out a
 finished receipt from the job and opens it in the computer's own PDF app. It
 never asks RRA, and the receipt still counts as not printed.
+
+## Ticket review: Record handover
+
+With review on, the receipt is signed at **Record handover**, in this order
+(`finalizeTicketHandover`):
+
+sign or send → mark completed → take out stock, and meanwhile print if this
+computer signed → report the stock to RRA in the background.
+
+- **Completed comes before anything slow.** Only a failed signing, or a job that
+  could not be saved, leaves the ticket open.
+- **`recordTicketHandover` reads the ticket back.** "Recorded" is never shown
+  for a write that changed nothing.
+- **The computer that signs reports the stock to RRA**, never the one that sent
+  the receipt.
+- **A completed ticket cannot come back.** Before Store version 1.775 (#1106) the
+  signing computer saved its own copy of the whole sale, which put the ticket
+  back to reviewed. `ticketHandedOverAt` on the sale's Ditto row is written
+  together with the status and is not on `ITransaction`, so such a copy leaves it
+  alone, and the Tickets list completes the ticket again
+  (`ticket_handover_mark.dart`). Don't add it to the model.
+- **Stock is tried again only while nothing was taken.** After a part of it went
+  out, a second try would take that part twice, so staff are asked to check it.
+- **A ticket in review, reviewed or completed never opens in the cart**
+  (`ResumeTransactionService`). Mistakes are corrected with a refund or exchange.

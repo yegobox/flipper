@@ -19045,6 +19045,24 @@ abstract class FlipperAppLocalizations {
   /// **'Failed to finalize handover — the receipt was not issued. Please try again.'**
   String get ticketHandoverFinalizeFailed;
 
+  /// No description provided for @ticketAlreadyPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'This ticket is already paid, so it can\'t be opened in the cart again.'**
+  String get ticketAlreadyPaid;
+
+  /// No description provided for @ticketHandoverNotCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'The ticket could not be marked completed. Check it, then record the handover again.'**
+  String get ticketHandoverNotCompleted;
+
+  /// No description provided for @ticketHandoverStockNotTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'Handover recorded, but not all of the stock could be taken out. Please check the stock of each item before you correct it.'**
+  String get ticketHandoverStockNotTaken;
+
   /// No description provided for @ticketHasPartialPayments.
   ///
   /// In en, this message translates to:

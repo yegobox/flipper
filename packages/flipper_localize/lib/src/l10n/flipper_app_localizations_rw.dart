@@ -11502,6 +11502,18 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       'Kurangiza ishyikirizwa ntibyakunze — inyemezabwishyu ntiyatanzwe. Ongera ugerageze.';
 
   @override
+  String get ticketAlreadyPaid =>
+      'Iyi tike yamaze kwishyurwa, ntishobora kongera gufungurwa mu gatebo.';
+
+  @override
+  String get ticketHandoverNotCompleted =>
+      'Tike ntiyashoboye gushyirwaho ko yarangiye. Yigenzure, hanyuma wongere wandike ko yatanzwe.';
+
+  @override
+  String get ticketHandoverStockNotTaken =>
+      'Byanditswe ko yatanzwe, ariko sitoke ntiyagabanyijwe yose. Nyamuneka banza urebe sitoke ya buri gicuruzwa mbere yo kuyikosora.';
+
+  @override
   String get ticketHasPartialPayments =>
       'Iyi tike ifite ubwishyu bw\'igice, ntishobora gusibwa.';
 

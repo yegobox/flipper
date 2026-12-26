@@ -11411,6 +11411,18 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       'Failed to finalize handover — the receipt was not issued. Please try again.';
 
   @override
+  String get ticketAlreadyPaid =>
+      'This ticket is already paid, so it can\'t be opened in the cart again.';
+
+  @override
+  String get ticketHandoverNotCompleted =>
+      'The ticket could not be marked completed. Check it, then record the handover again.';
+
+  @override
+  String get ticketHandoverStockNotTaken =>
+      'Handover recorded, but not all of the stock could be taken out. Please check the stock of each item before you correct it.';
+
+  @override
   String get ticketHasPartialPayments =>
       'This ticket has partial payments and cannot be deleted.';
 

@@ -11,6 +11,22 @@ class TicketOpenElsewhereException implements Exception {
       'Ticket $transactionId is already open on another device.';
 }
 
+/// Thrown when a paid ticket would be opened in a cart again.
+class TicketAlreadyPaidException implements Exception {
+  const TicketAlreadyPaidException(this.transactionId);
+
+  final String transactionId;
+
+  @override
+  String toString() => 'Ticket $transactionId is already paid.';
+}
+
+/// Whether a ticket with this status is paid for good: waiting for review,
+/// reviewed or completed. A credit sale is parked, so it still opens for a
+/// repayment.
+bool ticketIsPaidForGood(String? status) =>
+    const {PENDING_REVIEW, AWAITING_HANDOVER, COMPLETE}.contains(status);
+
 /// Whether resuming a ticket on [deviceId] would take it from another till.
 ///
 /// A tickets list that has not synced yet still shows a ticket as parked after
