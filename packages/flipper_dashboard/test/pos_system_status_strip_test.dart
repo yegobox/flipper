@@ -19,12 +19,17 @@ import 'package:flipper_services/locator.dart';
 import 'package:flipper_services/setting_service.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:stacked/stacked.dart' show ListenableServiceMixin;
 import 'package:supabase_models/brick/models/device.model.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
 
 import 'test_helpers/mocks.dart';
 
-class _Settings extends Fake with ChangeNotifier implements SettingsService {
+/// The real service's own mixin: it fails when a listener leaves while it is
+/// telling them.
+class _Settings extends Fake
+    with ListenableServiceMixin
+    implements SettingsService {
   @override
   bool enableSaleExchange = false;
   void turnOn() {
@@ -40,10 +45,12 @@ Widget _host(
   Widget? child,
 }) {
   return ProviderScope(
+    // Each screen starts from its own overrides.
+    key: UniqueKey(),
     overrides: [
       statusTextProvider.overrideWith((ref) => Stream.value(status)),
       statusColorProvider.overrideWith((ref) => Stream.value(Colors.red)),
-      exchangesSignHereProvider.overrideWithValue(exchanges),
+      exchangesSignHereProvider.overrideWithBuild((_, _) => exchanges),
       signsElsewhereProvider.overrideWithValue(
         signer == null ? null : (id: 'counter', name: signer),
       ),
@@ -194,6 +201,7 @@ void main() {
     container.invalidate(exchangesSignHereProvider);
     container.listen(exchangesSignHereProvider, (_, _) {});
     expect(container.read(exchangesSignHereProvider), isFalse);
+    settings.addListener(() {});
     settings.turnOn();
     expect(container.read(exchangesSignHereProvider), isTrue);
   });

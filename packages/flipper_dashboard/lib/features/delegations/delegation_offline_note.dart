@@ -33,13 +33,24 @@ final signsElsewhereProvider =
 
 /// Whether this shop exchanges items. An exchange is always signed on the
 /// device it is made on, also when another one signs the sales.
-final exchangesSignHereProvider = Provider.autoDispose<bool>((ref) {
-  if (!getIt.isRegistered<SettingsService>()) return false;
-  final settings = getIt<SettingsService>();
-  settings.addListener(ref.invalidateSelf);
-  ref.onDispose(() => settings.removeListener(ref.invalidateSelf));
-  return settings.enableSaleExchange;
-});
+final exchangesSignHereProvider =
+    NotifierProvider.autoDispose<ExchangesSignHere, bool>(
+      ExchangesSignHere.new,
+    );
+
+class ExchangesSignHere extends Notifier<bool> {
+  @override
+  bool build() {
+    if (!getIt.isRegistered<SettingsService>()) return false;
+    final settings = getIt<SettingsService>();
+    // Stays while the service tells its listeners. One that leaves then makes
+    // the service throw, and the setting being changed is not saved.
+    void follow() => state = settings.enableSaleExchange;
+    settings.addListener(follow);
+    ref.onDispose(() => settings.removeListener(follow));
+    return settings.enableSaleExchange;
+  }
+}
 
 /// Above Pay, and only when the computer that prints for this one is off. It
 /// never holds up the sale.
