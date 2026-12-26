@@ -81,16 +81,25 @@ void main() {
     expect(_spans(pdfText('Aline 🦋', style: style)), hasLength(2));
   });
 
-  test('keeps the pictures of this receipt when it makes room', () async {
+  group('when it makes room', () {
     String emoji(int i) => String.fromCharCode(0x1F400 + i);
-    await PdfEmoji.prepare([for (var i = 0; i < 60; i++) emoji(i)]);
-    await PdfEmoji.prepare([for (var i = 55; i < 63; i++) emoji(i)]);
-    expect(drawn, hasLength(63));
-    for (var i = 55; i < 63; i++) {
-      expect(_spans(pdfText(emoji(i), style: style)), hasLength(1));
-    }
-    await PdfEmoji.prepare([emoji(0)]);
-    expect(drawn, hasLength(64), reason: 'an old one was let go');
+    bool isKept(int i) => _spans(pdfText(emoji(i), style: style)).isNotEmpty;
+
+    test('lets go of the one used longest ago', () async {
+      await PdfEmoji.prepare([for (var i = 0; i < 64; i++) emoji(i)]);
+      await PdfEmoji.prepare([emoji(64)]);
+      expect(isKept(0), isFalse);
+      expect([for (var i = 1; i <= 64; i++) isKept(i)], everyElement(isTrue));
+    });
+
+    test('keeps those of a receipt still being made', () async {
+      await PdfEmoji.prepare([for (var i = 0; i < 50; i++) emoji(i)]);
+      // The first receipt loads its logos while the second one is prepared.
+      await PdfEmoji.prepare([emoji(0)]);
+      await PdfEmoji.prepare([for (var i = 50; i < 66; i++) emoji(i)]);
+      expect(isKept(0), isTrue);
+      expect(isKept(64), isTrue);
+    });
   });
 
   test('draws a real picture that a PDF can hold', () async {

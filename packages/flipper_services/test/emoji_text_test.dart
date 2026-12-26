@@ -51,6 +51,12 @@ void main() {
       expect(withoutEmoji('🦋'), '');
     });
 
+    test('keeps the spaces the text had of its own', () {
+      expect(withoutEmoji('  Tea 🦋'), '  Tea');
+      expect(withoutEmoji('  🦋 Tea'), '  Tea');
+      expect(withoutEmoji('Tea 🦋 x  '), 'Tea x  ');
+    });
+
     test('does not touch text without one', () {
       expect(withoutEmoji('  Hélène  Brand© '), '  Hélène  Brand© ');
     });

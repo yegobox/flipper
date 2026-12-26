@@ -71,6 +71,10 @@ void main() {
       );
     });
 
+    test('from a value longer than the line', () {
+      expect(EscPos.layoutRow('Tea 🦋', '1234567 ☕', 6), ['Tea', '234567']);
+    });
+
     test('from a name that is only an emoji', () {
       expect(EscPos.wrap('🦋', 16), ['']);
     });

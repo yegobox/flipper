@@ -54,14 +54,20 @@ String withoutEmoji(String text) {
   if (!hasEmoji(text)) return text;
   final out = StringBuffer();
   var endsInSpace = true;
+  var afterEmoji = false;
   for (final part in emojiParts(text)) {
-    if (part.isEmoji) continue;
-    final next = endsInSpace && part.text.startsWith(' ')
+    if (part.isEmoji) {
+      afterEmoji = true;
+      continue;
+    }
+    // The space on one side of the emoji goes with it.
+    final next = afterEmoji && endsInSpace && part.text.startsWith(' ')
         ? part.text.substring(1)
         : part.text;
+    afterEmoji = false;
     if (next.isEmpty) continue;
     out.write(next);
     endsInSpace = next.endsWith(' ');
   }
-  return out.toString().trimRight();
+  return afterEmoji ? out.toString().trimRight() : out.toString();
 }

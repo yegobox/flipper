@@ -33,6 +33,8 @@ abstract final class PdfEmoji {
   static const _drawnAt = 72.0;
 
   static const _kept = 64;
+
+  /// In the order they were last used.
   static final _pictures = <String, EmojiPicture>{};
   static final _drawing = <String, Future<void>>{};
 
@@ -56,9 +58,20 @@ abstract final class PdfEmoji {
       }
     }
     if (needed == null) return;
-    // Makes room before drawing, so nothing this page needs is dropped.
-    if (_pictures.length + needed.length > _kept) {
-      _pictures.removeWhere((emoji, _) => !needed!.contains(emoji));
+    // The ones just used go last. Room is made from the front, so another
+    // receipt that is still loading its logos keeps its pictures.
+    var room = _kept;
+    for (final emoji in needed) {
+      final picture = _pictures.remove(emoji);
+      if (picture == null) {
+        room--;
+      } else {
+        _pictures[emoji] = picture;
+      }
+    }
+    for (final emoji in _pictures.keys.toList()) {
+      if (_pictures.length <= room || needed.contains(emoji)) break;
+      _pictures.remove(emoji);
     }
     final missing = [
       for (final emoji in needed)
