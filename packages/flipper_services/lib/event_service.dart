@@ -542,13 +542,16 @@ class EventService
     // starts app sync. Keeping both active caused debug-mode SQLite/Ditto stalls.
     _teardownLoginEventSubscription(removeListener: true);
 
-    processLoginEvent(event, channel);
+    _processLoginEvent(event, channel);
   }
 
   // Helper to process a login/broadcast event (extracted from the previous
   // stream-based listener to keep logic in one place).
   @visibleForTesting
-  Future<void> processLoginEvent(
+  Future<void> processLoginEvent(Map<String, dynamic> event, String channel) =>
+      _processLoginEvent(event, channel);
+
+  Future<void> _processLoginEvent(
     Map<String, dynamic> event,
     String channel,
   ) async {

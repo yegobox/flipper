@@ -36,6 +36,7 @@ void main() {
   setUpAll(() => registerFallbackValue(Device(id: 'any')));
 
   setUp(() {
+    DesktopDeviceRegistration.debugReset();
     id = null;
     branch = 'b1';
     rows = {};
@@ -123,6 +124,7 @@ void main() {
   });
 
   testWidgets('one that hangs does not hold up the next', (tester) async {
+    DesktopDeviceRegistration.debugReset();
     id = 'd1';
     var hangs = true;
     when(() => db.getDevices(businessId: 'biz')).thenAnswer(
@@ -204,6 +206,8 @@ void main() {
       );
 
       branch = null;
+      when(() => box.getBusinessId()).thenReturn(null);
+      when(() => box.readString(key: any(named: 'key'))).thenReturn(null);
       await AppService().completePostLoginLocalSetup();
       verify(() => box.getBranchId()).called(greaterThan(0));
       verify(cron.setupDelegationMonitoringIfNeeded).called(1);

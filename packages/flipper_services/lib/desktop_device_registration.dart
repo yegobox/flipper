@@ -37,6 +37,10 @@ class DesktopDeviceRegistration {
   /// new id, and the computer got two rows.
   static Future<void> _last = Future.value();
 
+  /// A test with a clock of its own cannot wait for one that had another.
+  @visibleForTesting
+  static void debugReset() => _last = Future.value();
+
   /// Saves this computer's row for the open branch. Also brings back a row
   /// someone removed while the computer is still in use. Never throws.
   Future<void> register() => _next(_register);
