@@ -705,7 +705,8 @@ class AppService with ListenableServiceMixin {
       // with the correct account (e.g., the one whose phone has a + prefix).
       if (businesses.isEmpty) {
         throw SessionException(
-          term: 'No businesses found for this user account. Please sign in again.',
+          term:
+              'No businesses found for this user account. Please sign in again.',
         );
       }
 

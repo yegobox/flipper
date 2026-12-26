@@ -28,6 +28,8 @@ class _Strategies extends Mock implements SyncStrategy {}
 class _Receiver extends Fake implements DelegationReceiver {
   final calls = <String>[];
   Object? failOnce;
+  @override
+  bool canLeave = true;
 
   @override
   Future<void> listen({
@@ -208,8 +210,14 @@ void main() {
     ).thenReturn(capella);
     final cron = _Cron();
     await cron.setupDelegationMonitoringIfNeeded();
-    await cron.realAnnouncer().onSharedId!();
+    final giveUp = cron.realAnnouncer().onSharedId!;
+    cron.receiver.canLeave = false;
+    await giveUp();
+    expect(id, 'd1', reason: 'not in the middle of a receipt');
+
+    cron.receiver.canLeave = true;
+    await giveUp();
     expect(id, isNot('d1'));
-    expect(cron.receiver.calls, ['b1/d1', 'b1/$id']);
+    expect(cron.receiver.calls, ['b1/d1', 'stop', 'b1/$id']);
   });
 }

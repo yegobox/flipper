@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_services/locator.dart';
+import 'package:flipper_services/setting_service.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:supabase_models/brick/models/device.model.dart';
@@ -23,11 +24,26 @@ import 'package:supabase_models/brick/repository/storage.dart';
 
 import 'test_helpers/mocks.dart';
 
-Widget _host(String? status, {String? signer, Widget? child}) {
+class _Settings extends Fake with ChangeNotifier implements SettingsService {
+  @override
+  bool enableSaleExchange = false;
+  void turnOn() {
+    enableSaleExchange = true;
+    notifyListeners();
+  }
+}
+
+Widget _host(
+  String? status, {
+  String? signer,
+  bool exchanges = false,
+  Widget? child,
+}) {
   return ProviderScope(
     overrides: [
       statusTextProvider.overrideWith((ref) => Stream.value(status)),
       statusColorProvider.overrideWith((ref) => Stream.value(Colors.red)),
+      exchangesSignHereProvider.overrideWithValue(exchanges),
       signsElsewhereProvider.overrideWithValue(
         signer == null ? null : (id: 'counter', name: signer),
       ),
@@ -92,6 +108,13 @@ void main() {
     expect(text.style?.color, PosTokens.blue);
     expect(find.textContaining('RRA tax server'), findsNothing);
     expect(find.byKey(const Key('pos-status-tax-settings')), findsNothing);
+
+    // Exchanges are signed here whatever the setting.
+    await tester.pumpWidget(
+      _host(down, signer: 'Front counter', exchanges: true),
+    );
+    await tester.pump();
+    expect(find.textContaining('Exchanges wait'), findsOneWidget);
 
     // The phone's bar too.
     await tester.pumpWidget(
@@ -158,5 +181,20 @@ void main() {
     addTearDown(container.dispose);
     final devices = await container.read(deviceListProvider.future);
     expect(devices.single.id, 'here');
+  });
+
+  test('follows the exchange setting', () async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    expect(container.read(exchangesSignHereProvider), isFalse);
+
+    addTearDown(getIt.reset);
+    final settings = _Settings();
+    getIt.registerSingleton<SettingsService>(settings);
+    container.invalidate(exchangesSignHereProvider);
+    container.listen(exchangesSignHereProvider, (_, _) {});
+    expect(container.read(exchangesSignHereProvider), isFalse);
+    settings.turnOn();
+    expect(container.read(exchangesSignHereProvider), isTrue);
   });
 }

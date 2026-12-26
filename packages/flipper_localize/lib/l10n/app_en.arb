@@ -21805,6 +21805,15 @@
             }
         }
     },
+    "delegationSignsElsewhereNoExchange": "Sales are signed and printed on {name}. Exchanges wait until the tax server is back.",
+    "@delegationSignsElsewhereNoExchange": {
+        "description": "Like delegationSignsElsewhere, for a shop that exchanges items: those are signed on this device",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
     "delegationRemoveComputer": "Remove computer",
     "@delegationRemoveComputer": {
         "description": "Tooltip: remove a computer from the list"
@@ -21813,7 +21822,7 @@
     "@delegationRemoveComputerTitle": {
         "description": "Asks before removing a computer from the list"
     },
-    "delegationRemoveComputerBody": "Nobody can send receipts to it any more. If it is still in use, it comes back when Flipper opens there.",
+    "delegationRemoveComputerBody": "It leaves the list, and this device stops sending to it. If it is still in use, it comes back when Flipper opens there.",
     "@delegationRemoveComputerBody": {
         "description": "What removing a computer does"
     },

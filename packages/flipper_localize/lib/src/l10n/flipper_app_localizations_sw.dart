@@ -29463,6 +29463,11 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   }
 
   @override
+  String delegationSignsElsewhereNoExchange(String name) {
+    return 'Mauzo yanasainiwa na kuchapishwa kwenye $name. Mabadilishano yanasubiri seva ya kodi irudi.';
+  }
+
+  @override
   String get delegationRemoveComputer => 'Ondoa kompyuta';
 
   @override
@@ -29470,7 +29475,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get delegationRemoveComputerBody =>
-      'Hakuna atakayeweza kuitumia risiti tena. Ikiwa bado inatumika, itarudi Flipper ikifunguliwa hapo.';
+      'Itaondoka kwenye orodha, na kifaa hiki hakitaitumia tena. Ikiwa bado inatumika, itarudi Flipper ikifunguliwa hapo.';
 
   @override
   String delegationComputerRemoved(String name) {

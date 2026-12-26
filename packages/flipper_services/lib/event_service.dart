@@ -6,17 +6,18 @@ import 'package:flipper_models/sync/dql_for_sync_subscription.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_services/Miscellaneous.dart';
 import 'package:flipper_services/constants.dart';
+import 'package:flipper_services/desktop_device_registration.dart';
 import 'package:flipper_services/event_interface.dart';
 import 'package:flipper_web/services/ditto_service.dart';
 import 'package:flipper_services/proxy.dart';
 import 'dart:convert';
 import 'package:flipper_routing/app.router.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:stacked_services/stacked_services.dart';
 import 'package:flipper_routing/app.locator.dart';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'login_event.dart';
-import 'dart:io';
 import 'package:flipper_services/desktop_login_status.dart';
 import 'package:flipper_models/sync/ditto_observer_registry.dart';
 
@@ -541,12 +542,13 @@ class EventService
     // starts app sync. Keeping both active caused debug-mode SQLite/Ditto stalls.
     _teardownLoginEventSubscription(removeListener: true);
 
-    _processLoginEvent(event, channel);
+    processLoginEvent(event, channel);
   }
 
   // Helper to process a login/broadcast event (extracted from the previous
   // stream-based listener to keep logic in one place).
-  Future<void> _processLoginEvent(
+  @visibleForTesting
+  Future<void> processLoginEvent(
     Map<String, dynamic> event,
     String channel,
   ) async {
@@ -575,34 +577,12 @@ class EventService
         value: loginData.defaultApp,
       );
 
-      // Get device info
-      final deviceName = Platform.operatingSystem;
-      final deviceVersion = await getDeviceVersion();
-
-      // Create or update device record
-      Device? device = await ProxyService.strategy.getDevice(
-        phone: loginData.phone,
-        linkingCode: loginData.linkingCode,
+      // A computer registers itself once a branch is open.
+      await savePhoneAfterQrLogin(
+        loginData,
+        db: ProxyService.strategy,
+        version: getDeviceVersion,
       );
-
-      // A computer registers itself once a branch is open
-      // (DesktopDeviceRegistration). Created here, it got the row, and so the
-      // id, of another computer of the same person.
-      if (device == null && (Platform.isAndroid || Platform.isIOS)) {
-        device = await ProxyService.strategy.create(
-          data: Device(
-            pubNubPublished: false,
-            branchId: loginData.branchId,
-            businessId: loginData.businessId,
-            defaultApp: loginData.defaultApp,
-            phone: loginData.phone,
-            userId: loginData.userId,
-            linkingCode: loginData.linkingCode,
-            deviceName: deviceName,
-            deviceVersion: deviceVersion,
-          ),
-        );
-      }
 
       // Update authentication flags
       await ProxyService.box.writeBool(key: 'isAnonymous', value: true);

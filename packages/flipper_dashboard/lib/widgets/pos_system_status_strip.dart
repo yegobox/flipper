@@ -26,7 +26,8 @@ class PosSystemStatusStrip extends ConsumerWidget {
   static const double height = 32;
 
   /// What to say instead of [raw] when only the tax server is out of reach and
-  /// another computer signs for this one. Nothing is wrong then.
+  /// another computer signs for this one. Sales go on then; exchanges do not,
+  /// and it says so.
   static String? delegationMessage(
     WidgetRef ref,
     FlipperAppLocalizations l10n,
@@ -35,9 +36,12 @@ class PosSystemStatusStrip extends ConsumerWidget {
     if (raw != taxServerDownMessage) return null;
     final signer = ref.watch(signsElsewhereProvider);
     if (signer == null) return null;
-    return l10n.delegationSignsElsewhere(
-      signer.name.isEmpty ? l10n.delegationOtherComputer : signer.name,
-    );
+    final name = signer.name.isEmpty
+        ? l10n.delegationOtherComputer
+        : signer.name;
+    return ref.watch(exchangesSignHereProvider)
+        ? l10n.delegationSignsElsewhereNoExchange(name)
+        : l10n.delegationSignsElsewhere(name);
   }
 
   @override

@@ -76,7 +76,8 @@ PostHog gets `delegated_receipt` (`outcome`, `job`, `seconds`) and
 the customer.
 
 - **Status strip:** when only the tax server is out of reach and another computer
-  signs, it says where receipts are signed instead of raising an alarm.
+  signs, it says where receipts are signed instead of raising an alarm. Exchanges
+  are always signed on the till itself, so shops that use them are told they wait.
 
 ## One computer, one row
 
@@ -84,7 +85,8 @@ the customer.
 the `thisDeviceId` saved on it. That id survives logout and the QR login screen.
 Never look a computer up by user: two computers with one id would both sign the
 same receipt. If that already happened, each sees the other in
-`printer_stations` (`run`), and the first to notice takes a new id.
+`printer_stations` (`run`), and the one with the lower `run` takes a new id, never
+in the middle of a receipt.
 
 Reinstalling after the app's data was deleted still adds a row. Remove the old
 one with the bin in Settings → Print Delegation; a computer still in use comes

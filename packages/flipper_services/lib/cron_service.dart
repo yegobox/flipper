@@ -261,6 +261,18 @@ class CronService {
   /// Tells the other tills this computer can print for them.
   late final PrinterStationAnnouncer _stationAnnouncer = buildAnnouncer();
 
+  /// Leaves this computer's id to the other one that uses it. Not in the middle
+  /// of a receipt; the announcer asks again a minute later.
+  @visibleForTesting
+  Future<void> leaveSharedId() async {
+    if (!_delegationReceiver.canLeave) return;
+    // Before the switch, so no receipt starts under the id it is leaving.
+    await _delegationReceiver.stop();
+    await DesktopDeviceRegistration().takeNewId();
+    _delegationMonitoring = '';
+    await setupDelegationMonitoringIfNeeded();
+  }
+
   @visibleForTesting
   PrinterStationAnnouncer buildAnnouncer() {
     final box = getIt<LocalStorage>();
@@ -269,10 +281,7 @@ class CronService {
       printer: UnattendedReceiptPrinter(
         defaultPrinterName: () => box.readString(key: 'defaultPrinter'),
       ).expectedPrinter,
-      onSharedId: () async {
-        await DesktopDeviceRegistration().takeNewId();
-        await setupDelegationMonitoringIfNeeded();
-      },
+      onSharedId: leaveSharedId,
     );
   }
 

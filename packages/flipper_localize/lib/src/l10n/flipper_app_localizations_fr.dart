@@ -29767,6 +29767,11 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   }
 
   @override
+  String delegationSignsElsewhereNoExchange(String name) {
+    return 'Les ventes sont signées et imprimées sur $name. Les échanges attendent le retour du serveur fiscal.';
+  }
+
+  @override
   String get delegationRemoveComputer => 'Retirer l\'ordinateur';
 
   @override
@@ -29774,7 +29779,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get delegationRemoveComputerBody =>
-      'Plus personne ne peut lui envoyer de reçus. S\'il sert encore, il revient quand Flipper s\'y ouvre.';
+      'Il quitte la liste et cet appareil ne lui envoie plus rien. S\'il sert encore, il revient quand Flipper s\'y ouvre.';
 
   @override
   String delegationComputerRemoved(String name) {

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flipper_models/delegation/printer_station.dart';
 import 'package:flipper_models/helperModels/talker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 /// Says every minute that this computer can print for others, and on what.
@@ -11,7 +12,8 @@ class PrinterStationAnnouncer {
     required this.printer,
     this.onSharedId,
     this.every = StationTracker.every,
-  });
+    @visibleForTesting String? run,
+  }) : _run = run ?? const Uuid().v4();
 
   /// Returns the run that spoke for this computer before.
   final Future<String?> Function(PrinterStation station) announce;
@@ -26,7 +28,8 @@ class PrinterStationAnnouncer {
   final Duration every;
 
   Timer? _timer;
-  final _run = const Uuid().v4();
+  final String _run;
+  bool _givingUp = false;
 
   void start({required String branchId, required String deviceId}) {
     stop();
@@ -48,11 +51,15 @@ class PrinterStationAnnouncer {
             run: _run,
           ),
         );
-        final isShared = hasSpoken && before != null && before != _run;
+        // Both may notice. Only one may go, or nobody is left on the id the
+        // tills chose.
+        final hasToGo =
+            hasSpoken && before != null && before.compareTo(_run) > 0;
         hasSpoken = true;
-        if (isShared) {
+        if (hasToGo) {
           talker.warning('[device] another computer also uses $deviceId');
-          await onSharedId?.call();
+          // Not waited for: this computer goes on saying it is here.
+          unawaited(_giveUpId());
         }
       } catch (e) {
         talker.warning('[delegation] could not say this computer is here: $e');
@@ -63,6 +70,18 @@ class PrinterStationAnnouncer {
 
     _timer = Timer.periodic(every, (_) => unawaited(tell()));
     unawaited(tell());
+  }
+
+  Future<void> _giveUpId() async {
+    if (_givingUp) return;
+    _givingUp = true;
+    try {
+      await onSharedId?.call();
+    } catch (e, s) {
+      talker.error('[device] still shares its id: $e', s);
+    } finally {
+      _givingUp = false;
+    }
   }
 
   void stop() {

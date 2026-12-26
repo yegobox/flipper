@@ -5,6 +5,7 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/delegation/delegation_mode.dart';
 import 'package:flipper_models/delegation/printer_station.dart';
 import 'package:flipper_services/locator.dart';
+import 'package:flipper_services/setting_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
@@ -29,6 +30,16 @@ final signsElsewhereProvider =
           ? ref.watch(delegationTargetProvider)
           : null,
     );
+
+/// Whether this shop exchanges items. An exchange is always signed on the
+/// device it is made on, also when another one signs the sales.
+final exchangesSignHereProvider = Provider.autoDispose<bool>((ref) {
+  if (!getIt.isRegistered<SettingsService>()) return false;
+  final settings = getIt<SettingsService>();
+  settings.addListener(ref.invalidateSelf);
+  ref.onDispose(() => settings.removeListener(ref.invalidateSelf));
+  return settings.enableSaleExchange;
+});
 
 /// Above Pay, and only when the computer that prints for this one is off. It
 /// never holds up the sale.

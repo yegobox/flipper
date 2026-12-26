@@ -48993,6 +48993,12 @@ abstract class FlipperAppLocalizations {
   /// **'Receipts from this device are signed and printed on {name}.'**
   String delegationSignsElsewhere(String name);
 
+  /// Like delegationSignsElsewhere, for a shop that exchanges items: those are signed on this device
+  ///
+  /// In en, this message translates to:
+  /// **'Sales are signed and printed on {name}. Exchanges wait until the tax server is back.'**
+  String delegationSignsElsewhereNoExchange(String name);
+
   /// Tooltip: remove a computer from the list
   ///
   /// In en, this message translates to:
@@ -49008,7 +49014,7 @@ abstract class FlipperAppLocalizations {
   /// What removing a computer does
   ///
   /// In en, this message translates to:
-  /// **'Nobody can send receipts to it any more. If it is still in use, it comes back when Flipper opens there.'**
+  /// **'It leaves the list, and this device stops sending to it. If it is still in use, it comes back when Flipper opens there.'**
   String get delegationRemoveComputerBody;
 
   /// After removing a computer from the list

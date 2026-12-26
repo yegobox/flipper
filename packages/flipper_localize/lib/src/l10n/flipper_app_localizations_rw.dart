@@ -29572,6 +29572,11 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   }
 
   @override
+  String delegationSignsElsewhereNoExchange(String name) {
+    return 'Ibyagurishijwe bisinyirwa kandi bigasohokera kuri $name. Guhinduranya ibicuruzwa birategereza ko seriveri y\'imisoro igaruka.';
+  }
+
+  @override
   String get delegationRemoveComputer => 'Kuraho mudasobwa';
 
   @override
@@ -29579,7 +29584,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get delegationRemoveComputerBody =>
-      'Nta wuzongera kuyoherereza inyemezabwishyu. Niba igikoreshwa, izagaruka Flipper niyongera gufungurwa kuri yo.';
+      'Izava ku rutonde, kandi iki gikoresho ntikizongera kuyoherereza. Niba igikoreshwa, izagaruka Flipper niyongera gufungurwa kuri yo.';
 
   @override
   String delegationComputerRemoved(String name) {

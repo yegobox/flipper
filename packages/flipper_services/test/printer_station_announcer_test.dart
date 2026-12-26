@@ -49,31 +49,64 @@ void main() {
     announcer.stop();
   });
 
-  testWidgets('another computer with the same id is noticed, its own last run '
-      'is not', (tester) async {
-    var shared = 0;
-    var there = 'last run';
-    late String mine;
-    final announcer = PrinterStationAnnouncer(
+  testWidgets('two computers with one id: exactly one gives it up', (
+    tester,
+  ) async {
+    String? there = 'z: how this app ran last time';
+    final gone = <String>[];
+    var isBusy = true;
+    PrinterStationAnnouncer computer(String run) => PrinterStationAnnouncer(
+      run: run,
       announce: (station) async {
         final before = there;
-        there = mine = station.run!;
+        there = station.run;
         return before;
       },
       printer: () => (name: null, hasProblem: false),
-      onSharedId: () async => shared++,
+      onSharedId: () async {
+        gone.add(run);
+        if (isBusy) throw StateError('in the middle of a receipt');
+      },
+    );
+    final a = computer('a')..start(branchId: 'b1', deviceId: 'd1');
+    await tester.pump(const Duration(minutes: 1));
+    // Another branch is still the same run of the app.
+    a.start(branchId: 'b2', deviceId: 'd1');
+    await tester.pump(const Duration(seconds: 30));
+    expect(gone, isEmpty);
+
+    final b = computer('b')..start(branchId: 'b2', deviceId: 'd1');
+    await tester.pump(const Duration(seconds: 35));
+    expect(gone, ['a']);
+    isBusy = false;
+    await tester.pump(const Duration(minutes: 1));
+    expect(gone, ['a', 'a'], reason: 'asks again');
+    a.stop();
+    await tester.pump(const Duration(minutes: 3));
+    expect(gone, ['a', 'a'], reason: 'the other one stays');
+    b.stop();
+  });
+
+  testWidgets('giving up an id that hangs does not silence it', (tester) async {
+    var said = 0;
+    var asked = 0;
+    final announcer = PrinterStationAnnouncer(
+      run: 'a',
+      announce: (_) async {
+        said++;
+        return 'b';
+      },
+      printer: () => (name: null, hasProblem: false),
+      onSharedId: () {
+        asked++;
+        return Completer<void>().future;
+      },
     )..start(branchId: 'b1', deviceId: 'd1');
     await tester.pump();
     await tester.pump(const Duration(minutes: 1));
-    // Another branch is still the same run of the app.
-    announcer.start(branchId: 'b2', deviceId: 'd1');
     await tester.pump(const Duration(minutes: 1));
-    expect(there, mine);
-    expect(shared, 0);
-
-    there = 'the other computer';
     await tester.pump(const Duration(minutes: 1));
-    expect(shared, 1);
     announcer.stop();
+    expect((said, asked), (4, 1));
   });
 }

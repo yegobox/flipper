@@ -741,6 +741,29 @@ void main() {
       expect(store.docs['s1']!['step'], 'printed');
     });
 
+    test('cannot leave while signing, or with a reply still to save', () async {
+      final could = <bool>[];
+      late DelegationReceiver r;
+      work.whileSigning = () => could.add(r.canLeave);
+      store
+        ..failStep = DelegationStep.signed
+        ..failSaved = 1;
+      r = await run(delays: [const Duration(milliseconds: 50)]);
+      expect(r.canLeave, isTrue);
+      store
+        ..send('s1')
+        ..notify();
+      await pumpEventQueue();
+      await r.idle;
+      could.add(r.canLeave);
+      await settle(r);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      await settle(r);
+      could.add(r.canLeave);
+      expect(could, [false, false, true]);
+      expect(store.docs['s1']!['step'], 'printed');
+    });
+
     test('printed, but not noted: not printed again', () async {
       store.failStep = DelegationStep.printed;
       store.send('s1');

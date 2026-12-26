@@ -369,10 +369,7 @@ void main() {
         _job('print_done', 'Eric', 2, step: 'printed'),
         _job('print_queued', 'Grace', 3, step: 'sent'),
       ], store: store);
-      expect(
-        find.text(l10n.delegationPdfReady.toUpperCase()),
-        findsOneWidget,
-      );
+      expect(find.text(l10n.delegationPdfReady.toUpperCase()), findsOneWidget);
       await tester.tap(find.byIcon(Icons.refresh_rounded));
       await tester.pumpAndSettle(const Duration(seconds: 5));
       verify(() => store.retry('print_failed')).called(1);

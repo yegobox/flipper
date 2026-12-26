@@ -6,6 +6,8 @@ import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_services/Miscellaneous.dart';
 import 'package:flipper_services/locator.dart';
+import 'package:flipper_services/login_event.dart';
+import 'package:flutter/foundation.dart';
 import 'package:supabase_models/brick/models/device.model.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
 import 'package:uuid/uuid.dart';
@@ -48,7 +50,8 @@ class DesktopDeviceRegistration {
   Future<void> _next(Future<void> Function() work) =>
       _last = _last.then((_) async {
         try {
-          await work();
+          // One that hangs must not hold up the ones after it.
+          await work().timeout(const Duration(seconds: 30));
         } catch (e, s) {
           talker.warning('[device] this computer was not registered: $e', s);
         }
@@ -86,4 +89,33 @@ class DesktopDeviceRegistration {
       ),
     );
   }
+}
+
+/// Saves the phone a QR login ended on. Never a computer: `create` finds the
+/// row by user, which gave a computer the id of another one of the same person.
+Future<void> savePhoneAfterQrLogin(
+  LoginData login, {
+  required DatabaseSyncInterface db,
+  required Future<String?> Function() version,
+  @visibleForTesting bool? isPhone,
+}) async {
+  if (!(isPhone ?? (Platform.isAndroid || Platform.isIOS))) return;
+  final known = await db.getDevice(
+    phone: login.phone,
+    linkingCode: login.linkingCode,
+  );
+  if (known != null) return;
+  await db.create(
+    data: Device(
+      pubNubPublished: false,
+      branchId: login.branchId,
+      businessId: login.businessId,
+      defaultApp: login.defaultApp,
+      phone: login.phone,
+      userId: login.userId,
+      linkingCode: login.linkingCode,
+      deviceName: Platform.operatingSystem,
+      deviceVersion: await version(),
+    ),
+  );
 }

@@ -108,7 +108,8 @@ void main() {
       expect(merged['encryptionKey'], 'key-1');
     });
 
-    test('still restores a session when no logout happened after the Ditto copy',
+    test(
+        'still restores a session when no logout happened after the Ditto copy',
         () {
       final legacy = <String, dynamic>{
         '_preferencesVersion': 45,
