@@ -7,6 +7,7 @@ import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_services/builtin_printer/builtin_printer_service.dart'
     show receiptEscPos;
 import 'package:flipper_services/builtin_printer/escpos.dart';
+import 'package:flipper_services/pdf_emoji.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:meta/meta.dart' show visibleForTesting;
 import 'package:pdf/pdf.dart';
@@ -39,6 +40,12 @@ Future<Uint8List> buildOrderFormPdfBytes({
   final businessName = (basics.businessName ?? strings.ticketOrderFormShop)
       .trim()
       .toUpperCase();
+  await PdfEmoji.prepare([
+    businessName,
+    customer,
+    reviewerName,
+    for (final item in items) item.name,
+  ]);
   final mono = TextStyle(font: Font.courier(), fontSize: 10);
   final monoBold = TextStyle(
     font: Font.courierBold(),
@@ -64,7 +71,7 @@ Future<Uint8List> buildOrderFormPdfBytes({
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Center(
-              child: Text(
+              child: pdfText(
                 businessName,
                 style: monoTitle,
                 textAlign: TextAlign.center,
@@ -184,7 +191,7 @@ Widget _receiptRow(
       children: [
         Expanded(child: Text(label, style: labelStyle)),
         Expanded(
-          child: Text(value, style: valueStyle, textAlign: TextAlign.right),
+          child: pdfText(value, style: valueStyle, textAlign: TextAlign.right),
         ),
       ],
     ),
@@ -198,7 +205,7 @@ Widget _itemRow(TransactionItem item, TextStyle mono, TextStyle monoBold) {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(flex: 3, child: Text(item.name, style: mono)),
+        Expanded(flex: 3, child: pdfText(item.name, style: mono)),
         Text('x$qtyLabel', style: monoBold),
       ],
     ),
@@ -601,6 +608,14 @@ Future<Uint8List> renderTicketBillPdf(
   final note = data.note?.trim() ?? '';
   final customer = data.customer;
   final balance = data.total - data.paid;
+  await PdfEmoji.prepare([
+    businessName,
+    ticketName,
+    customer.name,
+    customer.address,
+    note,
+    for (final line in data.lines) line.name,
+  ]);
 
   final doc = Document();
   doc.addPage(
@@ -615,7 +630,7 @@ Future<Uint8List> renderTicketBillPdf(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Center(
-              child: Text(
+              child: pdfText(
                 businessName,
                 style: monoTitle,
                 textAlign: TextAlign.center,
@@ -626,7 +641,7 @@ Future<Uint8List> renderTicketBillPdf(
             if (ticketName.isNotEmpty && ticketName != customer.name) ...[
               SizedBox(height: 2),
               Center(
-                child: Text(
+                child: pdfText(
                   ticketName,
                   style: monoBold,
                   textAlign: TextAlign.center,
@@ -692,7 +707,7 @@ Future<Uint8List> renderTicketBillPdf(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(line.name, style: monoBold),
+                    pdfText(line.name, style: monoBold),
                     Row(
                       children: [
                         Expanded(
@@ -728,7 +743,7 @@ Future<Uint8List> renderTicketBillPdf(
               SizedBox(height: 4),
               _rule(),
               SizedBox(height: 8),
-              Text('${strings.ticketNote}: $note', style: mono),
+              pdfText('${strings.ticketNote}: $note', style: mono),
             ],
             SizedBox(height: 10),
             _rule(),

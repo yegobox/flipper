@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flipper_services/emoji_text.dart';
 import 'package:image/image.dart' as img;
 import 'package:qr/qr.dart';
 
@@ -62,7 +63,8 @@ class EscPos {
   }
 
   /// Prints [text] on its own line(s) with the given style, then resets the
-  /// style so it never leaks into the next line.
+  /// style so it never leaks into the next line. Emojis are left out: the
+  /// printer's own fonts have none.
   void text(
     String text, {
     EscPosAlign align = EscPosAlign.left,
@@ -73,7 +75,7 @@ class EscPos {
     this.align(align);
     if (bold) this.bold(true);
     if (width != 1 || height != 1) size(width: width, height: height);
-    _out.add(encodeText(text));
+    _out.add(encodeText(withoutEmoji(text)));
     _out.addByte(_lf);
     if (width != 1 || height != 1) size();
     if (bold) this.bold(false);
@@ -203,10 +205,11 @@ class EscPos {
     return Uint8List.fromList(out);
   }
 
-  /// Word-wraps [text] to [width] columns; words longer than a line are split.
+  /// Word-wraps [text] to [width] columns, without its emojis; words longer
+  /// than a line are split.
   static List<String> wrap(String text, int width) {
     final lines = <String>[];
-    for (final paragraph in text.split('\n')) {
+    for (final paragraph in withoutEmoji(text).split('\n')) {
       var line = '';
       for (var word in paragraph.split(RegExp(r'\s+'))) {
         if (word.isEmpty) continue;
@@ -234,6 +237,8 @@ class EscPos {
 
   /// Lines for a left/right pair; see [row].
   static List<String> layoutRow(String left, String right, int width) {
+    left = withoutEmoji(left);
+    right = withoutEmoji(right);
     if (right.length >= width) {
       return [...wrap(left, width), right.substring(right.length - width)];
     }

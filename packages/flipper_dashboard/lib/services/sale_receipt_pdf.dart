@@ -2,6 +2,8 @@ import 'package:flipper_dashboard/services/pdf_assets.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_services/payment_methods.dart';
+import 'package:flipper_services/emoji_text.dart';
+import 'package:flipper_services/pdf_emoji.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
@@ -32,6 +34,8 @@ class SaleReceiptIssuer {
 /// before receipt upload, or an upload that never completed) so Share, Download
 /// and Print always produce a document instead of an error.
 class SaleReceiptPdf {
+  static const _cellStyle = pw.TextStyle(fontSize: 10);
+
   static Future<Uint8List> build({
     required ITransaction transaction,
     required List<TransactionItem> items,
@@ -42,6 +46,14 @@ class SaleReceiptPdf {
   }) async {
     final logoSvg = await PdfAssets.flipperLogoMarkup();
     final fallback = await PdfAssets.unicodeFallback();
+    await PdfEmoji.prepare([
+      issuer.businessName,
+      issuer.branchName,
+      issuer.address,
+      transaction.customerName,
+      transaction.refundReason,
+      for (final item in items) item.name,
+    ]);
     final money = NumberFormat('#,##0.##');
     final stamp =
         transaction.createdAt ??
@@ -117,7 +129,9 @@ class SaleReceiptPdf {
                 final rate = item.dcRt?.toDouble() ?? 0;
                 final net = rate == 0 ? gross : gross * (1 - rate / 100);
                 return [
-                  item.name,
+                  hasEmoji(item.name)
+                      ? pdfText(item.name, style: _cellStyle)
+                      : item.name,
                   money.format(item.qty),
                   money.format(item.price),
                   money.format(net),
@@ -127,7 +141,7 @@ class SaleReceiptPdf {
                 fontWeight: pw.FontWeight.bold,
                 fontSize: 10,
               ),
-              cellStyle: const pw.TextStyle(fontSize: 10),
+              cellStyle: _cellStyle,
               headerDecoration: const pw.BoxDecoration(
                 color: PdfColors.grey300,
               ),
@@ -207,7 +221,7 @@ class SaleReceiptPdf {
           child: pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
-              pw.Text(
+              pdfText(
                 (issuer.businessName ?? '').isNotEmpty
                     ? issuer.businessName!
                     : 'Flipper',
@@ -217,7 +231,7 @@ class SaleReceiptPdf {
                 ),
               ),
               for (final line in lines)
-                pw.Text(
+                pdfText(
                   line,
                   style: const pw.TextStyle(
                     fontSize: 9,
@@ -302,7 +316,7 @@ class SaleReceiptPdf {
                     ),
                   ),
                   pw.Expanded(
-                    child: pw.Text(
+                    child: pdfText(
                       row[1],
                       style: pw.TextStyle(
                         fontSize: 10,
@@ -438,7 +452,7 @@ class SaleReceiptPdf {
             style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
           ),
           if ((transaction.refundReason ?? '').isNotEmpty)
-            pw.Text(
+            pdfText(
               l10n.saleReceiptReason('${transaction.refundReason}'),
               style: const pw.TextStyle(fontSize: 9),
             ),

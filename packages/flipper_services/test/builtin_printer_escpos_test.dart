@@ -52,6 +52,38 @@ void main() {
     });
   });
 
+  group('emojis are left out', () {
+    Uint8List print(void Function(EscPos p) build) {
+      final p = EscPos();
+      build(p);
+      return p.bytes();
+    }
+
+    test('with no question mark or stray space', () {
+      expect(print((p) => p.text('Aline 🦋')), print((p) => p.text('Aline')));
+      expect(
+        print((p) => p.wrapped('Name: Aline 🦋 Uwase')),
+        print((p) => p.wrapped('Name: Aline Uwase')),
+      );
+      expect(
+        print((p) => p.row('Hélène 👨‍👩‍👧', '500 🇷🇼')),
+        print((p) => p.row('Hélène', '500')),
+      );
+    });
+
+    test('from a value longer than the line', () {
+      expect(EscPos.layoutRow('Tea 🦋', '1234567 ☕', 6), ['Tea', '234567']);
+    });
+
+    test('from a name that is only an emoji', () {
+      expect(EscPos.wrap('🦋', 16), ['']);
+    });
+
+    test('but another unknown character still prints ?', () {
+      expect(EscPos.encodeText('田'), '?'.codeUnits);
+    });
+  });
+
   group('status reply', () {
     test('accepts a ready printer and rejects noise', () {
       expect(EscPos.statusQuery, [0x10, 0x04, 0x01]);
