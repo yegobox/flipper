@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
@@ -54,13 +56,38 @@ class _Pay with TransactionMixinOld {
       (response: answer, deferredPersist: null, presentationReceipt: null);
 }
 
+/// Has a plain receipt to print, and notes when it goes to the printer dialog.
+class _PlainReceipt extends _Pay {
+  _PlainReceipt() : super(RwApiResponse(resultCd: '000', resultMsg: ''));
+  int shown = 0;
+
+  @override
+  Future<Uint8List?> nonFiscalReceiptPdf(
+    ITransaction transaction,
+    List<TransactionItem> items,
+  ) async => Uint8List.fromList([1]);
+
+  @override
+  Future<void> printing(
+    Uint8List? bytes,
+    BuildContext context, {
+    ITransaction? transaction,
+    List<TransactionItem>? transactionItems,
+    bool alwaysShowPicker = false,
+    String? pdfFilename,
+    bool pickerIfAutoFails = false,
+    String Function(String printerName)? notSentMessage,
+  }) async => shown++;
+}
+
 void main() {
   late _Capella capella;
+  late _Box box;
 
   setUp(() async {
     await getIt.reset();
     registerFallbackValue(Strategy.capella);
-    final box = _Box();
+    box = _Box();
     capella = _Capella();
     final strategies = _Strategies();
     getIt.registerSingleton<KeyPadService>(_KeyPad());
@@ -214,5 +241,58 @@ void main() {
     expect(signed.response.resultCd, '001');
     expect(signed.response.delegated, isFalse);
     await signed.present();
+  });
+
+  testWidgets('without EBM: also printed when Tickets was closed', (
+    tester,
+  ) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      Builder(
+        builder: (c) {
+          context = c;
+          return const SizedBox();
+        },
+      ),
+    );
+    when(
+      () => capella.isTaxEnabled(businessId: 'biz', branchId: 'b1'),
+    ).thenAnswer((_) async => false);
+    final model = _PlainReceipt();
+    final signed = await model.finalizeSaleForHandover(
+      transaction: ITransaction(
+        id: 'sale-1',
+        branchId: 'b1',
+        agentId: 'a1',
+        status: 'awaitingHandover',
+        transactionType: 'sale',
+        paymentType: 'CASH',
+        cashReceived: 1,
+        customerChangeDue: 0,
+        updatedAt: DateTime(2026),
+        isIncome: true,
+        isExpense: false,
+      ),
+      context: context,
+      items: [
+        TransactionItem(
+          name: 'Soda',
+          qty: 1,
+          price: 1,
+          discount: 0,
+          prc: 1,
+          ttCatCd: 'D',
+        ),
+      ],
+    );
+    await signed.present();
+    expect(model.shown, 1);
+
+    await tester.pumpWidget(const SizedBox());
+    clearInteractions(box);
+    await tester.runAsync(signed.present);
+    expect(model.shown, 1);
+    // It looked for the saved printer instead.
+    verify(() => box.readString(key: 'defaultPrinter')).called(1);
   });
 }

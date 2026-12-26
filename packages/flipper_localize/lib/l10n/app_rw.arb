@@ -4769,7 +4769,7 @@
   "ticketHandoverFinalizeFailed": "Kurangiza ishyikirizwa ntibyakunze — inyemezabwishyu ntiyatanzwe. Ongera ugerageze.",
   "ticketAlreadyPaid": "Iyi tike yamaze kwishyurwa, ntishobora kongera gufungurwa mu gatebo.",
   "ticketHandoverNotCompleted": "Tike ntiyashoboye gushyirwaho ko yarangiye. Yigenzure, hanyuma wongere wandike ko yatanzwe.",
-  "ticketHandoverStockNotTaken": "Byanditswe ko yatanzwe, ariko sitoke ntiyagabanyijwe. Nyamuneka kosora sitoke y'ibi bicuruzwa.",
+  "ticketHandoverStockNotTaken": "Byanditswe ko yatanzwe, ariko sitoke ntiyagabanyijwe yose. Nyamuneka banza urebe sitoke ya buri gicuruzwa mbere yo kuyikosora.",
   "ticketHasPartialPayments": "Iyi tike ifite ubwishyu bw'igice, ntishobora gusibwa.",
   "ticketDeleted": "Itike yasibwe",
   "ticketDeleteFailed": "Gusiba itike ntibyakunze",

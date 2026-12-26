@@ -1,4 +1,5 @@
 import 'package:flipper_dashboard/features/tickets/widgets/tickets_list.dart';
+import 'package:flipper_dashboard/utils/ticket_handover_finalize.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
@@ -44,22 +45,24 @@ class _App extends Mock implements AppService {}
 
 class _Dialogs extends Mock implements DialogService {}
 
-ITransaction _ticket([String status = AWAITING_HANDOVER]) => ITransaction(
-  id: 'ticket-9',
-  branchId: 'branch-1',
-  status: status,
-  transactionType: 'sale',
-  paymentType: 'CASH',
-  cashReceived: 5000,
-  customerChangeDue: 0,
-  updatedAt: DateTime.utc(2026, 10, 12, 13, 24),
-  createdAt: DateTime.utc(2026, 10, 12, 13, 24),
-  isIncome: true,
-  isExpense: false,
-  agentId: 'agent-test',
-  subTotal: 5000,
-  customerName: 'Mura',
-);
+ITransaction _ticket([String status = AWAITING_HANDOVER, int? invoice]) =>
+    ITransaction(
+      invoiceNumber: invoice,
+      id: 'ticket-9',
+      branchId: 'branch-1',
+      status: status,
+      transactionType: 'sale',
+      paymentType: 'CASH',
+      cashReceived: 5000,
+      customerChangeDue: 0,
+      updatedAt: DateTime.utc(2026, 10, 12, 13, 24),
+      createdAt: DateTime.utc(2026, 10, 12, 13, 24),
+      isIncome: true,
+      isExpense: false,
+      agentId: 'agent-test',
+      subTotal: 5000,
+      customerName: 'Mura',
+    );
 
 class _Host extends ConsumerStatefulWidget {
   const _Host();
@@ -108,6 +111,11 @@ void main() {
     WidgetTester tester, {
     required Size size,
     required bool mayHandOver,
+    String status = AWAITING_HANDOVER,
+    Finder? on,
+    bool settles = true,
+    Future<bool> Function(VoidCallback? onCompleted)? finalize,
+    List<String>? recorded,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -115,10 +123,32 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          visibleTicketsProvider.overrideWithValue(AsyncData([_ticket()])),
+          visibleTicketsProvider.overrideWithValue(
+            AsyncData([_ticket(status)]),
+          ),
           ticketsPaymentSumsProvider.overrideWith(
             (ref) => Stream.value(const <String, double>{}),
           ),
+          if (finalize != null || recorded != null)
+            ticketHandoverProvider.overrideWithValue((
+              finalize:
+                  ({
+                    required context,
+                    required ticket,
+                    required handoverByUserId,
+                    onCompleted,
+                    viewModel,
+                    recordHandover,
+                    signedByAnother,
+                    stockRetryDelay = Duration.zero,
+                  }) => finalize!(onCompleted),
+              record:
+                  ({
+                    required transactionId,
+                    required handoverByUserId,
+                    store,
+                  }) async => recorded!.add('$transactionId $handoverByUserId'),
+            )),
           canCollectPosPaymentProvider.overrideWithValue(true),
           saleDeviceIdProvider.overrideWith((ref) async => 'till-1'),
           kitchenOrderStagesProvider.overrideWith(
@@ -137,8 +167,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Mura').first);
-    await tester.pumpAndSettle();
+    await tester.tap(on ?? find.textContaining('Mura').first);
+    if (settles) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
   }
 
   void neverInCart() => verifyNever(
@@ -205,5 +240,113 @@ void main() {
     when(() => settings.enableTicketReviewWorkflow).thenReturn(false);
     await confirmHandover(tester);
     expect(find.text(l10n.ticketHandoverNotCompleted), findsOneWidget);
+  });
+
+  const desktop = Size(1400, 900);
+
+  testWidgets('completed but stock not taken: says so', (tester) async {
+    await tapTicket(
+      tester,
+      size: desktop,
+      mayHandOver: true,
+      on: find.text(l10n.ticketRecordHandover),
+      finalize: (_) async => false,
+    );
+    await tester.tap(confirm);
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.text(l10n.ticketHandoverStockNotTaken), findsOneWidget);
+  });
+
+  testWidgets('review off: records it and says so', (tester) async {
+    when(() => settings.enableTicketReviewWorkflow).thenReturn(false);
+    final recorded = <String>[];
+    await tapTicket(
+      tester,
+      size: desktop,
+      mayHandOver: true,
+      recorded: recorded,
+    );
+    await tester.tap(confirm);
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(recorded, ['ticket-9 agent-test']);
+    expect(find.text(l10n.ticketHandoverRecorded), findsOneWidget);
+  });
+
+  testWidgets('signed before, and no store: never says recorded', (
+    tester,
+  ) async {
+    when(
+      () => capella.getTransaction(id: 'ticket-9', branchId: 'branch-1'),
+    ).thenAnswer((_) async => _ticket(AWAITING_HANDOVER, 7));
+    when(
+      () => capella.transactionItems(
+        transactionId: 'ticket-9',
+        branchId: 'branch-1',
+        active: true,
+      ),
+    ).thenAnswer((_) async => []);
+    await confirmHandover(tester);
+    expect(find.text(l10n.ticketHandoverNotCompleted), findsOneWidget);
+  });
+
+  testWidgets('Complete on a reviewed ticket asks to record the handover', (
+    tester,
+  ) async {
+    await tapTicket(
+      tester,
+      size: desktop,
+      mayHandOver: false,
+      on: find.text(l10n.ticketComplete),
+      // Its button spins as long as the dialog is open.
+      settles: false,
+    );
+    expect(confirm, findsOneWidget);
+    neverInCart();
+  });
+
+  testWidgets('Complete that fails says why', (tester) async {
+    when(
+      () => capella.getTransaction(id: 'ticket-9', branchId: 'branch-1'),
+    ).thenThrow(Exception('no store'));
+    await tapTicket(
+      tester,
+      size: desktop,
+      mayHandOver: true,
+      status: PENDING_REVIEW,
+      on: find.text(l10n.ticketComplete),
+    );
+    expect(find.text('no store'), findsOneWidget);
+  });
+
+  group('the list is behind and the ticket is already completed', () {
+    setUp(
+      () => when(
+        () => capella.getTransaction(id: 'ticket-9', branchId: 'branch-1'),
+      ).thenAnswer((_) async => _ticket(COMPLETE)),
+    );
+
+    testWidgets('Collect never opens it', (tester) async {
+      await tapTicket(
+        tester,
+        size: desktop,
+        mayHandOver: true,
+        status: PARKED,
+        on: find.text(l10n.ticketCollect),
+      );
+      expect(find.text(l10n.ticketAlreadyPaid), findsOneWidget);
+      neverInCart();
+    });
+
+    testWidgets('Complete never opens it', (tester) async {
+      await tapTicket(
+        tester,
+        size: desktop,
+        mayHandOver: true,
+        status: PENDING_REVIEW,
+        on: find.text(l10n.ticketComplete),
+      );
+      expect(find.text(l10n.ticketAlreadyPaid), findsOneWidget);
+      neverInCart();
+    });
   });
 }

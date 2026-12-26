@@ -5,11 +5,21 @@ import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/helpers/ticket_handover_idempotency.dart';
 import 'package:flipper_models/helpers/ticket_review_actions.dart';
+import 'package:flipper_models/sync/interfaces/stock_interface.dart';
 import 'package:flipper_models/sync/utils/rra_stock_reporting.dart';
 import 'package:flipper_services/constants.dart';
+import 'package:flipper_services/locator.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_web/services/ditto_service.dart';
 import 'package:flutter/widgets.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:supabase_models/brick/repository/storage.dart';
+
+/// The two ways to record a handover: [finalizeTicketHandover] with ticket
+/// review on, [recordTicketHandover] with it off. A provider for tests.
+final ticketHandoverProvider = Provider(
+  (_) => (finalize: finalizeTicketHandover, record: recordTicketHandover),
+);
 
 /// Tickets being handed over here now, so a second tap never signs twice.
 final Set<String> _handingOver = {};
@@ -24,12 +34,12 @@ const _stockAttempts = 3;
 /// 1. sign with RRA, or send it to the computer that signs. When that fails it
 ///    throws and the ticket stays in `awaitingHandover`, to try again;
 /// 2. complete the ticket ([recordTicketHandover]), then call [onCompleted];
-/// 3. take out the stock, up to three times;
-/// 4. print, when this computer signed;
+/// 3. take out the stock, up to three times while nothing was taken;
+/// 4. meanwhile print, when this computer signed: the customer is waiting;
 /// 5. report the stock to RRA, without waiting for it. The computer that signs
 ///    reports it too, so this one does not when it sent the receipt away.
 ///
-/// Returns false when the stock could not be taken out; the ticket is
+/// Returns false when the stock could not all be taken out; the ticket is
 /// completed all the same.
 ///
 /// A ticket signed by an earlier try is not signed or printed again, and lines
@@ -73,7 +83,7 @@ Future<bool> finalizeTicketHandover({
     var sentAway = false;
     Future<void> Function()? present;
     if (ticketHasFiscalInvoice(working)) {
-      sentAway = await (signedByAnother ?? _signedByAnother)(working.id);
+      sentAway = await (signedByAnother ?? saleSignedByAnother)(working.id);
       talker.info(
         'Handover: skip RRA sign; fiscal invoice already on ${working.id} '
         '(invoice=${working.invoiceNumber} receipt=${working.receiptNumber})',
@@ -103,7 +113,7 @@ Future<bool> finalizeTicketHandover({
     }
     onCompleted?.call();
 
-    final stockTaken = await _takeOutStock(
+    final stockTaken = _takeOutStock(
       model: model,
       sale: working,
       items: items,
@@ -111,18 +121,22 @@ Future<bool> finalizeTicketHandover({
       retryDelay: stockRetryDelay,
     );
     await present?.call();
-    return stockTaken;
+    return await stockTaken;
   } finally {
     _handingOver.remove(ticket.id);
   }
 }
 
 /// Whether [transactionId] was sent to another computer to be signed.
-Future<bool> _signedByAnother(String transactionId) async {
+Future<bool> saleSignedByAnother(
+  String transactionId, {
+  DelegationJobStore? store,
+}) async {
   try {
-    final job = await DittoDelegationJobStore(
-      () => DittoService.instance.dittoInstance,
-    ).read(transactionId);
+    final jobs =
+        store ??
+        DittoDelegationJobStore(() => DittoService.instance.dittoInstance);
+    final job = await jobs.read(transactionId);
     return job != null && !job.isPrintOnly;
   } catch (e) {
     talker.warning('Handover: could not read who signed $transactionId: $e');
@@ -152,8 +166,7 @@ Future<bool> _takeOutStock({
       .name;
   for (var attempt = 1; ; attempt++) {
     try {
-      // A paid and reviewed sale is not held up by stock levels. A failed try
-      // gives its lines back, so none is taken out twice.
+      // A paid and reviewed sale is not held up by stock levels.
       if (reportToRra) {
         await runLocalStockDeductionThenScheduleRra(
           transactionItems: items,
@@ -172,9 +185,16 @@ Future<bool> _takeOutStock({
           transactionId: sale.id,
         );
         // Only the stock report reads it.
-        ProxyService.box.remove(key: rraSaleStockSnapshotBoxKey(sale.id));
+        getIt<LocalStorage>().remove(key: rraSaleStockSnapshotBoxKey(sale.id));
       }
       return true;
+    } on StockDeductionException catch (e, s) {
+      talker.error('Handover: stock of ${sale.id}, try $attempt: $e', s);
+      // Trying again would take out twice what this try did take.
+      if (attempt == _stockAttempts || e.taken.values.any((q) => q > 0)) {
+        return false;
+      }
+      await Future<void>.delayed(retryDelay);
     } catch (e, s) {
       talker.error('Handover: stock of ${sale.id}, try $attempt: $e', s);
       if (attempt == _stockAttempts) return false;

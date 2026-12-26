@@ -11511,7 +11511,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get ticketHandoverStockNotTaken =>
-      'Byanditswe ko yatanzwe, ariko sitoke ntiyagabanyijwe. Nyamuneka kosora sitoke y\'ibi bicuruzwa.';
+      'Byanditswe ko yatanzwe, ariko sitoke ntiyagabanyijwe yose. Nyamuneka banza urebe sitoke ya buri gicuruzwa mbere yo kuyikosora.';
 
   @override
   String get ticketHasPartialPayments =>

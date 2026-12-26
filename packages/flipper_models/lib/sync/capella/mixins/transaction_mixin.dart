@@ -643,18 +643,7 @@ mixin CapellaTransactionMixin implements TransactionInterface {
             }
             // Handed over, but an older copy of the sale was saved over it.
             if (ticketHandoverWasUndone(transactionData)) {
-              talker.warning(
-                'Ticket ${transactionData['_id']} was handed over; completing '
-                'it again',
-              );
-              unawaited(
-                completeHandedOverTicketAgain(
-                  ditto.store,
-                  transactionData,
-                ).catchError((Object e) {
-                  talker.error('Handed-over ticket not completed again: $e');
-                }),
-              );
+              unawaited(repairHandedOverTicket(ditto.store, transactionData));
               continue;
             }
             transactions.add(_convertFromDittoDocument(transactionData));
@@ -2713,7 +2702,12 @@ mixin CapellaTransactionMixin implements TransactionInterface {
     if (reviewedBy != null) addUpdate('reviewedBy', reviewedBy);
     if (reviewedAt != null) addUpdate('reviewedAt', reviewedAt);
     if (handoverBy != null) addUpdate('handoverBy', handoverBy);
-    if (handoverAt != null) addUpdate('handoverAt', handoverAt);
+    if (handoverAt != null) {
+      addUpdate('handoverAt', handoverAt);
+      // In the same write, so an older copy can never undo it unnoticed.
+      addUpdate(ticketHandedOverAtField, handoverAt);
+      addUpdate(ticketHandedOverByField, handoverBy);
+    }
 
     if (updates.isEmpty) return;
 

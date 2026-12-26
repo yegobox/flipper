@@ -1,5 +1,4 @@
 import 'package:flipper_models/SyncStrategy.dart';
-import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/helpers/ticket_handover_mark.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/proxy.dart';
@@ -104,16 +103,5 @@ Future<void> recordTicketHandover({
   }
   if (status != COMPLETE) {
     throw TicketHandoverNotRecordedException(transactionId, status);
-  }
-  try {
-    await markTicketHandedOver(
-      db,
-      transactionId: transactionId,
-      at: at.toIso8601String(),
-      by: handoverByUserId,
-    );
-  } catch (e, s) {
-    // It is completed; the mark only guards against an older copy.
-    talker.warning('Handover mark not saved for $transactionId: $e', s);
   }
 }

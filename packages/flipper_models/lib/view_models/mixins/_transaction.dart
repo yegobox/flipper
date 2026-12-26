@@ -561,22 +561,26 @@ mixin TransactionMixinOld {
     return (
       response: RwApiResponse(resultCd: "001", resultMsg: "Sale completed"),
       present: () async {
-        if (items.isEmpty || !context.mounted) return;
+        if (items.isEmpty) return;
         try {
-          final bytes = await TaxController(object: transaction)
-              .buildNonFiscalReceiptPdfBytes(
-                transaction: transaction,
-                transactionItems: items,
-                deferPresentation: true,
-              );
-          if (bytes != null) {
-            await printing(
-              bytes,
-              context,
-              transaction: transaction,
-              transactionItems: items,
+          final bytes = await nonFiscalReceiptPdf(transaction, items);
+          if (bytes == null) return;
+          if (!context.mounted) {
+            // Staff left Tickets meanwhile. A picker needs a screen, the saved
+            // default printer does not.
+            final printed = await _printOnSavedDefaultPrinter(bytes);
+            talker.warning(
+              'Handover receipt of ${transaction.id} without a screen: '
+              'printed=$printed',
             );
+            return;
           }
+          await printing(
+            bytes,
+            context,
+            transaction: transaction,
+            transactionItems: items,
+          );
         } catch (e, s) {
           talker.error('Non-fiscal handover receipt print failed: $e', s);
         }
@@ -1027,6 +1031,17 @@ mixin TransactionMixinOld {
       );
     }
   }
+
+  /// The plain receipt of a sale without EBM.
+  @visibleForTesting
+  Future<Uint8List?> nonFiscalReceiptPdf(
+    ITransaction transaction,
+    List<TransactionItem> items,
+  ) => TaxController(object: transaction).buildNonFiscalReceiptPdfBytes(
+    transaction: transaction,
+    transactionItems: items,
+    deferPresentation: true,
+  );
 
   /// Prints [bytes] on the saved default printer, with no [BuildContext].
   ///

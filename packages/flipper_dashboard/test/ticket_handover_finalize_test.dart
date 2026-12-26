@@ -4,8 +4,11 @@ import 'package:flipper_dashboard/utils/ticket_handover_finalize.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/delegation/delegation_job.dart';
+import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
 import 'package:flipper_models/helpers/ticket_review_actions.dart';
+import 'package:flipper_models/sync/interfaces/stock_interface.dart';
 import 'package:flipper_models/tax_api.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/locator.dart';
@@ -24,6 +27,8 @@ import 'test_helpers/mocks.dart';
 class _Capella extends Mock implements DatabaseSyncInterface {}
 
 class _Model extends Mock implements CoreViewModel {}
+
+class _Jobs extends Mock implements DelegationJobStore {}
 
 class _Context extends Fake implements BuildContext {}
 
@@ -233,8 +238,8 @@ void main() {
     signs();
     expect(await handOver(), isTrue);
     await pumpEventQueue();
-    expect(steps.take(4), ['sign', 'complete', 'say', 'stock']);
-    expect(steps.skip(4), unorderedEquals(['print', 'rra stock']));
+    expect(steps.take(3), ['sign', 'complete', 'say']);
+    expect(steps.skip(3), unorderedEquals(['print', 'stock', 'rra stock']));
   });
 
   test('sent away: no print, and the other one reports the stock', () async {
@@ -303,6 +308,24 @@ void main() {
     expect(steps.where((s) => s == 'stock'), hasLength(1));
   });
 
+  test('the receipt never waits for the stock', () async {
+    stored(_ticket());
+    signs();
+    final stock = Completer<void>();
+    when(() => capella.batchDeductStocks(any())).thenAnswer((_) async {
+      await stock.future;
+      return {};
+    });
+    final done = handOver();
+    await pumpEventQueue();
+    expect(steps, ['sign', 'complete', 'say', 'print']);
+    // Still busy, so a second tap does nothing.
+    expect(await handOver(), isTrue);
+    expect(steps.where((s) => s == 'sign'), hasLength(1));
+    stock.complete();
+    expect(await done, isTrue);
+  });
+
   test('stock that keeps failing: completed, printed, and reported', () async {
     stored(_ticket());
     signs();
@@ -313,6 +336,21 @@ void main() {
     expect(steps, ['sign', 'complete', 'say', 'print']);
     verify(() => capella.batchDeductStocks(any())).called(3);
   });
+
+  for (final (what, taken, tries) in [
+    ('some stock was taken: no second try', {'s1': 1.0, 's2': 0.0}, 1),
+    ('no stock was taken: tried again', {'s1': 0.0}, 3),
+  ]) {
+    test(what, () async {
+      stored(_ticket());
+      signs();
+      when(
+        () => capella.batchDeductStocks(any()),
+      ).thenThrow(StockDeductionException(taken: taken, cause: 'busy'));
+      expect(await handOver(), isFalse);
+      verify(() => capella.batchDeductStocks(any())).called(tries);
+    });
+  }
 
   test('already completed by another till: nothing is signed', () async {
     stored(_ticket(status: COMPLETE));
@@ -365,5 +403,20 @@ void main() {
       throwsA(isA<TicketHandoverNotRecordedException>()),
     );
     expect(steps, isEmpty);
+  });
+
+  test('signed by another: only for a job that was sent to sign', () async {
+    final jobs = _Jobs();
+    Future<bool> sentAway(DelegationJob? job) {
+      when(() => jobs.read('t1')).thenAnswer((_) async => job);
+      return saleSignedByAnother('t1', store: jobs);
+    }
+
+    expect(await sentAway(null), isFalse);
+    expect(await sentAway(DelegationJob({'_id': 't1'})), isTrue);
+    expect(
+      await sentAway(DelegationJob({'_id': 't1', 'kind': 'print'})),
+      isFalse,
+    );
   });
 }

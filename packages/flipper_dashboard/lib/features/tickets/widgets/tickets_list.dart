@@ -44,6 +44,7 @@ import '../providers/handover_staff_provider.dart';
 import '../utils/order_form_pdf.dart';
 import '../utils/ticket_pdf_presenter.dart';
 import 'package:flipper_dashboard/pos_layout_breakpoints.dart';
+import 'package:supabase_models/brick/repository/storage.dart';
 import 'handover_staff_picker_panel.dart';
 
 // import 'ticket_tile.dart';
@@ -1132,7 +1133,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     if (ticket.status == AWAITING_HANDOVER) {
       final mayHandOver = ref.read(
         featureAccessProvider(
-          userId: ProxyService.box.getUserId() ?? '',
+          userId: locator<LocalStorage>().getUserId() ?? '',
           featureName: AppFeature.StockHandover,
         ),
       );
@@ -1782,20 +1783,21 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     try {
       // When off, the sale was already finalized at Pay.
       if (!_ticketReviewWorkflowEnabled) {
-        await recordTicketHandover(
-          transactionId: ticket.id,
-          handoverByUserId: userId,
-        );
+        await ref
+            .read(ticketHandoverProvider)
+            .record(transactionId: ticket.id, handoverByUserId: userId);
         say(l10n.ticketHandoverRecorded, Colors.green);
         return;
       }
-      final stockTaken = await finalizeTicketHandover(
-        context: context,
-        ticket: ticket,
-        handoverByUserId: userId,
-        onCompleted: () =>
-            say(l10n.ticketHandoverRecordedReceipt, Colors.green),
-      );
+      final stockTaken = await ref
+          .read(ticketHandoverProvider)
+          .finalize(
+            context: context,
+            ticket: ticket,
+            handoverByUserId: userId,
+            onCompleted: () =>
+                say(l10n.ticketHandoverRecordedReceipt, Colors.green),
+          );
       if (!stockTaken) say(l10n.ticketHandoverStockNotTaken, Colors.red);
     } on TicketHandoverNotRecordedException catch (e, st) {
       talker.error('Record handover: $e', st);

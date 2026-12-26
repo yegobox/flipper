@@ -135,8 +135,7 @@ void main() {
         ditto.store.seed('transactions', _row(status));
         await record();
         expect(row()['status'], COMPLETE);
-        expect(row()[ticketHandedOverByField], 'a1');
-        expect(row()[ticketHandedOverAtField], isNotEmpty);
+        expect(row()['handoverBy'], 'a1');
       });
     }
 
@@ -155,7 +154,6 @@ void main() {
       await record();
       await record('a2');
       expect(row()['handoverBy'], 'a1');
-      expect(row()[ticketHandedOverByField], 'a1');
     });
 
     test('a write that changes nothing is an error', () async {
@@ -179,7 +177,13 @@ void main() {
           ),
         ),
       );
-      expect(row().containsKey(ticketHandedOverAtField), isFalse);
+    });
+
+    test('with no Ditto open it is an error', () async {
+      await expectLater(
+        recordTicketHandover(transactionId: 't1', handoverByUserId: 'a1'),
+        throwsA(isA<TicketHandoverNotRecordedException>()),
+      );
     });
 
     test('a parked or missing ticket is an error', () async {
@@ -193,13 +197,6 @@ void main() {
         throwsA(isA<TicketHandoverNotRecordedException>()),
       );
       expect(row()['status'], PARKED);
-    });
-
-    test('a mark that cannot be saved leaves it completed', () async {
-      ditto.store.seed('transactions', _row(AWAITING_HANDOVER));
-      ditto.store.failOn = 'SET $ticketHandedOverAtField';
-      await record();
-      expect(row()['status'], COMPLETE);
     });
   });
 
@@ -229,10 +226,41 @@ void main() {
       expect(row()['handoverAt'], '2026-12-03T09:00:00.000Z');
     });
 
-    test('is still not listed when that write fails', () async {
+    test(
+      'is still not listed when that write fails, and tried again',
+      () async {
+        ditto.store.failOn = 'SET status';
+        expect(await tickets().first, isEmpty);
+        await pumpEventQueue();
+        expect(row()['status'], AWAITING_HANDOVER);
+        ditto.store.failOn = null;
+        await Future<void>.delayed(const Duration(milliseconds: 1200));
+        expect(row()['status'], COMPLETE);
+      },
+    );
+
+    test('is completed when only the first tries fail', () async {
       ditto.store.failOn = 'SET status';
-      expect(await tickets().first, isEmpty);
-      await pumpEventQueue();
+      final repair = repairHandedOverTicket(
+        ditto.store,
+        row(),
+        waits: const [Duration(milliseconds: 20), Duration(milliseconds: 20)],
+      );
+      // A second one meanwhile leaves it to the first.
+      await repairHandedOverTicket(ditto.store, row());
+      expect(row()['status'], AWAITING_HANDOVER);
+      ditto.store.failOn = null;
+      await repair;
+      expect(row()['status'], COMPLETE);
+    });
+
+    test('gives up after the last try, without throwing', () async {
+      ditto.store.failOn = 'SET status';
+      await repairHandedOverTicket(
+        ditto.store,
+        row(),
+        waits: const [Duration.zero],
+      );
       expect(row()['status'], AWAITING_HANDOVER);
     });
 

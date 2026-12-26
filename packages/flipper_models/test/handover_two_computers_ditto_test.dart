@@ -165,7 +165,7 @@ void main() {
         await until(() => listed!.isEmpty);
 
         if (old) {
-          // Before 1.775 it saved its own copy of the whole sale.
+          // Before Store version 1.775 (#1106) it saved its own copy of the whole sale.
           await ditto.store.execute(
             'INSERT INTO transactions DOCUMENTS (:doc) ON ID CONFLICT DO UPDATE',
             arguments: {

@@ -335,7 +335,7 @@ class FakeDittoStore {
 
 /// Predicate grammar: conjunctions of terms, where a term is
 /// `field = :param`, `field = 'literal'`, `field != …`, `field > <number>`,
-/// `field IN (…)`, `field IS [NOT] NULL`, `field IS MISSING`, or a parenthesised `a OR b`.
+/// `field IN (…)`, `field IS NOT NULL`, or a parenthesised `a OR b`.
 abstract final class _Where {
   static bool matches(
     String? clause,
@@ -374,10 +374,6 @@ abstract final class _Where {
     r'^(\w+)\s+IS\s+NOT\s+NULL$',
     caseSensitive: false,
   );
-  static final _isAbsent = RegExp(
-    r'^(\w+)\s+IS\s+(NULL|MISSING)$',
-    caseSensitive: false,
-  );
   static final _inList = RegExp(
     r"^(\w+)\s+IN\s+\((.*)\)$",
     caseSensitive: false,
@@ -398,14 +394,6 @@ abstract final class _Where {
 
     final nn = _isNotNull.firstMatch(term);
     if (nn != null) return doc[nn.group(1)!] != null;
-
-    final absent = _isAbsent.firstMatch(term);
-    if (absent != null) {
-      final field = absent.group(1)!;
-      return absent.group(2)!.toUpperCase() == 'MISSING'
-          ? !doc.containsKey(field)
-          : doc.containsKey(field) && doc[field] == null;
-    }
 
     final inm = _inList.firstMatch(term);
     if (inm != null) {

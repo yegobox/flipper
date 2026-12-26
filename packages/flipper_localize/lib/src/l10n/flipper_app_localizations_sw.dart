@@ -11467,7 +11467,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get ticketHandoverStockNotTaken =>
-      'Makabidhiano yamerekodiwa, lakini stoo haikupunguzwa. Tafadhali rekebisha stoo ya bidhaa hizi.';
+      'Makabidhiano yamerekodiwa, lakini stoo haikupunguzwa yote. Tafadhali angalia stoo ya kila bidhaa kabla ya kuirekebisha.';
 
   @override
   String get ticketHasPartialPayments =>

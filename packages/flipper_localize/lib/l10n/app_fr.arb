@@ -3184,7 +3184,7 @@
     "ticketHandoverFinalizeFailed": "Échec de la finalisation de la remise — le reçu n'a pas été émis. Veuillez réessayer.",
     "ticketAlreadyPaid": "Ce ticket est déjà payé : il ne peut plus être rouvert dans le panier.",
     "ticketHandoverNotCompleted": "Le ticket n'a pas pu être marqué comme terminé. Vérifiez-le, puis enregistrez de nouveau la remise.",
-    "ticketHandoverStockNotTaken": "Remise enregistrée, mais le stock n'a pas été déduit. Veuillez corriger le stock de ces articles.",
+    "ticketHandoverStockNotTaken": "Remise enregistrée, mais le stock n'a pas pu être entièrement déduit. Veuillez vérifier le stock de chaque article avant de le corriger.",
     "ticketHasPartialPayments": "Ce ticket a des paiements partiels et ne peut pas être supprimé.",
     "ticketDeleted": "Ticket supprimé",
     "ticketDeleteFailed": "Échec de la suppression du ticket",

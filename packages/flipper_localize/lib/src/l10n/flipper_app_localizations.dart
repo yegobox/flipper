@@ -19060,7 +19060,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @ticketHandoverStockNotTaken.
   ///
   /// In en, this message translates to:
-  /// **'Handover recorded, but the stock was not taken out. Please correct the stock of these items.'**
+  /// **'Handover recorded, but not all of the stock could be taken out. Please check the stock of each item before you correct it.'**
   String get ticketHandoverStockNotTaken;
 
   /// No description provided for @ticketHasPartialPayments.

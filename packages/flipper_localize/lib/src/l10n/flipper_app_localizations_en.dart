@@ -11420,7 +11420,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get ticketHandoverStockNotTaken =>
-      'Handover recorded, but the stock was not taken out. Please correct the stock of these items.';
+      'Handover recorded, but not all of the stock could be taken out. Please check the stock of each item before you correct it.';
 
   @override
   String get ticketHasPartialPayments =>

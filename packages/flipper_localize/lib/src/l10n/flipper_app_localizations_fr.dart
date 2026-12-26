@@ -11588,7 +11588,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get ticketHandoverStockNotTaken =>
-      'Remise enregistrée, mais le stock n\'a pas été déduit. Veuillez corriger le stock de ces articles.';
+      'Remise enregistrée, mais le stock n\'a pas pu être entièrement déduit. Veuillez vérifier le stock de chaque article avant de le corriger.';
 
   @override
   String get ticketHasPartialPayments =>
