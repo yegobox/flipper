@@ -49,6 +49,18 @@ void main() {
       expect(box.readInt(key: 'sessionClearedAt'), greaterThan(0));
     });
 
+    test('clear() keeps this computer the same computer', () async {
+      // The QR login screen clears everything, and each login after it added
+      // the computer to the list of devices once more.
+      await box.writeString(key: 'thisDeviceId', value: 'device-1');
+      await box.writeString(key: 'userId', value: 'user-1');
+
+      await box.clear();
+
+      expect(box.getThisDeviceId(), 'device-1');
+      expect(box.getUserId(), isNull);
+    });
+
     test('keeps device-level preferences', () async {
       await box.writeString(key: 'userId', value: 'user-1');
       await box.writeString(key: 'encryptionKey', value: 'key-1');
@@ -96,7 +108,8 @@ void main() {
       expect(merged['encryptionKey'], 'key-1');
     });
 
-    test('still restores a session when no logout happened after the Ditto copy',
+    test(
+        'still restores a session when no logout happened after the Ditto copy',
         () {
       final legacy = <String, dynamic>{
         '_preferencesVersion': 45,

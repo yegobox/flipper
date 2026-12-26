@@ -48969,6 +48969,60 @@ abstract class FlipperAppLocalizations {
   /// **'Another computer'**
   String get delegationSendOther;
 
+  /// List of sent receipts: finished, but not on paper
+  ///
+  /// In en, this message translates to:
+  /// **'PDF ready'**
+  String get delegationPdfReady;
+
+  /// List of sent receipts: paper came out
+  ///
+  /// In en, this message translates to:
+  /// **'Printed'**
+  String get delegationPrinted;
+
+  /// List of sent receipts: the computer it went to
+  ///
+  /// In en, this message translates to:
+  /// **'Sent to {name}'**
+  String delegationSentTo(String name);
+
+  /// Status strip, instead of 'tax server unreachable', when another computer signs
+  ///
+  /// In en, this message translates to:
+  /// **'Receipts from this device are signed and printed on {name}.'**
+  String delegationSignsElsewhere(String name);
+
+  /// Like delegationSignsElsewhere, for a shop that exchanges items: those are signed on this device
+  ///
+  /// In en, this message translates to:
+  /// **'Sales are signed and printed on {name}. Exchanges wait until the tax server is back.'**
+  String delegationSignsElsewhereNoExchange(String name);
+
+  /// Tooltip: remove a computer from the list
+  ///
+  /// In en, this message translates to:
+  /// **'Remove computer'**
+  String get delegationRemoveComputer;
+
+  /// Asks before removing a computer from the list
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this computer?'**
+  String get delegationRemoveComputerTitle;
+
+  /// What removing a computer does
+  ///
+  /// In en, this message translates to:
+  /// **'It leaves the list, and this device stops sending to it. If it is still in use, it comes back when Flipper opens there.'**
+  String get delegationRemoveComputerBody;
+
+  /// After removing a computer from the list
+  ///
+  /// In en, this message translates to:
+  /// **'{name} removed'**
+  String delegationComputerRemoved(String name);
+
   /// Button: open the receipt in the computer's PDF app
   ///
   /// In en, this message translates to:

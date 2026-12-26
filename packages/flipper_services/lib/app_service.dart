@@ -27,11 +27,10 @@ import 'package:flipper_models/ebm_helper.dart';
 import 'package:flipper_models/sku/sku_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flipper_models/helperModels/business_type.dart' as helper;
-import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/sync/shift_sync.dart';
-import 'package:flipper_services/Miscellaneous.dart';
 import 'package:flipper_services/app_build_info.dart';
 import 'package:flipper_services/business_features_loader.dart';
+import 'package:flipper_services/desktop_device_registration.dart';
 import 'package:supabase_models/sync/shared_sync_subscriptions.dart';
 
 const socialApp = "socials";
@@ -368,52 +367,7 @@ class AppService with ListenableServiceMixin {
 
   Future<void> _saveDesktopDeviceRecordIfNeeded() async {
     if (kIsWeb || Platform.isAndroid || Platform.isIOS) return;
-
-    try {
-      final userId = ProxyService.box.getUserId();
-      final businessId = ProxyService.box.getBusinessId();
-      final branchId = ProxyService.box.getBranchId();
-      final phone = ProxyService.box.getUserPhone();
-      final defaultApp = ProxyService.box.getDefaultApp();
-
-      if (userId == null || businessId == null || branchId == null) return;
-
-      final deviceVersion = await CoreMiscellaneous.getDeviceVersionStatic();
-
-      // Reuse this machine's own previously-persisted id, if any, so repeat
-      // runs update the same Device row instead of creating a new one.
-      // Upserting by id (rather than going through the userId-based lookup
-      // in ProxyService.strategy.create) matters here: several desktop
-      // stations can be logged in under the same userId, and that lookup
-      // would otherwise collapse them into a single shared Device row,
-      // causing a station to receive delegations meant for another one.
-      final existingDeviceId = ProxyService.box.getThisDeviceId();
-      String? existingFriendlyName;
-      if (existingDeviceId != null) {
-        final branchDevices = await ProxyService.legacyStrategy
-            .getDevicesByBranch(branchId: branchId);
-        existingFriendlyName = branchDevices
-            .where((d) => d.id == existingDeviceId)
-            .map((d) => d.friendlyName)
-            .firstOrNull;
-      }
-      final device = Device(
-        id: existingDeviceId,
-        pubNubPublished: false,
-        branchId: branchId,
-        businessId: businessId,
-        defaultApp: defaultApp ?? 'POS',
-        phone: phone ?? '',
-        userId: userId,
-        deviceName: kIsWeb ? 'web' : Platform.operatingSystem,
-        deviceVersion: deviceVersion,
-        friendlyName: existingFriendlyName,
-      );
-      await ProxyService.strategy.upsertDevice(device);
-      await ProxyService.box.writeString(key: 'thisDeviceId', value: device.id);
-    } catch (e) {
-      print('⚠️ _saveDesktopDeviceRecordIfNeeded failed: $e');
-    }
+    await DesktopDeviceRegistration().register();
   }
 
   Future<void> _updateBusinessPreferences(Business business) async {
@@ -751,7 +705,8 @@ class AppService with ListenableServiceMixin {
       // with the correct account (e.g., the one whose phone has a + prefix).
       if (businesses.isEmpty) {
         throw SessionException(
-          term: 'No businesses found for this user account. Please sign in again.',
+          term:
+              'No businesses found for this user account. Please sign in again.',
         );
       }
 

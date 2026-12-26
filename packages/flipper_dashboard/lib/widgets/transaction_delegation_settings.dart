@@ -1,7 +1,7 @@
 import 'package:flipper_dashboard/widgets/device_name_saves.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, kDebugMode, kIsWeb, visibleForTesting;
+    show defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -203,9 +203,11 @@ class _TransactionDelegationSettingsState
     setState(() => _isLoading = true);
     // Read before the await: the side menu must follow the saved value even
     // if the panel is gone by then.
+    final container = ProviderScope.containerOf(context, listen: false);
     final menu = ref.read(transactionDelegationEnabledProvider.notifier);
     try {
       await mode.save(getIt<LocalStorage>());
+      container.invalidate(signsElsewhereProvider);
       menu.state = mode != DelegationMode.printHere;
       if (mounted) setState(() => _mode = mode);
     } catch (e) {
@@ -227,18 +229,15 @@ class _TransactionDelegationSettingsState
             defaultTargetPlatform == TargetPlatform.linux);
   }
 
-  bool _showDebugDeviceActions() {
-    return kDebugMode || (getIt<LocalStorage>().enableDebug() ?? false);
-  }
-
-  Future<void> _deleteDevice(Device device) async {
+  Future<void> _deleteDevice(Device device, String name) async {
     final branchId = getIt<LocalStorage>().getBranchId();
     if (branchId == null) return;
+    final l10n = context.flipperL10n;
 
     showDeletionConfirmationSnackBar(
       context,
       [device],
-      (d) => d.displayLabel,
+      (_) => name,
       () async {
         try {
           final deleted = Device(
@@ -269,16 +268,19 @@ class _TransactionDelegationSettingsState
           }
 
           if (mounted) {
-            showSuccessNotification(context, 'Device deleted');
+            showSuccessNotification(
+              context,
+              l10n.delegationComputerRemoved(name),
+            );
           }
         } catch (e) {
           if (mounted) {
-            showErrorNotification(context, 'Failed to delete device: $e');
+            showErrorNotification(context, l10n.errorWithValue('$e'));
           }
         }
       },
-      customTitle: 'Delete device?',
-      customWarning: 'Removes this device record from the branch (debug only)',
+      customTitle: l10n.delegationRemoveComputerTitle,
+      customWarning: l10n.delegationRemoveComputerBody,
     );
   }
 
@@ -603,18 +605,19 @@ class _TransactionDelegationSettingsState
                       computers: targetDevices,
                       selectedId: _selectedDeviceId,
                       onSelected: _selectDevice,
-                      actionFor: _showDebugDeviceActions()
-                          ? (device) => IconButton(
-                              visualDensity: VisualDensity.compact,
-                              tooltip: 'Delete device (debug)',
-                              icon: const Icon(
-                                Icons.delete_outline,
-                                size: 18,
-                                color: PosTokens.lossInk,
-                              ),
-                              onPressed: () => _deleteDevice(device),
-                            )
-                          : null,
+                      actionFor: (device) => IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: context.flipperL10n.delegationRemoveComputer,
+                        icon: const Icon(
+                          Icons.delete_outline,
+                          size: 18,
+                          color: PosTokens.lossInk,
+                        ),
+                        onPressed: () => _deleteDevice(
+                          device,
+                          computerLabel(device, targetDevices),
+                        ),
+                      ),
                     ),
                     if (chosen != null) ...[
                       const SizedBox(height: 8),

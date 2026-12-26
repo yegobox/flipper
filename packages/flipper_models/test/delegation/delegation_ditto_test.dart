@@ -405,6 +405,20 @@ void main() {
     expect(seen.current.single.printer, 'POS-80');
   });
 
+  test(
+    'says which run of the app spoke for a computer before',
+    skip: skip,
+    () async {
+      final stations = PrinterStationStore(() => ditto);
+      Future<String?> say(String run) => stations.announce(
+        PrinterStation(deviceId: 'shared', branchId: 'b1', at: run, run: run),
+      );
+      expect(await say('one'), isNull);
+      expect(await say('two'), 'one');
+      expect(await say('two'), 'two');
+    },
+  );
+
   test('computers cannot be watched without Ditto', () async {
     final stations = PrinterStationStore(() => null);
     await stations.announce(

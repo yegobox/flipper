@@ -1,4 +1,5 @@
 import 'package:flipper_dashboard/features/config/widgets/system_config_modal.dart';
+import 'package:flipper_dashboard/features/delegations/delegation_offline_note.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/view_models/mixins/riverpod_states.dart'
@@ -24,14 +25,38 @@ class PosSystemStatusStrip extends ConsumerWidget {
 
   static const double height = 32;
 
+  /// What to say instead of [raw] when only the tax server is out of reach and
+  /// another computer signs for this one. Sales go on then; exchanges do not,
+  /// and it says so.
+  static String? delegationMessage(
+    WidgetRef ref,
+    FlipperAppLocalizations l10n,
+    String raw,
+  ) {
+    if (raw != taxServerDownMessage) return null;
+    final signer = ref.watch(signsElsewhereProvider);
+    if (signer == null) return null;
+    final name = signer.name.isEmpty
+        ? l10n.delegationOtherComputer
+        : signer.name;
+    return ref.watch(exchangesSignHereProvider)
+        ? l10n.delegationSignsElsewhereNoExchange(name)
+        : l10n.delegationSignsElsewhere(name);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final raw = ref.watch(statusTextProvider).value ?? '';
     if (raw.trim().isEmpty) return const SizedBox.shrink();
 
     final l10n = context.flipperL10n;
-    final isTax = raw == taxServerDownMessage;
+    final delegation = delegationMessage(ref, l10n, raw);
+    final isTax = raw == taxServerDownMessage && delegation == null;
+    final (ink, tint) = delegation == null
+        ? (PosTokens.lossInk, PosTokens.lossTint)
+        : (PosTokens.blue, PosTokens.blueTint);
     final message = switch (raw) {
+      _ when delegation != null => delegation,
       taxServerDownMessage => l10n.taxServerUnreachableStatus,
       internetDownMessage => l10n.internetUnavailableStatus,
       _ => raw,
@@ -43,16 +68,18 @@ class PosSystemStatusStrip extends ConsumerWidget {
       child: Container(
         height: height,
         padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: const BoxDecoration(
-          color: PosTokens.lossTint,
-          border: Border(bottom: BorderSide(color: PosTokens.line)),
+        decoration: BoxDecoration(
+          color: tint,
+          border: const Border(bottom: BorderSide(color: PosTokens.line)),
         ),
         child: Row(
           children: [
-            const Icon(
-              FluentIcons.warning_16_regular,
+            Icon(
+              delegation == null
+                  ? FluentIcons.warning_16_regular
+                  : FluentIcons.print_16_regular,
               size: PosTokens.iconSm,
-              color: PosTokens.lossInk,
+              color: ink,
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -60,10 +87,10 @@ class PosSystemStatusStrip extends ConsumerWidget {
                 message,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w500,
-                  color: PosTokens.lossInk,
+                  color: ink,
                   height: 1.2,
                 ),
               ),

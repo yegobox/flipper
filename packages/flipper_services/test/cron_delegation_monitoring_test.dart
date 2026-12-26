@@ -28,6 +28,8 @@ class _Strategies extends Mock implements SyncStrategy {}
 class _Receiver extends Fake implements DelegationReceiver {
   final calls = <String>[];
   Object? failOnce;
+  @override
+  bool canLeave = true;
 
   @override
   Future<void> listen({
@@ -58,6 +60,7 @@ class _Cron extends CronService {
   final announcer = _Announcer();
   @override
   PrinterStationAnnouncer buildAnnouncer() => announcer;
+  PrinterStationAnnouncer realAnnouncer() => super.buildAnnouncer();
 
   @override
   bool get dittoReady => true;
@@ -190,4 +193,31 @@ void main() {
       expect((await told).from, isNull);
     },
   );
+
+  test('an id another computer uses too is given up', () async {
+    String? id = 'd1';
+    when(() => box.getThisDeviceId()).thenAnswer((_) => id);
+    when(() => box.getUserId()).thenReturn(null);
+    when(
+      () => box.writeString(
+        key: 'thisDeviceId',
+        value: any(named: 'value'),
+      ),
+    ).thenAnswer((call) async => id = call.namedArguments[#value] as String);
+    when(
+      () => (getIt<SyncStrategy>(instanceName: 'strategy') as _Strategies)
+          .current,
+    ).thenReturn(capella);
+    final cron = _Cron();
+    await cron.setupDelegationMonitoringIfNeeded();
+    final giveUp = cron.realAnnouncer().onSharedId!;
+    cron.receiver.canLeave = false;
+    await giveUp();
+    expect(id, 'd1', reason: 'not in the middle of a receipt');
+
+    cron.receiver.canLeave = true;
+    await giveUp();
+    expect(id, isNot('d1'));
+    expect(cron.receiver.calls, ['b1/d1', 'stop', 'b1/$id']);
+  });
 }

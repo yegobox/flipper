@@ -10,6 +10,8 @@ import 'package:flipper_dashboard/dashboard_quick_apps_navigation.dart';
 import 'package:flipper_dashboard/hooks/use_tenant_names_realtime.dart';
 import 'package:flipper_dashboard/layout.dart';
 import 'package:flipper_dashboard/pos_layout_breakpoints.dart';
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
+import 'package:flipper_dashboard/widgets/pos_system_status_strip.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/account_mode/account_mode_providers.dart';
 import 'package:flipper_models/services/branch_document_settings_service.dart';
@@ -347,10 +349,17 @@ class StatusAppBar extends ConsumerWidget implements PreferredSizeWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final statusText = ref.watch(statusTextProvider).value ?? "";
     final statusColor = ref.watch(statusColorProvider).value ?? Colors.black;
+    final delegation = PosSystemStatusStrip.delegationMessage(
+      ref,
+      context.flipperL10n,
+      statusText,
+    );
 
     return AppBar(
-      title: Center(child: Text(statusText, style: _appBarTextStyle())),
-      backgroundColor: statusColor,
+      title: Center(
+        child: Text(delegation ?? statusText, style: _appBarTextStyle()),
+      ),
+      backgroundColor: delegation == null ? statusColor : PosTokens.blue,
       automaticallyImplyLeading: false,
     );
   }

@@ -98,6 +98,11 @@ class DelegationReceiver {
   final _due = <String>{};
   Future<void>? _running;
 
+  /// No receipt is under way, and no reply from RRA still has to be saved.
+  /// Only then may this computer take another id: the jobs stay with the old
+  /// one.
+  bool get canLeave => _running == null && _held.isEmpty;
+
   /// Completes when there is nothing left to do right now.
   Future<void> get idle => _running ?? Future.value();
 

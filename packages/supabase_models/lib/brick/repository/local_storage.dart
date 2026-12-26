@@ -970,7 +970,11 @@ class SharedPreferenceStorage implements LocalStorage {
 
   @override
   Future<void> clear() async {
+    // The QR login and signup screens clear everything. Without its id this
+    // computer came back as a new one in the list of devices.
+    final deviceId = getThisDeviceId();
     _cache.clear();
+    if (deviceId != null) _cache['thisDeviceId'] = deviceId;
     // A full clear wipes the session too, so it must leave the same tombstone
     // [clearSessionKeys] does. Without it, `sessionClearedAt` disappears and
     // both [mergeDittoPreferences] and [migrateLegacyPreferencesFileIfNeeded]

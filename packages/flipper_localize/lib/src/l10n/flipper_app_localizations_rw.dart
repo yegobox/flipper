@@ -29556,6 +29556,42 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get delegationSendOther => 'Indi mudasobwa';
 
   @override
+  String get delegationPdfReady => 'PDF irahari';
+
+  @override
+  String get delegationPrinted => 'Byasohotse';
+
+  @override
+  String delegationSentTo(String name) {
+    return 'Byoherejwe kuri $name';
+  }
+
+  @override
+  String delegationSignsElsewhere(String name) {
+    return 'Inyemezabwishyu z\'iki gikoresho zisinyirwa kandi zigasohokera kuri $name.';
+  }
+
+  @override
+  String delegationSignsElsewhereNoExchange(String name) {
+    return 'Ibyagurishijwe bisinyirwa kandi bigasohokera kuri $name. Guhinduranya ibicuruzwa birategereza ko seriveri y\'imisoro igaruka.';
+  }
+
+  @override
+  String get delegationRemoveComputer => 'Kuraho mudasobwa';
+
+  @override
+  String get delegationRemoveComputerTitle => 'Gukuraho iyi mudasobwa?';
+
+  @override
+  String get delegationRemoveComputerBody =>
+      'Izava ku rutonde, kandi iki gikoresho ntikizongera kuyoherereza. Niba igikoreshwa, izagaruka Flipper niyongera gufungurwa kuri yo.';
+
+  @override
+  String delegationComputerRemoved(String name) {
+    return '$name yakuweho';
+  }
+
+  @override
   String get delegationOpenPdf => 'Fungura PDF';
 
   @override

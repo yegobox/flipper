@@ -18,9 +18,13 @@ import 'package:flutter/material.dart';
 final deviceListProvider = FutureProvider<List<Device>>((ref) async {
   // Watch for updates from the updateStream
   //  await ref.watch(deviceUpdateProvider.); // Wait for the first event
-  return ProxyService.strategy.getDevices(
+  final devices = await ProxyService.strategy.getDevices(
     businessId: ProxyService.box.getBusinessId()!,
   );
+  return [
+    for (final device in devices)
+      if (device.deletedAt == null) device,
+  ];
 });
 
 class Devices extends ConsumerWidget {

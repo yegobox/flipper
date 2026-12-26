@@ -17,6 +17,28 @@ abstract final class DelegationHelpers {
     final other => other,
   };
 
+  /// Paper came out. "completed" alone only means signed in older versions.
+  static bool isPrinted(TransactionDelegation job) =>
+      job.status == 'print_done' || job.step == DelegationStep.printed.name;
+
+  /// What was sold, as the sender sent it: "2 × Milk, 1 × Bread, +3".
+  static String itemsOf(TransactionDelegation job) {
+    final sent = job.additionalData?['itemSnapshots'];
+    if (sent is! List) return '';
+    final items = [
+      for (final item in sent)
+        if (item is Map && item['name'] != null)
+          '${_quantity.format(num.tryParse('${item['qty']}') ?? 1)} × '
+              '${item['name']}',
+    ];
+    return [
+      ...items.take(3),
+      if (items.length > 3) '+${items.length - 3}',
+    ].join(', ');
+  }
+
+  static final _quantity = NumberFormat('#,##0.###', 'en_US');
+
   static String formatWhen(DateTime dateTime) =>
       DateFormat('MMM dd, yyyy · HH:mm').format(dateTime.toLocal());
 

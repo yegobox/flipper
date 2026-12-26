@@ -37,7 +37,10 @@ TransactionDelegation _job(
   String customer,
   int minute, {
   String? step,
+  Map<String, dynamic>? data,
 }) => TransactionDelegation(
+  additionalData: data,
+  selectedDelegationDeviceId: 'counter',
   id: status,
   transactionId: 'txn-$status',
   branchId: 'b1',
@@ -271,6 +274,64 @@ void main() {
       verifyNever(() => store.retry(any()));
     });
 
+    testWidgets('sent from here: says what, to which computer, and whether it '
+        'is printed or a PDF', (tester) async {
+      when(
+        () => box.readBool(key: 'enableTransactionDelegation'),
+      ).thenReturn(true);
+      desktop(tester);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            devicesForBranchProvider(branchId: 'b1').overrideWith(
+              (ref) => [
+                Device(
+                  id: 'counter',
+                  deviceName: 'windows',
+                  friendlyName: 'Front counter',
+                ),
+              ],
+            ),
+            sentDelegationsProvider.overrideWith(
+              (ref) => Stream.value([
+                _job(
+                  'completed',
+                  'Eric',
+                  3,
+                  step: 'printFailed',
+                  data: {
+                    'itemSnapshots': [
+                      {'name': 'Milk', 'qty': 2},
+                      {'name': 'Bread', 'qty': 1.5},
+                      {'name': 'Tea', 'qty': null},
+                      {'name': 'Salt', 'qty': 1},
+                      'unreadable',
+                    ],
+                  },
+                ),
+                _job('print_done', 'Aline', 2),
+                _job('failed', 'Alice', 1, step: 'signFailed'),
+              ]),
+            ),
+          ],
+          child: app(const DelegationListScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2 × Milk, 1.5 × Bread, 1 × Tea, +1'), findsOneWidget);
+      expect(
+        find.text(l10n.delegationSentTo('Front counter')),
+        findsNWidgets(3),
+      );
+      final ready = find.text(l10n.delegationPdfReady.toUpperCase());
+      expect(tester.widget<Text>(ready).style?.color, PosTokens.warnInk);
+      expect(find.text(l10n.delegationPrinted.toUpperCase()), findsOneWidget);
+      expect(
+        find.text(l10n.delegationStatusFailed.toUpperCase()),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('signed but not printed can be printed again', (tester) async {
       final store = _Store();
       await pump(tester, [
@@ -308,10 +369,7 @@ void main() {
         _job('print_done', 'Eric', 2, step: 'printed'),
         _job('print_queued', 'Grace', 3, step: 'sent'),
       ], store: store);
-      expect(
-        find.text(l10n.delegationStatusFailed.toUpperCase()),
-        findsOneWidget,
-      );
+      expect(find.text(l10n.delegationPdfReady.toUpperCase()), findsOneWidget);
       await tester.tap(find.byIcon(Icons.refresh_rounded));
       await tester.pumpAndSettle(const Duration(seconds: 5));
       verify(() => store.retry('print_failed')).called(1);
@@ -661,6 +719,47 @@ void main() {
         ])
           'delegation_test_print $outcome',
       ]);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets('a computer seen twice can be told apart and removed', (
+      tester,
+    ) async {
+      devices.add(Device(id: 'old1-2', deviceName: 'windows'));
+      registerFallbackValue(devices.first);
+      when(
+        () => db.upsertDevice(any()),
+      ).thenAnswer((call) async => call.positionalArguments.single as Device);
+      when(
+        () => box.remove(key: any(named: 'key')),
+      ).thenAnswer((_) async => true);
+      await pump(tester);
+      expect(find.text('windows · office'), findsOneWidget);
+      expect(find.text('windows · old1'), findsOneWidget);
+
+      Future<void> remove(int row) async {
+        await tester.tap(find.byTooltip(l10n.delegationRemoveComputer).at(row));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.delegationRemoveComputerTitle), findsOneWidget);
+        await tester.tap(find.text(l10n.delete.toUpperCase()));
+        await tester.pump();
+        await tester.pumpAndSettle();
+      }
+
+      await remove(2);
+      final gone =
+          verify(() => db.upsertDevice(captureAny())).captured.single as Device;
+      expect(gone.id, 'old1-2');
+      expect(gone.deletedAt, isNotNull);
+      expect(
+        find.text(l10n.delegationComputerRemoved('windows · old1')),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 7));
+
+      when(() => db.upsertDevice(any())).thenThrow(StateError('offline'));
+      await remove(1);
+      expect(find.textContaining('offline'), findsWidgets);
+      await tester.pumpAndSettle(const Duration(seconds: 7));
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets('no other computer: says what to do', (tester) async {

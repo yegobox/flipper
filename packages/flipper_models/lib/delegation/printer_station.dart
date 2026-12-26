@@ -14,6 +14,7 @@ class PrinterStation {
     required this.at,
     this.printer,
     this.hasProblem = false,
+    this.run,
   });
 
   factory PrinterStation.fromDoc(Map<String, dynamic> doc) => PrinterStation(
@@ -22,6 +23,7 @@ class PrinterStation {
     printer: doc['printer'] as String?,
     hasProblem: doc['hasProblem'] == true,
     at: '${doc['at'] ?? ''}',
+    run: doc['run'] as String?,
   );
 
   final String deviceId;
@@ -37,6 +39,10 @@ class PrinterStation {
   /// mostly tells one message from the next (see [StationTracker]).
   final String at;
 
+  /// Which run of the app said it. Two at the same time mean two computers
+  /// share [deviceId].
+  final String? run;
+
   Map<String, dynamic> toDoc() => {
     '_id': deviceId,
     'id': deviceId,
@@ -44,6 +50,7 @@ class PrinterStation {
     'printer': printer,
     'hasProblem': hasProblem,
     'at': at,
+    'run': run,
   };
 }
 
@@ -124,14 +131,20 @@ class PrinterStationStore {
   final Ditto? Function() _ditto;
   static const _collection = 'printer_stations';
 
-  Future<void> announce(PrinterStation station) async {
+  /// Saves [station], and returns the [PrinterStation.run] that was there.
+  Future<String?> announce(PrinterStation station) async {
     final ditto = _ditto();
-    if (ditto == null) return;
+    if (ditto == null) return null;
     await _subscribe(ditto, station.branchId);
+    final before = await ditto.store.execute(
+      'SELECT * FROM $_collection WHERE _id = :id',
+      arguments: {'id': station.deviceId},
+    );
     await ditto.store.execute(
       'INSERT INTO $_collection DOCUMENTS (:doc) ON ID CONFLICT DO UPDATE',
       arguments: {'doc': station.toDoc()},
     );
+    return before.items.firstOrNull?.value['run'] as String?;
   }
 
   Stream<List<PrinterStation>> watch(String branchId) {
