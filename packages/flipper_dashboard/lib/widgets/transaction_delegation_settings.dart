@@ -261,10 +261,11 @@ class _TransactionDelegationSettingsState
           await ProxyService.strategy.upsertDevice(deleted);
           container.invalidate(devicesForBranchProvider(branchId: branchId));
 
-          if (_selectedDeviceId == device.id) {
-            await getIt<LocalStorage>().remove(
-              key: 'selectedDelegationDeviceId',
-            );
+          // As saved, not as this panel shows it: it may be closed, and
+          // another computer chosen since.
+          final box = getIt<LocalStorage>();
+          if (box.selectedDelegationDeviceId() == device.id) {
+            await box.remove(key: 'selectedDelegationDeviceId');
             container.invalidate(delegationTargetProvider);
             if (mounted) setState(() => _selectedDeviceId = null);
           }

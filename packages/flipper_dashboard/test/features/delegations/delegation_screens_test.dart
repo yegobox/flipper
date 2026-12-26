@@ -792,6 +792,30 @@ void main() {
       expect(tester.takeException(), isNull);
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
+    testWidgets('another computer chosen while one is removed stays chosen', (
+      tester,
+    ) async {
+      registerFallbackValue(devices.first);
+      final saving = Completer<Device>();
+      when(() => db.upsertDevice(any())).thenAnswer((_) => saving.future);
+      when(
+        () => box.remove(key: any(named: 'key')),
+      ).thenAnswer((_) async => true);
+      await pump(tester);
+      await tester.tap(find.byTooltip(l10n.delegationRemoveComputer).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.delete.toUpperCase()));
+      await tester.pump();
+      isOpen.value = false;
+      await tester.pump();
+      // Chosen after settings was opened again.
+      when(() => box.selectedDelegationDeviceId()).thenReturn('office');
+      saving.complete(devices[1]);
+      await tester.pumpAndSettle(const Duration(seconds: 7));
+      verify(() => db.upsertDevice(any())).called(1);
+      verifyNever(() => box.remove(key: 'selectedDelegationDeviceId'));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
     testWidgets('settings closed while a computer is saved: the till names the '
         'new one', (tester) async {
       final saving = Completer<void>();

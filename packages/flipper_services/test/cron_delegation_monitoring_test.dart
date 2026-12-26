@@ -265,6 +265,15 @@ void main() {
       expect(cron.announcer.calls, ['b1/d1', 'b2/$id']);
     });
 
+    test('a start that a stop overtakes does not undo it', () async {
+      final starting = cron.setupDelegationMonitoringIfNeeded();
+      cron.dispose();
+      await starting;
+      saving.complete();
+      await leaving;
+      expect(cron.receiver.calls, ['b1/d1', 'stop', 'stop']);
+    });
+
     test('a stop is not undone, but a new start is kept', () async {
       cron.dispose();
       saving.complete();

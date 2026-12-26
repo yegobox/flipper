@@ -161,6 +161,13 @@ class CronService {
       return;
     }
 
+    if (_leavingId) {
+      // [leaveSharedId] starts it, under the new id. Noted before the wait
+      // below, or this could undo a [dispose] that comes during it.
+      _delegationMonitoring ??= '';
+      return;
+    }
+
     final deviceId = await _waitForThisDeviceId(
       maxAttempts: 5,
       retryDelay: const Duration(seconds: 1),
@@ -173,11 +180,7 @@ class CronService {
       return;
     }
 
-    if (_leavingId) {
-      // [leaveSharedId] starts it, under the new id.
-      _delegationMonitoring ??= '';
-      return;
-    }
+    if (_leavingId) return;
 
     // Per branch too: after a branch switch the jobs to watch are others.
     final monitoring = '$branchId/$deviceId';
