@@ -10,6 +10,7 @@ import 'package:flipper_models/sync/utils/local_store_indexes.dart';
 import 'package:flipper_models/sync/utils/pending_subtotal_deltas.dart';
 import 'package:flipper_models/helpers/default_sale_receipt_type.dart';
 import 'package:flipper_models/helpers/pending_sale_cart_cleanup.dart';
+import 'package:flipper_models/helpers/ticket_handover_mark.dart';
 import 'package:flipper_models/helpers/ticket_resume_guard.dart';
 import 'package:flipper_models/sync/interfaces/transaction_interface.dart';
 import 'package:flipper_models/sync/utils/cart_line_seq_cache.dart';
@@ -638,6 +639,22 @@ mixin CapellaTransactionMixin implements TransactionInterface {
             final transactionData = Map<String, dynamic>.from(item.value);
             if (_dittoRowStatusIsPending(transactionData) &&
                 !isResumedPendingTicketRow(transactionData)) {
+              continue;
+            }
+            // Handed over, but an older copy of the sale was saved over it.
+            if (ticketHandoverWasUndone(transactionData)) {
+              talker.warning(
+                'Ticket ${transactionData['_id']} was handed over; completing '
+                'it again',
+              );
+              unawaited(
+                completeHandedOverTicketAgain(
+                  ditto.store,
+                  transactionData,
+                ).catchError((Object e) {
+                  talker.error('Handed-over ticket not completed again: $e');
+                }),
+              );
               continue;
             }
             transactions.add(_convertFromDittoDocument(transactionData));

@@ -13,6 +13,7 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/helperModels/talker.dart';
+import 'package:flipper_models/helpers/ticket_resume_guard.dart';
 import 'package:flipper_models/providers/cached_pending_cart_transaction_provider.dart';
 import 'package:flipper_models/providers/optimistic_cart_provider.dart';
 import 'package:flipper_models/providers/pos_cart_display_provider.dart';
@@ -206,7 +207,9 @@ class _TicketWorkflowCompleteHostState
     } catch (e, st) {
       talker.error('Ticket workflow complete failed: $e', st);
       if (mounted) {
-        final message = e.toString().replaceFirst(RegExp(r'^Exception: '), '');
+        final message = e is TicketAlreadyPaidException
+            ? FlipperL10n.current.ticketAlreadyPaid
+            : e.toString().replaceFirst(RegExp(r'^Exception: '), '');
         showCustomSnackBarUtil(
           context,
           message.isEmpty ? FlipperL10n.current.ticketCompleteFailed : message,

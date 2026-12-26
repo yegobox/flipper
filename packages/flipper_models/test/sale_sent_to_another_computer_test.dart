@@ -116,7 +116,7 @@ void main() {
         Object? error;
         RwApiResponse? reply;
         try {
-          reply =
+          final signed =
               await _Pay(
                 RwApiResponse(
                   resultCd: '000',
@@ -140,12 +140,19 @@ void main() {
                 context: context,
                 items: const [],
               );
+          reply = signed.response;
+          // Handover completes the ticket before anything is laid out.
+          verifyNever(
+            () => capella.activeBranch(branchId: any(named: 'branchId')),
+          );
+          await signed.present();
         } catch (e) {
           error = e;
         }
 
+        // Printing that fails never reaches the handover.
+        expect(error, isNull);
         if (delegated) {
-          expect(error, isNull);
           expect(reply!.delegated, isTrue);
           verifyNever(
             () => capella.activeBranch(branchId: any(named: 'branchId')),
@@ -158,4 +165,54 @@ void main() {
       },
     );
   }
+
+  testWidgets('without EBM: printed only when asked, and never throws', (
+    tester,
+  ) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      Builder(
+        builder: (c) {
+          context = c;
+          return const SizedBox();
+        },
+      ),
+    );
+    when(
+      () => capella.isTaxEnabled(businessId: 'biz', branchId: 'b1'),
+    ).thenAnswer((_) async => false);
+    when(
+      () => capella.getBusiness(businessId: any(named: 'businessId')),
+    ).thenThrow(StateError('laid out'));
+    final signed = await _Pay(RwApiResponse(resultCd: '000', resultMsg: ''))
+        .finalizeSaleForHandover(
+          transaction: ITransaction(
+            id: 'sale-1',
+            branchId: 'b1',
+            agentId: 'a1',
+            status: 'awaitingHandover',
+            transactionType: 'sale',
+            paymentType: 'CASH',
+            cashReceived: 1,
+            customerChangeDue: 0,
+            updatedAt: DateTime(2026),
+            isIncome: true,
+            isExpense: false,
+          ),
+          context: context,
+          items: [
+            TransactionItem(
+              name: 'Soda',
+              qty: 1,
+              price: 1,
+              discount: 0,
+              prc: 1,
+              ttCatCd: 'D',
+            ),
+          ],
+        );
+    expect(signed.response.resultCd, '001');
+    expect(signed.response.delegated, isFalse);
+    await signed.present();
+  });
 }

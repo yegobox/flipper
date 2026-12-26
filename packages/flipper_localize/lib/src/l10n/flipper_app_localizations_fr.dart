@@ -11579,6 +11579,18 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       'Échec de la finalisation de la remise — le reçu n\'a pas été émis. Veuillez réessayer.';
 
   @override
+  String get ticketAlreadyPaid =>
+      'Ce ticket est déjà payé : il ne peut plus être rouvert dans le panier.';
+
+  @override
+  String get ticketHandoverNotCompleted =>
+      'Le ticket n\'a pas pu être marqué comme terminé. Vérifiez-le, puis enregistrez de nouveau la remise.';
+
+  @override
+  String get ticketHandoverStockNotTaken =>
+      'Remise enregistrée, mais le stock n\'a pas été déduit. Veuillez corriger le stock de ces articles.';
+
+  @override
   String get ticketHasPartialPayments =>
       'Ce ticket a des paiements partiels et ne peut pas être supprimé.';
 

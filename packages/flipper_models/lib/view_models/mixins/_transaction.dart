@@ -486,10 +486,14 @@ mixin TransactionMixinOld {
   /// Ticket Review + Handover workflow: finalize a paid ticket at the Stock
   /// Manager's handover step — RRA sign + receipt + fiscal counters. Payment was
   /// already recorded at Pay (the ticket is in `awaitingHandover`), so this does
-  /// NOT record payment, touch shift totals, or flip status. The caller runs
-  /// stock deduction (dashboard side) and the status flip to COMPLETE only on
-  /// success. Throws on RRA signing failure so the ticket stays awaiting handover.
-  Future<RwApiResponse> finalizeSaleForHandover({
+  /// NOT record payment, touch shift totals, or flip status. Throws on RRA
+  /// signing failure so the ticket stays awaiting handover.
+  ///
+  /// Prints nothing itself: the caller completes the ticket first, then calls
+  /// `present`, which never throws. It does nothing for a receipt that another
+  /// computer signs and prints.
+  Future<({RwApiResponse response, Future<void> Function() present})>
+  finalizeSaleForHandover({
     required ITransaction transaction,
     required BuildContext context,
     required List<TransactionItem> items,
@@ -535,8 +539,11 @@ mixin TransactionMixinOld {
       if (response.resultCd != "000") {
         throw Exception(response.resultMsg);
       }
-      if (context.mounted) {
-        await _presentReceiptAfterSale(
+      scheduleDeferredSaleReceiptPersist(signOutcome.deferredPersist);
+      return (
+        response: response,
+        // Also without a screen: it then goes to the saved printer.
+        present: () => _presentReceiptAfterSale(
           formKey: formKey,
           context: context,
           transaction: transaction,
@@ -545,35 +552,36 @@ mixin TransactionMixinOld {
           sendDigitalReceipt: false,
           transactionItems: items,
           presentationReceipt: signOutcome.presentationReceipt,
-        );
-      }
-      scheduleDeferredSaleReceiptPersist(signOutcome.deferredPersist);
-      return response;
+        ),
+      );
     }
 
     // Branch not EBM-registered: no RRA signature, but still print a plain
     // non-fiscal receipt at handover so the customer gets a document.
-    if (items.isNotEmpty && context.mounted) {
-      try {
-        final bytes = await TaxController(object: transaction)
-            .buildNonFiscalReceiptPdfBytes(
+    return (
+      response: RwApiResponse(resultCd: "001", resultMsg: "Sale completed"),
+      present: () async {
+        if (items.isEmpty || !context.mounted) return;
+        try {
+          final bytes = await TaxController(object: transaction)
+              .buildNonFiscalReceiptPdfBytes(
+                transaction: transaction,
+                transactionItems: items,
+                deferPresentation: true,
+              );
+          if (bytes != null) {
+            await printing(
+              bytes,
+              context,
               transaction: transaction,
               transactionItems: items,
-              deferPresentation: true,
             );
-        if (bytes != null) {
-          await printing(
-            bytes,
-            context,
-            transaction: transaction,
-            transactionItems: items,
-          );
+          }
+        } catch (e, s) {
+          talker.error('Non-fiscal handover receipt print failed: $e', s);
         }
-      } catch (e, s) {
-        talker.error('Non-fiscal handover receipt print failed: $e', s);
-      }
-    }
-    return RwApiResponse(resultCd: "001", resultMsg: "Sale completed");
+      },
+    );
   }
 
   Future<void> printing(

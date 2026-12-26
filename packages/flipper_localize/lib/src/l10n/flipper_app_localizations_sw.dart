@@ -11458,6 +11458,18 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       'Imeshindwa kukamilisha makabidhiano — risiti haikutolewa. Tafadhali jaribu tena.';
 
   @override
+  String get ticketAlreadyPaid =>
+      'Tiketi hii imeshalipwa, haiwezi kufunguliwa tena kwenye kikapu.';
+
+  @override
+  String get ticketHandoverNotCompleted =>
+      'Tiketi haikuweza kuwekwa kuwa imekamilika. Ikague, kisha rekodi makabidhiano tena.';
+
+  @override
+  String get ticketHandoverStockNotTaken =>
+      'Makabidhiano yamerekodiwa, lakini stoo haikupunguzwa. Tafadhali rekebisha stoo ya bidhaa hizi.';
+
+  @override
   String get ticketHasPartialPayments =>
       'Tiketi hii ina malipo ya sehemu na haiwezi kufutwa.';
 

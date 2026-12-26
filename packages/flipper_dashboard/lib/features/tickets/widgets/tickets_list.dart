@@ -953,7 +953,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                       onComplete: () =>
                           unawaited(_completeTicket(context, ticket)),
                       onRecordHandover: () =>
-                          unawaited(_recordHandover(context, ticket)),
+                          unawaited(_recordHandover(ticket)),
                       onPrintOrderForm: () =>
                           unawaited(_printReviewedTicketOrderForm(ticket)),
                       // Reviewed tickets print from the stepper instead.
@@ -991,7 +991,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     setState(() => _collectingTicketId = ticket.id);
     try {
       if ((ticket.status ?? '') == AWAITING_HANDOVER) {
-        await _recordHandover(context, ticket);
+        await _recordHandover(ticket);
         return;
       }
       await runTicketWorkflowCompleteFromList(context, ref, ticket);
@@ -1127,6 +1127,18 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// row context: resuming removes this ticket from the parked list, destroying
   /// the row element mid-await.
   Future<void> _handleTicketTap(ITransaction ticket) async {
+    // Paid and reviewed: it never goes back to the cart. All that is left is
+    // handing it over, for staff who may.
+    if (ticket.status == AWAITING_HANDOVER) {
+      final mayHandOver = ref.read(
+        featureAccessProvider(
+          userId: ProxyService.box.getUserId() ?? '',
+          featureName: AppFeature.StockHandover,
+        ),
+      );
+      if (mayHandOver) await _recordHandover(ticket);
+      return;
+    }
     // Staff cannot collect payment — ticket rows stay informational.
     if (!ref.read(canCollectPosPaymentProvider)) {
       return;
@@ -1502,6 +1514,8 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             content: Text(
               e is TicketOpenElsewhereException
                   ? ctx.flipperL10n.ticketOpenOnAnotherDevice
+                  : e is TicketAlreadyPaidException
+                  ? ctx.flipperL10n.ticketAlreadyPaid
                   : e.toString(),
               style: const TextStyle(fontSize: 14),
             ),
@@ -1744,11 +1758,11 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   }
 
   /// Ticket Review + Handover workflow: stock manager confirms the item
-  /// physically left stock. Pure status/audit stamp — no stock mutation.
-  Future<void> _recordHandover(
-    BuildContext context,
-    ITransaction ticket,
-  ) async {
+  /// physically left stock.
+  ///
+  /// Uses the screen's own [State.context], not the row's: completing the
+  /// ticket removes its row while the receipt still has to print.
+  Future<void> _recordHandover(ITransaction ticket) async {
     final confirmed =
         await showDialog<bool>(
           context: context,
@@ -1758,38 +1772,37 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         false;
     if (!confirmed || !mounted) return;
 
-    // Ticket Review + Handover workflow: when on, Pay only flagged the ticket
-    // paid — finalization (RRA sign + receipt + fiscal counters + stock) was
-    // deferred to here. Run it BEFORE flipping to completed; if signing fails
-    // the ticket stays in awaitingHandover so nothing is lost and the user
-    // can retry. When the workflow is off, the sale was already finalized at Pay.
-    final reviewWorkflowOn = ProxyService.settings.enableTicketReviewWorkflow;
+    void say(String message, Color color) {
+      if (!mounted) return;
+      showCustomSnackBarUtil(context, message, backgroundColor: color);
+    }
+
+    final l10n = context.flipperL10n;
+    final userId = ProxyService.box.getUserId() ?? '';
     try {
-      if (reviewWorkflowOn) {
-        await finalizeTicketHandover(context: context, ticket: ticket);
-      }
-      await recordTicketHandover(
-        transactionId: ticket.id,
-        handoverByUserId: ProxyService.box.getUserId() ?? '',
-      );
-      if (mounted) {
-        showCustomSnackBarUtil(
-          context,
-          reviewWorkflowOn
-              ? context.flipperL10n.ticketHandoverRecordedReceipt
-              : context.flipperL10n.ticketHandoverRecorded,
-          backgroundColor: Colors.green,
+      // When off, the sale was already finalized at Pay.
+      if (!_ticketReviewWorkflowEnabled) {
+        await recordTicketHandover(
+          transactionId: ticket.id,
+          handoverByUserId: userId,
         );
+        say(l10n.ticketHandoverRecorded, Colors.green);
+        return;
       }
+      final stockTaken = await finalizeTicketHandover(
+        context: context,
+        ticket: ticket,
+        handoverByUserId: userId,
+        onCompleted: () =>
+            say(l10n.ticketHandoverRecordedReceipt, Colors.green),
+      );
+      if (!stockTaken) say(l10n.ticketHandoverStockNotTaken, Colors.red);
+    } on TicketHandoverNotRecordedException catch (e, st) {
+      talker.error('Record handover: $e', st);
+      say(l10n.ticketHandoverNotCompleted, Colors.red);
     } catch (e, st) {
       talker.error('Record handover failed: $e', st);
-      if (mounted) {
-        showCustomSnackBarUtil(
-          context,
-          context.flipperL10n.ticketHandoverFinalizeFailed,
-          backgroundColor: Colors.red,
-        );
-      }
+      say(l10n.ticketHandoverFinalizeFailed, Colors.red);
     }
   }
 
