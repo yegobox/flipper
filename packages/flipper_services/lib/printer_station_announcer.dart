@@ -31,8 +31,12 @@ class PrinterStationAnnouncer {
   final String _run;
   bool _givingUp = false;
 
+  /// Counts [start] and [stop], so an answer that comes later is ignored.
+  int _turn = 0;
+
   void start({required String branchId, required String deviceId}) {
     stop();
+    final turn = _turn;
     var busy = false;
     // What was there before the first time is only the last run of this app.
     var hasSpoken = false;
@@ -51,6 +55,7 @@ class PrinterStationAnnouncer {
             run: _run,
           ),
         );
+        if (turn != _turn) return;
         // Both may notice. Only one may go, or nobody is left on the id the
         // tills chose.
         final hasToGo =
@@ -85,6 +90,7 @@ class PrinterStationAnnouncer {
   }
 
   void stop() {
+    _turn++;
     _timer?.cancel();
     _timer = null;
   }

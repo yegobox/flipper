@@ -132,9 +132,10 @@ class PrinterStationStore {
   static const _collection = 'printer_stations';
 
   /// Saves [station], and returns the [PrinterStation.run] that was there.
+  /// Throws when nothing could be saved: null means nobody was there.
   Future<String?> announce(PrinterStation station) async {
     final ditto = _ditto();
-    if (ditto == null) return null;
+    if (ditto == null) throw StateError('Ditto is not open');
     await _subscribe(ditto, station.branchId);
     final before = await ditto.store.execute(
       'SELECT * FROM $_collection WHERE _id = :id',

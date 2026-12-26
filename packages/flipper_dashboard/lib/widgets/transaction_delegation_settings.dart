@@ -177,6 +177,8 @@ class _TransactionDelegationSettingsState
 
   Future<void> _selectDevice(Device device) async {
     final box = getIt<LocalStorage>();
+    // Before the first await: the panel can close while this is saved.
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       await box.writeString(
         key: 'selectedDelegationDeviceId',
@@ -187,8 +189,8 @@ class _TransactionDelegationSettingsState
         key: 'selectedDelegationDeviceName',
         value: device.displayLabel,
       );
+      container.invalidate(delegationTargetProvider);
       if (!mounted) return;
-      ref.invalidate(delegationTargetProvider);
       setState(() => _selectedDeviceId = device.id);
     } catch (e) {
       if (!mounted) return;
@@ -233,6 +235,8 @@ class _TransactionDelegationSettingsState
     final branchId = getIt<LocalStorage>().getBranchId();
     if (branchId == null) return;
     final l10n = context.flipperL10n;
+    // The panel can close before the computer is removed.
+    final container = ProviderScope.containerOf(context, listen: false);
 
     showDeletionConfirmationSnackBar(
       context,
@@ -255,16 +259,14 @@ class _TransactionDelegationSettingsState
             deletedAt: DateTime.now().toUtc(),
           );
           await ProxyService.strategy.upsertDevice(deleted);
-          ref.invalidate(devicesForBranchProvider(branchId: branchId));
+          container.invalidate(devicesForBranchProvider(branchId: branchId));
 
           if (_selectedDeviceId == device.id) {
             await getIt<LocalStorage>().remove(
               key: 'selectedDelegationDeviceId',
             );
-            if (mounted) {
-              ref.invalidate(delegationTargetProvider);
-              setState(() => _selectedDeviceId = null);
-            }
+            container.invalidate(delegationTargetProvider);
+            if (mounted) setState(() => _selectedDeviceId = null);
           }
 
           if (mounted) {

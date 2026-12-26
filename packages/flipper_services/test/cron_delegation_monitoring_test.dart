@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
@@ -219,5 +221,66 @@ void main() {
     await giveUp();
     expect(id, isNot('d1'));
     expect(cron.receiver.calls, ['b1/d1', 'stop', 'b1/$id']);
+  });
+
+  group('while it waits for its new id', () {
+    late String id;
+    late Completer<void> saving;
+    late _Cron cron;
+    late Future<void> leaving;
+
+    setUp(() async {
+      id = 'd1';
+      saving = Completer();
+      when(() => box.getThisDeviceId()).thenAnswer((_) => id);
+      when(() => box.getUserId()).thenReturn(null);
+      when(
+        () => box.writeString(
+          key: 'thisDeviceId',
+          value: any(named: 'value'),
+        ),
+      ).thenAnswer((call) async {
+        await saving.future;
+        id = call.namedArguments[#value] as String;
+      });
+      when(
+        () => (getIt<SyncStrategy>(instanceName: 'strategy') as _Strategies)
+            .current,
+      ).thenReturn(capella);
+      cron = _Cron();
+      await cron.setupDelegationMonitoringIfNeeded();
+      leaving = cron.leaveSharedId();
+      await pumpEventQueue();
+    });
+
+    test('a branch switch receives nothing under the old one', () async {
+      when(() => box.getBranchId()).thenReturn('b2');
+      await cron.followDelegationBranch();
+      await cron.leaveSharedId();
+      expect(cron.receiver.calls, ['b1/d1', 'stop']);
+      saving.complete();
+      await leaving;
+      expect(id, isNot('d1'));
+      expect(cron.receiver.calls, ['b1/d1', 'stop', 'b2/$id']);
+      expect(cron.announcer.calls, ['b1/d1', 'b2/$id']);
+    });
+
+    test('a stop is not undone, but a new start is kept', () async {
+      cron.dispose();
+      saving.complete();
+      await leaving;
+      expect(cron.receiver.calls, ['b1/d1', 'stop', 'stop']);
+
+      saving = Completer();
+      await cron.setupDelegationMonitoringIfNeeded();
+      leaving = cron.leaveSharedId();
+      await pumpEventQueue();
+      cron.dispose();
+      await cron.setupDelegationMonitoringIfNeeded();
+      cron.receiver.calls.clear();
+      saving.complete();
+      await leaving;
+      expect(cron.receiver.calls, ['b1/$id']);
+    });
   });
 }

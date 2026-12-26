@@ -109,4 +109,24 @@ void main() {
     announcer.stop();
     expect((said, asked), (4, 1));
   });
+
+  testWidgets('an answer that comes after it stopped is ignored', (
+    tester,
+  ) async {
+    final slow = Completer<String?>();
+    var said = 0;
+    var asked = 0;
+    final announcer = PrinterStationAnnouncer(
+      run: 'a',
+      announce: (_) => ++said == 1 ? Future.value(null) : slow.future,
+      printer: () => (name: null, hasProblem: false),
+      onSharedId: () async => asked++,
+    )..start(branchId: 'b1', deviceId: 'd1');
+    await tester.pump(const Duration(minutes: 1));
+    expect(said, 2);
+    announcer.stop();
+    slow.complete('b');
+    await tester.pump();
+    expect(asked, 0);
+  });
 }
