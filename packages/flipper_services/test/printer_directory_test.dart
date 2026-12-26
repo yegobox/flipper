@@ -73,4 +73,14 @@ void main() {
     expect(await listPrintersSafely(), [receipt]);
     expect(lookups, 2);
   });
+
+  test('what is known lately is given without asking the OS', () async {
+    expect(knownPrinters(), isNull);
+    expect(lookups, 0);
+    pending.complete(const [receipt]);
+    await listPrintersSafely();
+    expect(knownPrinters(), [receipt]);
+    expect(knownPrinters(within: Duration.zero), isNull);
+    expect(lookups, 1);
+  });
 }

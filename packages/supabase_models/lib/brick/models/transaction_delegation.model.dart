@@ -87,6 +87,11 @@ class TransactionDelegation extends OfflineFirstWithSupabaseModel {
   @Sqlite(ignore: true)
   final String? step;
 
+  /// Why it failed, in the receiving computer's words. Read from Ditto.
+  @Supabase(ignore: true)
+  @Sqlite(ignore: true)
+  final String? errorMessage;
+
   TransactionDelegation({
     String? id,
     required this.transactionId,
@@ -105,6 +110,7 @@ class TransactionDelegation extends OfflineFirstWithSupabaseModel {
     this.additionalData,
     this.selectedDelegationDeviceId,
     this.step,
+    this.errorMessage,
   })  : id = id ?? const Uuid().v4(),
         subTotal = subTotal ?? 0.0,
         isAutoPrint = isAutoPrint ?? false,
@@ -138,6 +144,7 @@ class TransactionDelegation extends OfflineFirstWithSupabaseModel {
       step: json['stepFor'] != null && json['stepFor'] == json['delegatedAt']
           ? json['step'] as String?
           : null,
+      errorMessage: json['errorMessage'] as String?,
     );
   }
 
@@ -201,6 +208,7 @@ class TransactionDelegation extends OfflineFirstWithSupabaseModel {
       selectedDelegationDeviceId:
           selectedDelegationDeviceId ?? this.selectedDelegationDeviceId,
       step: step,
+      errorMessage: errorMessage,
     );
   }
 }

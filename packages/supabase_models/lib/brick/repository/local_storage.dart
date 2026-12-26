@@ -61,6 +61,7 @@ class SharedPreferenceStorage implements LocalStorage {
     // System keys
     '_preferencesVersion',
     'enableTransactionDelegation',
+    'delegationMode',
     'branchId',
     'pmtTyCd',
     'businessId',
@@ -143,6 +144,7 @@ class SharedPreferenceStorage implements LocalStorage {
     'receiptLogoBase64',
     'freshSignup',
     'selectedDelegationDeviceId',
+    'selectedDelegationDeviceName',
     'thisDeviceId',
     // data-connector API auth. Writes to keys missing from this set are
     // silently dropped, so a token would never persist and every request

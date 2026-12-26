@@ -51,6 +51,15 @@ Future<List<Printer>> listPrintersSafely({bool refresh = false}) {
   return lookup.timeout(printerListTimeout);
 }
 
+/// The printers found last time, at most [within] ago, or null when nobody
+/// asked. Never asks the OS, so it is safe on a timer.
+List<Printer>? knownPrinters({Duration? within}) {
+  final at = _cachedAt;
+  if (at == null) return null;
+  final isOld = within != null && DateTime.now().difference(at) >= within;
+  return isOld ? null : _cached;
+}
+
 Future<List<Printer>> _lookup() async {
   final printers = await (debugPrinterLister ?? _osPrinters)();
   _cached = printers;

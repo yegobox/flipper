@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -6678,85 +6677,6 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   }
 
   @override
-  String get drawerMenuDelegationEnabled => 'Print Delegation enabled';
-
-  @override
-  String get drawerMenuDelegationDisabled => 'Print Delegation disabled';
-
-  @override
-  String get drawerMenuDelegationDeviceSelected => 'Delegation device selected';
-
-  @override
-  String drawerMenuErrorSelectingDevice(String error) {
-    return 'Error selecting device: $error';
-  }
-
-  @override
-  String get drawerMenuSelectDevice => 'Select Device';
-
-  @override
-  String get drawerMenuNoDevices => 'No devices available in this branch';
-
-  @override
-  String drawerMenuPlatform(String platform) {
-    return 'Platform: $platform';
-  }
-
-  @override
-  String drawerMenuPhone(String phone) {
-    return 'Phone: $phone';
-  }
-
-  @override
-  String drawerMenuErrorLoadingDevices(String error) {
-    return 'Error loading devices: $error';
-  }
-
-  @override
-  String get drawerMenuDelegate => 'Delegate';
-
-  @override
-  String get drawerMenuDelegateHint =>
-      'Receipt printing to desktop when EBM server is unavailable';
-
-  @override
-  String get drawerMenuEnabled => 'Enabled';
-
-  @override
-  String get drawerMenuDisabled => 'Disabled';
-
-  @override
-  String get drawerMenuDelegationStep1 =>
-      'Mobile completes the transaction but\ndelegates receipt generation';
-
-  @override
-  String get drawerMenuDelegationStep2 =>
-      'Desktop picks up the transaction via sync';
-
-  @override
-  String get drawerMenuDelegationStep3 =>
-      'Desktop generates the receipt and\ncommunicates with EBM server';
-
-  @override
-  String get drawerMenuDelegationStep4 =>
-      'Mobile is notified when processing is\ncomplete';
-
-  @override
-  String get drawerMenuRequirements => 'Requirements';
-
-  @override
-  String get drawerMenuRequirement1 =>
-      'Desktop app must be running with delegation enabled';
-
-  @override
-  String get drawerMenuRequirement2 =>
-      'Both devices must be syncing via flipper sync';
-
-  @override
-  String get drawerMenuRequirement3 =>
-      'Desktop processes delegated transactions every 10 seconds';
-
-  @override
   String get customersHelpSearch => 'Search customers by name or phone number';
 
   @override
@@ -7986,22 +7906,6 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get kpiOwed => 'Owed';
 
   @override
-  String get printDelegationNoDevicesLoaded =>
-      'No devices loaded for this branch yet. Check that other desktops are logged in and online, then reopen this screen.';
-
-  @override
-  String get printDelegationOnlyThisDesktop =>
-      'Only this desktop is registered in this branch. Log in on another Windows, macOS, or Linux POS to delegate printing to it.';
-
-  @override
-  String get printDelegationNoDesktops =>
-      'Other devices exist in this branch but none are desktops (device_name must be windows, macos, or linux).';
-
-  @override
-  String get printDelegationNoOtherDesktops =>
-      'No other desktop devices found in this branch';
-
-  @override
   String get printDelegationDeviceNameSaved => 'Device name saved';
 
   @override
@@ -8010,41 +7914,12 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   }
 
   @override
-  String get printDelegationDeviceSelected => 'Delegation device selected';
-
-  @override
   String printDelegationSelectDeviceError(String error) {
     return 'Error selecting device: $error';
   }
 
   @override
-  String get printDelegationEnabled => 'Print Delegation enabled';
-
-  @override
-  String get printDelegationDisabled => 'Print Delegation disabled';
-
-  @override
   String get printDelegationTitle => 'Print Delegation';
-
-  @override
-  String get printDelegationMobileDescription =>
-      'Delegate receipt printing to desktop when EBM server is unavailable';
-
-  @override
-  String get printDelegationDesktopDescription =>
-      'Process receipts delegated from mobile devices, or delegate printing to another desktop';
-
-  @override
-  String get printDelegationGenericDescription =>
-      'Cross-device transaction processing';
-
-  @override
-  String get printDelegationThisDevice =>
-      'This device (receives delegations here)';
-
-  @override
-  String get printDelegationThisDeviceHint =>
-      'Other POS devices must target this ID in their delegation settings. This machine does not appear in the list below because you cannot delegate printing to yourself.';
 
   @override
   String get printDelegationDeviceIdMissing =>
@@ -8056,72 +7931,12 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   }
 
   @override
-  String get printDelegationFriendlyName =>
-      'Friendly name (visible to other devices)';
-
-  @override
   String get printDelegationFriendlyNameHint => 'e.g. Front counter printer';
-
-  @override
-  String get printDelegationMobileTargetHint =>
-      'Select the printer desktop below. On that desktop, open Management → Print Delegation and copy the full \"This device\" ID — it must match your selection here.';
-
-  @override
-  String get printDelegationDelegateToDesktop =>
-      'Delegate printing to another desktop';
-
-  @override
-  String printDelegationPlatform(String platform) {
-    return 'Platform: $platform';
-  }
-
-  @override
-  String printDelegationPhone(String phone) {
-    return 'Phone: $phone';
-  }
 
   @override
   String printDelegationLoadDevicesError(String error) {
     return 'Error loading devices: $error';
   }
-
-  @override
-  String get printDelegationHowItWorks => 'How it works';
-
-  @override
-  String get printDelegationMobileStep1 =>
-      'Mobile completes transaction but delegates receipt generation';
-
-  @override
-  String get printDelegationMobileStep2 =>
-      'Desktop picks up the transaction via sync';
-
-  @override
-  String get printDelegationMobileStep3 =>
-      'Desktop generates receipt and communicates with EBM server';
-
-  @override
-  String get printDelegationMobileStep4 =>
-      'Mobile is notified when processing is complete';
-
-  @override
-  String get printDelegationDesktopStep1 =>
-      'Desktop monitors for delegated transactions in real-time';
-
-  @override
-  String get printDelegationDesktopStep2 =>
-      'Automatically processes receipts from mobile devices';
-
-  @override
-  String get printDelegationDesktopStep3 =>
-      'Optionally pick another desktop below to delegate this device\'s own printing to';
-
-  @override
-  String get printDelegationDesktopStep4 => 'Handles EBM server communication';
-
-  @override
-  String get printDelegationDesktopStep5 =>
-      'Syncs results back to mobile via sync';
 
   @override
   String printDelegationCopiedDeviceId(String id) {
@@ -10604,7 +10419,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get delegationAboutBody =>
-      'Print Delegation allows mobile devices to send print jobs to desktop printers. Failed delegations can be retried from this screen.';
+      'Another computer prints the receipts of this device, and signs them if you choose so. Receipts that did not print can be printed again here.';
 
   @override
   String get delegationGotIt => 'Got it';
@@ -11472,7 +11287,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Skipped $count tickets that cannot be deleted (partial payments or reviewed)',
-      one: 'Skipped 1 ticket that cannot be deleted (partial payments or reviewed)',
+      one:
+          'Skipped 1 ticket that cannot be deleted (partial payments or reviewed)',
     );
     return '$_temp0';
   }
@@ -15241,7 +15057,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count items need a supply and retail price, or a link to one of your products',
-      one: '1 item needs a supply and retail price, or a link to one of your products',
+      one:
+          '1 item needs a supply and retail price, or a link to one of your products',
     );
     return '$_temp0';
   }
@@ -19973,7 +19790,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count people report to them, so they will approve that leave whichever role you pick. The roster and everyone else\'s pay is what the manager role adds.',
-      one: '1 person reports to them, so they will approve that leave whichever role you pick. The roster and everyone else\'s pay is what the manager role adds.',
+      one:
+          '1 person reports to them, so they will approve that leave whichever role you pick. The roster and everyone else\'s pay is what the manager role adds.',
     );
     return '$_temp0';
   }
@@ -29156,7 +28974,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count records will be permanently deleted from every branch, together with their ledger entries. This cannot be undone.',
-      one: '1 record will be permanently deleted from every branch, together with its ledger entries. This cannot be undone.',
+      one:
+          '1 record will be permanently deleted from every branch, together with its ledger entries. This cannot be undone.',
     );
     return '$_temp0';
   }
@@ -29361,4 +29180,182 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get floFillGap => 'Fill the gap';
+
+  @override
+  String get delegationSettingsIntro =>
+      'Choose where this device\'s receipts are signed and printed.';
+
+  @override
+  String get delegationModeHere => 'Print here';
+
+  @override
+  String get delegationModeHereHint => 'This device signs with RRA and prints.';
+
+  @override
+  String get delegationModeSign => 'Sign and print on another computer';
+
+  @override
+  String get delegationModeSignHint =>
+      'When this device can\'t reach the EBM server.';
+
+  @override
+  String get delegationModePrint => 'Print only on another computer';
+
+  @override
+  String get delegationModePrintHint =>
+      'When this device signs but has no printer.';
+
+  @override
+  String get delegationChooseComputer => 'Which computer prints?';
+
+  @override
+  String get delegationNoComputers =>
+      'No other computer is in this branch yet. Open Flipper on the computer with the printer, choose this branch there, then come back.';
+
+  @override
+  String get delegationReady => 'Ready';
+
+  @override
+  String get delegationPrinterProblem => 'Printer problem';
+
+  @override
+  String get delegationChecking => 'Checking…';
+
+  @override
+  String get delegationOffline => 'Offline';
+
+  @override
+  String get delegationNotSeen =>
+      'Not seen yet. Update and open Flipper there.';
+
+  @override
+  String get delegationTestSend => 'Send test print';
+
+  @override
+  String delegationTestWorks(String name) {
+    return 'It works. The test page printed on $name.';
+  }
+
+  @override
+  String delegationTestFailed(String reason) {
+    return 'The test page did not print. $reason';
+  }
+
+  @override
+  String delegationNoAnswer(String name) {
+    return '$name has not answered. Check that it is on and Flipper is open there.';
+  }
+
+  @override
+  String get delegationNameComputer => 'This device\'s name';
+
+  @override
+  String get delegationNameComputerHint => 'The other tills see this name.';
+
+  @override
+  String get delegationReceivesHint =>
+      'Other tills can print here while Flipper is open.';
+
+  @override
+  String get delegationDeviceDetails => 'Device details';
+
+  @override
+  String get delegationOtherComputer => 'the other computer';
+
+  @override
+  String delegationTillSending(String name) {
+    return 'Sending receipt to $name';
+  }
+
+  @override
+  String delegationTillPrinting(String name) {
+    return 'Printing on $name';
+  }
+
+  @override
+  String delegationTillPrinted(String name) {
+    return 'Printed on $name';
+  }
+
+  @override
+  String get delegationTillSignWaits =>
+      'It signs and prints the receipt once it is back. Do not sell this again.';
+
+  @override
+  String delegationTillNotPrinted(String name) {
+    return 'Not printed on $name';
+  }
+
+  @override
+  String get delegationTillNotSigned => 'RRA has not signed this receipt';
+
+  @override
+  String get delegationTillNotSent => 'The receipt was not sent';
+
+  @override
+  String get delegationPrintAgain => 'Print again';
+
+  @override
+  String get delegationSendAgain => 'Send again';
+
+  @override
+  String get delegationSendOther => 'Another computer';
+
+  @override
+  String get delegationOpenPdf => 'Open PDF';
+
+  @override
+  String get delegationCheck => 'Check';
+
+  @override
+  String delegationOfflineBeforePay(String name) {
+    return '$name is offline. Receipts wait until it is back.';
+  }
+
+  @override
+  String get delegationToPrintHere => 'To print here';
+
+  @override
+  String get delegationSentFromHere => 'Sent from here';
+
+  @override
+  String delegationTillRraWaits(String name) {
+    return '$name cannot reach RRA yet and keeps trying. Do not sell this again.';
+  }
+
+  @override
+  String get delegationTillUnknown => 'Check whether RRA has this receipt';
+
+  @override
+  String delegationTillNoAnswer(String name) {
+    return '$name has not answered';
+  }
+
+  @override
+  String delegationHerePrinted(String name) {
+    return 'Receipt from $name printed';
+  }
+
+  @override
+  String delegationHereNotPrinted(String name) {
+    return 'Receipt from $name not printed';
+  }
+
+  @override
+  String get delegationOtherTill => 'another till';
+
+  @override
+  String get delegationPrinterUnchecked =>
+      'On. Send a test print to check its printer.';
+
+  @override
+  String get delegationTestPageTitle => 'FLIPPER TEST PRINT';
+
+  @override
+  String delegationTestPageFrom(String name) {
+    return 'From $name';
+  }
+
+  @override
+  String get delegationTestPageWorks => 'It works.';
 }

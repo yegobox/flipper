@@ -5122,55 +5122,6 @@
             }
         }
     },
-    "drawerMenuDelegationEnabled": "Print Delegation enabled",
-    "drawerMenuDelegationDisabled": "Print Delegation disabled",
-    "drawerMenuDelegationDeviceSelected": "Delegation device selected",
-    "drawerMenuErrorSelectingDevice": "Error selecting device: {error}",
-    "@drawerMenuErrorSelectingDevice": {
-        "placeholders": {
-            "error": {
-                "type": "String"
-            }
-        }
-    },
-    "drawerMenuSelectDevice": "Select Device",
-    "drawerMenuNoDevices": "No devices available in this branch",
-    "drawerMenuPlatform": "Platform: {platform}",
-    "@drawerMenuPlatform": {
-        "placeholders": {
-            "platform": {
-                "type": "String"
-            }
-        }
-    },
-    "drawerMenuPhone": "Phone: {phone}",
-    "@drawerMenuPhone": {
-        "placeholders": {
-            "phone": {
-                "type": "String"
-            }
-        }
-    },
-    "drawerMenuErrorLoadingDevices": "Error loading devices: {error}",
-    "@drawerMenuErrorLoadingDevices": {
-        "placeholders": {
-            "error": {
-                "type": "String"
-            }
-        }
-    },
-    "drawerMenuDelegate": "Delegate",
-    "drawerMenuDelegateHint": "Receipt printing to desktop when EBM server is unavailable",
-    "drawerMenuEnabled": "Enabled",
-    "drawerMenuDisabled": "Disabled",
-    "drawerMenuDelegationStep1": "Mobile completes the transaction but\ndelegates receipt generation",
-    "drawerMenuDelegationStep2": "Desktop picks up the transaction via sync",
-    "drawerMenuDelegationStep3": "Desktop generates the receipt and\ncommunicates with EBM server",
-    "drawerMenuDelegationStep4": "Mobile is notified when processing is\ncomplete",
-    "drawerMenuRequirements": "Requirements",
-    "drawerMenuRequirement1": "Desktop app must be running with delegation enabled",
-    "drawerMenuRequirement2": "Both devices must be syncing via flipper sync",
-    "drawerMenuRequirement3": "Desktop processes delegated transactions every 10 seconds",
     "customersHelpSearch": "Search customers by name or phone number",
     "customersHelpEdit": "Use Edit on a customer row to update their details",
     "customersHelpTap": "Tap a customer to attach them to the current sale",
@@ -6524,22 +6475,6 @@
     "@kpiOwed": {
         "description": "Transaction report KPI card: unpaid credit"
     },
-    "printDelegationNoDevicesLoaded": "No devices loaded for this branch yet. Check that other desktops are logged in and online, then reopen this screen.",
-    "@printDelegationNoDevicesLoaded": {
-        "description": "Print delegation empty state"
-    },
-    "printDelegationOnlyThisDesktop": "Only this desktop is registered in this branch. Log in on another Windows, macOS, or Linux POS to delegate printing to it.",
-    "@printDelegationOnlyThisDesktop": {
-        "description": "Print delegation empty state"
-    },
-    "printDelegationNoDesktops": "Other devices exist in this branch but none are desktops (device_name must be windows, macos, or linux).",
-    "@printDelegationNoDesktops": {
-        "description": "Print delegation empty state"
-    },
-    "printDelegationNoOtherDesktops": "No other desktop devices found in this branch",
-    "@printDelegationNoOtherDesktops": {
-        "description": "Print delegation empty state"
-    },
     "printDelegationDeviceNameSaved": "Device name saved",
     "@printDelegationDeviceNameSaved": {
         "description": "Notification after saving the friendly name"
@@ -6553,10 +6488,6 @@
             }
         }
     },
-    "printDelegationDeviceSelected": "Delegation device selected",
-    "@printDelegationDeviceSelected": {
-        "description": "Notification after choosing the target desktop"
-    },
     "printDelegationSelectDeviceError": "Error selecting device: {error}",
     "@printDelegationSelectDeviceError": {
         "description": "Error choosing the target desktop",
@@ -6566,37 +6497,9 @@
             }
         }
     },
-    "printDelegationEnabled": "Print Delegation enabled",
-    "@printDelegationEnabled": {
-        "description": "Notification after enabling print delegation"
-    },
-    "printDelegationDisabled": "Print Delegation disabled",
-    "@printDelegationDisabled": {
-        "description": "Notification after disabling print delegation"
-    },
     "printDelegationTitle": "Print Delegation",
     "@printDelegationTitle": {
         "description": "Print delegation settings title"
-    },
-    "printDelegationMobileDescription": "Delegate receipt printing to desktop when EBM server is unavailable",
-    "@printDelegationMobileDescription": {
-        "description": "Print delegation description on phones"
-    },
-    "printDelegationDesktopDescription": "Process receipts delegated from mobile devices, or delegate printing to another desktop",
-    "@printDelegationDesktopDescription": {
-        "description": "Print delegation description on desktops"
-    },
-    "printDelegationGenericDescription": "Cross-device transaction processing",
-    "@printDelegationGenericDescription": {
-        "description": "Print delegation description on other platforms"
-    },
-    "printDelegationThisDevice": "This device (receives delegations here)",
-    "@printDelegationThisDevice": {
-        "description": "Section title for this desktop"
-    },
-    "printDelegationThisDeviceHint": "Other POS devices must target this ID in their delegation settings. This machine does not appear in the list below because you cannot delegate printing to yourself.",
-    "@printDelegationThisDeviceHint": {
-        "description": "Explanation under this device's ID"
     },
     "printDelegationDeviceIdMissing": "Device ID not registered yet — restart the app or log in again.",
     "@printDelegationDeviceIdMissing": {
@@ -6611,39 +6514,9 @@
             }
         }
     },
-    "printDelegationFriendlyName": "Friendly name (visible to other devices)",
-    "@printDelegationFriendlyName": {
-        "description": "Friendly name field label"
-    },
     "printDelegationFriendlyNameHint": "e.g. Front counter printer",
     "@printDelegationFriendlyNameHint": {
         "description": "Friendly name field hint"
-    },
-    "printDelegationMobileTargetHint": "Select the printer desktop below. On that desktop, open Management → Print Delegation and copy the full \"This device\" ID — it must match your selection here.",
-    "@printDelegationMobileTargetHint": {
-        "description": "Hint on phones about choosing the printer desktop"
-    },
-    "printDelegationDelegateToDesktop": "Delegate printing to another desktop",
-    "@printDelegationDelegateToDesktop": {
-        "description": "Target desktop section title"
-    },
-    "printDelegationPlatform": "Platform: {platform}",
-    "@printDelegationPlatform": {
-        "description": "Device platform line",
-        "placeholders": {
-            "platform": {
-                "type": "String"
-            }
-        }
-    },
-    "printDelegationPhone": "Phone: {phone}",
-    "@printDelegationPhone": {
-        "description": "Device phone line",
-        "placeholders": {
-            "phone": {
-                "type": "String"
-            }
-        }
     },
     "printDelegationLoadDevicesError": "Error loading devices: {error}",
     "@printDelegationLoadDevicesError": {
@@ -6653,46 +6526,6 @@
                 "type": "String"
             }
         }
-    },
-    "printDelegationHowItWorks": "How it works",
-    "@printDelegationHowItWorks": {
-        "description": "Info box title"
-    },
-    "printDelegationMobileStep1": "Mobile completes transaction but delegates receipt generation",
-    "@printDelegationMobileStep1": {
-        "description": "How it works (phone) step"
-    },
-    "printDelegationMobileStep2": "Desktop picks up the transaction via sync",
-    "@printDelegationMobileStep2": {
-        "description": "How it works (phone) step"
-    },
-    "printDelegationMobileStep3": "Desktop generates receipt and communicates with EBM server",
-    "@printDelegationMobileStep3": {
-        "description": "How it works (phone) step"
-    },
-    "printDelegationMobileStep4": "Mobile is notified when processing is complete",
-    "@printDelegationMobileStep4": {
-        "description": "How it works (phone) step"
-    },
-    "printDelegationDesktopStep1": "Desktop monitors for delegated transactions in real-time",
-    "@printDelegationDesktopStep1": {
-        "description": "How it works (desktop) step"
-    },
-    "printDelegationDesktopStep2": "Automatically processes receipts from mobile devices",
-    "@printDelegationDesktopStep2": {
-        "description": "How it works (desktop) step"
-    },
-    "printDelegationDesktopStep3": "Optionally pick another desktop below to delegate this device's own printing to",
-    "@printDelegationDesktopStep3": {
-        "description": "How it works (desktop) step"
-    },
-    "printDelegationDesktopStep4": "Handles EBM server communication",
-    "@printDelegationDesktopStep4": {
-        "description": "How it works (desktop) step"
-    },
-    "printDelegationDesktopStep5": "Syncs results back to mobile via sync",
-    "@printDelegationDesktopStep5": {
-        "description": "How it works (desktop) step"
     },
     "printDelegationCopiedDeviceId": "Copied device ID: {id}",
     "@printDelegationCopiedDeviceId": {
@@ -9387,7 +9220,7 @@
     "@delegationAboutTitle": {
         "description": "Print delegation info dialog title"
     },
-    "delegationAboutBody": "Print Delegation allows mobile devices to send print jobs to desktop printers. Failed delegations can be retried from this screen.",
+    "delegationAboutBody": "Another computer prints the receipts of this device, and signs them if you choose so. Receipts that did not print can be printed again here.",
     "@delegationAboutBody": {
         "description": "Print delegation info dialog body"
     },
@@ -21778,5 +21611,262 @@
     "floPlanSales": "Plan the next sales",
     "floPlanHint": "Try quantities at today’s average selling prices. Check stock before offering products. This is an estimate only.",
     "floProjected": "Projected sales",
-    "floFillGap": "Fill the gap"
+    "floFillGap": "Fill the gap",
+    "delegationSettingsIntro": "Choose where this device's receipts are signed and printed.",
+    "@delegationSettingsIntro": {
+        "description": "Print delegation settings: what the three choices are for"
+    },
+    "delegationModeHere": "Print here",
+    "@delegationModeHere": {
+        "description": "Choice: this device signs and prints"
+    },
+    "delegationModeHereHint": "This device signs with RRA and prints.",
+    "@delegationModeHereHint": {
+        "description": "Explains Print here"
+    },
+    "delegationModeSign": "Sign and print on another computer",
+    "@delegationModeSign": {
+        "description": "Choice: another computer signs with RRA and prints"
+    },
+    "delegationModeSignHint": "When this device can't reach the EBM server.",
+    "@delegationModeSignHint": {
+        "description": "Explains Sign and print"
+    },
+    "delegationModePrint": "Print only on another computer",
+    "@delegationModePrint": {
+        "description": "Choice: this device signs, another computer only prints"
+    },
+    "delegationModePrintHint": "When this device signs but has no printer.",
+    "@delegationModePrintHint": {
+        "description": "Explains Print only"
+    },
+    "delegationChooseComputer": "Which computer prints?",
+    "@delegationChooseComputer": {
+        "description": "Heading over the list of computers that can print"
+    },
+    "delegationNoComputers": "No other computer is in this branch yet. Open Flipper on the computer with the printer, choose this branch there, then come back.",
+    "@delegationNoComputers": {
+        "description": "No other computer in this branch"
+    },
+    "delegationReady": "Ready",
+    "@delegationReady": {
+        "description": "The other computer is there and has a printer"
+    },
+    "delegationPrinterProblem": "Printer problem",
+    "@delegationPrinterProblem": {
+        "description": "The other computer is there but has no usable printer"
+    },
+    "delegationChecking": "Checking…",
+    "@delegationChecking": {
+        "description": "Waiting to hear from the other computer"
+    },
+    "delegationOffline": "Offline",
+    "@delegationOffline": {
+        "description": "The other computer has not been heard from"
+    },
+    "delegationNotSeen": "Not seen yet. Update and open Flipper there.",
+    "@delegationNotSeen": {
+        "description": "The other computer never reported; it may run an older Flipper"
+    },
+    "delegationTestSend": "Send test print",
+    "@delegationTestSend": {
+        "description": "Button: print a test page on the chosen computer"
+    },
+    "delegationTestWorks": "It works. The test page printed on {name}.",
+    "@delegationTestWorks": {
+        "description": "The test page came out",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "delegationTestFailed": "The test page did not print. {reason}",
+    "@delegationTestFailed": {
+        "description": "The test page did not come out",
+        "placeholders": {
+            "reason": {
+                "type": "String"
+            }
+        }
+    },
+    "delegationNoAnswer": "{name} has not answered. Check that it is on and Flipper is open there.",
+    "@delegationNoAnswer": {
+        "description": "The other computer has not picked up the job",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "delegationNameComputer": "This device's name",
+    "@delegationNameComputer": {
+        "description": "Heading over the field that names this device"
+    },
+    "delegationNameComputerHint": "The other tills see this name.",
+    "@delegationNameComputerHint": {
+        "description": "Why a name helps"
+    },
+    "delegationReceivesHint": "Other tills can print here while Flipper is open.",
+    "@delegationReceivesHint": {
+        "description": "Shown on computers: they print for others while open"
+    },
+    "delegationDeviceDetails": "Device details",
+    "@delegationDeviceDetails": {
+        "description": "Opens technical details such as the device ID"
+    },
+    "delegationOtherComputer": "the other computer",
+    "@delegationOtherComputer": {
+        "description": "Used in place of a name that is not known"
+    },
+    "delegationTillSending": "Sending receipt to {name}",
+    "@delegationTillSending": {
+        "description": "Till: receipt is on its way",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "delegationTillPrinting": "Printing on {name}",
+    "@delegationTillPrinting": {
+        "description": "Till: the other computer has the receipt",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "delegationTillPrinted": "Printed on {name}",
+    "@delegationTillPrinted": {
+        "description": "Till: paper came out",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "delegationTillSignWaits": "It signs and prints the receipt once it is back. Do not sell this again.",
+    "@delegationTillSignWaits": {
+        "description": "Till: the other computer is off and still has to sign"
+    },
+    "delegationTillNotPrinted": "Not printed on {name}",
+    "@delegationTillNotPrinted": {
+        "description": "Till: signed, but no paper came out",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "delegationTillNotSigned": "RRA has not signed this receipt",
+    "@delegationTillNotSigned": {
+        "description": "Till: RRA has not signed the receipt"
+    },
+    "delegationTillNotSent": "The receipt was not sent",
+    "@delegationTillNotSent": {
+        "description": "Till: the receipt never left this device"
+    },
+    "delegationPrintAgain": "Print again",
+    "@delegationPrintAgain": {
+        "description": "Button: print the same receipt once more"
+    },
+    "delegationSendAgain": "Send again",
+    "@delegationSendAgain": {
+        "description": "Button: send the receipt once more"
+    },
+    "delegationSendOther": "Another computer",
+    "@delegationSendOther": {
+        "description": "Button: print on a different computer"
+    },
+    "delegationOpenPdf": "Open PDF",
+    "@delegationOpenPdf": {
+        "description": "Button: open the receipt in the computer's PDF app"
+    },
+    "delegationCheck": "Check",
+    "@delegationCheck": {
+        "description": "Button: opens Print Delegation to sort out a receipt"
+    },
+    "delegationOfflineBeforePay": "{name} is offline. Receipts wait until it is back.",
+    "@delegationOfflineBeforePay": {
+        "description": "Before Pay: the chosen computer is off",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "delegationToPrintHere": "To print here",
+    "@delegationToPrintHere": {
+        "description": "Tab: receipts others sent to this computer"
+    },
+    "delegationSentFromHere": "Sent from here",
+    "@delegationSentFromHere": {
+        "description": "Tab: receipts this device sent away"
+    },
+    "delegationTillRraWaits": "{name} cannot reach RRA yet and keeps trying. Do not sell this again.",
+    "@delegationTillRraWaits": {
+        "description": "Till: the other computer cannot reach RRA",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "delegationTillUnknown": "Check whether RRA has this receipt",
+    "@delegationTillUnknown": {
+        "description": "Till: nobody knows if RRA signed it"
+    },
+    "delegationTillNoAnswer": "{name} has not answered",
+    "@delegationTillNoAnswer": {
+        "description": "Till: title when the other computer is silent",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "delegationHerePrinted": "Receipt from {name} printed",
+    "@delegationHerePrinted": {
+        "description": "Printing computer: a receipt another till sent came out",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "delegationHereNotPrinted": "Receipt from {name} not printed",
+    "@delegationHereNotPrinted": {
+        "description": "Printing computer: a receipt another till sent did not come out",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "delegationOtherTill": "another till",
+    "@delegationOtherTill": {
+        "description": "Used in place of the name of the till that sent a receipt"
+    },
+    "delegationPrinterUnchecked": "On. Send a test print to check its printer.",
+    "@delegationPrinterUnchecked": {
+        "description": "Setup: that computer is on, but has not looked for its printer yet"
+    },
+    "delegationTestPageTitle": "FLIPPER TEST PRINT",
+    "@delegationTestPageTitle": {
+        "description": "Test page: first line"
+    },
+    "delegationTestPageFrom": "From {name}",
+    "@delegationTestPageFrom": {
+        "description": "Test page: which till asked for it",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "delegationTestPageWorks": "It works.",
+    "@delegationTestPageWorks": {
+        "description": "Test page: printing works"
+    }
 }

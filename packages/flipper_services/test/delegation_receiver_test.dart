@@ -34,6 +34,8 @@ class _Store implements DelegationJobStore {
     for (final d in docs.values)
       if (d['status'] == 'delegated' ||
           d['status'] == 'processing' ||
+          d['status'] == 'print_queued' ||
+          d['status'] == 'print_working' ||
           d['step'] == 'printFailed' ||
           d['unsaved'] == true ||
           d['keepsTrying'] == true)
@@ -117,7 +119,7 @@ class _Store implements DelegationJobStore {
       throw const DelegationReplacedException();
     }
     doc.addAll({
-      'status': step.status,
+      'status': job.statusFor(step),
       'step': step.name,
       'stepFor': job.sentAt,
       ...fields,
@@ -135,6 +137,13 @@ class _Store implements DelegationJobStore {
     docs[job.id]!['signed${job.receiptType}'] =
         fields['signed${job.receiptType}'];
   }
+
+  @override
+  Future<void> sendToPrint(DelegationJob job) async =>
+      docs[job.id] = {...job.doc};
+
+  @override
+  Stream<DelegationJob?> watchJob(String id) => const Stream.empty();
 
   @override
   Future<void> recordOnSale({
@@ -204,11 +213,11 @@ class _Work implements DelegatedReceiptWork {
   @override
   Future<void> print(
     DelegationJob job,
-    RwApiResponse reply, {
+    RwApiResponse? reply, {
     Receipt? receipt,
   }) async {
     if (printErrors.isNotEmpty) throw printErrors.removeAt(0);
-    printed.add('${job.id}#${reply.usedInvcNo}');
+    printed.add('${job.id}#${reply?.usedInvcNo}');
   }
 }
 
@@ -218,7 +227,6 @@ RwApiResponse _reply(int invoice) =>
 void main() {
   late _Store store;
   late _Work work;
-  late List<String> received;
   late List<String> finished;
   final now = DateTime.utc(2026, 12, 25, 9);
 
@@ -230,7 +238,6 @@ void main() {
       store: store,
       work: work,
       canServeBranch: (b) => b == 'b1',
-      onReceived: (job) => received.add(job.id),
       onFinished:
           onFinished ??
           (job, step) async => finished.add('${job.id}:${step.name}'),
@@ -258,7 +265,6 @@ void main() {
   setUp(() {
     store = _Store();
     work = _Work();
-    received = [];
     finished = [];
   });
 
@@ -279,7 +285,6 @@ void main() {
         's1:printed',
       ]);
       expect(store.docs['s1']!['status'], 'completed');
-      expect(received, ['s1']);
       expect(finished, ['s1:printed']);
     },
   );
@@ -486,7 +491,6 @@ void main() {
       final r = await run(delays: [const Duration(milliseconds: 5)]);
       await settle(r);
       expect(work.printed, ['s1#1']);
-      expect(received, ['s1'], reason: 'announced once');
     });
 
     test('never reached: says why, keeps trying, and Retry works', () async {
@@ -778,26 +782,120 @@ void main() {
     });
   });
 
+  group('print only', () {
+    void send(String id, {int? invoice, Map<String, dynamic>? fields}) =>
+        store.send(
+          id,
+          fields: {
+            'kind': 'print',
+            'status': 'print_queued',
+            if (invoice != null)
+              ...DelegationJob({
+                'receiptType': 'CS',
+              }).signedFields(_reply(invoice), at: now),
+            ...?fields,
+          },
+        );
+
+    test('is printed, signed or plain, and never sent to RRA', () async {
+      send('p1', invoice: 41);
+      send('p2');
+      await run();
+      expect(work.signed, isEmpty);
+      expect(work.savedAgain, isEmpty);
+      expect(work.printed, unorderedEquals(['p1#41', 'p2#null']));
+      expect(store.docs['p1']!['status'], 'print_done');
+    });
+
+    test('stopped halfway: printed after a restart', () async {
+      send('p1', fields: {'status': 'print_working', 'step': 'printing'});
+      await run();
+      expect(work.printed, ['p1#null']);
+    });
+
+    test(
+      'one that failed is not printed by a restart, only when asked',
+      () async {
+        work.printErrors.add(TimeoutException('spooler'));
+        send('p1');
+        final first = await run();
+        expect(store.docs['p1']!['step'], 'printFailed');
+        await first.stop();
+        // Restarted, or back on this branch.
+        final r = await run();
+        expect(work.printed, isEmpty);
+        store.docs['p1']!['status'] = 'print_queued';
+        store.notify();
+        await settle(r);
+        expect(work.printed, ['p1#null']);
+      },
+    );
+
+    test('handed over while the first computer still wrote to it: printed as '
+        'signed', () async {
+      send(
+        'p1',
+        invoice: 41,
+        fields: {
+          'status': 'print_failed',
+          'step': 'printFailed',
+          'stepFor': 'an earlier sending',
+        },
+      );
+      await run();
+      expect(work.printed, ['p1#41']);
+    });
+
+    test('no paper: says why, tries again, and Print again works', () async {
+      work.printErrors.addAll([Exception('no paper'), Exception('no paper')]);
+      send('p1');
+      final r = await run(delays: [const Duration(milliseconds: 2)]);
+      await settle(r);
+      expect(store.docs['p1']!['status'], 'print_failed');
+      expect(store.docs['p1']!['errorMessage'], 'no paper');
+      expect(work.printed, isEmpty);
+      store.docs['p1']!['status'] = 'print_queued';
+      store.notify();
+      await settle(r);
+      expect(work.printed, ['p1#null']);
+      store.notify();
+      await settle(r);
+      expect(work.printed, hasLength(1));
+    });
+
+    test('a day later it is not printed by surprise, only if asked', () async {
+      // Never picked up, stopped halfway, and failed.
+      for (final step in ['sent', 'printing', 'printFailed']) {
+        store.send(
+          step,
+          at: '2026-12-23T08:00:00',
+          fields: {
+            'kind': 'print',
+            'status': step == 'sent' ? 'print_queued' : 'print_working',
+            'step': step,
+          },
+        );
+      }
+      final r = await run();
+      expect(work.printed, isEmpty);
+      for (final late in ['sent', 'printing']) {
+        expect(store.docs[late]!['errorMessage'], 'Not printed in time.');
+      }
+      store.docs['printing']!
+        ..['status'] = 'print_queued'
+        ..['askedAgainFor'] = '2026-12-23T08:00:00';
+      store.notify();
+      await settle(r);
+      expect(work.printed, ['printing#null']);
+    });
+  });
+
   test('a step that cannot be saved stops the job before RRA', () async {
     store.failStep = DelegationStep.received;
     store.send('s1');
     final r = await run(delays: [const Duration(milliseconds: 5)]);
     await settle(r);
     expect(work.signed, ['s1']);
-    expect(work.printed, ['s1#1']);
-  });
-
-  test('a job that cannot be announced is still fulfilled', () async {
-    store.send('s1');
-    final r = DelegationReceiver(
-      store: store,
-      work: work,
-      canServeBranch: (_) => true,
-      onReceived: (_) => throw const FormatException('older document'),
-    );
-    addTearDown(r.stop);
-    r.enqueue(store.open);
-    await settle(r);
     expect(work.printed, ['s1#1']);
   });
 
@@ -880,6 +978,18 @@ void main() {
     await r.listen(branchId: 'b1', deviceId: 'd1');
     await settle(r);
     expect(work.printed, ['s1#1']);
+  });
+
+  test('whoever follows up is told why it did not work', () async {
+    work.printErrors.add(Exception('No paper.'));
+    store.send('s1');
+    String? why;
+    final r = receiver(
+      onFinished: (job, _) async => why = job.doc['errorMessage'] as String?,
+    );
+    await r.listen(branchId: 'b1', deviceId: 'd1');
+    await settle(r);
+    expect(why, contains('No paper.'));
   });
 
   test('a failing follow-up does not stop the queue', () async {

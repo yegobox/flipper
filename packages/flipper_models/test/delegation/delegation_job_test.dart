@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -79,6 +81,42 @@ void main() {
     expect(job.signedReply!.usedInvcNo, 42);
     expect(job.signedReply!.data!.rcptSign, 'SIGN');
     expect(job.signedAt, DateTime.utc(2026, 12, 25));
+  });
+
+  test('a print-only job keeps its reply whatever another computer wrote', () {
+    // Handed to another computer while the first, offline, still wrote steps.
+    final doc = {
+      'delegatedAt': 'second',
+      'stepFor': 'first',
+      'step': 'printFailed',
+      'signedReply': jsonEncode(
+        RwApiResponse(resultCd: '000', resultMsg: 'ok'),
+      ),
+      'signedInvcNo': 41,
+    };
+    final job = DelegationJob({...doc, 'kind': DelegationJob.printKind});
+    expect(job.step, isNull);
+    expect(job.signedReply!.usedInvcNo, 41);
+    // Of a sign job it is an earlier receipt's.
+    expect(DelegationJob(doc).signedReply, isNull);
+  });
+
+  test('only a person can say whether RRA signed what an older version left '
+      'failed', () {
+    DelegationJob job(Map<String, dynamic> doc) =>
+        DelegationJob({'delegatedAt': 'now', 'stepFor': 'now', ...doc});
+    expect(job({'status': 'failed'}).mayBeSigned, isTrue);
+    expect(job({'status': 'failed', 'step': 'sent'}).mayBeSigned, isTrue);
+    expect(
+      job({'status': 'failed', 'step': 'signUnknown'}).mayBeSigned,
+      isTrue,
+    );
+    expect(
+      job({'status': 'failed', 'step': 'signFailed'}).mayBeSigned,
+      isFalse,
+    );
+    expect(job({'status': 'delegated'}).mayBeSigned, isFalse);
+    expect(job({'status': 'failed', 'kind': 'print'}).mayBeSigned, isFalse);
   });
 
   test('reads what the sender put in, and copes with an older one', () {
@@ -291,5 +329,29 @@ void main() {
       '${const DelegationNotSentException.checkRra()}',
       contains('Check whether RRA has it'),
     );
+  });
+
+  test('a print-only job never carries a status that means "sign it"', () {
+    final job = DelegationJob({'kind': 'print', 'status': 'print_queued'});
+    expect(job.isPrintOnly, isTrue);
+    expect(job.isAskedFor, isTrue);
+    for (final step in DelegationStep.values) {
+      expect(job.statusFor(step), startsWith('print_'), reason: step.name);
+    }
+    final signing = _job();
+    expect(signing.isAskedFor, isTrue);
+    expect(signing.statusFor(DelegationStep.printed), 'completed');
+  });
+
+  test('a finished receipt can be shown; a test page and an unsigned job '
+      'cannot', () {
+    const reply = '{"resultCd":"000","resultMsg":"ok"}';
+    expect(DelegationJob({'kind': 'print'}).hasPdf, isTrue);
+    expect(DelegationJob({'kind': 'print', 'test': true}).hasPdf, isFalse);
+    expect(
+      _job(step: DelegationStep.signed, extra: {'signedReply': reply}).hasPdf,
+      isTrue,
+    );
+    expect(_job(step: DelegationStep.signing).hasPdf, isFalse);
   });
 }

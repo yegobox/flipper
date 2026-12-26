@@ -27,29 +27,64 @@ DelegationReceiver buildDelegationReceiver({
   required LocalStorage box,
   required dynamic capella,
   required DelegationJobStore store,
-  required Future<void> Function(TransactionDelegation job) notify,
+  required Future<void> Function(DelegationJob job, DelegationStep step) notify,
   required Future<void> Function(TransactionDelegation job) mirror,
   @visibleForTesting DelegatedReceiptWork? work,
-}) => DelegationReceiver(
-  store: store,
-  work:
-      work ??
-      TaxControllerReceiptWork(
-        capella: capella,
-        store: store,
-        printUnattended: UnattendedReceiptPrinter(
-          defaultPrinterName: () => box.readString(key: 'defaultPrinter'),
-        ).print,
-      ),
-  canServeBranch: (branchId) => branchId == box.getBranchId(),
-  onReceived: (job) =>
-      unawaited(notify(TransactionDelegation.fromJson(job.doc))),
-  onFinished: (job, step) => mirror(
-    TransactionDelegation.fromJson(
-      job.doc,
-    ).copyWith(status: step.status, updatedAt: DateTime.now().toUtc()),
-  ),
-);
+}) {
+  final printer = UnattendedReceiptPrinter(
+    defaultPrinterName: () => box.readString(key: 'defaultPrinter'),
+  );
+  final told = <String>{};
+  return DelegationReceiver(
+    store: store,
+    work:
+        work ??
+        TaxControllerReceiptWork(
+          capella: capella,
+          store: store,
+          printUnattended: printer.print,
+          printTestPage: printer.printTestPage,
+        ),
+    canServeBranch: (branchId) => branchId == box.getBranchId(),
+    onFinished: (job, step) async {
+      // Trouble is told once, however often it is tried again. Whoever sent a
+      // test page is already watching for it.
+      final tell = step == DelegationStep.printed
+          ? !job.isTest
+          : told.add(job.key);
+      if (tell) unawaited(notify(job, step));
+      if (job.isPrintOnly) return;
+      await mirror(
+        TransactionDelegation.fromJson(
+          job.doc,
+        ).copyWith(status: step.status, updatedAt: DateTime.now().toUtc()),
+      );
+    },
+  );
+}
+
+/// The PDF of a finished receipt, on the computer that sent it or the one that
+/// prints it. Changes nothing and never asks RRA.
+Future<Uint8List> pdfOfSentReceipt(
+  DelegationJob job, {
+  required dynamic capella,
+  required DelegationJobStore store,
+  @visibleForTesting
+  TaxController<ITransaction> Function(ITransaction)? controllerFor,
+}) async {
+  if (!job.hasPdf) {
+    throw ArgumentError('Only a finished receipt has a PDF.');
+  }
+  Uint8List? pdf;
+  await TaxControllerReceiptWork(
+    capella: capella,
+    store: store,
+    printUnattended: (bytes) async => pdf = bytes,
+    marksPrinted: false,
+    controllerFor: controllerFor ?? TaxControllerReceiptWork._controller,
+  ).print(job, job.signedReply);
+  return pdf!;
+}
 
 /// Signs and prints another till's receipt through [TaxController], the way
 /// this computer signs and prints its own.
@@ -61,6 +96,8 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
     required this.capella,
     required this.store,
     required this.printUnattended,
+    this.printTestPage,
+    this.marksPrinted = true,
     this.controllerFor = _controller,
   });
 
@@ -70,6 +107,12 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
 
   /// Sends a receipt to this computer's printer, or throws.
   final Future<void> Function(Uint8List pdf) printUnattended;
+
+  /// Prints a small page with these lines.
+  final Future<void> Function(List<String> lines)? printTestPage;
+
+  /// Whether the sale is marked as printed; not when it is only looked at.
+  final bool marksPrinted;
   final TaxController<ITransaction> Function(ITransaction) controllerFor;
 
   static TaxController<ITransaction> _controller(ITransaction transaction) =>
@@ -170,14 +213,32 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
   @override
   Future<void> print(
     DelegationJob job,
-    RwApiResponse reply, {
+    RwApiResponse? reply, {
     Receipt? receipt,
   }) => _forSender(job, () async {
+    if (job.isTest) {
+      return printTestPage!([
+        for (final line in job.data['page'] as List? ?? const []) '$line',
+      ]);
+    }
     final sale = await _sale(job);
     final lines = await _lines(job);
     final controller = controllerFor(sale);
     final ownRow = printFailureFollowsSigning(job.receiptType);
-    final rowId = ownRow ? receiptRowId(job) : sale.id;
+    // A print-only job says which row the sender signed it for.
+    final rowId =
+        (job.isPrintOnly ? job.receiptRowId : null) ??
+        (ownRow ? receiptRowId(job) : sale.id);
+    if (reply == null) {
+      return _printPdf(
+        await controller.buildNonFiscalReceiptPdfBytes(
+          transaction: sale,
+          transactionItems: lines,
+          deferPresentation: true,
+          markPrinted: false,
+        ),
+      );
+    }
     final result = await controller.printReceipt(
       receiptType: job.receiptType,
       transaction: sale,
@@ -193,13 +254,12 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
       persistReceiptTransactionFields: false,
       presentationReceiptForPdf:
           receipt ??
-          await _storedReceipt(rowId) ??
+          (job.isPrintOnly ? null : await _storedReceipt(rowId)) ??
           _receiptFromReply(job, controller, sale, reply, rowId),
     );
-    final pdf = result.bytes;
-    if (pdf == null) throw StateError('The receipt could not be laid out.');
-    await printUnattended(pdf);
-    if (!ownRow) {
+    await _printPdf(result.bytes);
+    // The computer that signed it keeps the sale up to date itself.
+    if (marksPrinted && !ownRow && !job.isPrintOnly) {
       try {
         await store.recordOnSale(
           transactionId: job.transactionId,
@@ -212,6 +272,11 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
       }
     }
   });
+
+  Future<void> _printPdf(Uint8List? pdf) async {
+    if (pdf == null) throw StateError('The receipt could not be laid out.');
+    await printUnattended(pdf);
+  }
 
   Future<Receipt?> _storedReceipt(String rowId) async =>
       await capella.getReceipt(transactionId: rowId) as Receipt?;
@@ -286,13 +351,18 @@ class TaxControllerReceiptWork implements DelegatedReceiptWork {
   /// This computer's copy of the sale, else the one sent with the job, with
   /// the customer and amounts the sender signed for. Never saved as a whole.
   Future<ITransaction> _sale(DelegationJob job) async {
-    final stored = await capella.transactions(id: job.transactionId) as List;
     final snapshot = job.data['transactionSnapshot'];
-    var sale = stored.isEmpty ? null : stored.first as ITransaction;
-    if (sale == null && snapshot is Map) {
-      sale = await ITransactionDittoAdapter.instance.fromDittoDocument(
-        Map<String, dynamic>.from(snapshot),
-      );
+    Future<ITransaction?> sent() async => snapshot is Map
+        ? await ITransactionDittoAdapter.instance.fromDittoDocument(
+            Map<String, dynamic>.from(snapshot),
+          )
+        : null;
+    // What is only printed says what the sender saw. This computer's copy may
+    // be behind, on the cash received for one.
+    var sale = job.isPrintOnly ? await sent() : null;
+    if (sale == null) {
+      final stored = await capella.transactions(id: job.transactionId) as List;
+      sale = stored.isEmpty ? await sent() : stored.first as ITransaction;
     }
     if (sale == null) throw Exception('Transaction not found');
 

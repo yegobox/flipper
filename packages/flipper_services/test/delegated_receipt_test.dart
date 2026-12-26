@@ -366,11 +366,13 @@ void main() {
 
   late _Store store;
   late List<Uint8List> paper;
+  late List<List<String>> testPages;
   Object? printerError;
 
   setUp(() {
     store = _Store();
     paper = [];
+    testPages = [];
     printerError = null;
     registerFallbackValue(_line);
     when(() => addLine(item: any(named: 'item'))).thenAnswer((_) async {});
@@ -400,6 +402,7 @@ void main() {
       if (printerError != null) throw printerError!;
       paper.add(pdf);
     },
+    printTestPage: (lines) async => testPages.add(lines),
     controllerFor: (tx) =>
         TaxController<ITransaction>(object: tx, printer: printer),
   );
@@ -601,6 +604,141 @@ void main() {
     },
   );
 
+  test('print only, signed by the sender: laid out from its own reply, and the '
+      'sale is left alone', () async {
+    final only = job('NS', doc: {'kind': 'print'});
+    await work().print(only, _signed());
+    expect(printer.printedSignatures, ['COPY-SIGN']);
+    expect(paper, hasLength(1));
+    expect(tax.calls, 0);
+    expect(store.onSale, isEmpty);
+    verifyNever(
+      () => capella.updateTransaction(
+        transactionId: any(named: 'transactionId'),
+        receiptPrinted: any(named: 'receiptPrinted'),
+      ),
+    );
+  });
+
+  test('print only, from a shop not on EBM: the plain receipt', () async {
+    await work().print(job('NS', doc: {'kind': 'print'}), null);
+    expect(paper, hasLength(1));
+    expect(tax.calls, 0);
+    expect(store.onSale, isEmpty);
+    verifyNever(
+      () => capella.updateTransaction(
+        transactionId: any(named: 'transactionId'),
+        receiptPrinted: any(named: 'receiptPrinted'),
+      ),
+    );
+  });
+
+  test('a receipt sent away can be had as a PDF, printing nothing', () async {
+    final sent = job(
+      'NS',
+      doc: {
+        'kind': 'print',
+        ...DelegationJob.freshStep('2026-12-25T08:00:00'),
+        ...DelegationJob({
+          'receiptType': 'NS',
+        }).signedFields(_signed(), at: DateTime.utc(2026, 12, 25)),
+      },
+    );
+    final pdf = await pdfOfSentReceipt(
+      sent,
+      capella: capella,
+      store: store,
+      controllerFor: (tx) =>
+          TaxController<ITransaction>(object: tx, printer: printer),
+    );
+    expect(printer.printedSignatures, ['COPY-SIGN']);
+    expect(pdf, isNotEmpty);
+    expect(paper, isEmpty);
+    expect(tax.calls, 0);
+    expect(store.onSale, isEmpty);
+    // Signed on the computer that could not print it: only looked at, so the
+    // sale is not marked as printed.
+    final signedHere = job(
+      'NS',
+      doc: {
+        ...DelegationJob.freshStep('2026-12-25T08:00:00'),
+        'step': 'printFailed',
+        ...DelegationJob({
+          'receiptType': 'NS',
+        }).signedFields(_signed(), at: DateTime.utc(2026, 12, 25)),
+      },
+    );
+    await pdfOfSentReceipt(
+      signedHere,
+      capella: capella,
+      store: store,
+      controllerFor: (tx) =>
+          TaxController<ITransaction>(object: tx, printer: printer),
+    );
+    expect(printer.printedSignatures, hasLength(2));
+    expect(tax.calls, 0);
+    expect([...paper, ...store.onSale], isEmpty);
+    // One that still has to be signed has nothing to show.
+    await expectLater(
+      pdfOfSentReceipt(job('NS'), capella: capella, store: store),
+      throwsArgumentError,
+    );
+  });
+
+  test(
+    'print only shows what the sender saw, not an older copy here',
+    () async {
+      // Fresh from this computer's store: nothing received yet.
+      final sent = await ITransactionDittoAdapter.instance.toDittoDocument(
+        ITransaction(
+          id: 'sale-1',
+          branchId: 'b1',
+          agentId: 'a1',
+          status: 'completed',
+          transactionType: 'Sale',
+          paymentType: 'CASH',
+          subTotal: 1000,
+          cashReceived: 2000,
+          customerChangeDue: 1000,
+          isIncome: true,
+          isExpense: false,
+          updatedAt: DateTime.utc(2026, 12, 25),
+        ),
+      );
+      ITransaction? shown;
+      await pdfOfSentReceipt(
+        job('NS', doc: {'kind': 'print'}, data: {'transactionSnapshot': sent}),
+        capella: capella,
+        store: store,
+        controllerFor: (tx) =>
+            TaxController<ITransaction>(object: shown = tx, printer: printer),
+      );
+      expect(shown!.cashReceived, 2000);
+      verifyNever(() => capella.transactions(id: any(named: 'id')));
+    },
+  );
+
+  test('a test print is a small page, not a receipt', () async {
+    await work().print(
+      job(
+        'TEST',
+        doc: {
+          'kind': 'print',
+          'test': true,
+          'additionalData': {
+            'page': ['TEST', 'Till 2'],
+          },
+        },
+      ),
+      null,
+    );
+    expect(testPages, [
+      ['TEST', 'Till 2'],
+    ]);
+    expect(paper, isEmpty);
+    expect(store.onSale, isEmpty);
+  });
+
   test('no paper is a failure', () async {
     printerError = Exception('printer off');
     await expectLater(work().print(job('NS'), _signed()), throwsException);
@@ -674,7 +812,7 @@ void main() {
         box: box,
         capella: capella,
         store: store,
-        notify: (d) async => notified.add(d.receiptType),
+        notify: (job, step) async => notified.add(step.name),
         mirror: (d) async => mirrored.add(d.status),
         work: fake,
       );
@@ -683,7 +821,7 @@ void main() {
         DelegationJob({...store.job!}),
       ]);
       await receiver.idle;
-      expect(notified, ['NS']);
+      expect(notified, ['printed']);
       expect(fake.printed, 1);
       expect(mirrored, ['completed']);
 
@@ -698,13 +836,38 @@ void main() {
     },
   );
 
+  test('trouble is told once, and a test page only when it fails', () async {
+    final notified = <String>[];
+    final receiver = buildDelegationReceiver(
+      box: box,
+      capella: capella,
+      store: store,
+      notify: (job, step) async => notified.add('${job.id} ${step.name}'),
+      mirror: (_) async {},
+      work: _FakeWork(),
+    );
+    DelegationJob print(String id, {bool test = false}) => DelegationJob({
+      '_id': id,
+      'kind': DelegationJob.printKind,
+      'test': test,
+      'delegatedAt': 'now',
+    });
+    final done = receiver.onFinished!;
+    await done(print('p1'), DelegationStep.printFailed);
+    await done(print('p1'), DelegationStep.printFailed);
+    await done(print('p1'), DelegationStep.printed);
+    await done(print('t1', test: true), DelegationStep.printed);
+    await done(print('t2', test: true), DelegationStep.printFailed);
+    expect(notified, ['p1 printFailed', 'p1 printed', 't2 printFailed']);
+  });
+
   test('its own printer and signer are used unless told otherwise', () {
     expect(
       buildDelegationReceiver(
         box: box,
         capella: capella,
         store: store,
-        notify: (_) async {},
+        notify: (_, _) async {},
         mirror: (_) async {},
       ).work,
       isA<TaxControllerReceiptWork>(),
@@ -732,7 +895,7 @@ class _FakeWork implements DelegatedReceiptWork {
   @override
   Future<void> print(
     DelegationJob job,
-    RwApiResponse reply, {
+    RwApiResponse? reply, {
     Receipt? receipt,
   }) async => printed++;
 }
@@ -759,7 +922,7 @@ class _Store implements DelegationJobStore {
     DelegationStep step, {
     Map<String, dynamic> fields = const {},
   }) async => this.job!.addAll({
-    'status': step.status,
+    'status': job.statusFor(step),
     'step': step.name,
     'stepFor': job.sentAt,
     ...fields,
@@ -770,6 +933,12 @@ class _Store implements DelegationJobStore {
     DelegationJob job,
     Map<String, dynamic> fields,
   ) async {}
+
+  @override
+  Future<void> sendToPrint(DelegationJob job) async {}
+
+  @override
+  Stream<DelegationJob?> watchJob(String id) => const Stream.empty();
 
   @override
   Future<void> recordOnSale({

@@ -1,4 +1,5 @@
 import 'dart:developer';
+import 'package:flipper_dashboard/widgets/transaction_delegation_settings.dart';
 import 'package:flipper_dashboard/widgets/pos_shift_gate.dart';
 import 'package:flipper_models/providers/ebm_provider.dart';
 import 'package:flipper_localize/flipper_localize.dart';
@@ -20,14 +21,11 @@ import 'package:flipper_web/core/local_mode/local_mode.dart';
 // import 'package:flipper_nfc/flipper_nfc.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:flipper_ui/widgets/payment_verification_button.dart';
 import 'package:flipper_models/providers/payment_verification_provider.dart';
-import 'package:flipper_models/providers/device_provider.dart';
 import 'package:supabase_models/sync/ditto_sync_coordinator.dart';
 import 'package:supabase_models/brick/repository/local_storage.dart';
 import 'package:flipper_dashboard/BranchSelectionMixin.dart';
-import 'package:flipper_dashboard/providers/navigation_providers.dart';
 import 'package:flipper_auth/auth_scanner_actions.dart';
 import 'package:flipper_scanner/scanner_view.dart';
 import 'package:flipper_services/constants.dart';
@@ -467,6 +465,8 @@ class _DashboardDrawerState extends ConsumerState<DashboardDrawer>
           _ModernMenuRow(
             iconSvg: DashboardQuickAccessSvgs.drawerOnlinePrintSyncIcon(),
             title: context.flipperL10n.onlinePrint,
+            // Nothing leaves this device in local mode.
+            isShown: !LocalMode.isOn,
             subtitle: context.flipperL10n.managePrintSettings,
             onTap: () {
               Navigator.pop(context); // Close the drawer
@@ -566,7 +566,7 @@ class _DashboardDrawerState extends ConsumerState<DashboardDrawer>
                           child: SingleChildScrollView(
                             controller: scrollController,
                             padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-                            child: const _MobileTransactionDelegationSettings(),
+                            child: const TransactionDelegationSettings(),
                           ),
                         ),
                       ],
@@ -1523,17 +1523,20 @@ class _ModernMenuRow extends StatelessWidget {
   final String iconSvg;
   final String title;
   final String? subtitle;
+  final bool isShown;
   final VoidCallback onTap;
 
   const _ModernMenuRow({
     required this.iconSvg,
     required this.title,
     this.subtitle,
+    this.isShown = true,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (!isShown) return const SizedBox.shrink();
     return _ModernBaseRow(
       iconSvg: iconSvg,
       title: title,
@@ -1632,556 +1635,6 @@ class _ModernBaseRow extends StatelessWidget {
           child: content,
         ),
       ),
-    );
-  }
-}
-
-/// Mobile-optimized Print Delegation Settings
-class _MobileTransactionDelegationSettings extends ConsumerStatefulWidget {
-  const _MobileTransactionDelegationSettings();
-
-  @override
-  ConsumerState<_MobileTransactionDelegationSettings> createState() =>
-      _MobileTransactionDelegationSettingsState();
-}
-
-class _MobileTransactionDelegationSettingsState
-    extends ConsumerState<_MobileTransactionDelegationSettings> {
-  bool _isEnabled = false;
-  bool _isLoading = true;
-  String? _selectedDeviceId;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadSettings();
-  }
-
-  Future<void> _loadSettings() async {
-    final enabled = ProxyService.box.readBool(
-      key: 'enableTransactionDelegation',
-    );
-
-    final selectedDeviceId = ProxyService.box.readString(
-      key: 'selectedDelegationDeviceId',
-    );
-
-    final isEnabled = enabled ?? false;
-    ref.read(transactionDelegationEnabledProvider.notifier).state = isEnabled;
-    setState(() {
-      _isEnabled = isEnabled;
-      _selectedDeviceId = selectedDeviceId;
-      _isLoading = false;
-    });
-  }
-
-  Future<void> _toggleDelegation(bool value) async {
-    setState(() {
-      _isLoading = true;
-    });
-
-    try {
-      await ProxyService.box.writeBool(
-        key: 'enableTransactionDelegation',
-        value: value,
-      );
-
-      ref.read(transactionDelegationEnabledProvider.notifier).state = value;
-      setState(() {
-        _isEnabled = value;
-        _isLoading = false;
-      });
-
-      if (mounted) {
-        showCustomSnackBarUtil(
-          context,
-          value
-              ? context.flipperL10n.drawerMenuDelegationEnabled
-              : context.flipperL10n.drawerMenuDelegationDisabled,
-          type: value ? NotificationType.success : NotificationType.info,
-          duration: const Duration(seconds: 2),
-        );
-      }
-    } catch (e) {
-      setState(() {
-        _isLoading = false;
-      });
-
-      if (mounted) {
-        showCustomSnackBarUtil(
-          context,
-          context.flipperL10n.errorMessage(e.toString()),
-          type: NotificationType.error,
-        );
-      }
-    }
-  }
-
-  Future<void> _selectDevice(String deviceId) async {
-    try {
-      await ProxyService.box.writeString(
-        key: 'selectedDelegationDeviceId',
-        value: deviceId,
-      );
-
-      setState(() {
-        _selectedDeviceId = deviceId;
-      });
-
-      if (mounted) {
-        showCustomSnackBarUtil(
-          context,
-          context.flipperL10n.drawerMenuDelegationDeviceSelected,
-          type: NotificationType.success,
-          duration: const Duration(seconds: 2),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        showCustomSnackBarUtil(
-          context,
-          context.flipperL10n.drawerMenuErrorSelectingDevice(e.toString()),
-          type: NotificationType.error,
-        );
-      }
-    }
-  }
-
-  Widget _buildDeviceSelectionSection(BuildContext context) {
-    final branchId = ProxyService.box.getBranchId();
-
-    if (branchId == null) {
-      return const SizedBox.shrink();
-    }
-
-    final devicesAsync = ref.watch(
-      devicesForBranchProvider(branchId: branchId),
-    );
-
-    return Material(
-      color: const Color(0xFFF5F5F5),
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(
-                    Icons.devices_rounded,
-                    color: Color(0xFF0078D4),
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  context.flipperL10n.drawerMenuSelectDevice,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            devicesAsync.when(
-              data: (devices) {
-                if (devices.isEmpty) {
-                  return Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Text(
-                      context.flipperL10n.drawerMenuNoDevices,
-                      style: TextStyle(
-                        color: Colors.grey[600],
-                        fontStyle: FontStyle.italic,
-                      ),
-                    ),
-                  );
-                }
-
-                return RadioGroup<String>(
-                  groupValue: _selectedDeviceId,
-                  onChanged: (value) {
-                    if (value != null) {
-                      _selectDevice(value);
-                    }
-                  },
-                  child: Column(
-                    children: devices.map((device) {
-                      return RadioListTile<String>(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          device.displayLabel,
-                          style: const TextStyle(fontWeight: FontWeight.w500),
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (device.friendlyName != null &&
-                                device.friendlyName!.trim().isNotEmpty)
-                              Text(
-                                context.flipperL10n.drawerMenuPlatform(
-                                  device.deviceName ?? '—',
-                                ),
-                              ),
-                            if (device.phone != null)
-                              Text(
-                                context.flipperL10n.drawerMenuPhone(
-                                  '${device.phone}',
-                                ),
-                              ),
-                            SelectableText(
-                              device.id,
-                              style: const TextStyle(
-                                fontFamily: 'monospace',
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
-                        value: device.id,
-                        activeColor: const Color(0xFF0078D4),
-                      );
-                    }).toList(),
-                  ),
-                );
-              },
-              loading: () => const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(16.0),
-                  child: CircularProgressIndicator(),
-                ),
-              ),
-              error: (error, stack) => Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: Text(
-                  context.flipperL10n.drawerMenuErrorLoadingDevices(
-                    error.toString(),
-                  ),
-                  style: const TextStyle(color: Colors.red),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(32.0),
-          child: CircularProgressIndicator(),
-        ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF5F7FB),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE5E7EB)),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: const Color.fromRGBO(37, 99, 235, 0.10),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Center(
-                  child: DashboardQuickAccessSvgs.icon(
-                    DashboardQuickAccessSvgs.drawerOnlinePrintSyncIcon(),
-                    width: 22,
-                    height: 22,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      context.flipperL10n.drawerMenuDelegate,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        height: 1.05,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      context.flipperL10n.drawerMenuDelegateHint,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        color: Color(0xFF9CA3AF),
-                        height: 1.25,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: _isEnabled
-                                ? const Color(0xFF22C55E)
-                                : const Color(0xFFD1D5DB),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          _isEnabled
-                              ? context.flipperL10n.drawerMenuEnabled
-                              : context.flipperL10n.drawerMenuDisabled,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF9CA3AF),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              Transform.translate(
-                offset: const Offset(6, -4),
-                child: Switch(
-                  value: _isEnabled,
-                  onChanged: _toggleDelegation,
-                  activeThumbColor: const Color(0xFF2563EB),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        if (_isEnabled) ...[
-          const SizedBox(height: 16),
-          _buildDeviceSelectionSection(context),
-        ],
-
-        const SizedBox(height: 24),
-
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: const Color(0xFFEFF6FF),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFDBEAFE), width: 1),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(
-                    Icons.info_outline,
-                    color: Color(0xFF2563EB),
-                    size: 18,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    context.flipperL10n.umusadaHowItWorks,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF2563EB),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              _HowItWorksStep(
-                number: 1,
-                icon: Icons.phone_android_rounded,
-                text: context.flipperL10n.drawerMenuDelegationStep1,
-              ),
-              const SizedBox(height: 10),
-              _HowItWorksStep(
-                number: 2,
-                icon: Icons.desktop_windows_rounded,
-                text: context.flipperL10n.drawerMenuDelegationStep2,
-              ),
-              const SizedBox(height: 10),
-              _HowItWorksStep(
-                number: 3,
-                icon: Icons.description_outlined,
-                text: context.flipperL10n.drawerMenuDelegationStep3,
-              ),
-              const SizedBox(height: 10),
-              _HowItWorksStep(
-                number: 4,
-                icon: Icons.notifications_none_rounded,
-                text: context.flipperL10n.drawerMenuDelegationStep4,
-                showConnector: false,
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 24),
-
-        // Requirements section
-        if (_isEnabled)
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFF3E0),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFFFB74D), width: 1),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.lightbulb_outline,
-                      color: Color(0xFFE65100),
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      context.flipperL10n.drawerMenuRequirements,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.orange[900],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _buildRequirement(
-                  '• ${context.flipperL10n.drawerMenuRequirement1}',
-                ),
-                const SizedBox(height: 6),
-                _buildRequirement(
-                  '• ${context.flipperL10n.drawerMenuRequirement2}',
-                ),
-                const SizedBox(height: 6),
-                _buildRequirement(
-                  '• ${context.flipperL10n.drawerMenuRequirement3}',
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildRequirement(String text) {
-    return Text(
-      text,
-      style: TextStyle(fontSize: 13, color: Colors.orange[900], height: 1.4),
-    );
-  }
-}
-
-class _HowItWorksStep extends StatelessWidget {
-  final int number;
-  final IconData icon;
-  final String text;
-  final bool showConnector;
-
-  const _HowItWorksStep({
-    required this.number,
-    required this.icon,
-    required this.text,
-    this.showConnector = true,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        if (showConnector)
-          Positioned(
-            left: 15,
-            top: 38,
-            bottom: -10,
-            child: Container(
-              width: 2,
-              decoration: BoxDecoration(
-                color: const Color(0xFFDBEAFE),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.65),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFDBEAFE)),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF2563EB),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Center(
-                  child: Text(
-                    '$number',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Icon(icon, size: 18, color: const Color(0xFF2563EB)),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  text,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    height: 1.25,
-                    color: Color(0xFF2563EB),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

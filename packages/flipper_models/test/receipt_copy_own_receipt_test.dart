@@ -1,7 +1,11 @@
 import 'dart:typed_data';
 
+import 'package:flipper_models/delegation/delegation_job.dart';
+import 'package:flipper_models/delegation/delegation_job_store.dart';
+import 'package:flipper_models/delegation/print_elsewhere.dart';
 import 'package:flipper_models/delegation/send_sale_to_another_computer.dart';
 import 'package:flipper_models/helpers/rra_signing_watch.dart';
+import 'package:flipper_models/helpers/till_fallbacks.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
@@ -10,6 +14,7 @@ import 'package:flipper_models/helpers/receipt_signed_not_printed.dart';
 import 'package:flipper_models/mixins/TaxController.dart';
 import 'package:flipper_models/tax_api.dart';
 import 'package:flipper_services/constants.dart';
+import 'package:flipper_services/event_bus.dart';
 import 'package:flipper_services/locator.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -89,6 +94,17 @@ class _FakePrint implements Print {
       return Future<void>.value();
     }
     return super.noSuchMethod(invocation);
+  }
+}
+
+class _FakeJobStore extends Fake implements DelegationJobStore {
+  final sent = <DelegationJob>[];
+  Object? failure;
+
+  @override
+  Future<void> sendToPrint(DelegationJob job) async {
+    if (failure != null) throw failure!;
+    sent.add(job);
   }
 }
 
@@ -525,6 +541,195 @@ void main() {
       'purchaseCode': 'PC',
       'refundReason': '06',
       'paymentTypeCode': '01',
+    });
+  });
+
+  group('set to print only on another computer', () {
+    late _FakeJobStore store;
+    late List<ReceiptSentAwayEvent> told;
+
+    TaxController<ITransaction> controller(ITransaction sale) =>
+        TaxController<ITransaction>(
+          object: sale,
+          printer: printer,
+          printElsewhere: PrintElsewhere(store: store),
+        );
+
+    Future<ReceiptHandleResult> receipt(
+      String type, {
+      ITransaction? from,
+      bool skipPresentation = false,
+    }) {
+      final sale = from ?? _sale();
+      return controller(sale).printReceipt(
+        receiptType: type,
+        transaction: sale,
+        salesSttsCd: type.endsWith('R') ? '05' : '02',
+        customerName: 'Buyer',
+        originalInvoiceNumber: 5,
+        transactionItems: [_line],
+        deferPresentation: true,
+        skipPresentation: skipPresentation,
+      );
+    }
+
+    setUp(() {
+      store = _FakeJobStore();
+      told = [];
+      final events = EventBus().on<ReceiptSentAwayEvent>().listen(told.add);
+      addTearDown(events.cancel);
+      when(() => box.readString(key: 'delegationMode')).thenReturn('printOnly');
+      when(() => box.selectedDelegationDeviceId()).thenReturn('d1');
+      when(() => box.purchaseCode()).thenReturn(null);
+      when(() => box.getRefundReason()).thenReturn(null);
+      when(() => box.pmtTyCd()).thenReturn('01');
+    });
+
+    for (final type in ['NS', 'CS', 'NR']) {
+      test('$type is signed here once, and only printed there', () async {
+        final sale = _sale();
+        final result = await receipt(type, from: sale);
+
+        expect(tax.calls, 1);
+        expect(result.response.delegated, isFalse);
+        expect(result.bytes, isNull);
+        expect(printer.printedSignatures, isEmpty);
+        final job = store.sent.single;
+        expect(job.isPrintOnly, isTrue);
+        expect(job.receiptType, type);
+        expect(job.doc['selectedDelegationDeviceId'], 'd1');
+        expect(job.signedReply!.data!.rcptSign, 'COPY-SIGN');
+        expect(job.signedReply!.usedInvcNo, 7);
+        expect(job.receiptRowId, type == 'NS' ? 'sale-1' : addedRows.single.id);
+        expect(sale.receiptPrinted, isTrue);
+        await pumpEventQueue();
+        expect(told.single.jobId, job.id);
+        expect(told.single.toDeviceId, 'd1');
+      });
+    }
+
+    test('a plain receipt goes without a signature', () async {
+      final sale = _sale();
+      final bytes = await controller(sale).buildNonFiscalReceiptPdfBytes(
+        transaction: sale,
+        transactionItems: [_line],
+        deferPresentation: true,
+      );
+      expect(bytes, isNull);
+      expect(tax.calls, 0);
+      expect(store.sent.single.signedReply, isNull);
+      expect(printer.printedSignatures, isEmpty);
+    });
+
+    test('an exchange, a digital receipt and a receipt another till sent '
+        'here stay here', () async {
+      await receipt('NR', from: _exchangeReturn());
+      await receipt('NS', skipPresentation: true);
+      await TillFallbacks.runForJob(const TillFallbacks(), () => receipt('NS'));
+      expect(store.sent, isEmpty);
+      expect(printer.printedSignatures, hasLength(3));
+    });
+
+    test('without a computer chosen it prints here', () async {
+      when(() => box.selectedDelegationDeviceId()).thenReturn(null);
+      await receipt('NS');
+      expect(store.sent, isEmpty);
+      expect(printer.printedSignatures, hasLength(1));
+    });
+
+    test('a sale that could not be sent is signed, not failed: the till is '
+        'told and can send it again', () async {
+      store.failure = StateError('Ditto is not open');
+      final sale = _sale();
+      final result = await receipt('NS', from: sale);
+      expect(result.response.resultCd, '000');
+      expect(sale.receiptPrinted, isNot(isTrue));
+      await pumpEventQueue();
+      expect(told.single.jobId, isNull);
+
+      store.failure = null;
+      // This till serves someone else by now.
+      when(() => box.customerName()).thenReturn('Next Buyer');
+      await told.single.sendAgain!();
+      expect(store.sent.single.senderTill.customerName, isNot('Next Buyer'));
+      expect(sale.receiptPrinted, isTrue);
+      expect(store.sent, hasLength(1));
+      expect(tax.calls, 1);
+      await pumpEventQueue();
+      expect(told.last.jobId, store.sent.single.id);
+    });
+
+    test('the till hears it is done once the receipt has gone', () async {
+      var done = 0;
+      final sale = _sale();
+      await controller(sale).printReceipt(
+        receiptType: 'NS',
+        transaction: sale,
+        salesSttsCd: '02',
+        customerName: 'Buyer',
+        transactionItems: [_line],
+        deferPresentation: true,
+        onSuccess: () => done++,
+      );
+      expect((store.sent.length, done), (1, 1));
+
+      await controller(sale).buildNonFiscalReceiptPdfBytes(
+        transaction: sale,
+        transactionItems: [_line],
+        deferPresentation: true,
+        onSuccess: () => done++,
+      );
+      expect((store.sent.length, done), (2, 2));
+    });
+
+    test('without a store given it goes through Ditto; with Ditto not open '
+        'the sale is told it was not sent', () async {
+      final sale = _sale();
+      final result =
+          await TaxController<ITransaction>(
+            object: sale,
+            printer: printer,
+          ).printReceipt(
+            receiptType: 'NS',
+            transaction: sale,
+            salesSttsCd: '02',
+            customerName: 'Buyer',
+            transactionItems: [_line],
+            deferPresentation: true,
+          );
+      expect(result.response.resultCd, '000');
+      expect(sale.receiptPrinted, isNot(isTrue));
+      expect(printer.printedSignatures, isEmpty);
+      await pumpEventQueue();
+      expect(told.single.jobId, isNull);
+      expect(told.single.sendAgain, isNotNull);
+    });
+
+    test(
+      'a receipt that went is not sent again when noting it fails',
+      () async {
+        await PrintElsewhere(store: store).send(
+          toDeviceId: 'd1',
+          transaction: _sale(),
+          transactionItems: [_line],
+          receiptType: 'NS',
+          onSent: () async => throw StateError('disk full'),
+        );
+        expect(store.sent, hasLength(1));
+        await pumpEventQueue();
+        expect(told.single.jobId, store.sent.single.id);
+        expect(told.single.sendAgain, isNull);
+      },
+    );
+
+    test('a copy that could not be sent says signed, not printed', () async {
+      store.failure = StateError('Ditto is not open');
+      await expectLater(
+        receipt('CS'),
+        throwsA(isA<ReceiptSignedNotPrintedException>()),
+      );
+      await pumpEventQueue();
+      expect(told, isEmpty, reason: 'its screen offers Print again');
     });
   });
 

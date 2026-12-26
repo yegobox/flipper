@@ -1,7 +1,10 @@
 import 'dart:async';
 
 import 'package:flipper_dashboard/providers/agent_commission_access_provider.dart';
+import 'package:flipper_models/delegation/delegation_mode.dart';
 import 'package:flipper_models/providers/access_provider.dart';
+import 'package:supabase_models/brick/repository/storage.dart';
+import 'package:flipper_services/locator.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_web/core/local_mode/local_mode.dart';
@@ -82,9 +85,10 @@ final sideMenuShowStockRecountProvider = Provider<bool>((ref) {
   return userHasFeatureWriteAccess(ref, AppFeature.Stock);
 });
 
-/// Local desktop toggle (Admin → Print Delegation). Kept in sync when the switch changes.
+/// Whether this device hands receipts to another computer (Settings → Print
+/// Delegation). Kept in sync when the choice changes.
 final transactionDelegationEnabledProvider = StateProvider<bool>((ref) {
-  return ProxyService.box.readBool(key: 'enableTransactionDelegation') ?? false;
+  return DelegationMode.of(getIt<LocalStorage>()) != DelegationMode.printHere;
 });
 
 final sideMenuShowDelegationsProvider = Provider<bool>((ref) {

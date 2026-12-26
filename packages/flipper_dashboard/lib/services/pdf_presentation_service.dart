@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flipper_localize/flipper_localize.dart';
+import 'package:flipper_models/helpers/desktop_pdf_open.dart';
+import 'package:flipper_models/helpers/receipts_directory.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
@@ -22,6 +24,9 @@ enum PdfPresentationMode {
 
   /// Open in a viewer.
   view,
+
+  /// Open in the computer's own PDF app, with no save or print dialog first.
+  open,
 }
 
 /// Puts a PDF in front of the user, whatever the platform allows.
@@ -37,10 +42,15 @@ enum PdfPresentationMode {
 class PdfPresentationService {
   /// [saveDirectory] is the folder phones save into before opening the PDF;
   /// the Documents folder when null. Receipts pass `receiptsDirectory`.
-  PdfPresentationService({Future<Directory> Function()? saveDirectory})
-    : _saveDirectory = saveDirectory ?? getApplicationDocumentsDirectory;
+  PdfPresentationService({
+    Future<Directory> Function()? saveDirectory,
+    @visibleForTesting this.openPdf = openPdfPath,
+  }) : _saveDirectory = saveDirectory ?? getApplicationDocumentsDirectory;
 
   final Future<Directory> Function() _saveDirectory;
+
+  /// Opens a file in the computer's PDF app.
+  final Future<void> Function(String path) openPdf;
 
   /// Guards against a second tap while a PDF is still being produced. Building
   /// one can take seconds, and two taps used to mean two dialogs.
@@ -137,6 +147,24 @@ class PdfPresentationService {
         await _print(context, bytes, filename, shareSubject);
       case PdfPresentationMode.view:
         await _view(context, bytes, filename, shareSubject, existingPath);
+      case PdfPresentationMode.open:
+        if (kIsWeb || !UniversalPlatform.isDesktop) {
+          await _view(context, bytes, filename, shareSubject, existingPath);
+          return;
+        }
+        final path = await writeToDocuments(
+          bytes,
+          filename,
+          existingPath ?? await savedReceiptPath(bytes),
+        );
+        await openPdf(path);
+        // Also when no app here opens PDFs: it says where the file is.
+        if (context.mounted) {
+          showSnack(
+            context,
+            context.flipperL10n.pdfSavedTo(label, _baseName(path)),
+          );
+        }
     }
   }
 

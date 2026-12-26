@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -6693,87 +6692,6 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   }
 
   @override
-  String get drawerMenuDelegationEnabled =>
-      'Ukabidhi wa uchapishaji umewezeshwa';
-
-  @override
-  String get drawerMenuDelegationDisabled => 'Ukabidhi wa uchapishaji umezimwa';
-
-  @override
-  String get drawerMenuDelegationDeviceSelected =>
-      'Kifaa cha ukabidhi kimechaguliwa';
-
-  @override
-  String drawerMenuErrorSelectingDevice(String error) {
-    return 'Hitilafu katika kuchagua kifaa: $error';
-  }
-
-  @override
-  String get drawerMenuSelectDevice => 'Chagua kifaa';
-
-  @override
-  String get drawerMenuNoDevices => 'Hakuna vifaa katika tawi hili';
-
-  @override
-  String drawerMenuPlatform(String platform) {
-    return 'Jukwaa: $platform';
-  }
-
-  @override
-  String drawerMenuPhone(String phone) {
-    return 'Simu: $phone';
-  }
-
-  @override
-  String drawerMenuErrorLoadingDevices(String error) {
-    return 'Hitilafu katika kupakia vifaa: $error';
-  }
-
-  @override
-  String get drawerMenuDelegate => 'Kabidhi';
-
-  @override
-  String get drawerMenuDelegateHint =>
-      'Kuchapisha risiti kwenye kompyuta wakati seva ya EBM haipatikani';
-
-  @override
-  String get drawerMenuEnabled => 'Imewezeshwa';
-
-  @override
-  String get drawerMenuDisabled => 'Imezimwa';
-
-  @override
-  String get drawerMenuDelegationStep1 =>
-      'Simu inakamilisha muamala lakini\ninakabidhi utengenezaji wa risiti';
-
-  @override
-  String get drawerMenuDelegationStep2 =>
-      'Kompyuta inapokea muamala kupitia usawazishaji';
-
-  @override
-  String get drawerMenuDelegationStep3 =>
-      'Kompyuta inatengeneza risiti na\nkuwasiliana na seva ya EBM';
-
-  @override
-  String get drawerMenuDelegationStep4 =>
-      'Simu inaarifiwa uchakataji\nukikamilika';
-
-  @override
-  String get drawerMenuRequirements => 'Mahitaji';
-
-  @override
-  String get drawerMenuRequirement1 =>
-      'Programu ya kompyuta lazima iwe inaendesha na ukabidhi umewezeshwa';
-
-  @override
-  String get drawerMenuRequirement2 =>
-      'Vifaa vyote viwili lazima visawazishe kupitia Flipper';
-
-  @override
-  String get drawerMenuRequirement3 =>
-      'Kompyuta inachakata miamala iliyokabidhiwa kila sekunde 10';
-
-  @override
   String get customersHelpSearch => 'Tafuta wateja kwa jina au nambari ya simu';
 
   @override
@@ -8006,22 +7924,6 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get kpiOwed => 'Inadaiwa';
 
   @override
-  String get printDelegationNoDevicesLoaded =>
-      'Bado hakuna vifaa vilivyopakiwa kwa tawi hili. Hakikisha kompyuta nyingine zimeingia na ziko mtandaoni, kisha fungua skrini hii tena.';
-
-  @override
-  String get printDelegationOnlyThisDesktop =>
-      'Ni kompyuta hii pekee iliyosajiliwa kwenye tawi hili. Ingia kwenye POS nyingine ya Windows, macOS au Linux ili kuikabidhi uchapishaji.';
-
-  @override
-  String get printDelegationNoDesktops =>
-      'Kuna vifaa vingine kwenye tawi hili lakini hakuna kompyuta (device_name lazima iwe windows, macos au linux).';
-
-  @override
-  String get printDelegationNoOtherDesktops =>
-      'Hakuna kompyuta nyingine iliyopatikana kwenye tawi hili';
-
-  @override
   String get printDelegationDeviceNameSaved => 'Jina la kifaa limehifadhiwa';
 
   @override
@@ -8030,41 +7932,12 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   }
 
   @override
-  String get printDelegationDeviceSelected =>
-      'Kifaa cha kukabidhi kimechaguliwa';
-
-  @override
   String printDelegationSelectDeviceError(String error) {
     return 'Hitilafu ya kuchagua kifaa: $error';
   }
 
   @override
-  String get printDelegationEnabled => 'Ukabidhi wa uchapishaji umewashwa';
-
-  @override
-  String get printDelegationDisabled => 'Ukabidhi wa uchapishaji umezimwa';
-
-  @override
   String get printDelegationTitle => 'Ukabidhi wa uchapishaji';
-
-  @override
-  String get printDelegationMobileDescription =>
-      'Kabidhi uchapishaji wa risiti kwa kompyuta seva ya EBM isipopatikana';
-
-  @override
-  String get printDelegationDesktopDescription =>
-      'Shughulikia risiti zilizokabidhiwa na simu, au kabidhi uchapishaji kwa kompyuta nyingine';
-
-  @override
-  String get printDelegationGenericDescription =>
-      'Uchakataji wa miamala kati ya vifaa';
-
-  @override
-  String get printDelegationThisDevice => 'Kifaa hiki (kinapokea ukabidhi)';
-
-  @override
-  String get printDelegationThisDeviceHint =>
-      'Vifaa vingine vya POS lazima vilenge kitambulisho hiki katika mipangilio yao ya ukabidhi. Mashine hii haionekani kwenye orodha hapa chini kwa sababu huwezi kujikabidhi uchapishaji.';
 
   @override
   String get printDelegationDeviceIdMissing =>
@@ -8076,73 +7949,12 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   }
 
   @override
-  String get printDelegationFriendlyName =>
-      'Jina rahisi (linaonekana kwa vifaa vingine)';
-
-  @override
   String get printDelegationFriendlyNameHint => 'mf. Printa ya kaunta ya mbele';
-
-  @override
-  String get printDelegationMobileTargetHint =>
-      'Chagua kompyuta ya uchapishaji hapa chini. Kwenye kompyuta hiyo, fungua Usimamizi → Ukabidhi wa uchapishaji na unakili kitambulisho kamili cha \"Kifaa hiki\" — lazima kilingane na chaguo lako hapa.';
-
-  @override
-  String get printDelegationDelegateToDesktop =>
-      'Kabidhi uchapishaji kwa kompyuta nyingine';
-
-  @override
-  String printDelegationPlatform(String platform) {
-    return 'Jukwaa: $platform';
-  }
-
-  @override
-  String printDelegationPhone(String phone) {
-    return 'Simu: $phone';
-  }
 
   @override
   String printDelegationLoadDevicesError(String error) {
     return 'Hitilafu ya kupakia vifaa: $error';
   }
-
-  @override
-  String get printDelegationHowItWorks => 'Jinsi inavyofanya kazi';
-
-  @override
-  String get printDelegationMobileStep1 =>
-      'Simu inakamilisha muamala lakini inakabidhi utengenezaji wa risiti';
-
-  @override
-  String get printDelegationMobileStep2 =>
-      'Kompyuta inapokea muamala kupitia usawazishaji';
-
-  @override
-  String get printDelegationMobileStep3 =>
-      'Kompyuta inatengeneza risiti na kuwasiliana na seva ya EBM';
-
-  @override
-  String get printDelegationMobileStep4 =>
-      'Simu inaarifiwa uchakataji ukikamilika';
-
-  @override
-  String get printDelegationDesktopStep1 =>
-      'Kompyuta inafuatilia miamala iliyokabidhiwa papo hapo';
-
-  @override
-  String get printDelegationDesktopStep2 =>
-      'Inashughulikia risiti kutoka kwa simu kiotomatiki';
-
-  @override
-  String get printDelegationDesktopStep3 =>
-      'Hiari: chagua kompyuta nyingine hapa chini ili kukabidhi uchapishaji wa kifaa hiki';
-
-  @override
-  String get printDelegationDesktopStep4 =>
-      'Inashughulikia mawasiliano na seva ya EBM';
-
-  @override
-  String get printDelegationDesktopStep5 =>
-      'Inarudisha matokeo kwa simu kupitia usawazishaji';
 
   @override
   String printDelegationCopiedDeviceId(String id) {
@@ -10646,7 +10458,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get delegationAboutBody =>
-      'Ukabidhi wa uchapishaji huruhusu vifaa vya mkononi kutuma kazi za uchapishaji kwa printa za kompyuta. Ukabidhi ulioshindwa unaweza kujaribiwa tena kutoka skrini hii.';
+      'Kompyuta nyingine huchapisha risiti za kifaa hiki, na kuzisaini ukichagua hivyo. Risiti ambazo hazikuchapishwa zinaweza kuchapishwa tena hapa.';
 
   @override
   String get delegationGotIt => 'Nimeelewa';
@@ -11521,7 +11333,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Tiketi $count zisizoweza kufutwa zimerukwa (malipo ya sehemu au zimekaguliwa)',
-      one: 'Tiketi 1 isiyoweza kufutwa imerukwa (malipo ya sehemu au imekaguliwa)',
+      one:
+          'Tiketi 1 isiyoweza kufutwa imerukwa (malipo ya sehemu au imekaguliwa)',
     );
     return '$_temp0';
   }
@@ -15313,7 +15126,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Bidhaa $count zinahitaji bei ya kununua na ya kuuza, au kuunganishwa na mojawapo ya bidhaa zako',
-      one: 'Bidhaa 1 inahitaji bei ya kununua na ya kuuza, au kuunganishwa na mojawapo ya bidhaa zako',
+      one:
+          'Bidhaa 1 inahitaji bei ya kununua na ya kuuza, au kuunganishwa na mojawapo ya bidhaa zako',
     );
     return '$_temp0';
   }
@@ -20076,7 +19890,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Watu $count wanaripoti kwake, hivyo ataidhinisha likizo zao kwa jukumu lolote utakalochagua. Jukumu la meneja linaongeza orodha na mishahara ya wote.',
-      one: 'Mtu 1 anaripoti kwake, hivyo ataidhinisha likizo yake kwa jukumu lolote utakalochagua. Jukumu la meneja linaongeza orodha na mishahara ya wote.',
+      one:
+          'Mtu 1 anaripoti kwake, hivyo ataidhinisha likizo yake kwa jukumu lolote utakalochagua. Jukumu la meneja linaongeza orodha na mishahara ya wote.',
     );
     return '$_temp0';
   }
@@ -29508,4 +29323,184 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get floFillGap => 'Fikia lengo';
+
+  @override
+  String get delegationSettingsIntro =>
+      'Chagua mahali risiti za kifaa hiki zinapotiwa saini na kuchapishwa.';
+
+  @override
+  String get delegationModeHere => 'Chapisha hapa';
+
+  @override
+  String get delegationModeHereHint =>
+      'Kifaa hiki kinasaini kwa RRA na kuchapisha.';
+
+  @override
+  String get delegationModeSign =>
+      'Saini na uchapishe kwenye kompyuta nyingine';
+
+  @override
+  String get delegationModeSignHint =>
+      'Kifaa hiki kinaposhindwa kufikia seva ya EBM.';
+
+  @override
+  String get delegationModePrint => 'Chapisha tu kwenye kompyuta nyingine';
+
+  @override
+  String get delegationModePrintHint =>
+      'Kifaa hiki kinaposaini lakini hakina printa.';
+
+  @override
+  String get delegationChooseComputer => 'Kompyuta gani inachapisha?';
+
+  @override
+  String get delegationNoComputers =>
+      'Hakuna kompyuta nyingine katika tawi hili bado. Fungua Flipper kwenye kompyuta yenye printa, chagua tawi hili, kisha urudi.';
+
+  @override
+  String get delegationReady => 'Tayari';
+
+  @override
+  String get delegationPrinterProblem => 'Tatizo la printa';
+
+  @override
+  String get delegationChecking => 'Inakagua…';
+
+  @override
+  String get delegationOffline => 'Haipo mtandaoni';
+
+  @override
+  String get delegationNotSeen =>
+      'Bado haijaonekana. Sasisha Flipper na uifungue huko.';
+
+  @override
+  String get delegationTestSend => 'Tuma chapisho la majaribio';
+
+  @override
+  String delegationTestWorks(String name) {
+    return 'Inafanya kazi. Ukurasa wa majaribio umechapishwa kwenye $name.';
+  }
+
+  @override
+  String delegationTestFailed(String reason) {
+    return 'Ukurasa wa majaribio haukuchapishwa. $reason';
+  }
+
+  @override
+  String delegationNoAnswer(String name) {
+    return '$name haijajibu. Hakikisha imewashwa na Flipper imefunguliwa huko.';
+  }
+
+  @override
+  String get delegationNameComputer => 'Jina la kifaa hiki';
+
+  @override
+  String get delegationNameComputerHint => 'Kaunta nyingine zinaona jina hili.';
+
+  @override
+  String get delegationReceivesHint =>
+      'Kaunta nyingine zinaweza kuchapisha hapa Flipper ikiwa imefunguliwa.';
+
+  @override
+  String get delegationDeviceDetails => 'Maelezo ya kifaa';
+
+  @override
+  String get delegationOtherComputer => 'kompyuta nyingine';
+
+  @override
+  String delegationTillSending(String name) {
+    return 'Inatuma risiti kwa $name';
+  }
+
+  @override
+  String delegationTillPrinting(String name) {
+    return 'Inachapisha kwenye $name';
+  }
+
+  @override
+  String delegationTillPrinted(String name) {
+    return 'Imechapishwa kwenye $name';
+  }
+
+  @override
+  String get delegationTillSignWaits =>
+      'Itasaini na kuchapisha risiti ikirudi. Usiuze hii tena.';
+
+  @override
+  String delegationTillNotPrinted(String name) {
+    return 'Haijachapishwa kwenye $name';
+  }
+
+  @override
+  String get delegationTillNotSigned => 'RRA haijasaini risiti hii';
+
+  @override
+  String get delegationTillNotSent => 'Risiti haikutumwa';
+
+  @override
+  String get delegationPrintAgain => 'Chapisha tena';
+
+  @override
+  String get delegationSendAgain => 'Tuma tena';
+
+  @override
+  String get delegationSendOther => 'Kompyuta nyingine';
+
+  @override
+  String get delegationOpenPdf => 'Fungua PDF';
+
+  @override
+  String get delegationCheck => 'Kagua';
+
+  @override
+  String delegationOfflineBeforePay(String name) {
+    return '$name haipo mtandaoni. Risiti zinasubiri irudi.';
+  }
+
+  @override
+  String get delegationToPrintHere => 'Za kuchapisha hapa';
+
+  @override
+  String get delegationSentFromHere => 'Zilizotumwa kutoka hapa';
+
+  @override
+  String delegationTillRraWaits(String name) {
+    return '$name bado haiwezi kufikia RRA na inaendelea kujaribu. Usiuze hii tena.';
+  }
+
+  @override
+  String get delegationTillUnknown => 'Angalia kama RRA ina risiti hii';
+
+  @override
+  String delegationTillNoAnswer(String name) {
+    return '$name haijajibu';
+  }
+
+  @override
+  String delegationHerePrinted(String name) {
+    return 'Risiti kutoka $name imechapishwa';
+  }
+
+  @override
+  String delegationHereNotPrinted(String name) {
+    return 'Risiti kutoka $name haijachapishwa';
+  }
+
+  @override
+  String get delegationOtherTill => 'kompyuta nyingine';
+
+  @override
+  String get delegationPrinterUnchecked =>
+      'Imewashwa. Tuma jaribio kukagua printa yake.';
+
+  @override
+  String get delegationTestPageTitle => 'JARIBIO LA KUCHAPISHA LA FLIPPER';
+
+  @override
+  String delegationTestPageFrom(String name) {
+    return 'Kutoka $name';
+  }
+
+  @override
+  String get delegationTestPageWorks => 'Inafanya kazi.';
 }

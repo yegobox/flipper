@@ -21,9 +21,10 @@ abstract class DelegatedReceiptWork {
 
   /// Prints a signed receipt with nobody at the computer. Never calls RRA and
   /// never opens a dialog. Throws when no paper came out.
+  /// Without a [reply] it is the plain receipt of a shop not on EBM.
   Future<void> print(
     DelegationJob job,
-    RwApiResponse reply, {
+    RwApiResponse? reply, {
     Receipt? receipt,
   });
 }
@@ -39,7 +40,6 @@ class DelegationReceiver {
     required this.store,
     required this.work,
     required this.canServeBranch,
-    this.onReceived,
     this.onFinished,
     this.retryDelays = const [
       Duration(seconds: 10),
@@ -57,10 +57,8 @@ class DelegationReceiver {
   /// details come from the open branch, so other branches' jobs wait.
   final bool Function(String? branchId) canServeBranch;
 
-  /// A new job arrived (once per job).
-  final void Function(DelegationJob job)? onReceived;
-
-  /// A job ended with [DelegationStep.status].
+  /// A job ended with [DelegationStep.status], or waits to be tried again.
+  /// Its document says why.
   final Future<void> Function(DelegationJob job, DelegationStep step)?
   onFinished;
 
@@ -80,7 +78,6 @@ class DelegationReceiver {
   StreamSubscription<List<DelegationJob>>? _jobs;
   final _queue = <DelegationJob>[];
   final _queued = <String>{};
-  final _announced = <String>{};
   final _attempts = <String, int>{};
   final _waiting = <String, Timer>{};
 
@@ -167,7 +164,7 @@ class DelegationReceiver {
   bool _isNew(DelegationJob job) {
     if (_queued.contains(job.key)) return false;
     // New, or sent back by "Retry" on the Print Delegation screen.
-    if (job.status == 'delegated') return true;
+    if (job.isAskedFor) return true;
     // Its wait is over; one given up on may still have a receipt to save.
     if (_due.contains(job.key)) return true;
     return !_waiting.containsKey(job.key) && !_gaveUp.contains(job.key);
@@ -209,7 +206,7 @@ class DelegationReceiver {
     }
     // Someone may be back on this branch before the next [listen].
     if (!canServeBranch(job.branchId)) return _wait(job, _branchCheck);
-    if (job.status == 'delegated' && !_due.contains(job.key)) {
+    if (job.isAskedFor && !_due.contains(job.key)) {
       // Someone asked for it, so an earlier wait or giving up is over.
       _waiting.remove(job.key)?.cancel();
       _attempts.remove(job.key);
@@ -219,6 +216,7 @@ class DelegationReceiver {
     // The stream can still deliver a step this job has already moved past.
     // An ended job only starts again when it is due, or someone retried it.
     final due = _due.remove(job.key);
+    if (job.isPrintOnly) return _printOnly(job, due: due);
     if (job.status == 'failed' && !due && !job.keepsTrying) return;
     if (job.isUnsaved && job.step != DelegationStep.signed) {
       await _saveSigned(job, job.signedReply!, at: job.step!);
@@ -233,7 +231,6 @@ class DelegationReceiver {
       case DelegationStep.sent:
       case DelegationStep.received:
       case DelegationStep.signFailed:
-        if (_announced.add(job.key)) _announce(job);
         await store.saveStep(
           job,
           DelegationStep.received,
@@ -284,12 +281,32 @@ class DelegationReceiver {
     }
   }
 
-  void _announce(DelegationJob job) {
-    try {
-      onReceived?.call(job);
-    } catch (e, s) {
-      talker.error('[delegation] ${job.key} not announced: $e', s);
+  /// The sender finished this receipt. RRA is not involved here, so whatever
+  /// was interrupted is simply printed. One that failed earlier is not: it may
+  /// have come out late, or been dealt with another way.
+  Future<void> _printOnly(DelegationJob job, {required bool due}) async {
+    if (job.status == job.statusFor(DelegationStep.printed)) return;
+    if (job.step == DelegationStep.printFailed && !job.isAskedFor && !due) {
+      return;
     }
+    final sentAt = DateTime.tryParse(job.sentAt);
+    if (!job.isRetry &&
+        sentAt != null &&
+        _now().difference(sentAt) > _printStaleAfter) {
+      _gaveUp.add(job.key);
+      if (job.step == DelegationStep.printFailed) return;
+      return _finish(
+        job,
+        DelegationStep.printFailed,
+        error: 'Not printed in time.',
+      );
+    }
+    await store.saveStep(
+      job,
+      DelegationStep.received,
+      fields: {'errorMessage': null},
+    );
+    await _print(job, job.signedReply, null);
   }
 
   /// Kept with a job nobody can tell the outcome of.
@@ -439,7 +456,7 @@ class DelegationReceiver {
 
   Future<void> _print(
     DelegationJob job,
-    RwApiResponse reply,
+    RwApiResponse? reply,
     Receipt? receipt,
   ) async {
     if (_onPaper.contains(job.key)) return _finish(job, DelegationStep.printed);
@@ -452,7 +469,9 @@ class DelegationReceiver {
       return _finish(
         job,
         DelegationStep.printFailed,
-        error: 'Signed, but not printed: ${_message(e)}',
+        error: job.isPrintOnly
+            ? _message(e)
+            : 'Signed, but not printed: ${_message(e)}',
         // A printer that never answered may still print it.
         retry: e is! TimeoutException,
       );
@@ -473,9 +492,10 @@ class DelegationReceiver {
     } else if (step == DelegationStep.printFailed) {
       _gaveUp.add(job.key);
     }
-    await store.saveStep(job, step, fields: {...fields, 'errorMessage': error});
+    final end = {...fields, 'errorMessage': error};
+    await store.saveStep(job, step, fields: end);
     try {
-      await onFinished?.call(job, step);
+      await onFinished?.call(DelegationJob({...job.doc, ...end}), step);
     } catch (e, s) {
       talker.error('[delegation] ${job.key} follow-up failed: $e', s);
     }

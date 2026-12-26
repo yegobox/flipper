@@ -1,3 +1,4 @@
+import 'package:flipper_dashboard/features/delegations/delegation_offline_note.dart';
 import 'package:flipper_dashboard/pos_layout_breakpoints.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_dashboard/PreviewSaleButton.dart';
@@ -132,7 +133,16 @@ class PayableView extends HookConsumerWidget {
                     pendingCount,
                   );
 
-            return Padding(padding: outerPadding, child: body);
+            return Padding(
+              padding: outerPadding,
+              child: canCollectPayment
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [const DelegationOfflineNote(), body],
+                    )
+                  : body,
+            );
           },
         );
       },

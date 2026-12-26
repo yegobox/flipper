@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -6715,85 +6714,6 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   }
 
   @override
-  String get drawerMenuDelegationEnabled => 'Kohereza icapa ahandi byafunguwe';
-
-  @override
-  String get drawerMenuDelegationDisabled => 'Kohereza icapa ahandi byafunzwe';
-
-  @override
-  String get drawerMenuDelegationDeviceSelected =>
-      'Igikoresho cyo kohererezaho cyatoranyijwe';
-
-  @override
-  String drawerMenuErrorSelectingDevice(String error) {
-    return 'Ikosa mu guhitamo igikoresho: $error';
-  }
-
-  @override
-  String get drawerMenuSelectDevice => 'Hitamo igikoresho';
-
-  @override
-  String get drawerMenuNoDevices => 'Nta bikoresho biri muri iri shami';
-
-  @override
-  String drawerMenuPlatform(String platform) {
-    return 'Urubuga: $platform';
-  }
-
-  @override
-  String drawerMenuPhone(String phone) {
-    return 'Telefoni: $phone';
-  }
-
-  @override
-  String drawerMenuErrorLoadingDevices(String error) {
-    return 'Ikosa mu kuzana ibikoresho: $error';
-  }
-
-  @override
-  String get drawerMenuDelegate => 'Ohereza ahandi';
-
-  @override
-  String get drawerMenuDelegateHint =>
-      'Gucapira inyemezabuguzi kuri mudasobwa igihe seriveri ya EBM idakora';
-
-  @override
-  String get drawerMenuEnabled => 'Birakora';
-
-  @override
-  String get drawerMenuDisabled => 'Ntibikora';
-
-  @override
-  String get drawerMenuDelegationStep1 =>
-      'Telefoni irangiza igurisha ariko\nikohereza ikorwa ry\'inyemezabuguzi';
-
-  @override
-  String get drawerMenuDelegationStep2 =>
-      'Mudasobwa ibona igurisha binyuze mu guhuza';
-
-  @override
-  String get drawerMenuDelegationStep3 =>
-      'Mudasobwa ikora inyemezabuguzi kandi\nivugana na seriveri ya EBM';
-
-  @override
-  String get drawerMenuDelegationStep4 => 'Telefoni imenyeshwa iyo\nbirangiye';
-
-  @override
-  String get drawerMenuRequirements => 'Ibisabwa';
-
-  @override
-  String get drawerMenuRequirement1 =>
-      'Porogaramu ya mudasobwa igomba kuba ikora kandi yemeye kwakira';
-
-  @override
-  String get drawerMenuRequirement2 =>
-      'Ibikoresho byombi bigomba kuba bihuza binyuze kuri Flipper';
-
-  @override
-  String get drawerMenuRequirement3 =>
-      'Mudasobwa itunganya amagurisha yoherejwe buri masegonda 10';
-
-  @override
   String get customersHelpSearch =>
       'Shakisha abakiriya ukoresheje izina cyangwa nimero ya telefoni';
 
@@ -8037,22 +7957,6 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get kpiOwed => 'Ibirarane';
 
   @override
-  String get printDelegationNoDevicesLoaded =>
-      'Nta bikoresho biraboneka kuri iri shami. Reba ko izindi mudasobwa zinjiye kandi ziri kuri interineti, hanyuma wongere ufungure iyi paji.';
-
-  @override
-  String get printDelegationOnlyThisDesktop =>
-      'Iyi mudasobwa yonyine ni yo yanditse kuri iri shami. Injira kuri indi POS ya Windows, macOS cyangwa Linux kugira ngo uyohereze gusohora.';
-
-  @override
-  String get printDelegationNoDesktops =>
-      'Hari ibindi bikoresho kuri iri shami ariko nta na kimwe ari mudasobwa (device_name igomba kuba windows, macos cyangwa linux).';
-
-  @override
-  String get printDelegationNoOtherDesktops =>
-      'Nta yindi mudasobwa yabonetse kuri iri shami';
-
-  @override
   String get printDelegationDeviceNameSaved => 'Izina ry\'igikoresho ryabitswe';
 
   @override
@@ -8061,41 +7965,12 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   }
 
   @override
-  String get printDelegationDeviceSelected =>
-      'Igikoresho cyo kohereza cyatoranyijwe';
-
-  @override
   String printDelegationSelectDeviceError(String error) {
     return 'Ikosa mu guhitamo igikoresho: $error';
   }
 
   @override
-  String get printDelegationEnabled => 'Kohereza gusohora byatangijwe';
-
-  @override
-  String get printDelegationDisabled => 'Kohereza gusohora byahagaritswe';
-
-  @override
   String get printDelegationTitle => 'Kohereza gusohora';
-
-  @override
-  String get printDelegationMobileDescription =>
-      'Ohereza gusohora inyemezabwishyu kuri mudasobwa iyo seriveri ya EBM itaboneka';
-
-  @override
-  String get printDelegationDesktopDescription =>
-      'Tunganya inyemezabwishyu zoherejwe na telefoni, cyangwa wohereze gusohora ku yindi mudasobwa';
-
-  @override
-  String get printDelegationGenericDescription =>
-      'Gutunganya igurisha hagati y\'ibikoresho';
-
-  @override
-  String get printDelegationThisDevice => 'Iki gikoresho (cyakira ibyoherejwe)';
-
-  @override
-  String get printDelegationThisDeviceHint =>
-      'Izindi POS zigomba guhitamo iyi ID mu igenamiterere ryazo ryo kohereza. Iyi mashini ntigaragara ku rutonde ruri hasi kuko udashobora kwiyoherereza gusohora.';
 
   @override
   String get printDelegationDeviceIdMissing =>
@@ -8107,74 +7982,13 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   }
 
   @override
-  String get printDelegationFriendlyName =>
-      'Izina ryoroshye (rigaragara ku bindi bikoresho)';
-
-  @override
   String get printDelegationFriendlyNameHint =>
       'urugero: Imashini isohora yo ku kasi';
-
-  @override
-  String get printDelegationMobileTargetHint =>
-      'Hitamo mudasobwa isohora iri hasi. Kuri iyo mudasobwa, fungura Ubuyobozi → Kohereza gusohora maze ukoporore ID yose ya \"Iki gikoresho\" — igomba guhura n\'iyo wahisemo hano.';
-
-  @override
-  String get printDelegationDelegateToDesktop =>
-      'Ohereza gusohora ku yindi mudasobwa';
-
-  @override
-  String printDelegationPlatform(String platform) {
-    return 'Urubuga: $platform';
-  }
-
-  @override
-  String printDelegationPhone(String phone) {
-    return 'Telefoni: $phone';
-  }
 
   @override
   String printDelegationLoadDevicesError(String error) {
     return 'Ikosa mu kuzana ibikoresho: $error';
   }
-
-  @override
-  String get printDelegationHowItWorks => 'Uko bikora';
-
-  @override
-  String get printDelegationMobileStep1 =>
-      'Telefoni irangiza igurisha ariko ikohereza gukora inyemezabwishyu';
-
-  @override
-  String get printDelegationMobileStep2 =>
-      'Mudasobwa ifata igurisha binyuze mu guhuza';
-
-  @override
-  String get printDelegationMobileStep3 =>
-      'Mudasobwa ikora inyemezabwishyu ikavugana na seriveri ya EBM';
-
-  @override
-  String get printDelegationMobileStep4 =>
-      'Telefoni imenyeshwa iyo gutunganya birangiye';
-
-  @override
-  String get printDelegationDesktopStep1 =>
-      'Mudasobwa ikurikirana igurisha ryoherejwe ako kanya';
-
-  @override
-  String get printDelegationDesktopStep2 =>
-      'Itunganya ubwayo inyemezabwishyu ziturutse kuri telefoni';
-
-  @override
-  String get printDelegationDesktopStep3 =>
-      'Ushobora guhitamo indi mudasobwa iri hasi yo koherezaho gusohora kw\'iki gikoresho';
-
-  @override
-  String get printDelegationDesktopStep4 =>
-      'Ikora itumanaho na seriveri ya EBM';
-
-  @override
-  String get printDelegationDesktopStep5 =>
-      'Isubiza ibisubizo kuri telefoni binyuze mu guhuza';
 
   @override
   String printDelegationCopiedDeviceId(String id) {
@@ -10681,7 +10495,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get delegationAboutBody =>
-      'Kohereza icapa bituma telefoni zohereza ibyo gucapa kuri printa za mudasobwa. Ibyanze bishobora kongera koherezwa uhereye kuri iyi paji.';
+      'Indi mudasobwa icapa inyemezabwishyu z\'iki gikoresho, ikanazisinya niba wabihisemo. Izitasohotse zishobora kongera gucapirwa hano.';
 
   @override
   String get delegationGotIt => 'Ndabyumvise';
@@ -11562,7 +11376,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Amatike $count adashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
-      one: 'Itike 1 itashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
+      one:
+          'Itike 1 itashobora gusibwa yasimbutswe (yishyuwe igice cyangwa yagenzuwe)',
     );
     return '$_temp0';
   }
@@ -15366,7 +15181,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Ibicuruzwa $count bikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
-      one: 'Igicuruzwa 1 gikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
+      one:
+          'Igicuruzwa 1 gikeneye ikiranguzo n\'igiciro cyo kugurisha, cyangwa guhuzwa n\'igicuruzwa cyawe',
     );
     return '$_temp0';
   }
@@ -20143,7 +19959,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       locale: localeName,
       other:
           'Abantu $count bayoborwa na we, bityo azemeza ibiruhuko byabo uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
-      one: 'Umuntu 1 ayoborwa na we, bityo azemeza ikiruhuko cye uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
+      one:
+          'Umuntu 1 ayoborwa na we, bityo azemeza ikiruhuko cye uko uruhare wahitamo rwaba ruri kose. Uruhare rw\'umuyobozi rwongeraho urutonde rw\'abakozi n\'imishahara ya bose.',
     );
     return '$_temp0';
   }
@@ -29616,4 +29433,183 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get floFillGap => 'Uzuza asigaye';
+
+  @override
+  String get delegationSettingsIntro =>
+      'Hitamo aho inyemezabwishyu z\'iki gikoresho zisinyirwa n\'aho zisohokera.';
+
+  @override
+  String get delegationModeHere => 'Sohorera hano';
+
+  @override
+  String get delegationModeHereHint =>
+      'Iki gikoresho gisinyisha kuri RRA kandi kigasohora.';
+
+  @override
+  String get delegationModeSign => 'Gusinya no gusohorera ku yindi mudasobwa';
+
+  @override
+  String get delegationModeSignHint =>
+      'Iyo iki gikoresho kitagera kuri seriveri ya EBM.';
+
+  @override
+  String get delegationModePrint => 'Gusohorera gusa ku yindi mudasobwa';
+
+  @override
+  String get delegationModePrintHint =>
+      'Iyo iki gikoresho gisinya ariko kidafite imashini isohora.';
+
+  @override
+  String get delegationChooseComputer => 'Ni iyihe mudasobwa isohora?';
+
+  @override
+  String get delegationNoComputers =>
+      'Nta yindi mudasobwa iri muri iri shami. Fungura Flipper kuri mudasobwa ifite imashini isohora, uhitemo iri shami, hanyuma ugaruke.';
+
+  @override
+  String get delegationReady => 'Iriteguye';
+
+  @override
+  String get delegationPrinterProblem => 'Ikibazo cy\'imashini isohora';
+
+  @override
+  String get delegationChecking => 'Birasuzumwa…';
+
+  @override
+  String get delegationOffline => 'Ntiri ku murongo';
+
+  @override
+  String get delegationNotSeen =>
+      'Ntiraboneka. Vugurura Flipper uyifungure aho.';
+
+  @override
+  String get delegationTestSend => 'Ohereza urupapuro rw\'igerageza';
+
+  @override
+  String delegationTestWorks(String name) {
+    return 'Birakora. Urupapuro rw\'igerageza rwasohotse kuri $name.';
+  }
+
+  @override
+  String delegationTestFailed(String reason) {
+    return 'Urupapuro rw\'igerageza ntirwasohotse. $reason';
+  }
+
+  @override
+  String delegationNoAnswer(String name) {
+    return '$name ntiyasubije. Reba niba yaka kandi Flipper ifunguye.';
+  }
+
+  @override
+  String get delegationNameComputer => 'Izina ry\'iki gikoresho';
+
+  @override
+  String get delegationNameComputerHint => 'Izindi kasi zibona iri zina.';
+
+  @override
+  String get delegationReceivesHint =>
+      'Izindi kasi zishobora gusohorera hano igihe Flipper ifunguye.';
+
+  @override
+  String get delegationDeviceDetails => 'Amakuru y\'igikoresho';
+
+  @override
+  String get delegationOtherComputer => 'indi mudasobwa';
+
+  @override
+  String delegationTillSending(String name) {
+    return 'Inyemezabwishyu irimo koherezwa kuri $name';
+  }
+
+  @override
+  String delegationTillPrinting(String name) {
+    return 'Birasohoka kuri $name';
+  }
+
+  @override
+  String delegationTillPrinted(String name) {
+    return 'Byasohotse kuri $name';
+  }
+
+  @override
+  String get delegationTillSignWaits =>
+      'Izasinya isohore inyemezabwishyu igarutse. Ntiwongere gukora iri gurisha.';
+
+  @override
+  String delegationTillNotPrinted(String name) {
+    return 'Ntibyasohotse kuri $name';
+  }
+
+  @override
+  String get delegationTillNotSigned => 'RRA ntirasinya iyi nyemezabwishyu';
+
+  @override
+  String get delegationTillNotSent => 'Inyemezabwishyu ntiyoherejwe';
+
+  @override
+  String get delegationPrintAgain => 'Ongera usohore';
+
+  @override
+  String get delegationSendAgain => 'Ongera wohereze';
+
+  @override
+  String get delegationSendOther => 'Indi mudasobwa';
+
+  @override
+  String get delegationOpenPdf => 'Fungura PDF';
+
+  @override
+  String get delegationCheck => 'Suzuma';
+
+  @override
+  String delegationOfflineBeforePay(String name) {
+    return '$name ntiri ku murongo. Inyemezabwishyu zirategereza igaruke.';
+  }
+
+  @override
+  String get delegationToPrintHere => 'Ibisohorerwa hano';
+
+  @override
+  String get delegationSentFromHere => 'Ibyoherejwe bivuye hano';
+
+  @override
+  String delegationTillRraWaits(String name) {
+    return '$name ntirabasha kugera kuri RRA, irakomeza kugerageza. Ntiwongere kugurisha ibi.';
+  }
+
+  @override
+  String get delegationTillUnknown => 'Reba niba RRA ifite iyi nyemezabuguzi';
+
+  @override
+  String delegationTillNoAnswer(String name) {
+    return '$name ntirasubiza';
+  }
+
+  @override
+  String delegationHerePrinted(String name) {
+    return 'Inyemezabwishyu ivuye kuri $name yasohotse';
+  }
+
+  @override
+  String delegationHereNotPrinted(String name) {
+    return 'Inyemezabwishyu ivuye kuri $name ntiyasohotse';
+  }
+
+  @override
+  String get delegationOtherTill => 'indi mudasobwa';
+
+  @override
+  String get delegationPrinterUnchecked =>
+      'Iraka. Ohereza igerageza urebe printa yayo.';
+
+  @override
+  String get delegationTestPageTitle => 'IGERAGEZA RYO GUCAPA RYA FLIPPER';
+
+  @override
+  String delegationTestPageFrom(String name) {
+    return 'Bivuye kuri $name';
+  }
+
+  @override
+  String get delegationTestPageWorks => 'Birakora.';
 }

@@ -1,4 +1,6 @@
 import 'package:flipper_ai_feature/src/providers/flo_unread.dart';
+import 'package:flipper_dashboard/features/delegations/delegation_list_screen.dart'
+    show delegationTroubleCountProvider;
 import 'package:flipper_dashboard/ActiveBranch.dart';
 import 'package:flipper_dashboard/BranchSelectionMixin.dart';
 import 'package:flipper_dashboard/app_choice_dialog.dart';
@@ -243,7 +245,17 @@ class _EnhancedSideMenuState extends ConsumerState<EnhancedSideMenu>
         ),
       if (showDelegations)
         PosRailItem(
-          iconBuilder: (c) => Icon(Icons.print_outlined, color: c),
+          iconBuilder: (c) => Consumer(
+            builder: (context, ref, child) {
+              final count = ref.watch(delegationTroubleCountProvider).value;
+              return Badge(
+                isLabelVisible: (count ?? 0) > 0,
+                label: Text('$count'),
+                child: child,
+              );
+            },
+            child: Icon(Icons.print_outlined, color: c),
+          ),
           isSelected: selectedItem == 7,
           onTap: () {
             ref.read(selectedMenuItemProvider.notifier).state = 7;

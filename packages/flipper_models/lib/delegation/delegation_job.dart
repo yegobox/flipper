@@ -75,6 +75,33 @@ class DelegationJob {
   String get status => doc['status'] as String? ?? '';
   String get receiptType => (doc['receiptType'] as String? ?? '').toUpperCase();
 
+  static const printKind = 'print';
+  static const printQueued = 'print_queued';
+
+  /// Finished on the computer that sent it; this one only prints it.
+  bool get isPrintOnly => doc['kind'] == printKind;
+
+  /// A small page to see that printing there works. Belongs to no sale.
+  bool get isTest => isPrintOnly && doc['test'] == true;
+
+  /// The receipt is finished, so it can be shown as well as printed.
+  bool get hasPdf => isPrintOnly ? !isTest : signedReply != null;
+
+  /// Newly sent, or someone asked for it again.
+  bool get isAskedFor =>
+      status == (isPrintOnly ? printQueued : DelegationStep.sent.status);
+
+  /// The `status` to save for [step]. Print-only jobs have their own, which
+  /// older versions do not know: they would sign the receipt again.
+  String statusFor(DelegationStep step) => !isPrintOnly
+      ? step.status
+      : switch (step) {
+          DelegationStep.sent => printQueued,
+          DelegationStep.printed => 'print_done',
+          DelegationStep.printFailed => 'print_failed',
+          _ => 'print_working',
+        };
+
   /// When the sender sent it. Together with [id] it names this job.
   String get sentAt => doc['delegatedAt'] as String? ?? '';
   String get key => '$id@$sentAt';
@@ -103,10 +130,13 @@ class DelegationJob {
   /// The row this receipt belongs to: the sale, or its copy / refund row.
   String? get receiptRowId => doc['receiptRowId'] as String?;
 
-  /// RRA's reply, once signed.
+  /// RRA's reply, once signed. A print-only job is sent with it, so there it
+  /// counts whatever the step says: without it a signed receipt would print as
+  /// a plain one.
   RwApiResponse? get signedReply {
     final reply = doc['signedReply'];
-    if (step == null || reply is! String || reply.isEmpty) return null;
+    if (step == null && !isPrintOnly) return null;
+    if (reply is! String || reply.isEmpty) return null;
     return RwApiResponse.fromJson(
       Map<String, dynamic>.from(jsonDecode(reply) as Map),
     )..usedInvcNo = (doc['signedInvcNo'] as num?)?.toInt();
@@ -117,6 +147,22 @@ class DelegationJob {
 
   /// Not signed, and the receiving computer keeps trying by itself.
   bool get keepsTrying => step != null && doc['keepsTrying'] == true;
+
+  /// Someone asked for this very sending again after it failed.
+  bool get isRetry => sentAt.isNotEmpty && doc['askedAgainFor'] == sentAt;
+
+  /// Nobody here can tell whether RRA signed it: signing was cut off, or an
+  /// older version failed without saying where. A person has to check first.
+  bool get mayBeSigned =>
+      !isPrintOnly &&
+      (step == DelegationStep.signUnknown ||
+          status == 'failed' && (step == null || step == DelegationStep.sent));
+
+  /// Another computer may take it over without RRA getting it twice. One that
+  /// keeps trying may be asking RRA right now.
+  bool get canGoElsewhere => isPrintOnly
+      ? step != DelegationStep.printed && step != DelegationStep.confirmed
+      : step == DelegationStep.signFailed && !keepsTrying;
 
   /// Receipts RRA signs once per sale: the sale itself and its (always full)
   /// refund. Copies, training and proforma receipts can be made again.
@@ -264,6 +310,9 @@ class DelegationNotSentException implements Exception {
     : message =
           'This receipt could not be sent to the other computer, so the sale '
           'was not completed. Please try again.';
+
+  const DelegationNotSentException.notSentToPrint()
+    : message = 'The receipt could not be sent to the other computer to print.';
 
   const DelegationNotSentException.busy()
     : message =

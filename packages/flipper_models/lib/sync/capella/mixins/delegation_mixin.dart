@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:brick_offline_first/brick_offline_first.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
+import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/sync/branch_catalog_cloud_sync.dart';
 import 'package:flipper_models/sync/interfaces/DelegationInterface.dart';
@@ -152,6 +153,7 @@ mixin CapellaDelegationMixin implements DelegationInterface {
         'receiptType': receiptType,
         'delegatedAt': now,
         'delegatedFromDevice': deviceId,
+        'sentFrom': delegationSenderId(deviceId),
         'customerName': customerName,
         'customerTin': customerTin,
         'customerBhfId': customerBhfId,

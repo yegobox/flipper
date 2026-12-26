@@ -11457,132 +11457,6 @@ abstract class FlipperAppLocalizations {
   /// **'{count, plural, =1{1 branch} other{{count} branches}}'**
   String drawerMenuBranchCount(int count);
 
-  /// No description provided for @drawerMenuDelegationEnabled.
-  ///
-  /// In en, this message translates to:
-  /// **'Print Delegation enabled'**
-  String get drawerMenuDelegationEnabled;
-
-  /// No description provided for @drawerMenuDelegationDisabled.
-  ///
-  /// In en, this message translates to:
-  /// **'Print Delegation disabled'**
-  String get drawerMenuDelegationDisabled;
-
-  /// No description provided for @drawerMenuDelegationDeviceSelected.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegation device selected'**
-  String get drawerMenuDelegationDeviceSelected;
-
-  /// No description provided for @drawerMenuErrorSelectingDevice.
-  ///
-  /// In en, this message translates to:
-  /// **'Error selecting device: {error}'**
-  String drawerMenuErrorSelectingDevice(String error);
-
-  /// No description provided for @drawerMenuSelectDevice.
-  ///
-  /// In en, this message translates to:
-  /// **'Select Device'**
-  String get drawerMenuSelectDevice;
-
-  /// No description provided for @drawerMenuNoDevices.
-  ///
-  /// In en, this message translates to:
-  /// **'No devices available in this branch'**
-  String get drawerMenuNoDevices;
-
-  /// No description provided for @drawerMenuPlatform.
-  ///
-  /// In en, this message translates to:
-  /// **'Platform: {platform}'**
-  String drawerMenuPlatform(String platform);
-
-  /// No description provided for @drawerMenuPhone.
-  ///
-  /// In en, this message translates to:
-  /// **'Phone: {phone}'**
-  String drawerMenuPhone(String phone);
-
-  /// No description provided for @drawerMenuErrorLoadingDevices.
-  ///
-  /// In en, this message translates to:
-  /// **'Error loading devices: {error}'**
-  String drawerMenuErrorLoadingDevices(String error);
-
-  /// No description provided for @drawerMenuDelegate.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegate'**
-  String get drawerMenuDelegate;
-
-  /// No description provided for @drawerMenuDelegateHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Receipt printing to desktop when EBM server is unavailable'**
-  String get drawerMenuDelegateHint;
-
-  /// No description provided for @drawerMenuEnabled.
-  ///
-  /// In en, this message translates to:
-  /// **'Enabled'**
-  String get drawerMenuEnabled;
-
-  /// No description provided for @drawerMenuDisabled.
-  ///
-  /// In en, this message translates to:
-  /// **'Disabled'**
-  String get drawerMenuDisabled;
-
-  /// No description provided for @drawerMenuDelegationStep1.
-  ///
-  /// In en, this message translates to:
-  /// **'Mobile completes the transaction but\ndelegates receipt generation'**
-  String get drawerMenuDelegationStep1;
-
-  /// No description provided for @drawerMenuDelegationStep2.
-  ///
-  /// In en, this message translates to:
-  /// **'Desktop picks up the transaction via sync'**
-  String get drawerMenuDelegationStep2;
-
-  /// No description provided for @drawerMenuDelegationStep3.
-  ///
-  /// In en, this message translates to:
-  /// **'Desktop generates the receipt and\ncommunicates with EBM server'**
-  String get drawerMenuDelegationStep3;
-
-  /// No description provided for @drawerMenuDelegationStep4.
-  ///
-  /// In en, this message translates to:
-  /// **'Mobile is notified when processing is\ncomplete'**
-  String get drawerMenuDelegationStep4;
-
-  /// No description provided for @drawerMenuRequirements.
-  ///
-  /// In en, this message translates to:
-  /// **'Requirements'**
-  String get drawerMenuRequirements;
-
-  /// No description provided for @drawerMenuRequirement1.
-  ///
-  /// In en, this message translates to:
-  /// **'Desktop app must be running with delegation enabled'**
-  String get drawerMenuRequirement1;
-
-  /// No description provided for @drawerMenuRequirement2.
-  ///
-  /// In en, this message translates to:
-  /// **'Both devices must be syncing via flipper sync'**
-  String get drawerMenuRequirement2;
-
-  /// No description provided for @drawerMenuRequirement3.
-  ///
-  /// In en, this message translates to:
-  /// **'Desktop processes delegated transactions every 10 seconds'**
-  String get drawerMenuRequirement3;
-
   /// No description provided for @customersHelpSearch.
   ///
   /// In en, this message translates to:
@@ -13677,30 +13551,6 @@ abstract class FlipperAppLocalizations {
   /// **'Owed'**
   String get kpiOwed;
 
-  /// Print delegation empty state
-  ///
-  /// In en, this message translates to:
-  /// **'No devices loaded for this branch yet. Check that other desktops are logged in and online, then reopen this screen.'**
-  String get printDelegationNoDevicesLoaded;
-
-  /// Print delegation empty state
-  ///
-  /// In en, this message translates to:
-  /// **'Only this desktop is registered in this branch. Log in on another Windows, macOS, or Linux POS to delegate printing to it.'**
-  String get printDelegationOnlyThisDesktop;
-
-  /// Print delegation empty state
-  ///
-  /// In en, this message translates to:
-  /// **'Other devices exist in this branch but none are desktops (device_name must be windows, macos, or linux).'**
-  String get printDelegationNoDesktops;
-
-  /// Print delegation empty state
-  ///
-  /// In en, this message translates to:
-  /// **'No other desktop devices found in this branch'**
-  String get printDelegationNoOtherDesktops;
-
   /// Notification after saving the friendly name
   ///
   /// In en, this message translates to:
@@ -13713,65 +13563,17 @@ abstract class FlipperAppLocalizations {
   /// **'Could not save device name: {error}'**
   String printDelegationDeviceNameSaveFailed(String error);
 
-  /// Notification after choosing the target desktop
-  ///
-  /// In en, this message translates to:
-  /// **'Delegation device selected'**
-  String get printDelegationDeviceSelected;
-
   /// Error choosing the target desktop
   ///
   /// In en, this message translates to:
   /// **'Error selecting device: {error}'**
   String printDelegationSelectDeviceError(String error);
 
-  /// Notification after enabling print delegation
-  ///
-  /// In en, this message translates to:
-  /// **'Print Delegation enabled'**
-  String get printDelegationEnabled;
-
-  /// Notification after disabling print delegation
-  ///
-  /// In en, this message translates to:
-  /// **'Print Delegation disabled'**
-  String get printDelegationDisabled;
-
   /// Print delegation settings title
   ///
   /// In en, this message translates to:
   /// **'Print Delegation'**
   String get printDelegationTitle;
-
-  /// Print delegation description on phones
-  ///
-  /// In en, this message translates to:
-  /// **'Delegate receipt printing to desktop when EBM server is unavailable'**
-  String get printDelegationMobileDescription;
-
-  /// Print delegation description on desktops
-  ///
-  /// In en, this message translates to:
-  /// **'Process receipts delegated from mobile devices, or delegate printing to another desktop'**
-  String get printDelegationDesktopDescription;
-
-  /// Print delegation description on other platforms
-  ///
-  /// In en, this message translates to:
-  /// **'Cross-device transaction processing'**
-  String get printDelegationGenericDescription;
-
-  /// Section title for this desktop
-  ///
-  /// In en, this message translates to:
-  /// **'This device (receives delegations here)'**
-  String get printDelegationThisDevice;
-
-  /// Explanation under this device's ID
-  ///
-  /// In en, this message translates to:
-  /// **'Other POS devices must target this ID in their delegation settings. This machine does not appear in the list below because you cannot delegate printing to yourself.'**
-  String get printDelegationThisDeviceHint;
 
   /// Shown when this device has no ID
   ///
@@ -13785,107 +13587,17 @@ abstract class FlipperAppLocalizations {
   /// **'Device name: {name}'**
   String printDelegationDeviceName(String name);
 
-  /// Friendly name field label
-  ///
-  /// In en, this message translates to:
-  /// **'Friendly name (visible to other devices)'**
-  String get printDelegationFriendlyName;
-
   /// Friendly name field hint
   ///
   /// In en, this message translates to:
   /// **'e.g. Front counter printer'**
   String get printDelegationFriendlyNameHint;
 
-  /// Hint on phones about choosing the printer desktop
-  ///
-  /// In en, this message translates to:
-  /// **'Select the printer desktop below. On that desktop, open Management → Print Delegation and copy the full \"This device\" ID — it must match your selection here.'**
-  String get printDelegationMobileTargetHint;
-
-  /// Target desktop section title
-  ///
-  /// In en, this message translates to:
-  /// **'Delegate printing to another desktop'**
-  String get printDelegationDelegateToDesktop;
-
-  /// Device platform line
-  ///
-  /// In en, this message translates to:
-  /// **'Platform: {platform}'**
-  String printDelegationPlatform(String platform);
-
-  /// Device phone line
-  ///
-  /// In en, this message translates to:
-  /// **'Phone: {phone}'**
-  String printDelegationPhone(String phone);
-
   /// Error loading branch devices
   ///
   /// In en, this message translates to:
   /// **'Error loading devices: {error}'**
   String printDelegationLoadDevicesError(String error);
-
-  /// Info box title
-  ///
-  /// In en, this message translates to:
-  /// **'How it works'**
-  String get printDelegationHowItWorks;
-
-  /// How it works (phone) step
-  ///
-  /// In en, this message translates to:
-  /// **'Mobile completes transaction but delegates receipt generation'**
-  String get printDelegationMobileStep1;
-
-  /// How it works (phone) step
-  ///
-  /// In en, this message translates to:
-  /// **'Desktop picks up the transaction via sync'**
-  String get printDelegationMobileStep2;
-
-  /// How it works (phone) step
-  ///
-  /// In en, this message translates to:
-  /// **'Desktop generates receipt and communicates with EBM server'**
-  String get printDelegationMobileStep3;
-
-  /// How it works (phone) step
-  ///
-  /// In en, this message translates to:
-  /// **'Mobile is notified when processing is complete'**
-  String get printDelegationMobileStep4;
-
-  /// How it works (desktop) step
-  ///
-  /// In en, this message translates to:
-  /// **'Desktop monitors for delegated transactions in real-time'**
-  String get printDelegationDesktopStep1;
-
-  /// How it works (desktop) step
-  ///
-  /// In en, this message translates to:
-  /// **'Automatically processes receipts from mobile devices'**
-  String get printDelegationDesktopStep2;
-
-  /// How it works (desktop) step
-  ///
-  /// In en, this message translates to:
-  /// **'Optionally pick another desktop below to delegate this device\'s own printing to'**
-  String get printDelegationDesktopStep3;
-
-  /// How it works (desktop) step
-  ///
-  /// In en, this message translates to:
-  /// **'Handles EBM server communication'**
-  String get printDelegationDesktopStep4;
-
-  /// How it works (desktop) step
-  ///
-  /// In en, this message translates to:
-  /// **'Syncs results back to mobile via sync'**
-  String get printDelegationDesktopStep5;
 
   /// Notification after copying a device ID
   ///
@@ -17716,7 +17428,7 @@ abstract class FlipperAppLocalizations {
   /// Print delegation info dialog body
   ///
   /// In en, this message translates to:
-  /// **'Print Delegation allows mobile devices to send print jobs to desktop printers. Failed delegations can be retried from this screen.'**
+  /// **'Another computer prints the receipts of this device, and signs them if you choose so. Receipts that did not print can be printed again here.'**
   String get delegationAboutBody;
 
   /// Dismiss button of the print delegation info dialog
@@ -49058,6 +48770,294 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'Fill the gap'**
   String get floFillGap;
+
+  /// Print delegation settings: what the three choices are for
+  ///
+  /// In en, this message translates to:
+  /// **'Choose where this device\'s receipts are signed and printed.'**
+  String get delegationSettingsIntro;
+
+  /// Choice: this device signs and prints
+  ///
+  /// In en, this message translates to:
+  /// **'Print here'**
+  String get delegationModeHere;
+
+  /// Explains Print here
+  ///
+  /// In en, this message translates to:
+  /// **'This device signs with RRA and prints.'**
+  String get delegationModeHereHint;
+
+  /// Choice: another computer signs with RRA and prints
+  ///
+  /// In en, this message translates to:
+  /// **'Sign and print on another computer'**
+  String get delegationModeSign;
+
+  /// Explains Sign and print
+  ///
+  /// In en, this message translates to:
+  /// **'When this device can\'t reach the EBM server.'**
+  String get delegationModeSignHint;
+
+  /// Choice: this device signs, another computer only prints
+  ///
+  /// In en, this message translates to:
+  /// **'Print only on another computer'**
+  String get delegationModePrint;
+
+  /// Explains Print only
+  ///
+  /// In en, this message translates to:
+  /// **'When this device signs but has no printer.'**
+  String get delegationModePrintHint;
+
+  /// Heading over the list of computers that can print
+  ///
+  /// In en, this message translates to:
+  /// **'Which computer prints?'**
+  String get delegationChooseComputer;
+
+  /// No other computer in this branch
+  ///
+  /// In en, this message translates to:
+  /// **'No other computer is in this branch yet. Open Flipper on the computer with the printer, choose this branch there, then come back.'**
+  String get delegationNoComputers;
+
+  /// The other computer is there and has a printer
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get delegationReady;
+
+  /// The other computer is there but has no usable printer
+  ///
+  /// In en, this message translates to:
+  /// **'Printer problem'**
+  String get delegationPrinterProblem;
+
+  /// Waiting to hear from the other computer
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get delegationChecking;
+
+  /// The other computer has not been heard from
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get delegationOffline;
+
+  /// The other computer never reported; it may run an older Flipper
+  ///
+  /// In en, this message translates to:
+  /// **'Not seen yet. Update and open Flipper there.'**
+  String get delegationNotSeen;
+
+  /// Button: print a test page on the chosen computer
+  ///
+  /// In en, this message translates to:
+  /// **'Send test print'**
+  String get delegationTestSend;
+
+  /// The test page came out
+  ///
+  /// In en, this message translates to:
+  /// **'It works. The test page printed on {name}.'**
+  String delegationTestWorks(String name);
+
+  /// The test page did not come out
+  ///
+  /// In en, this message translates to:
+  /// **'The test page did not print. {reason}'**
+  String delegationTestFailed(String reason);
+
+  /// The other computer has not picked up the job
+  ///
+  /// In en, this message translates to:
+  /// **'{name} has not answered. Check that it is on and Flipper is open there.'**
+  String delegationNoAnswer(String name);
+
+  /// Heading over the field that names this device
+  ///
+  /// In en, this message translates to:
+  /// **'This device\'s name'**
+  String get delegationNameComputer;
+
+  /// Why a name helps
+  ///
+  /// In en, this message translates to:
+  /// **'The other tills see this name.'**
+  String get delegationNameComputerHint;
+
+  /// Shown on computers: they print for others while open
+  ///
+  /// In en, this message translates to:
+  /// **'Other tills can print here while Flipper is open.'**
+  String get delegationReceivesHint;
+
+  /// Opens technical details such as the device ID
+  ///
+  /// In en, this message translates to:
+  /// **'Device details'**
+  String get delegationDeviceDetails;
+
+  /// Used in place of a name that is not known
+  ///
+  /// In en, this message translates to:
+  /// **'the other computer'**
+  String get delegationOtherComputer;
+
+  /// Till: receipt is on its way
+  ///
+  /// In en, this message translates to:
+  /// **'Sending receipt to {name}'**
+  String delegationTillSending(String name);
+
+  /// Till: the other computer has the receipt
+  ///
+  /// In en, this message translates to:
+  /// **'Printing on {name}'**
+  String delegationTillPrinting(String name);
+
+  /// Till: paper came out
+  ///
+  /// In en, this message translates to:
+  /// **'Printed on {name}'**
+  String delegationTillPrinted(String name);
+
+  /// Till: the other computer is off and still has to sign
+  ///
+  /// In en, this message translates to:
+  /// **'It signs and prints the receipt once it is back. Do not sell this again.'**
+  String get delegationTillSignWaits;
+
+  /// Till: signed, but no paper came out
+  ///
+  /// In en, this message translates to:
+  /// **'Not printed on {name}'**
+  String delegationTillNotPrinted(String name);
+
+  /// Till: RRA has not signed the receipt
+  ///
+  /// In en, this message translates to:
+  /// **'RRA has not signed this receipt'**
+  String get delegationTillNotSigned;
+
+  /// Till: the receipt never left this device
+  ///
+  /// In en, this message translates to:
+  /// **'The receipt was not sent'**
+  String get delegationTillNotSent;
+
+  /// Button: print the same receipt once more
+  ///
+  /// In en, this message translates to:
+  /// **'Print again'**
+  String get delegationPrintAgain;
+
+  /// Button: send the receipt once more
+  ///
+  /// In en, this message translates to:
+  /// **'Send again'**
+  String get delegationSendAgain;
+
+  /// Button: print on a different computer
+  ///
+  /// In en, this message translates to:
+  /// **'Another computer'**
+  String get delegationSendOther;
+
+  /// Button: open the receipt in the computer's PDF app
+  ///
+  /// In en, this message translates to:
+  /// **'Open PDF'**
+  String get delegationOpenPdf;
+
+  /// Button: opens Print Delegation to sort out a receipt
+  ///
+  /// In en, this message translates to:
+  /// **'Check'**
+  String get delegationCheck;
+
+  /// Before Pay: the chosen computer is off
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is offline. Receipts wait until it is back.'**
+  String delegationOfflineBeforePay(String name);
+
+  /// Tab: receipts others sent to this computer
+  ///
+  /// In en, this message translates to:
+  /// **'To print here'**
+  String get delegationToPrintHere;
+
+  /// Tab: receipts this device sent away
+  ///
+  /// In en, this message translates to:
+  /// **'Sent from here'**
+  String get delegationSentFromHere;
+
+  /// Till: the other computer cannot reach RRA
+  ///
+  /// In en, this message translates to:
+  /// **'{name} cannot reach RRA yet and keeps trying. Do not sell this again.'**
+  String delegationTillRraWaits(String name);
+
+  /// Till: nobody knows if RRA signed it
+  ///
+  /// In en, this message translates to:
+  /// **'Check whether RRA has this receipt'**
+  String get delegationTillUnknown;
+
+  /// Till: title when the other computer is silent
+  ///
+  /// In en, this message translates to:
+  /// **'{name} has not answered'**
+  String delegationTillNoAnswer(String name);
+
+  /// Printing computer: a receipt another till sent came out
+  ///
+  /// In en, this message translates to:
+  /// **'Receipt from {name} printed'**
+  String delegationHerePrinted(String name);
+
+  /// Printing computer: a receipt another till sent did not come out
+  ///
+  /// In en, this message translates to:
+  /// **'Receipt from {name} not printed'**
+  String delegationHereNotPrinted(String name);
+
+  /// Used in place of the name of the till that sent a receipt
+  ///
+  /// In en, this message translates to:
+  /// **'another till'**
+  String get delegationOtherTill;
+
+  /// Setup: that computer is on, but has not looked for its printer yet
+  ///
+  /// In en, this message translates to:
+  /// **'On. Send a test print to check its printer.'**
+  String get delegationPrinterUnchecked;
+
+  /// Test page: first line
+  ///
+  /// In en, this message translates to:
+  /// **'FLIPPER TEST PRINT'**
+  String get delegationTestPageTitle;
+
+  /// Test page: which till asked for it
+  ///
+  /// In en, this message translates to:
+  /// **'From {name}'**
+  String delegationTestPageFrom(String name);
+
+  /// Test page: printing works
+  ///
+  /// In en, this message translates to:
+  /// **'It works.'**
+  String get delegationTestPageWorks;
 }
 
 class _FlipperAppLocalizationsDelegate

@@ -1,5 +1,6 @@
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
+import 'package:flipper_dashboard/features/delegations/delegation_offline_note.dart';
 import 'package:flipper_dashboard/maestro_semantics.dart';
 import 'package:flipper_dashboard/theme/mpos_tokens.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
@@ -49,76 +50,86 @@ class MposCheckoutFooter extends StatelessWidget {
         16,
         12 + MediaQuery.paddingOf(context).bottom,
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (onSaveTicket != null)
-            MaestroSemantics(
-              id: MaestroIds.mposSaveTicket,
-              label: context.flipperL10n.saveTicketAction,
-              button: true,
-              enabled: true,
-              child: TextButton(
-                onPressed: onSaveTicket,
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(
-                    110,
-                    MposTokens.checkoutPrimaryHeight,
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  backgroundColor: PosTokens.surface2,
-                  foregroundColor: PosTokens.ink2,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(15),
-                    side: const BorderSide(color: PosTokens.line, width: 1.5),
+          const DelegationOfflineNote(),
+          Row(
+            children: [
+              if (onSaveTicket != null)
+                MaestroSemantics(
+                  id: MaestroIds.mposSaveTicket,
+                  label: context.flipperL10n.saveTicketAction,
+                  button: true,
+                  enabled: true,
+                  child: TextButton(
+                    onPressed: onSaveTicket,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(
+                        110,
+                        MposTokens.checkoutPrimaryHeight,
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      backgroundColor: PosTokens.surface2,
+                      foregroundColor: PosTokens.ink2,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15),
+                        side: const BorderSide(
+                          color: PosTokens.line,
+                          width: 1.5,
+                        ),
+                      ),
+                    ),
+                    child: Text(
+                      context.flipperL10n.saveTicketAction,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
-                child: Text(
-                  context.flipperL10n.saveTicketAction,
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
+              if (onSaveTicket != null) const SizedBox(width: 11),
+              if (hasSecondary) ...[
+                Expanded(
+                  child: _PayButton(
+                    semanticId: MaestroIds.mposCheckoutSecondary,
+                    label: secondaryLabel!,
+                    total: total,
+                    ready: ready,
+                    isLoading: secondaryLoading,
+                    onPressed: onSecondary,
+                    // Two actions side by side: the secondary is outlined so the
+                    // pair reads apart without leaving the brand blue.
+                    outlined: true,
                   ),
                 ),
-              ),
-            ),
-          if (onSaveTicket != null) const SizedBox(width: 11),
-          if (hasSecondary) ...[
-            Expanded(
-              child: _PayButton(
-                semanticId: MaestroIds.mposCheckoutSecondary,
-                label: secondaryLabel!,
-                total: total,
-                ready: ready,
-                isLoading: secondaryLoading,
-                onPressed: onSecondary,
-                // Two actions side by side: the secondary is outlined so the
-                // pair reads apart without leaving the brand blue.
-                outlined: true,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _PayButton(
-                semanticId: MaestroIds.mposCheckoutPrimary,
-                label: primaryLabel,
-                total: total,
-                ready: ready,
-                isLoading: isLoading,
-                onPressed: onPrimary,
-              ),
-            ),
-          ] else
-            Expanded(
-              child: _PayButton(
-                semanticId: MaestroIds.mposCheckoutPrimary,
-                label: primaryLabel,
-                total: total,
-                ready: ready,
-                isLoading: isLoading,
-                onPressed: onPrimary,
-                needsInput: primaryNeedsInput,
-              ),
-            ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _PayButton(
+                    semanticId: MaestroIds.mposCheckoutPrimary,
+                    label: primaryLabel,
+                    total: total,
+                    ready: ready,
+                    isLoading: isLoading,
+                    onPressed: onPrimary,
+                  ),
+                ),
+              ] else
+                Expanded(
+                  child: _PayButton(
+                    semanticId: MaestroIds.mposCheckoutPrimary,
+                    label: primaryLabel,
+                    total: total,
+                    ready: ready,
+                    isLoading: isLoading,
+                    onPressed: onPrimary,
+                    needsInput: primaryNeedsInput,
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );

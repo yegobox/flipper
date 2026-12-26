@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'flipper_app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -6775,88 +6774,6 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   }
 
   @override
-  String get drawerMenuDelegationEnabled => 'Délégation d\'impression activée';
-
-  @override
-  String get drawerMenuDelegationDisabled =>
-      'Délégation d\'impression désactivée';
-
-  @override
-  String get drawerMenuDelegationDeviceSelected =>
-      'Appareil de délégation sélectionné';
-
-  @override
-  String drawerMenuErrorSelectingDevice(String error) {
-    return 'Erreur lors de la sélection de l\'appareil : $error';
-  }
-
-  @override
-  String get drawerMenuSelectDevice => 'Sélectionner l\'appareil';
-
-  @override
-  String get drawerMenuNoDevices =>
-      'Aucun appareil disponible dans cette succursale';
-
-  @override
-  String drawerMenuPlatform(String platform) {
-    return 'Plateforme : $platform';
-  }
-
-  @override
-  String drawerMenuPhone(String phone) {
-    return 'Téléphone : $phone';
-  }
-
-  @override
-  String drawerMenuErrorLoadingDevices(String error) {
-    return 'Erreur de chargement des appareils : $error';
-  }
-
-  @override
-  String get drawerMenuDelegate => 'Déléguer';
-
-  @override
-  String get drawerMenuDelegateHint =>
-      'Impression des reçus sur l\'ordinateur quand le serveur EBM est indisponible';
-
-  @override
-  String get drawerMenuEnabled => 'Activé';
-
-  @override
-  String get drawerMenuDisabled => 'Désactivé';
-
-  @override
-  String get drawerMenuDelegationStep1 =>
-      'Le mobile finalise la transaction mais\ndélègue la génération du reçu';
-
-  @override
-  String get drawerMenuDelegationStep2 =>
-      'L\'ordinateur récupère la transaction via la synchronisation';
-
-  @override
-  String get drawerMenuDelegationStep3 =>
-      'L\'ordinateur génère le reçu et\ncommunique avec le serveur EBM';
-
-  @override
-  String get drawerMenuDelegationStep4 =>
-      'Le mobile est notifié une fois\nle traitement terminé';
-
-  @override
-  String get drawerMenuRequirements => 'Prérequis';
-
-  @override
-  String get drawerMenuRequirement1 =>
-      'L\'application de bureau doit tourner avec la délégation activée';
-
-  @override
-  String get drawerMenuRequirement2 =>
-      'Les deux appareils doivent se synchroniser via Flipper';
-
-  @override
-  String get drawerMenuRequirement3 =>
-      'L\'ordinateur traite les transactions déléguées toutes les 10 secondes';
-
-  @override
   String get customersHelpSearch =>
       'Recherchez des clients par nom ou numéro de téléphone';
 
@@ -8106,22 +8023,6 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get kpiOwed => 'Dû';
 
   @override
-  String get printDelegationNoDevicesLoaded =>
-      'Aucun appareil chargé pour cette succursale. Vérifiez que les autres ordinateurs sont connectés et en ligne, puis rouvrez cet écran.';
-
-  @override
-  String get printDelegationOnlyThisDesktop =>
-      'Seul cet ordinateur est enregistré dans cette succursale. Connectez-vous sur un autre poste Windows, macOS ou Linux pour lui déléguer l\'impression.';
-
-  @override
-  String get printDelegationNoDesktops =>
-      'D\'autres appareils existent dans cette succursale, mais aucun n\'est un ordinateur (device_name doit être windows, macos ou linux).';
-
-  @override
-  String get printDelegationNoOtherDesktops =>
-      'Aucun autre ordinateur trouvé dans cette succursale';
-
-  @override
   String get printDelegationDeviceNameSaved => 'Nom de l\'appareil enregistré';
 
   @override
@@ -8130,42 +8031,12 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   }
 
   @override
-  String get printDelegationDeviceSelected =>
-      'Appareil de délégation sélectionné';
-
-  @override
   String printDelegationSelectDeviceError(String error) {
     return 'Erreur lors de la sélection de l\'appareil : $error';
   }
 
   @override
-  String get printDelegationEnabled => 'Délégation d\'impression activée';
-
-  @override
-  String get printDelegationDisabled => 'Délégation d\'impression désactivée';
-
-  @override
   String get printDelegationTitle => 'Délégation d\'impression';
-
-  @override
-  String get printDelegationMobileDescription =>
-      'Déléguer l\'impression des reçus à un ordinateur lorsque le serveur EBM est indisponible';
-
-  @override
-  String get printDelegationDesktopDescription =>
-      'Traiter les reçus délégués par les appareils mobiles, ou déléguer l\'impression à un autre ordinateur';
-
-  @override
-  String get printDelegationGenericDescription =>
-      'Traitement des transactions entre appareils';
-
-  @override
-  String get printDelegationThisDevice =>
-      'Cet appareil (reçoit les délégations)';
-
-  @override
-  String get printDelegationThisDeviceHint =>
-      'Les autres POS doivent cibler cet ID dans leurs paramètres de délégation. Cet appareil n\'apparaît pas dans la liste ci-dessous, car vous ne pouvez pas vous déléguer l\'impression.';
 
   @override
   String get printDelegationDeviceIdMissing =>
@@ -8177,73 +8048,12 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   }
 
   @override
-  String get printDelegationFriendlyName =>
-      'Nom convivial (visible par les autres appareils)';
-
-  @override
   String get printDelegationFriendlyNameHint => 'ex. Imprimante du comptoir';
-
-  @override
-  String get printDelegationMobileTargetHint =>
-      'Sélectionnez l\'ordinateur d\'impression ci-dessous. Sur cet ordinateur, ouvrez Gestion → Délégation d\'impression et copiez l\'ID complet « Cet appareil » — il doit correspondre à votre sélection ici.';
-
-  @override
-  String get printDelegationDelegateToDesktop =>
-      'Déléguer l\'impression à un autre ordinateur';
-
-  @override
-  String printDelegationPlatform(String platform) {
-    return 'Plateforme : $platform';
-  }
-
-  @override
-  String printDelegationPhone(String phone) {
-    return 'Téléphone : $phone';
-  }
 
   @override
   String printDelegationLoadDevicesError(String error) {
     return 'Erreur de chargement des appareils : $error';
   }
-
-  @override
-  String get printDelegationHowItWorks => 'Fonctionnement';
-
-  @override
-  String get printDelegationMobileStep1 =>
-      'Le mobile termine la transaction mais délègue la génération du reçu';
-
-  @override
-  String get printDelegationMobileStep2 =>
-      'L\'ordinateur récupère la transaction via la synchronisation';
-
-  @override
-  String get printDelegationMobileStep3 =>
-      'L\'ordinateur génère le reçu et communique avec le serveur EBM';
-
-  @override
-  String get printDelegationMobileStep4 =>
-      'Le mobile est averti une fois le traitement terminé';
-
-  @override
-  String get printDelegationDesktopStep1 =>
-      'L\'ordinateur surveille les transactions déléguées en temps réel';
-
-  @override
-  String get printDelegationDesktopStep2 =>
-      'Traite automatiquement les reçus des appareils mobiles';
-
-  @override
-  String get printDelegationDesktopStep3 =>
-      'Choisissez éventuellement un autre ordinateur ci-dessous pour lui déléguer l\'impression de cet appareil';
-
-  @override
-  String get printDelegationDesktopStep4 =>
-      'Gère la communication avec le serveur EBM';
-
-  @override
-  String get printDelegationDesktopStep5 =>
-      'Renvoie les résultats au mobile via la synchronisation';
 
   @override
   String printDelegationCopiedDeviceId(String id) {
@@ -10759,7 +10569,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get delegationAboutBody =>
-      'La délégation d\'impression permet aux appareils mobiles d\'envoyer des impressions vers les imprimantes des ordinateurs. Les délégations en échec peuvent être relancées depuis cet écran.';
+      'Un autre ordinateur imprime les reçus de cet appareil, et les signe si vous le choisissez. Un reçu non imprimé peut être réimprimé ici.';
 
   @override
   String get delegationGotIt => 'Compris';
@@ -11644,7 +11454,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count tickets ignorés car ils ne peuvent pas être supprimés (paiements partiels ou révisés)',
-      one: '1 ticket ignoré car il ne peut pas être supprimé (paiements partiels ou révisé)',
+      one:
+          '1 ticket ignoré car il ne peut pas être supprimé (paiements partiels ou révisé)',
     );
     return '$_temp0';
   }
@@ -15475,7 +15286,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count articles ont besoin d\'un prix d\'achat et de vente, ou d\'un lien vers l\'un de vos produits',
-      one: '1 article a besoin d\'un prix d\'achat et de vente, ou d\'un lien vers l\'un de vos produits',
+      one:
+          '1 article a besoin d\'un prix d\'achat et de vente, ou d\'un lien vers l\'un de vos produits',
     );
     return '$_temp0';
   }
@@ -20285,7 +20097,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count personnes lui rendent compte : elle approuvera leurs congés quel que soit le rôle choisi. Le rôle de responsable ajoute l\'effectif et la paie de tous.',
-      one: '1 personne lui rend compte : elle approuvera ses congés quel que soit le rôle choisi. Le rôle de responsable ajoute l\'effectif et la paie de tous.',
+      one:
+          '1 personne lui rend compte : elle approuvera ses congés quel que soit le rôle choisi. Le rôle de responsable ajoute l\'effectif et la paie de tous.',
     );
     return '$_temp0';
   }
@@ -29604,7 +29417,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count enregistrements seront définitivement supprimés de toutes les succursales, avec leurs écritures comptables. Cette action est irréversible.',
-      one: '1 enregistrement sera définitivement supprimé de toutes les succursales, avec ses écritures comptables. Cette action est irréversible.',
+      one:
+          '1 enregistrement sera définitivement supprimé de toutes les succursales, avec ses écritures comptables. Cette action est irréversible.',
     );
     return '$_temp0';
   }
@@ -29813,4 +29627,184 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get floFillGap => 'Combler l’écart';
+
+  @override
+  String get delegationSettingsIntro =>
+      'Choisissez où les reçus de cet appareil sont signés et imprimés.';
+
+  @override
+  String get delegationModeHere => 'Imprimer ici';
+
+  @override
+  String get delegationModeHereHint =>
+      'Cet appareil signe auprès de la RRA et imprime.';
+
+  @override
+  String get delegationModeSign => 'Signer et imprimer sur un autre ordinateur';
+
+  @override
+  String get delegationModeSignHint =>
+      'Quand cet appareil n\'atteint pas le serveur EBM.';
+
+  @override
+  String get delegationModePrint =>
+      'Imprimer seulement sur un autre ordinateur';
+
+  @override
+  String get delegationModePrintHint =>
+      'Quand cet appareil signe mais n\'a pas d\'imprimante.';
+
+  @override
+  String get delegationChooseComputer => 'Quel ordinateur imprime ?';
+
+  @override
+  String get delegationNoComputers =>
+      'Aucun autre ordinateur dans cette succursale. Ouvrez Flipper sur l\'ordinateur qui a l\'imprimante, choisissez-y cette succursale, puis revenez.';
+
+  @override
+  String get delegationReady => 'Prêt';
+
+  @override
+  String get delegationPrinterProblem => 'Problème d\'imprimante';
+
+  @override
+  String get delegationChecking => 'Vérification…';
+
+  @override
+  String get delegationOffline => 'Hors ligne';
+
+  @override
+  String get delegationNotSeen =>
+      'Pas encore vu. Mettez Flipper à jour et ouvrez-le là-bas.';
+
+  @override
+  String get delegationTestSend => 'Envoyer une page de test';
+
+  @override
+  String delegationTestWorks(String name) {
+    return 'Ça marche. La page de test est sortie sur $name.';
+  }
+
+  @override
+  String delegationTestFailed(String reason) {
+    return 'La page de test n\'a pas été imprimée. $reason';
+  }
+
+  @override
+  String delegationNoAnswer(String name) {
+    return '$name n\'a pas répondu. Vérifiez qu\'il est allumé et que Flipper y est ouvert.';
+  }
+
+  @override
+  String get delegationNameComputer => 'Nom de cet appareil';
+
+  @override
+  String get delegationNameComputerHint => 'Les autres caisses voient ce nom.';
+
+  @override
+  String get delegationReceivesHint =>
+      'Les autres caisses peuvent imprimer ici tant que Flipper est ouvert.';
+
+  @override
+  String get delegationDeviceDetails => 'Détails de l\'appareil';
+
+  @override
+  String get delegationOtherComputer => 'l\'autre ordinateur';
+
+  @override
+  String delegationTillSending(String name) {
+    return 'Envoi du reçu à $name';
+  }
+
+  @override
+  String delegationTillPrinting(String name) {
+    return 'Impression sur $name';
+  }
+
+  @override
+  String delegationTillPrinted(String name) {
+    return 'Imprimé sur $name';
+  }
+
+  @override
+  String get delegationTillSignWaits =>
+      'Il signera et imprimera le reçu à son retour. Ne refaites pas cette vente.';
+
+  @override
+  String delegationTillNotPrinted(String name) {
+    return 'Pas imprimé sur $name';
+  }
+
+  @override
+  String get delegationTillNotSigned => 'La RRA n\'a pas signé ce reçu';
+
+  @override
+  String get delegationTillNotSent => 'Le reçu n\'a pas été envoyé';
+
+  @override
+  String get delegationPrintAgain => 'Réimprimer';
+
+  @override
+  String get delegationSendAgain => 'Renvoyer';
+
+  @override
+  String get delegationSendOther => 'Un autre ordinateur';
+
+  @override
+  String get delegationOpenPdf => 'Ouvrir le PDF';
+
+  @override
+  String get delegationCheck => 'Vérifier';
+
+  @override
+  String delegationOfflineBeforePay(String name) {
+    return '$name est hors ligne. Les reçus attendent son retour.';
+  }
+
+  @override
+  String get delegationToPrintHere => 'À imprimer ici';
+
+  @override
+  String get delegationSentFromHere => 'Envoyés d\'ici';
+
+  @override
+  String delegationTillRraWaits(String name) {
+    return '$name n\'arrive pas encore à joindre RRA et réessaie. Ne refaites pas cette vente.';
+  }
+
+  @override
+  String get delegationTillUnknown => 'Vérifiez si RRA a ce reçu';
+
+  @override
+  String delegationTillNoAnswer(String name) {
+    return '$name n\'a pas répondu';
+  }
+
+  @override
+  String delegationHerePrinted(String name) {
+    return 'Reçu de $name imprimé';
+  }
+
+  @override
+  String delegationHereNotPrinted(String name) {
+    return 'Reçu de $name pas imprimé';
+  }
+
+  @override
+  String get delegationOtherTill => 'une autre caisse';
+
+  @override
+  String get delegationPrinterUnchecked =>
+      'Allumé. Envoyez un test pour vérifier son imprimante.';
+
+  @override
+  String get delegationTestPageTitle => 'TEST D\'IMPRESSION FLIPPER';
+
+  @override
+  String delegationTestPageFrom(String name) {
+    return 'De $name';
+  }
+
+  @override
+  String get delegationTestPageWorks => 'Ça marche.';
 }
