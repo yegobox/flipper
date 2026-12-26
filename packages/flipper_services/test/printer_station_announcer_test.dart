@@ -14,7 +14,10 @@ void main() {
     final said = <PrinterStation>[];
     var printer = (name: 'POS-80', hasProblem: false);
     final announcer = PrinterStationAnnouncer(
-      announce: (s) async => said.add(s),
+      announce: (s) async {
+        said.add(s);
+        return null;
+      },
       printer: () => printer,
     )..start(branchId: 'b1', deviceId: 'd1');
     await tester.pump();
@@ -31,10 +34,10 @@ void main() {
   });
 
   testWidgets('a store that is slow or fails does not end it', (tester) async {
-    final slow = Completer<void>();
+    final slow = Completer<String?>();
     var said = 0;
     final announcer = PrinterStationAnnouncer(
-      announce: (_) => ++said == 1 ? slow.future : Future.value(),
+      announce: (_) => ++said == 1 ? slow.future : Future.value(null),
       printer: () => (name: null, hasProblem: false),
     )..start(branchId: 'b1', deviceId: 'd1');
     await tester.pump(const Duration(minutes: 1));
@@ -43,6 +46,34 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(minutes: 1));
     expect(said, 2);
+    announcer.stop();
+  });
+
+  testWidgets('another computer with the same id is noticed, its own last run '
+      'is not', (tester) async {
+    var shared = 0;
+    var there = 'last run';
+    late String mine;
+    final announcer = PrinterStationAnnouncer(
+      announce: (station) async {
+        final before = there;
+        there = mine = station.run!;
+        return before;
+      },
+      printer: () => (name: null, hasProblem: false),
+      onSharedId: () async => shared++,
+    )..start(branchId: 'b1', deviceId: 'd1');
+    await tester.pump();
+    await tester.pump(const Duration(minutes: 1));
+    // Another branch is still the same run of the app.
+    announcer.start(branchId: 'b2', deviceId: 'd1');
+    await tester.pump(const Duration(minutes: 1));
+    expect(there, mine);
+    expect(shared, 0);
+
+    there = 'the other computer';
+    await tester.pump(const Duration(minutes: 1));
+    expect(shared, 1);
     announcer.stop();
   });
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flipper_dashboard/features/delegations/delegation_computer_picker.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_helpers.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_rra_check.dart';
 import 'package:flipper_dashboard/features/delegations/open_sent_receipt.dart';
@@ -11,6 +12,7 @@ import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/delegation/delegation_job_store.dart';
 import 'package:flipper_models/delegation/delegation_mode.dart';
 import 'package:flipper_models/helperModels/talker.dart';
+import 'package:flipper_models/providers/device_provider.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
 import 'package:flipper_services/locator.dart';
 import 'package:flipper_services/proxy.dart';
@@ -19,6 +21,7 @@ import 'package:flipper_web/services/ditto_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_models/brick/models/device.model.dart';
 import 'package:supabase_models/brick/models/transaction_delegation.model.dart';
 
 /// Widest the list grows on a large screen.
@@ -376,6 +379,16 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
           final visible = [..._applyStatusFilter(bySearch)]
             ..sort((a, b) => b.delegatedAt.compareTo(a.delegatedAt));
 
+          // Where each one went. Without the names the list still works.
+          final computers = _sentFromHere
+              ? ref.watch(devicesForBranchProvider(branchId: branchId)).value ??
+                    const <Device>[]
+              : const <Device>[];
+          final names = {
+            for (final computer in computers)
+              computer.id: computerLabel(computer, computers),
+          };
+
           return SingleChildScrollView(
             child: Center(
               child: ConstrainedBox(
@@ -470,6 +483,9 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
                                       delegation: visible[index],
                                       onRetry: _retryFor(visible[index]),
                                       onOpenPdf: _openPdfFor(visible[index]),
+                                      sentTo:
+                                          names[visible[index]
+                                              .selectedDelegationDeviceId],
                                     ),
                               ),
                       ),
@@ -778,11 +794,15 @@ class _DelegationCard extends StatefulWidget {
     required this.delegation,
     this.onRetry,
     this.onOpenPdf,
+    this.sentTo,
   });
 
   final TransactionDelegation delegation;
   final VoidCallback? onRetry;
   final VoidCallback? onOpenPdf;
+
+  /// The computer it was sent to, when it was sent from here.
+  final String? sentTo;
 
   @override
   State<_DelegationCard> createState() => _DelegationCardState();
@@ -795,7 +815,21 @@ class _DelegationCardState extends State<_DelegationCard> {
   Widget build(BuildContext context) {
     final delegation = widget.delegation;
     final status = DelegationHelpers.statusOf(delegation);
+    final l10n = context.flipperL10n;
     final reason = delegation.errorMessage?.trim() ?? '';
+    // Finished without paper: amber, because the receipt itself is fine.
+    final isPdfReady = status == 'failed' && widget.onOpenPdf != null;
+    final tone = isPdfReady ? 'delegated' : status;
+    final label = isPdfReady
+        ? l10n.delegationPdfReady
+        : DelegationHelpers.isPrinted(delegation)
+        ? l10n.delegationPrinted
+        : DelegationHelpers.statusLabel(status);
+    final sentTo = widget.sentTo;
+    final about = [
+      DelegationHelpers.itemsOf(delegation),
+      if (sentTo != null) l10n.delegationSentTo(sentTo),
+    ].where((line) => line.isNotEmpty);
     final name = DelegationHelpers.displayName(
       delegation.customerName,
       delegation.transactionId,
@@ -824,13 +858,15 @@ class _DelegationCardState extends State<_DelegationCard> {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: DelegationHelpers.statusTint(status),
+                    color: DelegationHelpers.statusTint(tone),
                     borderRadius: BorderRadius.circular(PosTokens.radiusMd),
                   ),
                   child: Icon(
-                    DelegationHelpers.statusIcon(status),
+                    isPdfReady
+                        ? Icons.picture_as_pdf_outlined
+                        : DelegationHelpers.statusIcon(status),
                     size: 22,
-                    color: DelegationHelpers.statusColor(status),
+                    color: DelegationHelpers.statusColor(tone),
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -839,6 +875,15 @@ class _DelegationCardState extends State<_DelegationCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(name, style: PosTokens.bodyStrong),
+                      for (final line in about) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          line,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: PosTokens.body.copyWith(color: PosTokens.ink2),
+                        ),
+                      ],
                       const SizedBox(height: 4),
                       Row(
                         children: [
@@ -868,15 +913,15 @@ class _DelegationCardState extends State<_DelegationCard> {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: DelegationHelpers.statusTint(status),
+                    color: DelegationHelpers.statusTint(tone),
                     borderRadius: BorderRadius.circular(PosTokens.radiusPill),
                   ),
                   child: Text(
-                    DelegationHelpers.statusLabel(status).toUpperCase(),
+                    label.toUpperCase(),
                     style: PosTokens.meta.copyWith(
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0.4,
-                      color: DelegationHelpers.statusColor(status),
+                      color: DelegationHelpers.statusColor(tone),
                     ),
                   ),
                 ),

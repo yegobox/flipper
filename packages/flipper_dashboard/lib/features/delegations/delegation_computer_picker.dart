@@ -27,6 +27,16 @@ List<Device> otherComputers(List<Device> devices, String? thisDeviceId) => [
       device,
 ];
 
+/// What to call [computer] in a list with [all]: with the start of its id when
+/// another one has the same name.
+String computerLabel(Device computer, List<Device> all) {
+  final name = computer.displayLabel;
+  final isShared = all.any(
+    (d) => d.id != computer.id && d.displayLabel == name,
+  );
+  return isShared ? '$name · ${computer.id.split('-').first}' : name;
+}
+
 /// The branch's other computers, each with whether it can print right now.
 class DelegationComputerPicker extends ConsumerWidget {
   const DelegationComputerPicker({
@@ -64,7 +74,10 @@ class DelegationComputerPicker extends ConsumerWidget {
               dense: true,
               contentPadding: EdgeInsets.zero,
               activeColor: PosTokens.blue,
-              title: Text(computer.displayLabel, style: PosTokens.bodyStrong),
+              title: Text(
+                computerLabel(computer, computers),
+                style: PosTokens.bodyStrong,
+              ),
               subtitle: StationHealthLine(
                 health: stations?.healthOf(computer.id),
                 printer: stations?.printerOf(computer.id),

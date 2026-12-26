@@ -66,12 +66,29 @@ name the saved printer, plus what the last real lookup found.
   chosen computer is offline.
 - **Printing computer:** one quiet line per printed receipt. A banner and a
   system notification appear only when a receipt needs someone, once per job.
-- **Print Delegation screen:** "To print here" and "Sent from here". The menu
+- **Print Delegation screen:** "To print here" and "Sent from here". Each receipt
+  says what was sold, where it went, and Printed, PDF ready (signed, not on
+  paper) or Failed. The menu
   shows a count only when something needs attention.
 
 PostHog gets `delegated_receipt` (`outcome`, `job`, `seconds`) and
 `delegation_test_print` (`outcome`, `seconds`), with nothing about the sale or
 the customer.
+
+- **Status strip:** when only the tax server is out of reach and another computer
+  signs, it says where receipts are signed instead of raising an alarm.
+
+## One computer, one row
+
+`DesktopDeviceRegistration` keeps each computer on one row of `devices`, found by
+the `thisDeviceId` saved on it. That id survives logout and the QR login screen.
+Never look a computer up by user: two computers with one id would both sign the
+same receipt. If that already happened, each sees the other in
+`printer_stations` (`run`), and the first to notice takes a new id.
+
+Reinstalling after the app's data was deleted still adds a row. Remove the old
+one with the bin in Settings → Print Delegation; a computer still in use comes
+back when Flipper opens there.
 
 ## Not proven yet
 

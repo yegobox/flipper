@@ -29751,6 +29751,37 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get delegationSendOther => 'Un autre ordinateur';
 
   @override
+  String get delegationPdfReady => 'PDF prêt';
+
+  @override
+  String get delegationPrinted => 'Imprimé';
+
+  @override
+  String delegationSentTo(String name) {
+    return 'Envoyé à $name';
+  }
+
+  @override
+  String delegationSignsElsewhere(String name) {
+    return 'Les reçus de cet appareil sont signés et imprimés sur $name.';
+  }
+
+  @override
+  String get delegationRemoveComputer => 'Retirer l\'ordinateur';
+
+  @override
+  String get delegationRemoveComputerTitle => 'Retirer cet ordinateur ?';
+
+  @override
+  String get delegationRemoveComputerBody =>
+      'Plus personne ne peut lui envoyer de reçus. S\'il sert encore, il revient quand Flipper s\'y ouvre.';
+
+  @override
+  String delegationComputerRemoved(String name) {
+    return '$name retiré';
+  }
+
+  @override
   String get delegationOpenPdf => 'Ouvrir le PDF';
 
   @override

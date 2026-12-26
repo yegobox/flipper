@@ -58,6 +58,7 @@ class _Cron extends CronService {
   final announcer = _Announcer();
   @override
   PrinterStationAnnouncer buildAnnouncer() => announcer;
+  PrinterStationAnnouncer realAnnouncer() => super.buildAnnouncer();
 
   @override
   bool get dittoReady => true;
@@ -190,4 +191,25 @@ void main() {
       expect((await told).from, isNull);
     },
   );
+
+  test('an id another computer uses too is given up', () async {
+    String? id = 'd1';
+    when(() => box.getThisDeviceId()).thenAnswer((_) => id);
+    when(() => box.getUserId()).thenReturn(null);
+    when(
+      () => box.writeString(
+        key: 'thisDeviceId',
+        value: any(named: 'value'),
+      ),
+    ).thenAnswer((call) async => id = call.namedArguments[#value] as String);
+    when(
+      () => (getIt<SyncStrategy>(instanceName: 'strategy') as _Strategies)
+          .current,
+    ).thenReturn(capella);
+    final cron = _Cron();
+    await cron.setupDelegationMonitoringIfNeeded();
+    await cron.realAnnouncer().onSharedId!();
+    expect(id, isNot('d1'));
+    expect(cron.receiver.calls, ['b1/d1', 'b1/$id']);
+  });
 }

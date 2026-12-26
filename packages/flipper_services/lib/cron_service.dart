@@ -8,6 +8,7 @@ import 'package:flipper_models/isolateHandelr.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/delegation/delegation_job_store.dart';
+import 'package:flipper_services/desktop_device_registration.dart';
 import 'package:flipper_services/delegated_receipt.dart';
 import 'package:flipper_models/delegation/printer_station.dart';
 import 'package:flipper_services/delegation_receiver.dart';
@@ -268,6 +269,10 @@ class CronService {
       printer: UnattendedReceiptPrinter(
         defaultPrinterName: () => box.readString(key: 'defaultPrinter'),
       ).expectedPrinter,
+      onSharedId: () async {
+        await DesktopDeviceRegistration().takeNewId();
+        await setupDelegationMonitoringIfNeeded();
+      },
     );
   }
 

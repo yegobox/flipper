@@ -2,6 +2,7 @@ import 'package:flipper_dashboard/features/delegations/printer_stations_provider
 import 'package:flipper_dashboard/providers/navigation_providers.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_localize/flipper_localize.dart';
+import 'package:flipper_models/delegation/delegation_mode.dart';
 import 'package:flipper_models/delegation/printer_station.dart';
 import 'package:flipper_services/locator.dart';
 import 'package:flutter/material.dart';
@@ -17,6 +18,17 @@ final delegationTargetProvider =
       final name = box.readString(key: 'selectedDelegationDeviceName');
       return (id: id, name: name ?? '');
     });
+
+/// The computer that signs for this one, or null when this one signs itself.
+/// Invalidated when the choice changes.
+final signsElsewhereProvider =
+    Provider.autoDispose<({String id, String name})?>(
+      (ref) =>
+          DelegationMode.of(getIt<LocalStorage>()) ==
+              DelegationMode.signAndPrint
+          ? ref.watch(delegationTargetProvider)
+          : null,
+    );
 
 /// Above Pay, and only when the computer that prints for this one is off. It
 /// never holds up the sale.

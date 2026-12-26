@@ -585,7 +585,10 @@ class EventService
         linkingCode: loginData.linkingCode,
       );
 
-      if (device == null) {
+      // A computer registers itself once a branch is open
+      // (DesktopDeviceRegistration). Created here, it got the row, and so the
+      // id, of another computer of the same person.
+      if (device == null && (Platform.isAndroid || Platform.isIOS)) {
         device = await ProxyService.strategy.create(
           data: Device(
             pubNubPublished: false,
@@ -598,19 +601,6 @@ class EventService
             deviceName: deviceName,
             deviceVersion: deviceVersion,
           ),
-        );
-      }
-
-      // QR login creates/updates a Device row but used to skip persisting
-      // thisDeviceId locally. Post-login desktop registration then minted a
-      // second UUID for the same physical machine.
-      if (!Platform.isAndroid &&
-          !Platform.isIOS &&
-          device != null &&
-          ProxyService.box.getThisDeviceId() == null) {
-        await ProxyService.box.writeString(
-          key: 'thisDeviceId',
-          value: device.id,
         );
       }
 

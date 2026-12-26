@@ -29447,6 +29447,37 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get delegationSendOther => 'Kompyuta nyingine';
 
   @override
+  String get delegationPdfReady => 'PDF iko tayari';
+
+  @override
+  String get delegationPrinted => 'Imechapishwa';
+
+  @override
+  String delegationSentTo(String name) {
+    return 'Imetumwa kwa $name';
+  }
+
+  @override
+  String delegationSignsElsewhere(String name) {
+    return 'Risiti za kifaa hiki zinasainiwa na kuchapishwa kwenye $name.';
+  }
+
+  @override
+  String get delegationRemoveComputer => 'Ondoa kompyuta';
+
+  @override
+  String get delegationRemoveComputerTitle => 'Ondoa kompyuta hii?';
+
+  @override
+  String get delegationRemoveComputerBody =>
+      'Hakuna atakayeweza kuitumia risiti tena. Ikiwa bado inatumika, itarudi Flipper ikifunguliwa hapo.';
+
+  @override
+  String delegationComputerRemoved(String name) {
+    return '$name imeondolewa';
+  }
+
+  @override
   String get delegationOpenPdf => 'Fungua PDF';
 
   @override
