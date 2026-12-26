@@ -659,6 +659,69 @@ void main() {
       expect(told.last.jobId, store.sent.single.id);
     });
 
+    test('the till hears it is done once the receipt has gone', () async {
+      var done = 0;
+      final sale = _sale();
+      await controller(sale).printReceipt(
+        receiptType: 'NS',
+        transaction: sale,
+        salesSttsCd: '02',
+        customerName: 'Buyer',
+        transactionItems: [_line],
+        deferPresentation: true,
+        onSuccess: () => done++,
+      );
+      expect((store.sent.length, done), (1, 1));
+
+      await controller(sale).buildNonFiscalReceiptPdfBytes(
+        transaction: sale,
+        transactionItems: [_line],
+        deferPresentation: true,
+        onSuccess: () => done++,
+      );
+      expect((store.sent.length, done), (2, 2));
+    });
+
+    test('without a store given it goes through Ditto; with Ditto not open '
+        'the sale is told it was not sent', () async {
+      final sale = _sale();
+      final result =
+          await TaxController<ITransaction>(
+            object: sale,
+            printer: printer,
+          ).printReceipt(
+            receiptType: 'NS',
+            transaction: sale,
+            salesSttsCd: '02',
+            customerName: 'Buyer',
+            transactionItems: [_line],
+            deferPresentation: true,
+          );
+      expect(result.response.resultCd, '000');
+      expect(sale.receiptPrinted, isNot(isTrue));
+      expect(printer.printedSignatures, isEmpty);
+      await pumpEventQueue();
+      expect(told.single.jobId, isNull);
+      expect(told.single.sendAgain, isNotNull);
+    });
+
+    test(
+      'a receipt that went is not sent again when noting it fails',
+      () async {
+        await PrintElsewhere(store: store).send(
+          toDeviceId: 'd1',
+          transaction: _sale(),
+          transactionItems: [_line],
+          receiptType: 'NS',
+          onSent: () async => throw StateError('disk full'),
+        );
+        expect(store.sent, hasLength(1));
+        await pumpEventQueue();
+        expect(told.single.jobId, store.sent.single.id);
+        expect(told.single.sendAgain, isNull);
+      },
+    );
+
     test('a copy that could not be sent says signed, not printed', () async {
       store.failure = StateError('Ditto is not open');
       await expectLater(

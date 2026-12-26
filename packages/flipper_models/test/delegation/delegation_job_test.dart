@@ -342,4 +342,16 @@ void main() {
     expect(signing.isAskedFor, isTrue);
     expect(signing.statusFor(DelegationStep.printed), 'completed');
   });
+
+  test('a finished receipt can be shown; a test page and an unsigned job '
+      'cannot', () {
+    const reply = '{"resultCd":"000","resultMsg":"ok"}';
+    expect(DelegationJob({'kind': 'print'}).hasPdf, isTrue);
+    expect(DelegationJob({'kind': 'print', 'test': true}).hasPdf, isFalse);
+    expect(
+      _job(step: DelegationStep.signed, extra: {'signedReply': reply}).hasPdf,
+      isTrue,
+    );
+    expect(_job(step: DelegationStep.signing).hasPdf, isFalse);
+  });
 }
