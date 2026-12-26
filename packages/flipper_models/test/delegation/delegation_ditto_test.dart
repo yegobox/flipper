@@ -421,8 +421,12 @@ void main() {
 
   test('computers cannot be watched without Ditto', () async {
     final stations = PrinterStationStore(() => null);
-    await stations.announce(
-      const PrinterStation(deviceId: 'd1', branchId: 'b1', at: ''),
+    // Not null: that would mean nobody was there before.
+    await expectLater(
+      stations.announce(
+        const PrinterStation(deviceId: 'd1', branchId: 'b1', at: ''),
+      ),
+      throwsStateError,
     );
     await expectLater(stations.watch('b1'), emitsError(isA<StateError>()));
   });

@@ -57,6 +57,9 @@ class CronService {
   Object? _delegationDitto;
   bool _checkingDelegation = false;
 
+  /// Taking another id. Nothing may be received under the old one meanwhile.
+  bool _leavingId = false;
+
   /// Constants for timer durations
   static const int _isolateMessageSeconds = 40;
 
@@ -158,6 +161,13 @@ class CronService {
       return;
     }
 
+    if (_leavingId) {
+      // [leaveSharedId] starts it, under the new id. Noted before the wait
+      // below, or this could undo a [dispose] that comes during it.
+      _delegationMonitoring ??= '';
+      return;
+    }
+
     final deviceId = await _waitForThisDeviceId(
       maxAttempts: 5,
       retryDelay: const Duration(seconds: 1),
@@ -169,6 +179,8 @@ class CronService {
       );
       return;
     }
+
+    if (_leavingId) return;
 
     // Per branch too: after a branch switch the jobs to watch are others.
     final monitoring = '$branchId/$deviceId';
@@ -197,6 +209,7 @@ class CronService {
       // Another branch, or a logout, may have come in between.
       if (_delegationMonitoring == monitoring &&
           identical(_delegationDitto, ditto) &&
+          !_leavingId &&
           // Nobody else can hear it in local mode.
           !LocalMode.isOn) {
         _stationAnnouncer.start(branchId: branchId, deviceId: deviceId);
@@ -265,10 +278,18 @@ class CronService {
   /// of a receipt; the announcer asks again a minute later.
   @visibleForTesting
   Future<void> leaveSharedId() async {
-    if (!_delegationReceiver.canLeave) return;
-    // Before the switch, so no receipt starts under the id it is leaving.
-    await _delegationReceiver.stop();
-    await DesktopDeviceRegistration().takeNewId();
+    if (_leavingId || !_delegationReceiver.canLeave) return;
+    // Before the switch, so no receipt starts under the id it is leaving. The
+    // switch can wait behind another registration, while the branch changes.
+    _leavingId = true;
+    try {
+      await _delegationReceiver.stop();
+      await DesktopDeviceRegistration().takeNewId();
+    } finally {
+      _leavingId = false;
+    }
+    // Disposed meanwhile.
+    if (_delegationMonitoring == null) return;
     _delegationMonitoring = '';
     await setupDelegationMonitoringIfNeeded();
   }

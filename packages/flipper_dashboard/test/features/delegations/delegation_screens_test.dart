@@ -6,6 +6,7 @@ import 'package:flipper_dashboard/features/delegations/delegation_helpers.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_list_screen.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_measure.dart';
 import 'package:flipper_dashboard/features/delegations/delegation_notification_listener.dart';
+import 'package:flipper_dashboard/features/delegations/delegation_offline_note.dart';
 import 'package:flipper_dashboard/features/delegations/printer_stations_provider.dart';
 import 'package:flipper_dashboard/features/incoming_orders/desktop/orders_status_chip.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
@@ -483,9 +484,11 @@ void main() {
     late _Stations stations;
     late _Jobs jobs;
     late List<String> measured;
+    late ValueNotifier<bool> isOpen;
 
     setUp(() {
       measured = [];
+      isOpen = ValueNotifier(true);
       stations = _Stations();
       jobs = _Jobs();
     });
@@ -516,7 +519,12 @@ void main() {
           child: app(
             Scaffold(
               body: SingleChildScrollView(
-                child: TransactionDelegationSettings(debugDittoName: dittoName),
+                child: ValueListenableBuilder(
+                  valueListenable: isOpen,
+                  builder: (_, open, _) => open
+                      ? TransactionDelegationSettings(debugDittoName: dittoName)
+                      : const SizedBox(),
+                ),
               ),
             ),
           ),
@@ -725,6 +733,7 @@ void main() {
       tester,
     ) async {
       devices.add(Device(id: 'old1-2', deviceName: 'windows'));
+      addTearDown(() => devices.removeWhere((d) => d.id == 'old1-2'));
       registerFallbackValue(devices.first);
       when(
         () => db.upsertDevice(any()),
@@ -760,6 +769,77 @@ void main() {
       await remove(1);
       expect(find.textContaining('offline'), findsWidgets);
       await tester.pumpAndSettle(const Duration(seconds: 7));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets('settings closed while a computer is removed: the till stops '
+        'sending to it', (tester) async {
+      registerFallbackValue(devices.first);
+      final saving = Completer<Device>();
+      when(() => db.upsertDevice(any())).thenAnswer((_) => saving.future);
+      when(
+        () => box.remove(key: any(named: 'key')),
+      ).thenAnswer((_) async => true);
+      await pump(tester);
+      await tester.tap(find.byTooltip(l10n.delegationRemoveComputer).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.delete.toUpperCase()));
+      await tester.pump();
+      isOpen.value = false;
+      await tester.pump();
+      saving.complete(devices[1]);
+      await tester.pumpAndSettle(const Duration(seconds: 7));
+      verify(() => box.remove(key: 'selectedDelegationDeviceId')).called(1);
+      expect(tester.takeException(), isNull);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets('another computer chosen while one is removed stays chosen', (
+      tester,
+    ) async {
+      registerFallbackValue(devices.first);
+      final saving = Completer<Device>();
+      when(() => db.upsertDevice(any())).thenAnswer((_) => saving.future);
+      when(
+        () => box.remove(key: any(named: 'key')),
+      ).thenAnswer((_) async => true);
+      await pump(tester);
+      await tester.tap(find.byTooltip(l10n.delegationRemoveComputer).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.delete.toUpperCase()));
+      await tester.pump();
+      isOpen.value = false;
+      await tester.pump();
+      // Chosen after settings was opened again.
+      when(() => box.selectedDelegationDeviceId()).thenReturn('office');
+      saving.complete(devices[1]);
+      await tester.pumpAndSettle(const Duration(seconds: 7));
+      verify(() => db.upsertDevice(any())).called(1);
+      verifyNever(() => box.remove(key: 'selectedDelegationDeviceId'));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets('settings closed while a computer is saved: the till names the '
+        'new one', (tester) async {
+      final saving = Completer<void>();
+      when(
+        () => box.writeString(
+          key: 'selectedDelegationDeviceId',
+          value: any(named: 'value'),
+        ),
+      ).thenAnswer((_) => saving.future);
+      await pump(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(TransactionDelegationSettings)),
+      );
+      final target = container.listen(delegationTargetProvider, (_, _) {});
+      addTearDown(target.close);
+      expect(target.read()?.id, 'counter');
+      await tester.tap(find.text('windows'));
+      await tester.pump();
+      isOpen.value = false;
+      await tester.pump();
+      when(() => box.selectedDelegationDeviceId()).thenReturn('office');
+      saving.complete();
+      await tester.pumpAndSettle();
+      expect(target.read()?.id, 'office');
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets('no other computer: says what to do', (tester) async {
