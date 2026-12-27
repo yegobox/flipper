@@ -1292,7 +1292,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get onlineOrderTicketPaidNote =>
-      'Paid by MoMo – complete with MoMo tender';
+      'Paid by mobile money – complete with the Mobile money tender';
 
   @override
   String onlineOrderAccepted(String ticket) {
@@ -3164,7 +3164,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get smsReviewMoneyOut => 'Money out';
 
   @override
-  String get smsReviewCharge => 'Bank charge';
+  String get smsReviewCharge => 'Transaction fee';
 
   @override
   String get smsReviewLowConfidence =>
@@ -9912,9 +9912,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       'Not set — room charges cannot be posted until you pick a registered product.';
 
   @override
-  String hotelRoomChargeMissing(String id) {
-    return 'Product $id is no longer on this branch. Pick another.';
-  }
+  String get hotelRoomChargeMissing =>
+      'The room charge product is no longer on this branch. Pick another.';
 
   @override
   String get hotelNotifyEmailTitle => 'Email the guest a confirmation';
@@ -20731,7 +20730,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String cashbookListNothingMatches(String period) {
-    return 'Nothing matches this filter for $period.';
+    return 'Nothing matches this filter ($period).';
   }
 
   @override

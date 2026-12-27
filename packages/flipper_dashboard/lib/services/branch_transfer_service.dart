@@ -5,6 +5,7 @@ import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/providers/optimistic_cart_provider.dart';
+import 'package:flipper_models/sync/utils/stock_transfer_state.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_services/sms/sms_notification_service.dart';
@@ -18,6 +19,18 @@ import 'package:flipper_dashboard/transfer_driver_logic.dart';
 /// Missing destination variants are prepared at dispatch via
 /// [StockRequestApprovalLogic] (`VariantBranch` + new [Variant]).
 class BranchTransferService with StockRequestApprovalLogic {
+  BranchTransferService({
+    this.sendSms = SmsNotificationService.sendOrderRequestNotification,
+  });
+
+  /// Texts the destination branch. Tests replace it to read the message.
+  final Future<void> Function({
+    required String receiverBranchId,
+    required String orderDetails,
+    required String requesterPhone,
+  })
+  sendSms;
+
   /// Clamps each line to `1…on-hand`, creates [InventoryRequest]
   /// (`main` = source, `sub` = destination), then auto-approves.
   ///
@@ -186,9 +199,12 @@ class BranchTransferService with StockRequestApprovalLogic {
         sourceBranchId,
       );
       final sourcePhone = sourceConfig?.smsPhoneNumber ?? '';
-      await SmsNotificationService.sendOrderRequestNotification(
+      await sendSms(
         receiverBranchId: destinationBranchId,
-        orderDetails: l10n.branchTransferSmsOnTheWay(itemCount, requestId),
+        orderDetails: l10n.branchTransferSmsOnTheWay(
+          itemCount,
+          shortRequestReference(requestId),
+        ),
         requesterPhone: sourcePhone,
       );
     } catch (e, s) {

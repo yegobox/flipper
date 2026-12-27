@@ -56,6 +56,36 @@ Future<void> _pump(
 }
 
 void main() {
+  testWidgets('a long period is shortened on a narrow phone', (tester) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var picked = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CashbookListView(
+            entries: const [],
+            filter: CashbookListFilter.all,
+            onFilterChanged: (_) {},
+            currency: 'RWF',
+            periodLabel: '28 Desemba 2025 – 27 Januari 2026',
+            onPickPeriod: () => picked++,
+            onViewAll: () {},
+            onEntryTap: (_) {},
+            now: _now,
+          ),
+        ),
+      ),
+    );
+
+    // The hero's totals are not under test: only the period row must fit.
+    final pill = find.text('28 Desemba 2025 – 27 Januari 2026');
+    expect(tester.takeException(), isNull);
+    await tester.tap(pill);
+    expect(picked, 1);
+  });
+
   testWidgets('a cash out shows its category beneath the Cash out label', (
     tester,
   ) async {

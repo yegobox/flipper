@@ -73,8 +73,7 @@ int requestLineCount(InventoryRequest request) =>
 /// Short reference staff can read out; the same 5 characters the decline SMS
 /// quotes (`incomingOrdersDeclinedSms`).
 String requestReference(InventoryRequest request) =>
-    '#${request.id.length > 5 ? request.id.substring(0, 5) : request.id}'
-        .toUpperCase();
+    '#${shortRequestReference(request.id)}';
 
 /// Desktop stock-request list: a dense, scannable table. Rows are built
 /// lazily and read only fields already on the request, so a long history

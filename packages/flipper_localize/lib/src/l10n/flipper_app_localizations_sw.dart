@@ -1304,7 +1304,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get onlineOrderTicketPaidNote =>
-      'Paid by MoMo – complete with MoMo tender';
+      'Imelipwa kwa pesa ya simu – kamilisha mauzo kwa \"Pesa ya simu\"';
 
   @override
   String onlineOrderAccepted(String ticket) {
@@ -3185,7 +3185,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get smsReviewMoneyOut => 'Pesa zilizotoka';
 
   @override
-  String get smsReviewCharge => 'Gharama ya benki';
+  String get smsReviewCharge => 'Ada ya muamala';
 
   @override
   String get smsReviewLowConfidence =>
@@ -9947,9 +9947,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       'Haijawekwa — gharama za chumba haziwezi kuwekwa hadi uchague bidhaa iliyosajiliwa.';
 
   @override
-  String hotelRoomChargeMissing(String id) {
-    return 'Bidhaa $id haipo tena kwenye tawi hili. Chagua nyingine.';
-  }
+  String get hotelRoomChargeMissing =>
+      'Bidhaa ya gharama ya chumba haipo tena kwenye tawi hili. Chagua nyingine.';
 
   @override
   String get hotelNotifyEmailTitle => 'Mtumie mgeni uthibitisho kwa barua pepe';
@@ -20826,7 +20825,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String cashbookListNothingMatches(String period) {
-    return 'Hakuna kinacholingana na kichujio hiki kwa $period.';
+    return 'Hakuna kinacholingana na kichujio hiki ($period).';
   }
 
   @override

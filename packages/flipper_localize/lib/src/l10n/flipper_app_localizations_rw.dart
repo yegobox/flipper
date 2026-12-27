@@ -1305,7 +1305,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get onlineOrderTicketPaidNote =>
-      'Paid by MoMo – complete with MoMo tender';
+      'Byishyuwe kuri telefoni – rangiza igurisha ukoresheje \"Amafaranga kuri telefoni\"';
 
   @override
   String onlineOrderAccepted(String ticket) {
@@ -3199,7 +3199,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get smsReviewMoneyOut => 'Amafaranga yasohotse';
 
   @override
-  String get smsReviewCharge => 'Amafaranga ya serivisi ya banki';
+  String get smsReviewCharge => 'Amafaranga ya serivisi';
 
   @override
   String get smsReviewLowConfidence =>
@@ -9984,9 +9984,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       'Ntibyashyizweho — ibiciro by\'ibyumba ntibishobora kwandikwa utarahitamo igicuruzwa cyanditswe.';
 
   @override
-  String hotelRoomChargeMissing(String id) {
-    return 'Igicuruzwa $id ntikikiri muri iri shami. Hitamo ikindi.';
-  }
+  String get hotelRoomChargeMissing =>
+      'Igicuruzwa cy\'igiciro cy\'icyumba ntikikiri muri iri shami. Hitamo ikindi.';
 
   @override
   String get hotelNotifyEmailTitle =>
@@ -20902,7 +20901,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String cashbookListNothingMatches(String period) {
-    return 'Nta kintu gihuye n\'aka kayunguruzo muri $period.';
+    return 'Nta kintu gihuye n\'aka kayunguruzo ($period).';
   }
 
   @override
