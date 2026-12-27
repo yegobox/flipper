@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, showFlipperMessage;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_derive.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
@@ -12,7 +14,6 @@ import 'package:flipper_web/modules/accounting/widgets/accounting_kpi_card.dart'
 import 'package:flipper_web/modules/accounting/widgets/accounting_page_header.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_switch.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_tag.dart';
-import 'package:flipper_web/modules/accounting/widgets/accounting_toast.dart';
 import 'package:flipper_web/modules/accounting/widgets/v3_doc_panels.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -237,14 +238,13 @@ Future<void> _toggleActive(
         schedule: r.copyWith(active: active),
       );
   if (!context.mounted) return;
-  showAccountingToast(
+  showFlipperMessage(
     context,
     active
         ? context.flipperL10n.booksScheduleResumed
         : context.flipperL10n.booksSchedulePaused,
-    subtitle: r.name,
-    accIcon: active ? AccIcon.check : AccIcon.clock,
-    tone: active ? AccountingToastTone.success : AccountingToastTone.info,
+    detail: r.name,
+    tone: active ? FlipperMessageTone.success : FlipperMessageTone.info,
   );
 }
 
@@ -284,30 +284,26 @@ Future<void> _runNow(
         detail: '$currency ${money(r.amount)}',
         iconName: 'Refresh',
       );
-      showAccountingToast(
+      showFlipperMessage(
         context,
         context.flipperL10n.booksEntryPosted,
-        subtitle: '${r.name} · $currency ${money(r.amount)}',
-        accIcon: AccIcon.check,
-        tone: AccountingToastTone.success,
+        detail: '${r.name} · $currency ${money(r.amount)}',
+        tone: FlipperMessageTone.success,
       );
     } else {
-      showAccountingToast(
+      showFlipperMessage(
         context,
         context.flipperL10n.booksAlreadyPostedThisPeriod,
-        subtitle: '${r.name} · $period',
-        accIcon: AccIcon.clock,
-        tone: AccountingToastTone.info,
+        detail: '${r.name} · $period',
       );
     }
   } catch (e) {
     if (!context.mounted) return;
-    showAccountingToast(
+    showFlipperMessage(
       context,
       context.flipperL10n.booksCouldNotPostEntry,
-      subtitle: '$e',
-      accIcon: AccIcon.warn,
-      tone: AccountingToastTone.warn,
+      detail: '$e',
+      tone: FlipperMessageTone.error,
     );
   }
 }
@@ -348,14 +344,13 @@ class AccountingRecurringPanelHost extends ConsumerWidget {
             detail: '${schedule.freq} · ${schedule.day}',
             iconName: 'Refresh',
           );
-          showAccountingToast(
+          showFlipperMessage(
             context,
             ui.editing == null
                 ? context.flipperL10n.booksScheduleCreated
                 : context.flipperL10n.booksScheduleUpdated,
-            subtitle: schedule.name,
-            accIcon: AccIcon.check,
-            tone: AccountingToastTone.success,
+            detail: schedule.name,
+            tone: FlipperMessageTone.success,
           );
           close();
         },
@@ -436,12 +431,11 @@ class AccountingPeriodCloseView extends ConsumerWidget {
                       );
                     } catch (err) {
                       if (!messenger.mounted) return;
-                      showAccountingToast(
+                      showFlipperMessage(
                         messenger,
                         l10n.booksCouldNotReopenPeriod,
-                        subtitle: err.toString(),
-                        accIcon: AccIcon.shieldCheck,
-                        tone: AccountingToastTone.warn,
+                        detail: err.toString(),
+                        tone: FlipperMessageTone.error,
                       );
                       return;
                     }
@@ -453,12 +447,11 @@ class AccountingPeriodCloseView extends ConsumerWidget {
                       iconName: 'ShieldCheck',
                     );
                     if (!messenger.mounted) return;
-                    showAccountingToast(
+                    showFlipperMessage(
                       messenger,
                       l10n.booksPeriodReopened,
-                      subtitle: l10n.booksPeriodPostableAgain(period),
-                      accIcon: AccIcon.shieldCheck,
-                      tone: AccountingToastTone.success,
+                      detail: l10n.booksPeriodPostableAgain(period),
+                      tone: FlipperMessageTone.success,
                     );
                   },
                 )
@@ -482,12 +475,11 @@ class AccountingPeriodCloseView extends ConsumerWidget {
                             );
                           } catch (err) {
                             if (!messenger.mounted) return;
-                            showAccountingToast(
+                            showFlipperMessage(
                               messenger,
                               l10n.booksCouldNotClosePeriod,
-                              subtitle: err.toString(),
-                              accIcon: AccIcon.shieldCheck,
-                              tone: AccountingToastTone.warn,
+                              detail: err.toString(),
+                              tone: FlipperMessageTone.error,
                             );
                             return;
                           }
@@ -500,12 +492,11 @@ class AccountingPeriodCloseView extends ConsumerWidget {
                             iconName: 'ShieldCheck',
                           );
                           if (!messenger.mounted) return;
-                          showAccountingToast(
+                          showFlipperMessage(
                             messenger,
                             l10n.booksPeriodClosed,
-                            subtitle: l10n.booksPeriodLockedReadOnly(period),
-                            accIcon: AccIcon.shieldCheck,
-                            tone: AccountingToastTone.success,
+                            detail: l10n.booksPeriodLockedReadOnly(period),
+                            tone: FlipperMessageTone.success,
                           );
                         }
                       : null,
@@ -853,11 +844,10 @@ class AccountingAuditView extends ConsumerWidget {
                 label: l10n.booksExport,
                 accIcon: AccIcon.download,
                 small: true,
-                onPressed: () => showAccountingToast(
+                onPressed: () => showFlipperMessage(
                   context,
                   l10n.booksExportingAuditLog,
-                  subtitle: l10n.booksEventsCsv('${display.length}'),
-                  accIcon: AccIcon.download,
+                  detail: l10n.booksEventsCsv('${display.length}'),
                 ),
               ),
             ],
@@ -995,11 +985,10 @@ class AccountingRolesView extends ConsumerWidget {
                 label: l10n.booksInviteTeammate,
                 accIcon: AccIcon.plus,
                 primary: true,
-                onPressed: () => showAccountingToast(
+                onPressed: () => showFlipperMessage(
                   context,
                   l10n.booksInviteSent,
-                  subtitle: l10n.booksInvitationsComingSoon,
-                  accIcon: AccIcon.mail,
+                  detail: l10n.booksInvitationsComingSoon,
                 ),
               ),
             ],

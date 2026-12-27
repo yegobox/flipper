@@ -1,10 +1,11 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, showFlipperMessage;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_derive.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
 import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_page_header.dart';
-import 'package:flipper_web/modules/accounting/widgets/accounting_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -61,16 +62,15 @@ class AccountingAgingView extends ConsumerWidget {
                     : l10n.booksSchedulePayment,
                 icon: Icons.mail_outlined,
                 small: true,
-                onPressed: () => showAccountingToast(
+                onPressed: () => showFlipperMessage(
                   context,
                   isAr ? l10n.booksRemindersSent : l10n.booksPaymentScheduled,
-                  subtitle: isAr
+                  detail: isAr
                       ? l10n.booksEmailedCustomers('4')
                       : l10n.booksQueuedSupplierPayments('4'),
-                  icon: Icons.mail_outlined,
                   tone: isAr
-                      ? AccountingToastTone.success
-                      : AccountingToastTone.info,
+                      ? FlipperMessageTone.success
+                      : FlipperMessageTone.info,
                 ),
               ),
               AccountingButton(
@@ -357,10 +357,10 @@ class _AgingDataRow extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () => showAccountingToast(
+        onTap: () => showFlipperMessage(
           context,
           context.flipperL10n.booksStatementOfAccount,
-          subtitle: context.flipperL10n.booksOutstanding(
+          detail: context.flipperL10n.booksOutstanding(
             money(row.total),
             row.name,
           ),

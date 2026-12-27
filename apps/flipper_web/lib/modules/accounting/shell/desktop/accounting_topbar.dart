@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, showFlipperMessage;
 import 'dart:async';
 
 import 'package:flipper_localize/flipper_localize.dart';
@@ -11,7 +13,6 @@ import 'package:flipper_web/modules/accounting/data/accounting_search_providers.
 import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
 import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_icon.dart';
-import 'package:flipper_web/modules/accounting/widgets/accounting_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -60,12 +61,11 @@ class AccountingTopbar extends ConsumerWidget {
                 pending: pending,
                 onMarkRead: () {
                   ref.read(notificationsReadProvider.notifier).state = true;
-                  showAccountingToast(
+                  showFlipperMessage(
                     context,
                     context.flipperL10n.booksAllCaughtUp,
-                    subtitle: context.flipperL10n.booksNotificationsMarkedRead,
-                    accIcon: AccIcon.check,
-                    tone: AccountingToastTone.success,
+                    detail: context.flipperL10n.booksNotificationsMarkedRead,
+                    tone: FlipperMessageTone.success,
                   );
                 },
                 onOpenJournal: () {
@@ -489,11 +489,11 @@ class _PeriodButton extends ConsumerWidget {
           monthStart,
           monthEnd,
         );
-        showAccountingToast(
+        showFlipperMessage(
           context,
           context.flipperL10n.booksPeriodChanged,
-          subtitle: DateFormat('MMM yyyy').format(monthStart),
-          accIcon: AccIcon.calendar,
+          detail: DateFormat('MMM yyyy').format(monthStart),
+          tone: FlipperMessageTone.success,
         );
       },
       itemBuilder: (context) => [

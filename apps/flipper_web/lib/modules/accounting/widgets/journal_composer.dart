@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, showFlipperMessage;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_derive.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
@@ -5,7 +7,6 @@ import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
 import 'package:flipper_web/modules/accounting/data/chart_account_resolver.dart';
 import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_page_header.dart';
-import 'package:flipper_web/modules/accounting/widgets/accounting_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -176,23 +177,22 @@ class _JournalComposerState extends ConsumerState<JournalComposer> {
           _submitted = true;
         });
       } else {
-        showAccountingToast(
+        showFlipperMessage(
           context,
           context.flipperL10n.booksDraftSaved,
-          subtitle: context.flipperL10n.booksDraftKeptInDrafts(_refCtrl.text),
-          icon: Icons.receipt_long_outlined,
+          detail: context.flipperL10n.booksDraftKeptInDrafts(_refCtrl.text),
+          tone: FlipperMessageTone.success,
         );
         widget.onClose();
       }
     } catch (e) {
       if (mounted) {
         setState(() => _isSaving = false);
-        showAccountingToast(
+        showFlipperMessage(
           context,
           context.flipperL10n.booksCouldNotSaveEntry,
-          subtitle: '$e',
-          icon: Icons.error_outline,
-          tone: AccountingToastTone.warn,
+          detail: '$e',
+          tone: FlipperMessageTone.error,
         );
       }
     }

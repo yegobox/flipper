@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, showFlipperMessage;
 import 'package:flipper_accounting/bill_payments.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/features/business_selection/business_branch_selector.dart';
@@ -13,7 +15,6 @@ import 'package:flipper_web/modules/accounting/data/books_bill_payment.dart';
 import 'package:flipper_web/modules/accounting/data/chart_account_resolver.dart';
 import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_page_header.dart';
-import 'package:flipper_web/modules/accounting/widgets/accounting_toast.dart';
 import 'package:flipper_web/modules/accounting/widgets/doc_status_pill.dart';
 import 'package:flipper_web/services/ditto_service.dart';
 import 'package:flutter/material.dart';
@@ -736,10 +737,11 @@ class _PaymentModalPanelState extends ConsumerState<PaymentModalPanel> {
       if (mounted) setState(() => _done = true);
     } catch (e) {
       if (mounted) {
-        showAccountingToast(
+        showFlipperMessage(
           context,
           context.flipperL10n.booksPaymentFailed,
-          subtitle: '$e',
+          detail: '$e',
+          tone: FlipperMessageTone.error,
         );
       }
     } finally {
@@ -1161,10 +1163,10 @@ class DocPreviewPanel extends ConsumerWidget {
               AccountingButton(
                 label: 'PDF',
                 icon: Icons.download_outlined,
-                onPressed: () => showAccountingToast(
+                onPressed: () => showFlipperMessage(
                   context,
                   l10n.booksGeneratingPdf,
-                  subtitle: '${doc.id} · ${doc.who}',
+                  detail: '${doc.id} · ${doc.who}',
                   icon: Icons.download_outlined,
                 ),
               ),

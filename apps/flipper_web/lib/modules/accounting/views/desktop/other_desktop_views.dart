@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, showFlipperMessage;
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
@@ -24,7 +26,6 @@ import 'package:flipper_web/modules/accounting/widgets/accounting_icon.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_kpi_card.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_page_header.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_tag.dart';
-import 'package:flipper_web/modules/accounting/widgets/accounting_toast.dart';
 import 'package:flipper_web/modules/accounting/widgets/money_accounts_breakdown.dart';
 import 'package:flipper_web/modules/accounting/widgets/sms_balance_check_card.dart';
 import 'package:flipper_web/modules/accounting/widgets/create_account_modal.dart';
@@ -384,12 +385,11 @@ Future<void> _clearBankStatementImport(
   ref.read(bankRecFinishedProvider.notifier).state = false;
 
   if (!context.mounted) return;
-  showAccountingToast(
+  showFlipperMessage(
     context,
     'Bank import cleared',
-    subtitle: 'You can import a statement again',
-    icon: Icons.delete_outline,
-    tone: AccountingToastTone.success,
+    detail: 'You can import a statement again',
+    tone: FlipperMessageTone.success,
   );
 }
 
@@ -404,10 +404,10 @@ Future<void> _importBankStatement(BuildContext context, WidgetRef ref) async {
   if (file == null || bytes == null) return;
 
   if (!context.mounted) return;
-  showAccountingToast(
+  showFlipperMessage(
     context,
     context.flipperL10n.booksReadingStatement,
-    subtitle: file.name,
+    detail: file.name,
     icon: Icons.sync,
   );
 
@@ -462,24 +462,22 @@ Future<void> _importBankStatement(BuildContext context, WidgetRef ref) async {
     ref.read(bankRecFinishedProvider.notifier).state = false;
 
     if (!context.mounted) return;
-    showAccountingToast(
+    showFlipperMessage(
       context,
       context.flipperL10n.booksStatementImported,
-      subtitle: context.flipperL10n.booksStatementLinesLoaded(
+      detail: context.flipperL10n.booksStatementLinesLoaded(
         lines.length,
         statement.bankName ?? file.name,
       ),
-      icon: Icons.sync,
-      tone: AccountingToastTone.success,
+      tone: FlipperMessageTone.success,
     );
   } catch (e) {
     if (!context.mounted) return;
-    showAccountingToast(
+    showFlipperMessage(
       context,
       context.flipperL10n.booksImportFailed,
-      subtitle: '$e',
-      icon: Icons.error_outline,
-      tone: AccountingToastTone.warn,
+      detail: '$e',
+      tone: FlipperMessageTone.error,
     );
   }
 }
@@ -574,12 +572,11 @@ Future<void> _matchBankLine(
   );
 
   if (!context.mounted) return;
-  showAccountingToast(
+  showFlipperMessage(
     context,
     context.flipperL10n.booksBankLineMatched,
-    subtitle: '${line.desc} → ${entry.id}',
-    icon: Icons.check,
-    tone: AccountingToastTone.success,
+    detail: '${line.desc} → ${entry.id}',
+    tone: FlipperMessageTone.success,
   );
 }
 
@@ -837,25 +834,23 @@ Future<void> _categorizeBankLine(
     );
 
     if (!context.mounted) return;
-    showAccountingToast(
+    showFlipperMessage(
       context,
       context.flipperL10n.booksEntryCreatedMatched,
-      subtitle: context.flipperL10n.booksEntryCreatedMatchedDetail(
+      detail: context.flipperL10n.booksEntryCreatedMatchedDetail(
         money(line.amt.abs()),
         category.label,
         refText,
       ),
-      icon: Icons.check,
-      tone: AccountingToastTone.success,
+      tone: FlipperMessageTone.success,
     );
   } catch (e) {
     if (!context.mounted) return;
-    showAccountingToast(
+    showFlipperMessage(
       context,
       context.flipperL10n.booksCouldNotCreateEntry,
-      subtitle: '$e',
-      icon: Icons.error_outline,
-      tone: AccountingToastTone.warn,
+      detail: '$e',
+      tone: FlipperMessageTone.error,
     );
   }
 }
@@ -921,25 +916,23 @@ Future<void> _postSmsBalanceAdjustment(
     );
     _refreshJournalUnlessLive(ref);
     if (!context.mounted) return;
-    showAccountingToast(
+    showFlipperMessage(
       context,
       context.flipperL10n.booksEntryCreatedMatched,
-      subtitle: context.flipperL10n.booksEntryCreatedMatchedDetail(
+      detail: context.flipperL10n.booksEntryCreatedMatchedDetail(
         money(amount.abs()),
         category.label,
         refText,
       ),
-      icon: Icons.check,
-      tone: AccountingToastTone.success,
+      tone: FlipperMessageTone.success,
     );
   } catch (e) {
     if (!context.mounted) return;
-    showAccountingToast(
+    showFlipperMessage(
       context,
       context.flipperL10n.booksCouldNotCreateEntry,
-      subtitle: '$e',
-      icon: Icons.error_outline,
-      tone: AccountingToastTone.warn,
+      detail: '$e',
+      tone: FlipperMessageTone.error,
     );
   }
 }
@@ -957,20 +950,18 @@ Future<void> _saveSmsBalanceAlert(
         .setAlert(bankAccountCode: bankAccountCode, threshold: threshold);
     ref.invalidate(smsBalanceAlertsProvider);
     if (!context.mounted) return;
-    showAccountingToast(
+    showFlipperMessage(
       context,
       l10n.booksSmsBalanceAlertSaved,
-      icon: Icons.notifications_active_outlined,
-      tone: AccountingToastTone.success,
+      tone: FlipperMessageTone.success,
     );
   } catch (e) {
     if (!context.mounted) return;
-    showAccountingToast(
+    showFlipperMessage(
       context,
       l10n.booksSmsBalanceAlertFailed,
-      subtitle: '$e',
-      icon: Icons.error_outline,
-      tone: AccountingToastTone.warn,
+      detail: '$e',
+      tone: FlipperMessageTone.error,
     );
   }
 }
@@ -1211,15 +1202,14 @@ class AccountingBankRecView extends ConsumerWidget {
                 onPressed: canFinish
                     ? () {
                         ref.read(bankRecFinishedProvider.notifier).state = true;
-                        showAccountingToast(
+                        showFlipperMessage(
                           context,
                           l10n.booksReconciliationComplete,
-                          subtitle: l10n.booksLinesMatchedOfTotal(
+                          detail: l10n.booksLinesMatchedOfTotal(
                             '${lines.length}',
                             '${lines.length}',
                           ),
-                          icon: Icons.verified_user_outlined,
-                          tone: AccountingToastTone.success,
+                          tone: FlipperMessageTone.success,
                         );
                       }
                     : null,
@@ -1453,12 +1443,11 @@ class AccountingTaxVatView extends ConsumerWidget {
                 small: true,
                 onPressed: vat == null
                     ? null
-                    : () => showAccountingToast(
+                    : () => showFlipperMessage(
                         context,
                         l10n.booksVatReturnSubmitted,
-                        subtitle: l10n.booksRraAckRef('RRA-2026-05-0042'),
-                        accIcon: AccIcon.shieldCheck,
-                        tone: AccountingToastTone.success,
+                        detail: l10n.booksRraAckRef('RRA-2026-05-0042'),
+                        tone: FlipperMessageTone.success,
                       ),
               ),
             ],
@@ -1644,10 +1633,10 @@ class AccountingFinancialStatementsView extends ConsumerWidget {
                 label: l10n.booksPrint,
                 icon: Icons.print_outlined,
                 small: true,
-                onPressed: () => showAccountingToast(
+                onPressed: () => showFlipperMessage(
                   context,
                   l10n.booksPreparingPrintLayout,
-                  subtitle: '${l10n.booksFinancialStatements} · $period',
+                  detail: '${l10n.booksFinancialStatements} · $period',
                   icon: Icons.print_outlined,
                 ),
               ),
@@ -1655,14 +1644,13 @@ class AccountingFinancialStatementsView extends ConsumerWidget {
                 label: 'PDF',
                 icon: Icons.picture_as_pdf_outlined,
                 small: true,
-                onPressed: () => showAccountingToast(
+                onPressed: () => showFlipperMessage(
                   context,
                   l10n.booksGeneratingPdf,
-                  subtitle: l10n.booksStatementPack(
+                  detail: l10n.booksStatementPack(
                     ref.watch(accountingCurrencyProvider),
                   ),
-                  icon: Icons.download_outlined,
-                  tone: AccountingToastTone.success,
+                  tone: FlipperMessageTone.success,
                 ),
               ),
             ],

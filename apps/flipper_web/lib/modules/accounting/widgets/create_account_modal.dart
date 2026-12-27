@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, showFlipperMessage;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
@@ -5,7 +7,6 @@ import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
 import 'package:flipper_web/modules/accounting/data/expense_entry_posting.dart';
 import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_page_header.dart';
-import 'package:flipper_web/modules/accounting/widgets/accounting_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -139,12 +140,11 @@ class _CreateAccountModalState extends ConsumerState<CreateAccountModal> {
     final accounts = ref.read(accountingAccountsProvider);
     if (accounts.any((a) => a.code == code)) {
       if (mounted) {
-        showAccountingToast(
+        showFlipperMessage(
           context,
           context.flipperL10n.booksCodeInUse,
-          subtitle: context.flipperL10n.booksPickDifferentCode,
-          icon: Icons.warning_amber_rounded,
-          tone: AccountingToastTone.warn,
+          detail: context.flipperL10n.booksPickDifferentCode,
+          tone: FlipperMessageTone.warning,
         );
       }
       return;
@@ -167,23 +167,21 @@ class _CreateAccountModalState extends ConsumerState<CreateAccountModal> {
           .read(accountingLedgerRepositoryProvider)
           .createChartOfAccount(businessId: businessId, account: account);
       if (mounted) {
-        showAccountingToast(
+        showFlipperMessage(
           context,
           context.flipperL10n.booksAccountCreated,
-          subtitle: '$code · $name',
-          icon: Icons.check,
-          tone: AccountingToastTone.success,
+          detail: '$code · $name',
+          tone: FlipperMessageTone.success,
         );
         widget.onCreated(account);
       }
     } on StateError catch (e) {
       if (mounted) {
-        showAccountingToast(
+        showFlipperMessage(
           context,
           context.flipperL10n.booksCouldNotCreateAccount,
-          subtitle: e.message,
-          icon: Icons.warning_amber_rounded,
-          tone: AccountingToastTone.warn,
+          detail: e.message,
+          tone: FlipperMessageTone.error,
         );
       }
     } finally {

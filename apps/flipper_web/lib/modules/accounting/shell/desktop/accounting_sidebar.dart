@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/features/business_selection/business_branch_selector.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
@@ -179,8 +181,9 @@ class _AccountingAccountFooterState
         case AccountingAccountMenuAction.refresh:
           await refreshAccountingFromCloud(ref);
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(context.flipperL10n.booksDataRefreshed)),
+            ScaffoldMessenger.of(context).showFlipperMessage(
+              context.flipperL10n.booksDataRefreshed,
+              tone: FlipperMessageTone.success,
             );
           }
         case AccountingAccountMenuAction.signOut:
@@ -188,8 +191,9 @@ class _AccountingAccountFooterState
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.flipperL10n.booksActionFailed('$e'))),
+        ScaffoldMessenger.of(context).showFlipperMessage(
+          context.flipperL10n.booksActionFailed('$e'),
+          tone: FlipperMessageTone.error,
         );
       }
     } finally {

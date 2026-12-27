@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, showFlipperMessage;
 import 'dart:async';
 
 import 'package:flipper_localize/flipper_localize.dart';
@@ -23,7 +25,6 @@ import 'package:flipper_web/modules/accounting/widgets/accounting_inline_search.
 import 'package:flipper_web/modules/accounting/widgets/accounting_kpi_card.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_page_header.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_tag.dart';
-import 'package:flipper_web/modules/accounting/widgets/accounting_toast.dart';
 import 'package:flipper_web/modules/accounting/widgets/doc_status_pill.dart';
 import 'package:flipper_web/services/ditto_service.dart';
 import 'package:flutter/material.dart';
@@ -73,14 +74,13 @@ class AccountingContactsDrawerHost extends ConsumerWidget {
       );
       close();
       if (!context.mounted) return;
-      showAccountingToast(
+      showFlipperMessage(
         context,
         ui.isCustomer
             ? context.flipperL10n.booksCustomerAdded
             : context.flipperL10n.booksSupplierAdded,
-        subtitle: contact.name,
-        accIcon: AccIcon.check,
-        tone: AccountingToastTone.success,
+        detail: contact.name,
+        tone: FlipperMessageTone.success,
       );
     }
 
@@ -464,21 +464,19 @@ class _AccountingContactsViewState
       case 'view':
         _openDetail(p);
       case 'statement':
-        showAccountingToast(
+        showFlipperMessage(
           context,
           context.flipperL10n.booksStatementSent,
-          subtitle: '${p.name} · ${p.email.isNotEmpty ? p.email : p.phone}',
-          accIcon: AccIcon.mail,
-          tone: AccountingToastTone.success,
+          detail: '${p.name} · ${p.email.isNotEmpty ? p.email : p.phone}',
+          tone: FlipperMessageTone.success,
         );
       case 'call':
-        showAccountingToast(
+        showFlipperMessage(
           context,
           p.contact,
-          subtitle: p.phone.isNotEmpty
+          detail: p.phone.isNotEmpty
               ? p.phone
               : context.flipperL10n.booksNoPhoneOnFile,
-          accIcon: AccIcon.phone,
         );
       case 'delete':
         _deleteContact(p);
@@ -531,10 +529,11 @@ class _AccountingContactsViewState
           );
     }
     if (!mounted) return;
-    showAccountingToast(
+    showFlipperMessage(
       context,
       context.flipperL10n.booksDeleted,
-      subtitle: contact.name,
+      detail: contact.name,
+      tone: FlipperMessageTone.success,
     );
   }
 }
@@ -774,13 +773,12 @@ class _ContactDetailDrawer extends StatelessWidget {
                   child: AccountingButton(
                     label: l10n.booksSendStatement,
                     accIcon: AccIcon.mail,
-                    onPressed: () => showAccountingToast(
+                    onPressed: () => showFlipperMessage(
                       context,
                       l10n.booksStatementSent,
-                      subtitle:
+                      detail:
                           '${person.name} · ${person.email.isNotEmpty ? person.email : person.phone}',
-                      accIcon: AccIcon.mail,
-                      tone: AccountingToastTone.success,
+                      tone: FlipperMessageTone.success,
                     ),
                   ),
                 ),

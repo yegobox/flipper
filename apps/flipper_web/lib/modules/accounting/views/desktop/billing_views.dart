@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, showFlipperMessage;
 import 'dart:async';
 
 import 'package:flipper_localize/flipper_localize.dart';
@@ -18,7 +20,6 @@ import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_icon.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_kpi_card.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_page_header.dart';
-import 'package:flipper_web/modules/accounting/widgets/accounting_toast.dart';
 import 'package:flipper_web/modules/accounting/widgets/doc_status_pill.dart';
 import 'package:flipper_web/modules/accounting/widgets/v3_doc_panels.dart';
 import 'package:flutter/material.dart';
@@ -63,11 +64,11 @@ class AccountingBillingPanelHost extends ConsumerWidget {
       } else {
         if (docs.any((d) => d.id == doc.id)) {
           if (context.mounted) {
-            showAccountingToast(
+            showFlipperMessage(
               context,
               context.flipperL10n.booksDocAlreadyExists(doc.id),
-              subtitle: context.flipperL10n.booksUseAnotherNumber,
-              icon: Icons.error_outline,
+              detail: context.flipperL10n.booksUseAnotherNumber,
+              tone: FlipperMessageTone.warning,
             );
           }
           return;
@@ -126,31 +127,32 @@ class AccountingBillingPanelHost extends ConsumerWidget {
       if (!context.mounted) return;
       if (postedElsewhere) {
         // Its ledger entry belongs to the purchase/cashbook; nothing posted.
-        showAccountingToast(
+        showFlipperMessage(
           context,
           context.flipperL10n.booksBillSaved,
-          subtitle: '${doc.id} · ${doc.who} · $currency ${money(t)}',
-          icon: Icons.check,
+          detail: '${doc.id} · ${doc.who} · $currency ${money(t)}',
+          tone: FlipperMessageTone.success,
         );
       } else if (mode == 'draft') {
-        showAccountingToast(
+        showFlipperMessage(
           context,
           context.flipperL10n.booksDraftSaved,
-          subtitle: '${doc.id} · ${doc.who}',
+          detail: '${doc.id} · ${doc.who}',
+          tone: FlipperMessageTone.success,
         );
       } else if (isInvoice) {
-        showAccountingToast(
+        showFlipperMessage(
           context,
           context.flipperL10n.booksInvoiceSentPosted,
-          subtitle: '${doc.id} → ${doc.who} · $currency ${money(t)}',
-          icon: Icons.mail_outline,
+          detail: '${doc.id} → ${doc.who} · $currency ${money(t)}',
+          tone: FlipperMessageTone.success,
         );
       } else {
-        showAccountingToast(
+        showFlipperMessage(
           context,
           context.flipperL10n.booksBillRecordedPosted,
-          subtitle: '${doc.id} · ${doc.who} · $currency ${money(t)}',
-          icon: Icons.check,
+          detail: '${doc.id} · ${doc.who} · $currency ${money(t)}',
+          tone: FlipperMessageTone.success,
         );
       }
     }
@@ -177,11 +179,11 @@ class AccountingBillingPanelHost extends ConsumerWidget {
       );
       close();
       if (!context.mounted) return;
-      showAccountingToast(
+      showFlipperMessage(
         context,
         context.flipperL10n.booksPaymentRecorded,
-        subtitle: doc.id,
-        icon: Icons.check,
+        detail: doc.id,
+        tone: FlipperMessageTone.success,
       );
     }
 
@@ -465,12 +467,12 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
                     child: Text(l10n.booksPdfSummary),
                   ),
                 ],
-                onSelected: (v) => showAccountingToast(
+                onSelected: (v) => showFlipperMessage(
                   context,
                   v == 'xlsx'
                       ? l10n.booksExportingExcel
                       : l10n.booksGeneratingPdf,
-                  subtitle: _isInvoice
+                  detail: _isInvoice
                       ? l10n.booksInvoicesCount(_docs.length)
                       : l10n.booksBillsCount(_docs.length),
                   icon: Icons.download_outlined,
@@ -742,11 +744,11 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
       case 'pay':
         _openBilling(BillingUiState(kind: widget.kind, paying: d));
       case 'remind':
-        showAccountingToast(
+        showFlipperMessage(
           context,
           context.flipperL10n.booksReminderSent,
-          subtitle: '${d.who} · ${d.id}',
-          icon: Icons.mail_outline,
+          detail: '${d.who} · ${d.id}',
+          tone: FlipperMessageTone.success,
         );
       case 'delete':
         _deleteDoc(d);
@@ -763,11 +765,11 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
       docId: doc.uuid,
     );
     if (!mounted) return;
-    showAccountingToast(
+    showFlipperMessage(
       context,
       context.flipperL10n.booksDeleted,
-      subtitle: doc.id,
-      icon: Icons.delete_outline,
+      detail: doc.id,
+      tone: FlipperMessageTone.success,
     );
   }
 }

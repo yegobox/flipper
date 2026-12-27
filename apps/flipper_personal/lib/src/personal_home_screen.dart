@@ -1,8 +1,11 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flipper_services/Miscellaneous.dart';
 import 'package:flipper_models/services/payment_verification_navigator.dart';
+
 import 'widgets/challenge_widgets.dart';
 import 'widgets/challenge_finder_widget.dart';
 import 'rewards_screen.dart';
@@ -808,19 +811,9 @@ class _PersonalHomeScreenState extends ConsumerState<PersonalHomeScreen>
   }
 
   void _showSyncFeedback() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: FlipperPalette.accentBlue,
-        content: Row(
-          children: [
-            Icon(Icons.sync, color: Colors.white),
-            SizedBox(width: 12),
-            Text(context.flipperL10n.personalSyncingAdventures),
-          ],
-        ),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
+    ScaffoldMessenger.of(context).showFlipperMessage(
+      context.flipperL10n.personalSyncingAdventures,
+      icon: Icons.sync,
     );
   }
 
@@ -891,29 +884,10 @@ class _PersonalHomeScreenState extends ConsumerState<PersonalHomeScreen>
   Future<void> _performLogout() async {
     try {
       // Show loading indicator
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: FlipperPalette.accentBlue,
-          content: Row(
-            children: [
-              SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                ),
-              ),
-              SizedBox(width: 12),
-              Text(context.flipperL10n.personalLoggingOut),
-            ],
-          ),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          duration: const Duration(seconds: 2),
-        ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        context.flipperL10n.personalLoggingOut,
+        duration: const Duration(seconds: 2),
+        busy: true,
       );
 
       // Use the shared logout from Miscellaneous mixin
@@ -924,64 +898,27 @@ class _PersonalHomeScreenState extends ConsumerState<PersonalHomeScreen>
         Navigator.of(context).popUntil((route) => route.isFirst);
 
         // Show success message
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: FlipperPalette.primaryGreen,
-            content: Row(
-              children: [
-                Icon(Icons.check_circle, color: Colors.white),
-                SizedBox(width: 12),
-                Text(context.flipperL10n.personalLoggedOut),
-              ],
-            ),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
+        ScaffoldMessenger.of(context).showFlipperMessage(
+          context.flipperL10n.personalLoggedOut,
+          tone: FlipperMessageTone.success,
         );
       }
     } catch (e) {
       // Show error message
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: FlipperPalette.errorRed,
-            content: Row(
-              children: [
-                const Icon(Icons.error, color: Colors.white),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    context.flipperL10n.personalLogoutFailed(e.toString()),
-                  ),
-                ),
-              ],
-            ),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
+        ScaffoldMessenger.of(context).showFlipperMessage(
+          context.flipperL10n.personalLogoutFailed(e.toString()),
+          tone: FlipperMessageTone.error,
         );
       }
     }
   }
 
   void _showActionFeedback(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: FlipperPalette.primaryGreen,
-        content: Row(
-          children: [
-            const Icon(Icons.celebration, color: Colors.white),
-            const SizedBox(width: 12),
-            Text(message),
-          ],
-        ),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
+    ScaffoldMessenger.of(context).showFlipperMessage(
+      message,
+      tone: FlipperMessageTone.success,
+      icon: Icons.celebration,
     );
   }
 }

@@ -1,3 +1,4 @@
+import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,7 @@ import 'package:flipper_web/features/login/signup_providers.dart';
 import 'package:flipper_web/repositories/signup_repository.dart';
 import 'package:flipper_web/models/business_type.dart';
 
+import '../../helpers/books_message.dart';
 import '../../helpers/fake_product_analytics.dart';
 
 // Mock repository for testing
@@ -135,9 +137,10 @@ class TestWrapper extends StatelessWidget {
 /// A form that is already complete and verified, whose submit succeeds
 /// without a network, so a test can drive what happens after signup.
 class _CompletedSignupForm extends SignupForm {
-  _CompletedSignupForm(this.businessType);
+  _CompletedSignupForm(this.businessType, {this.succeeds = true});
 
   final BusinessType businessType;
+  final bool succeeds;
 
   @override
   SignupFormState build() => SignupFormState(
@@ -151,7 +154,7 @@ class _CompletedSignupForm extends SignupForm {
   );
 
   @override
-  Future<bool> submitForm() async => true;
+  Future<bool> submitForm() async => succeeds;
 }
 
 void main() {
@@ -336,7 +339,10 @@ void main() {
 
     /// Opens the signup screen on top of a home page, the way the sign-in
     /// screen opens it, so the view can leave once signup succeeds.
-    Future<FlipperAppLocalizations> pumpSignup(WidgetTester tester) async {
+    Future<FlipperAppLocalizations> pumpSignup(
+      WidgetTester tester, {
+      bool succeeds = true,
+    }) async {
       await tester.binding.setSurfaceSize(const Size(700, 1400));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
@@ -344,7 +350,7 @@ void main() {
           overrides: [
             signupRepositoryProvider.overrideWithValue(mockRepository),
             signupFormProvider.overrideWith(
-              () => _CompletedSignupForm(retailer),
+              () => _CompletedSignupForm(retailer, succeeds: succeeds),
             ),
             businessTypesProvider.overrideWithValue([retailer]),
             countriesProvider.overrideWithValue(['Rwanda', 'Kenya', 'Uganda']),
@@ -393,6 +399,19 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.byType(SignupView), findsNothing);
       expect(find.text(l10n.webSignupAccountCreated), findsOneWidget);
+    });
+
+    testWidgets('a signup that fails says so and stays on the form', (
+      tester,
+    ) async {
+      final l10n = await pumpSignup(tester, succeeds: false);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(SignupView), findsOneWidget);
+      expectMessage(
+        tester,
+        l10n.webSignupFailedTryAgain,
+        tone: FlipperMessageTone.error,
+      );
     });
 
     testWidgets('the dialog opens the Play Store and Microsoft Store', (

@@ -1,7 +1,10 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_models/models/challenge_code.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../providers/providers.dart';
 
 /// Popup that appears when a challenge code is discovered nearby
@@ -218,19 +221,9 @@ class _ChallengeDiscoveryPopupState
   }
 
   void _showSuccessSnackBar(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Icon(Icons.check_circle, color: Colors.green.shade400),
-            const SizedBox(width: 8),
-            Text(context.flipperL10n.personalRewardClaimed),
-          ],
-        ),
-        backgroundColor: Colors.green.shade50,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
+    ScaffoldMessenger.of(context).showFlipperMessage(
+      context.flipperL10n.personalRewardClaimed,
+      tone: FlipperMessageTone.success,
     );
   }
 }
