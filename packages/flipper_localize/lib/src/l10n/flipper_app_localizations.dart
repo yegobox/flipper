@@ -28832,12 +28832,6 @@ abstract class FlipperAppLocalizations {
   /// **'Failed to update stock count: {error}'**
   String reportStockCountUpdateFailed(String error);
 
-  /// No description provided for @reportDismiss.
-  ///
-  /// In en, this message translates to:
-  /// **'Dismiss'**
-  String get reportDismiss;
-
   /// No description provided for @reportTotalStockUnits.
   ///
   /// In en, this message translates to:

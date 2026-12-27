@@ -6405,7 +6405,6 @@
   "reportPeriodCredit": "Kipindi — Mkopo",
   "reportStockCountUpdated": "Hesabu ya stoku imesasishwa kwa {product}",
   "reportStockCountUpdateFailed": "Imeshindwa kusasisha hesabu ya stoku: {error}",
-  "reportDismiss": "Ondoa",
   "reportTotalStockUnits": "Jumla ya stoku (vipande):",
   "reportTotalSalesLines": "Jumla ya mauzo (mistari):",
   "reportTotalSalesLabel": "Jumla ya mauzo:",

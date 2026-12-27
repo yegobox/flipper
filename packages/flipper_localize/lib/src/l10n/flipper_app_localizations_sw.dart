@@ -17497,9 +17497,6 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   }
 
   @override
-  String get reportDismiss => 'Ondoa';
-
-  @override
   String get reportTotalStockUnits => 'Jumla ya stoku (vipande):';
 
   @override

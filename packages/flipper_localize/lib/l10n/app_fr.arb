@@ -4812,7 +4812,6 @@
     "reportPeriodCredit": "Période — Crédit",
     "reportStockCountUpdated": "Inventaire mis à jour pour {product}",
     "reportStockCountUpdateFailed": "Impossible de mettre à jour l'inventaire : {error}",
-    "reportDismiss": "Ignorer",
     "reportTotalStockUnits": "Stock total (unités) :",
     "reportTotalSalesLines": "Ventes totales (lignes) :",
     "reportTotalSalesLabel": "Ventes totales :",
