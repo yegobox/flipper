@@ -136,7 +136,7 @@ class _RenderReserveHeight extends RenderProxyBox {
   @override
   void performLayout() {
     super.performLayout();
-    final height = _enabled ? size.height + _gap : 0.0;
+    final height = _enabled && size.height > 0 ? size.height + _gap : 0.0;
     // Listeners rebuild, which layout does not allow.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (attached) FlipperMessageLayout.reservedHeight.value = height;

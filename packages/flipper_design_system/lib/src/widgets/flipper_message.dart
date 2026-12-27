@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../tokens/pos_tokens.dart';
+
 import 'flipper_button.dart';
 
 /// What a message is about; sets its icon and ink.
@@ -43,6 +45,8 @@ abstract final class FlipperMessageLayout {
   static bool isPhone(double width) => width < _phoneBelow;
 
   /// Margin that leaves a card of at most [maxWidth] in [available] pixels.
+  /// [reservedHeight] comes on top: a SnackBar's margin cannot change while it
+  /// shows, so the card inside keeps that distance itself.
   static EdgeInsets snackBarMargin(double available) {
     if (isPhone(available)) {
       return const EdgeInsets.fromLTRB(sideGap, _shadowRoom, sideGap, 12);
@@ -51,7 +55,7 @@ abstract final class FlipperMessageLayout {
       sideGap,
       _shadowRoom,
       math.max(sideGap, available - sideGap - maxWidth),
-      20 + reservedHeight.value,
+      20,
     );
   }
 
@@ -98,15 +102,15 @@ class _Palette {
   });
 
   static const light = _Palette(
-    surface: Color(0xFFFFFFFF),
-    line: Color(0xFFE6ECF5),
-    title: Color(0xFF0B1220),
-    detail: Color(0xFF4A5567),
-    close: Color(0xFF7E8AA0),
-    success: Color(0xFF15803D),
-    error: Color(0xFFB42318),
-    warning: Color(0xFF98690A),
-    info: Color(0xFF2563EB),
+    surface: PosTokens.surface,
+    line: PosTokens.line,
+    title: PosTokens.ink1,
+    detail: PosTokens.ink2,
+    close: PosTokens.ink3,
+    success: PosTokens.gainInk,
+    error: PosTokens.lossInk,
+    warning: PosTokens.warnInk,
+    info: PosTokens.blue,
   );
 
   static const dark = _Palette(
@@ -194,12 +198,8 @@ class FlipperMessageCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = _Palette.of(context);
-    return Material(
-      color: palette.surface,
-      elevation: 8,
-      shadowColor: Colors.black38,
-      shape: palette.shape,
-      clipBehavior: Clip.antiAlias,
+    return _Surface(
+      palette: palette,
       child: InkWell(
         onTap: onTap,
         child: Semantics(
@@ -210,6 +210,23 @@ class FlipperMessageCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Surface extends StatelessWidget {
+  const _Surface({required this.palette, required this.child});
+
+  final _Palette palette;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: palette.surface,
+    elevation: 8,
+    shadowColor: Colors.black38,
+    shape: palette.shape,
+    clipBehavior: Clip.antiAlias,
+    child: child,
+  );
 }
 
 class _Body extends StatelessWidget {
@@ -311,13 +328,9 @@ class _Body extends StatelessWidget {
                       height: 40,
                       radius: 8,
                       color: switch (action.kind) {
-                        FlipperMessageActionKind.primary => const Color(
-                          0xFF2563EB,
-                        ),
+                        FlipperMessageActionKind.primary => PosTokens.blue,
                         FlipperMessageActionKind.plain => palette.line,
-                        FlipperMessageActionKind.danger => const Color(
-                          0xFFB42318,
-                        ),
+                        FlipperMessageActionKind.danger => PosTokens.lossInk,
                       },
                       textColor: action.kind == FlipperMessageActionKind.plain
                           ? palette.title
@@ -473,16 +486,29 @@ extension FlipperMessenger on ScaffoldMessengerState {
       SnackBar(
         key: key,
         behavior: SnackBarBehavior.floating,
-        backgroundColor: palette.surface,
-        elevation: 4,
-        shape: palette.shape,
+        // The card inside draws itself, so it can move up while it shows.
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        clipBehavior: Clip.none,
         margin:
             FlipperMessageLayout.snackBarMargin(width) +
             EdgeInsets.only(bottom: lift),
         padding: EdgeInsets.zero,
         duration: duration,
         dismissDirection: DismissDirection.horizontal,
-        content: _Body(card: card, palette: palette),
+        content: ValueListenableBuilder(
+          valueListenable: FlipperMessageLayout.reservedHeight,
+          builder: (_, taken, child) => Padding(
+            padding: EdgeInsets.only(
+              bottom: FlipperMessageLayout.isPhone(width) ? 0 : taken,
+            ),
+            child: child,
+          ),
+          child: _Surface(
+            palette: palette,
+            child: _Body(card: card, palette: palette),
+          ),
+        ),
       ),
     );
   }

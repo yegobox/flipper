@@ -478,6 +478,20 @@ void main() {
       lessThan(tester.getRect(find.byType(SentReceiptCard)).top),
     );
 
+    // With the last card closed, nothing stays reserved.
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SentReceiptCard),
+        matching: find.byIcon(Icons.close_rounded),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(SentReceiptCard), findsNothing);
+    expect(FlipperMessageLayout.reservedHeight.value, 0);
+    await send(tester);
+    await tester.pumpAndSettle();
+    expect(FlipperMessageLayout.reservedHeight.value, greaterThan(0));
+
     // On a phone the cards are at the top, so messages keep the bottom.
     tester.view.physicalSize = const Size(390, 844);
     await tester.pumpAndSettle();
