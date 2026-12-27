@@ -364,6 +364,7 @@ class ProductViewState extends ConsumerState<ProductView> with Datamixer {
         context,
         context.flipperL10n.errorLoadingProducts,
         duration: const Duration(seconds: 2),
+        type: NotificationType.error,
       );
       return;
     }

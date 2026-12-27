@@ -81,9 +81,8 @@ class _UpdateEmailSettingState extends State<UpdateEmailSetting> {
                                   );
                                   if (updated) {
                                     showSimpleNotification(
-                                      Text(context.flipperL10n.emailAdded),
-                                      background: Colors.green,
-                                      position: NotificationPosition.bottom,
+                                      context.flipperL10n.emailAdded,
+                                      tone: FlipperMessageTone.success,
                                     );
                                     _routerService.pop();
                                   }

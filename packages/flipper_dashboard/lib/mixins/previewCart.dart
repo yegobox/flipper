@@ -762,8 +762,7 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
             showCustomSnackBarUtil(
               context,
               message,
-              backgroundColor: Colors.red,
-              showCloseButton: true,
+              type: NotificationType.error,
             );
           }
           ref.read(payButtonStateProvider.notifier).stopLoading();
@@ -788,8 +787,7 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
             showCustomSnackBarUtil(
               context,
               FlipperL10n.current.cartCreditNeedsCustomer,
-              backgroundColor: Colors.red,
-              showCloseButton: true,
+              type: NotificationType.error,
             );
           }
           ref.read(payButtonStateProvider.notifier).stopLoading();
@@ -876,8 +874,7 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
           showCustomSnackBarUtil(
             context,
             FlipperL10n.current.ticketLinesSyncing,
-            backgroundColor: Colors.orange,
-            showCloseButton: true,
+            type: NotificationType.warning,
           );
         }
         ref.read(payButtonStateProvider.notifier).stopLoading();
@@ -911,8 +908,7 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
           showCustomSnackBarUtil(
             context,
             message,
-            backgroundColor: Colors.orange,
-            showCloseButton: true,
+            type: NotificationType.warning,
           );
         }
         ref.read(payButtonStateProvider.notifier).stopLoading();
@@ -926,8 +922,7 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
           showCustomSnackBarUtil(
             context,
             FlipperL10n.current.cartAddItemsBeforeReview,
-            backgroundColor: Colors.orange,
-            showCloseButton: true,
+            type: NotificationType.warning,
           );
         }
         ref.read(payButtonStateProvider.notifier).stopLoading();
@@ -970,8 +965,7 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
           showCustomSnackBarUtil(
             context,
             FlipperL10n.current.cartAddItemsBeforeReview,
-            backgroundColor: Colors.orange,
-            showCloseButton: true,
+            type: NotificationType.warning,
           );
         }
         ref.read(payButtonStateProvider.notifier).stopLoading();
@@ -1248,12 +1242,11 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
                     : mark.isPendingReview
                     ? FlipperL10n.current.cartSentForReview
                     : FlipperL10n.current.cartPaymentSuccessful,
-                backgroundColor: mark.wasLoan
-                    ? Colors.orange
+                type: mark.wasLoan
+                    ? NotificationType.warning
                     : mark.isPendingReview
-                    ? Colors.blue
-                    : Colors.green,
-                showCloseButton: true,
+                    ? NotificationType.info
+                    : NotificationType.success,
               );
             }
             // Releasing the spinner needs no BuildContext — only the toast
@@ -1758,8 +1751,7 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
           showCustomSnackBarUtil(
             context,
             timeoutMessage,
-            backgroundColor: Colors.red,
-            showCloseButton: true,
+            type: NotificationType.error,
           );
         }
       });
@@ -1957,9 +1949,8 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
       receiptIssued
           ? FlipperL10n.current.cartPaymentReceivedSaleNotSaved
           : FlipperL10n.current.cartPaymentReceivedReceiptPending,
-      backgroundColor: Colors.orange,
+      type: NotificationType.warning,
       duration: const Duration(seconds: 10),
-      showCloseButton: true,
     );
   }
 
@@ -2274,11 +2265,7 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
     }
 
     // Use the standardized snackbar utility
-    showCustomSnackBarUtil(
-      context,
-      errorMessage,
-      backgroundColor: Colors.red[600],
-    );
+    showCustomSnackBarUtil(context, errorMessage, type: NotificationType.error);
   }
 
   Future<bool?> additionalInformationIsRequiredToCompleteTransaction({

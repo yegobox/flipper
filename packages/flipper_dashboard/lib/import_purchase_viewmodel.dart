@@ -429,7 +429,8 @@ class ImportPurchaseViewModel extends StateNotifier<ImportPurchaseState> {
               ? await PurchaseExpenseRecorder.paidUpfrontFromBill(purchase.id)
               : 0,
         );
-        if (stock.rraMessage != null) toast(stock.rraMessage!);
+        if (stock.rraMessage != null)
+          toast(stock.rraMessage!, tone: FlipperMessageTone.warning);
       }
       await loadList();
       talker.info(successMessage);

@@ -165,7 +165,7 @@ class ActionRow extends ConsumerWidget
       showCustomSnackBarUtil(
         context,
         context.flipperL10n.incomingOrdersNoApprovePermission,
-        backgroundColor: Colors.red,
+        type: NotificationType.error,
       );
       return;
     }

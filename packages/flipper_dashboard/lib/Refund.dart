@@ -260,7 +260,10 @@ class _RefundState extends ConsumerState<Refund> {
           receiptType: 'TR',
         );
       } else if (tx.receiptType == 'PS') {
-        toast(FlipperL10n.current.refundProformaNotRefundable);
+        toast(
+          FlipperL10n.current.refundProformaNotRefundable,
+          tone: FlipperMessageTone.warning,
+        );
         return;
       } else if (tx.receiptType == 'NS') {
         notPrinted = await _refundService.executeLegacyFullRefund(
@@ -275,14 +278,17 @@ class _RefundState extends ConsumerState<Refund> {
           receiptType: 'CR',
         );
       } else {
-        toast(FlipperL10n.current.refundReceiptCannotBeRefunded);
+        toast(
+          FlipperL10n.current.refundReceiptCannotBeRefunded,
+          tone: FlipperMessageTone.warning,
+        );
         return;
       }
 
       if (mounted) setState(() => _refundBlocked = true);
       if (notPrinted != null) await _offerPrintAgain(context, tx, notPrinted);
     } catch (e, s) {
-      toast(e.toString());
+      toast(e.toString(), tone: FlipperMessageTone.error);
       talker.error(s);
     } finally {
       if (mounted) setState(() => isRefundProcessing = false);
@@ -296,7 +302,10 @@ class _RefundState extends ConsumerState<Refund> {
     if (isPrintingCopy) return;
     final tx = _transaction!;
     if (tx.receiptType == 'TS') {
-      toast(context.flipperL10n.refundNoCopyToPrint);
+      toast(
+        context.flipperL10n.refundNoCopyToPrint,
+        tone: FlipperMessageTone.warning,
+      );
       return;
     }
 
@@ -324,7 +333,7 @@ class _RefundState extends ConsumerState<Refund> {
       }
       if (notPrinted != null) await _offerPrintAgain(context, tx, notPrinted);
     } catch (e, s) {
-      toast(e.toString());
+      toast(e.toString(), tone: FlipperMessageTone.error);
       talker.error(s);
     } finally {
       if (mounted) setState(() => isPrintingCopy = false);
@@ -339,7 +348,10 @@ class _RefundState extends ConsumerState<Refund> {
     ReceiptSignedNotPrintedException signed,
   ) async {
     if (!context.mounted) {
-      toast(FlipperL10n.current.receiptSignedNotPrinted);
+      toast(
+        FlipperL10n.current.receiptSignedNotPrinted,
+        tone: FlipperMessageTone.warning,
+      );
       return;
     }
     await showReceiptSignedNotPrintedDialog(

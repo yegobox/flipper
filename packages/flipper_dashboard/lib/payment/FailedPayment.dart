@@ -662,12 +662,7 @@ class _FailedPaymentState extends State<FailedPayment>
       _isLoading = false;
       _errorMessage = e.message;
     });
-    showCustomSnackBarUtil(
-      context,
-      e.message,
-      backgroundColor: PaymentTokens.loss,
-      showCloseButton: true,
-    );
+    showCustomSnackBarUtil(context, e.message, type: NotificationType.error);
   }
 
   /// Calculate price for switched plan from Supabase catalogue.
@@ -937,8 +932,7 @@ class _FailedPaymentState extends State<FailedPayment>
         showCustomSnackBarUtil(
           context,
           context.flipperL10n.failedPaymentFailedTryAgain,
-          backgroundColor: Colors.red,
-          showCloseButton: true,
+          type: NotificationType.error,
         );
       });
     }
@@ -1672,12 +1666,7 @@ class _FailedPaymentState extends State<FailedPayment>
     _shakeController.forward().then((_) => _shakeController.reset());
     talker.error('Card payment failed: $message');
     if (!mounted) return;
-    showCustomSnackBarUtil(
-      context,
-      message,
-      backgroundColor: PaymentTokens.loss,
-      showCloseButton: true,
-    );
+    showCustomSnackBarUtil(context, message, type: NotificationType.error);
   }
 
   /// Waits for the card money to land.
@@ -1789,8 +1778,7 @@ class _FailedPaymentState extends State<FailedPayment>
                             showCustomSnackBarUtil(
                               context,
                               l10n.failedPaymentTimeout,
-                              backgroundColor: PaymentTokens.loss,
-                              showCloseButton: true,
+                              type: NotificationType.error,
                             );
                           }
                         },
@@ -1825,8 +1813,7 @@ class _FailedPaymentState extends State<FailedPayment>
                     showCustomSnackBarUtil(
                       context,
                       l10n.failedPaymentNothingChargedApprove,
-                      backgroundColor: const Color(0xFF0B1220),
-                      showCloseButton: true,
+                      type: NotificationType.warning,
                     );
                   } catch (e) {
                     _paymentTimeoutTimer?.cancel();
@@ -1847,8 +1834,7 @@ class _FailedPaymentState extends State<FailedPayment>
                       _usePhoneNumber
                           ? l10n.failedPaymentFailedTryAgainShort
                           : l10n.failedPaymentFailedAgainTryDifferent,
-                      backgroundColor: const Color(0xFF0B1220),
-                      showCloseButton: true,
+                      type: NotificationType.error,
                     );
                   } finally {
                     if (_mounted && !_waitingForPaymentCompletion) {

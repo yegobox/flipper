@@ -58,8 +58,8 @@ class _SignUpLoginButtonState extends State<SignUpLoginButton> {
                   onTap: () {
                     if (!widget.isSystemTimeSet) {
                       showSimpleNotification(
-                          Text(context.flipperL10n.setDeviceTimeAutomatic),
-                          background: Colors.green,
+                          context.flipperL10n.setDeviceTimeAutomatic,
+                          tone: FlipperMessageTone.warning,
                           duration: const Duration(minutes: 2));
                     } else {
                       _showModalBottomSheet(context);
@@ -82,9 +82,8 @@ class _SignUpLoginButtonState extends State<SignUpLoginButton> {
                         onTap: () {
                           if (!widget.isSystemTimeSet) {
                             showSimpleNotification(
-                                Text(
-                                    context.flipperL10n.setDeviceTimeAutomatic),
-                                background: Colors.green,
+                                context.flipperL10n.setDeviceTimeAutomatic,
+                                tone: FlipperMessageTone.warning,
                                 duration: const Duration(minutes: 2));
                           } else {
                             _showModalBottomSheet(context);

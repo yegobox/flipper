@@ -31,8 +31,6 @@ abstract final class BarTokens {
   static const Color posBg = PosTokens.posBg;
 
   // Literals from handover
-  static const Color toastBg = Color(0xFF10233F);
-  static const Color toastCheck = Color(0xFF55E3A0);
   static const Color settleHoverFill = Color(0xFFFFFBEB);
   static const Color settleHoverBorder = Color(0xFFF0D9A6);
   static const Color dangerBorder = Color(0xFFF3C9C9);

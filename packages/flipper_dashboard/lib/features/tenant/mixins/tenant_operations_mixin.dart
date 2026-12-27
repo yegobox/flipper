@@ -81,7 +81,7 @@ class TenantOperationsMixin {
 
   // Helper function to display error messages
   static void _showError(BuildContext context, String message) {
-    showCustomSnackBarUtil(context, message, backgroundColor: Colors.red[600]);
+    showCustomSnackBarUtil(context, message, type: NotificationType.error);
   }
 
   static Never _fail(BuildContext context, String message, [Object? error]) {
@@ -424,7 +424,7 @@ class TenantOperationsMixin {
       showCustomSnackBarUtil(
         context,
         e.message,
-        backgroundColor: Colors.orange[700],
+        type: NotificationType.warning,
       );
       rethrow; // Re-throw to allow the calling widget to handle the error as well
     } catch (e, s) {
@@ -432,7 +432,7 @@ class TenantOperationsMixin {
       showCustomSnackBarUtil(
         context,
         l10n.tenantMgmtUnexpectedError(e.toString()),
-        backgroundColor: Colors.red[600],
+        type: NotificationType.error,
       );
       rethrow; // Re-throw to allow the calling widget to handle the error as well
     }

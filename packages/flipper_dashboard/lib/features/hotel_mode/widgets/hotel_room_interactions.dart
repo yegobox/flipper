@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone;
 import 'package:flutter/material.dart';
 import 'package:flipper_dashboard/features/hotel_mode/hotel_desk_actions.dart';
 import 'package:flipper_dashboard/features/hotel_mode/providers/hotel_mode_providers.dart';
@@ -77,6 +79,7 @@ Future<void> hotelHandleRoomTap({
             room.name,
             hotelRoomStateText(context.flipperL10n, state).toLowerCase(),
           ),
+          tone: FlipperMessageTone.warning,
         );
     return;
   }

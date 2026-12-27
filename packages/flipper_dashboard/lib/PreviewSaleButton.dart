@@ -62,8 +62,7 @@ class PreviewSaleButton extends ConsumerWidget {
               showCustomSnackBarUtil(
                 ref.context,
                 error,
-                backgroundColor: Colors.red,
-                showCloseButton: true,
+                type: NotificationType.error,
               );
             }) ??
             false;

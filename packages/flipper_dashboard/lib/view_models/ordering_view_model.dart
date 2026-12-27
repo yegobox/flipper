@@ -23,6 +23,7 @@ import 'package:flipper_models/view_models/mixins/riverpod_states.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_services/sms/sms_notification_service.dart';
+import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:stacked_services/stacked_services.dart';
@@ -84,7 +85,11 @@ class OrderingViewModel extends ProductViewModel
         ref.read(previewingCart.notifier).state = true;
       }
     } else {
-      showCustomSnackBar(context, FlipperL10n.current.orderingCartIsEmpty);
+      showCustomSnackBar(
+        context,
+        FlipperL10n.current.orderingCartIsEmpty,
+        type: NotificationType.warning,
+      );
     }
   }
 

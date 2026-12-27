@@ -109,7 +109,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
           allReviewBlocked
               ? context.flipperL10n.ticketsCannotDeleteReviewed
               : context.flipperL10n.ticketsCannotDeleteSelected,
-          backgroundColor: Colors.orange,
+          type: NotificationType.warning,
         );
       }
       return;
@@ -133,7 +133,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
             showCustomSnackBarUtil(
               context,
               context.flipperL10n.ticketsDeletedSuccess(deletableIds.length),
-              backgroundColor: Colors.green,
+              type: NotificationType.success,
             );
           }
         } catch (e) {
@@ -142,7 +142,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
             showCustomSnackBarUtil(
               context,
               context.flipperL10n.ticketsDeleteSelectedFailed,
-              backgroundColor: Colors.red,
+              type: NotificationType.error,
             );
           }
         }

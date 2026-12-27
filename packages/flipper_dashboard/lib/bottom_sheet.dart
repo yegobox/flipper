@@ -213,16 +213,14 @@ void preferences({
                         model.restoreBackUp((callback) {
                           if (callback == 1) {
                             showSimpleNotification(
-                              Text(context.flipperL10n.dataRestored),
-                              background: Colors.green,
-                              position: NotificationPosition.bottom,
+                              context.flipperL10n.dataRestored,
+                              tone: FlipperMessageTone.success,
                             );
                           }
                           if (callback == 2) {
                             showSimpleNotification(
-                              Text(context.flipperL10n.errorRestoringBackup),
-                              background: Colors.red,
-                              position: NotificationPosition.bottom,
+                              context.flipperL10n.errorRestoringBackup,
+                              tone: FlipperMessageTone.error,
                             );
                           }
                         });
@@ -236,9 +234,8 @@ void preferences({
                         model.backUpNow((message) {
                           if (message == 1) {
                             showSimpleNotification(
-                              Text(context.flipperL10n.backupCreated),
-                              background: Colors.green,
-                              position: NotificationPosition.bottom,
+                              context.flipperL10n.backupCreated,
+                              tone: FlipperMessageTone.success,
                             );
                           }
                         });
@@ -315,9 +312,8 @@ void preferences({
                           model.enableAttendance((message) {
                             if (message == 1) {
                               showSimpleNotification(
-                                Text(context.flipperL10n.qrModeEmailNotGmail),
-                                background: Colors.red,
-                                position: NotificationPosition.bottom,
+                                context.flipperL10n.qrModeEmailNotGmail,
+                                tone: FlipperMessageTone.error,
                               );
                             }
                             if (message == 2) {

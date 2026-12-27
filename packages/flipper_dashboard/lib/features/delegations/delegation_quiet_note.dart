@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flipper_dashboard/theme/pos_tokens.dart';
+import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flutter/material.dart';
 
 /// One line in the corner that says something went well. It takes no clicks
@@ -30,36 +30,9 @@ class _Note extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Positioned(
-    left: 16,
-    right: 16,
-    bottom: MediaQuery.paddingOf(context).bottom + 20,
-    child: IgnorePointer(
-      child: Align(
-        alignment: Alignment.bottomLeft,
-        child: Material(
-          color: PosTokens.ink1,
-          borderRadius: BorderRadius.circular(PosTokens.radiusMd),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.check_rounded, size: 18, color: Colors.white),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    text,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: PosTokens.body.copyWith(color: Colors.white),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+  Widget build(BuildContext context) => IgnorePointer(
+    child: FlipperMessagePosition(
+      child: FlipperMessageCard(title: text, tone: FlipperMessageTone.success),
     ),
   );
 }

@@ -1,6 +1,6 @@
+import 'package:flipper_design_system/flipper_design_system.dart';
+import 'package:flipper_overlay/flipper_overlay.dart';
 import 'package:flutter/material.dart';
-import 'package:flipper_overlay/src/overlay.dart';
-import 'package:flipper_overlay/src/theme.dart';
 
 class Toast {
   Toast._private();
@@ -16,14 +16,14 @@ class Toast {
   static const LENGTH_LONG = Duration(milliseconds: 3500);
 }
 
-/// Popup a message in front of screen.
+/// Shows [message] as Flipper's message card for a short while. A newer toast
+/// takes its place.
 ///
-/// [duration] : the duration to show a toast,
-/// for most situation, you can use [Toast.LENGTH_SHORT] and [Toast.LENGTH_LONG]
-///
+/// [duration]: usually [Toast.LENGTH_SHORT] or [Toast.LENGTH_LONG].
 void toast(
   String message, {
   Duration duration = Toast.LENGTH_SHORT,
+  FlipperMessageTone tone = FlipperMessageTone.info,
   BuildContext? context,
 }) {
   if (duration <= Duration.zero) {
@@ -31,54 +31,11 @@ void toast(
     return;
   }
 
-  showOverlay(
-    (context, t) {
-      return IgnorePointer(
-        child: Opacity(
-          opacity: t,
-          child: _Toast(content: Text(message)),
-        ),
-      );
-    },
-    curve: Curves.ease,
+  showSimpleNotification(
+    message,
+    tone: tone,
     key: const ValueKey('overlay_toast'),
     duration: duration,
     context: context,
   );
-}
-
-class _Toast extends StatelessWidget {
-  final Widget content;
-
-  const _Toast({Key? key, required this.content}) : super(key: key);
-
-  @override
-  Widget build(BuildContext context) {
-    final toastTheme = OverlaySupportTheme.toast(context);
-    return SafeArea(
-      maintainBottomViewPadding: true,
-      child: Padding(
-        padding:
-            EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-        child: DefaultTextStyle(
-          style: TextStyle(color: toastTheme?.textColor),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Align(
-              alignment: toastTheme?.alignment ?? const Alignment(0, 0.618),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  color: toastTheme?.background,
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-                  child: content,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

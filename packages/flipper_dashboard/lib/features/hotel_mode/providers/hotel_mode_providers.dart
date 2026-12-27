@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone;
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart' show Color;
 import 'package:flipper_dashboard/features/hotel_mode/theme/hotel_tokens.dart';
@@ -55,6 +57,7 @@ class HotelModeState {
     this.activeStay,
     this.activeFolio,
     this.toastMessage,
+    this.toastTone = FlipperMessageTone.success,
     this.showManagerModal = false,
     this.checkOutInFlight = false,
     this.roomChargeInFlight = false,
@@ -67,6 +70,9 @@ class HotelModeState {
   final HotelStay? activeStay;
   final ITransaction? activeFolio;
   final String? toastMessage;
+
+  /// Goes with [toastMessage]; a new message without one is a success.
+  final FlipperMessageTone toastTone;
 
   /// Manager-approval keypad is up (checkout needs elevation).
   final bool showManagerModal;
@@ -95,6 +101,7 @@ class HotelModeState {
     ITransaction? activeFolio,
     bool clearFolio = false,
     String? toastMessage,
+    FlipperMessageTone toastTone = FlipperMessageTone.success,
     bool clearToast = false,
     bool? showManagerModal,
     bool? checkOutInFlight,
@@ -109,6 +116,7 @@ class HotelModeState {
       activeStay: clearStay ? null : (activeStay ?? this.activeStay),
       activeFolio: clearFolio ? null : (activeFolio ?? this.activeFolio),
       toastMessage: clearToast ? null : (toastMessage ?? this.toastMessage),
+      toastTone: toastMessage == null ? this.toastTone : toastTone,
       showManagerModal: showManagerModal ?? this.showManagerModal,
       checkOutInFlight: checkOutInFlight ?? this.checkOutInFlight,
       roomChargeInFlight: roomChargeInFlight ?? this.roomChargeInFlight,
@@ -318,8 +326,11 @@ class HotelModeNotifier extends Notifier<HotelModeState> {
         : state.copyWith(floorFilter: floorId);
   }
 
-  void showToast(String message) {
-    state = state.copyWith(toastMessage: message);
+  void showToast(
+    String message, {
+    FlipperMessageTone tone = FlipperMessageTone.success,
+  }) {
+    state = state.copyWith(toastMessage: message, toastTone: tone);
   }
 
   void clearToast() {

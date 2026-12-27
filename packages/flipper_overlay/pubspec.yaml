@@ -12,6 +12,8 @@ dependencies:
   flutter:
     sdk: flutter
   async: ^2.8.2
+  # The message card toast() and showSimpleNotification() draw.
+  flipper_design_system: any
 
 dev_dependencies:
   flutter_test:

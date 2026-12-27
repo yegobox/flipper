@@ -127,7 +127,7 @@ class _BarModeAdminSectionState extends State<BarModeAdminSection> {
       showCustomSnackBarUtil(
         context,
         context.flipperL10n.barStaffRemoveFailed,
-        backgroundColor: Colors.red.shade600,
+        type: NotificationType.error,
       );
     } finally {
       if (mounted && _deletingStaffKey == deleteKey) {
@@ -147,6 +147,7 @@ class _BarModeAdminSectionState extends State<BarModeAdminSection> {
         showCustomSnackBarUtil(
           context,
           context.flipperL10n.barModeAlongsideHotel,
+          type: NotificationType.info,
         );
       }
       final branchId = ProxyService.box.getBranchId();

@@ -131,6 +131,7 @@ class _HotelModeAdminSectionState extends State<HotelModeAdminSection> {
       showCustomSnackBarUtil(
         context,
         context.flipperL10n.hotelModeAlongsideBar,
+        type: NotificationType.info,
       );
     }
 

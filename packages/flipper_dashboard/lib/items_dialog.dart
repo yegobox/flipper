@@ -124,7 +124,10 @@ class _ItemsDialogState extends ConsumerState<ItemsDialog> {
   /// Export items to Excel file
   Future<void> _exportItemsToExcel(List<Variant> variants) async {
     if (variants.isEmpty) {
-      toast(context.flipperL10n.itemsExportNone);
+      toast(
+        context.flipperL10n.itemsExportNone,
+        tone: FlipperMessageTone.warning,
+      );
       return;
     }
 
@@ -199,16 +202,25 @@ class _ItemsDialogState extends ConsumerState<ItemsDialog> {
         _isExporting = false;
       });
 
-      toast(FlipperL10n.current.itemsExportSuccess(variants.length));
+      toast(
+        FlipperL10n.current.itemsExportSuccess(variants.length),
+        tone: FlipperMessageTone.success,
+      );
       if (resolved.incompleteSync && mounted) {
-        toast(FlipperL10n.current.itemsExportIncompleteSync);
+        toast(
+          FlipperL10n.current.itemsExportIncompleteSync,
+          tone: FlipperMessageTone.warning,
+        );
       }
     } catch (e) {
       talker.error('Error exporting items: $e');
       setState(() {
         _isExporting = false;
       });
-      toast(FlipperL10n.current.itemsExportFailed(e.toString()));
+      toast(
+        FlipperL10n.current.itemsExportFailed(e.toString()),
+        tone: FlipperMessageTone.error,
+      );
     }
   }
 

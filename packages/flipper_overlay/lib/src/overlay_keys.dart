@@ -21,11 +21,11 @@ class KeyedOverlay extends StatelessWidget {
 /// final modalKey = ModalKey('simple');
 ///
 /// //popup a simple message on top of screen
-/// showSimpleNotification(Text('modal example'), key: modalKey);
+/// showSimpleNotification('modal example', key: modalKey);
 ///
 /// //when previous notification is showing, popup again whit this key
 /// //this notification will be rejected.
-/// showSimpleNotification(Text('modal example 2'), key: modalKey);
+/// showSimpleNotification('modal example 2', key: modalKey);
 ///
 /// ```
 class ModalKey<T> extends ValueKey<T> {
@@ -51,11 +51,11 @@ class ModalKey<T> extends ValueKey<T> {
 ///
 /// final key = const TransientKey('transient');
 ///
-/// showSimpleNotification(Text('modal example'), key: key);
+/// showSimpleNotification('modal example', key: key);
 ///
 /// // The previous notification will be dismiss immediately, instead of have
 /// // a disappearing animation effect.
-/// showSimpleNotification(Text('modal example 2'), key: key);
+/// showSimpleNotification('modal example 2', key: key);
 ///
 /// ```
 class TransientKey<T> extends ValueKey<T> {

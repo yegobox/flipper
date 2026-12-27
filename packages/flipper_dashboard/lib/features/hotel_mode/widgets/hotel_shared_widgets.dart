@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flipper_dashboard/features/hotel_mode/providers/hotel_mode_providers.dart';
 import 'package:flipper_dashboard/features/hotel_mode/theme/hotel_tokens.dart';
 import 'package:flipper_dashboard/widgets/pos_handoff_icon.dart';
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageCard, FlipperMessagePosition, FlipperMessageTone;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/models/hotel_stay.dart';
 import 'package:flipper_models/sync/utils/hotel_mode_utils.dart';
@@ -361,12 +363,12 @@ class HotelToast extends StatefulWidget {
     super.key,
     required this.message,
     required this.onDone,
-    this.mobile = false,
+    this.tone = FlipperMessageTone.success,
   });
 
   final String message;
   final VoidCallback onDone;
-  final bool mobile;
+  final FlipperMessageTone tone;
 
   @override
   State<HotelToast> createState() => _HotelToastState();
@@ -382,40 +384,11 @@ class _HotelToastState extends State<HotelToast> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Positioned(
-      left: 0,
-      right: 0,
-      bottom: widget.mobile ? 26 : 34,
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-          decoration: BoxDecoration(
-            color: HotelTokens.toastBg,
-            borderRadius: BorderRadius.circular(HotelTokens.radiusMd),
-            boxShadow: HotelTokens.shadow2,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.check_circle,
-                size: 18,
-                color: HotelTokens.toastCheck,
-              ),
-              const SizedBox(width: 10),
-              Text(
-                widget.message,
-                style: GoogleFonts.outfit(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => FlipperMessagePosition(
+    child: FlipperMessageCard(
+      title: widget.message,
+      tone: widget.tone,
+      onClose: widget.onDone,
+    ),
+  );
 }

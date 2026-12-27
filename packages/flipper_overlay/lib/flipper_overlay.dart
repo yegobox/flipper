@@ -1,5 +1,8 @@
 library overlay_support;
 
+export 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone;
+
 export 'src/notification/notification.dart';
 export 'src/notification/overlay_notification.dart';
 export 'src/overlay.dart';

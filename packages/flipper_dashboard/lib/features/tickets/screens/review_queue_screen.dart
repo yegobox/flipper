@@ -61,7 +61,7 @@ class _ReviewQueueScreenState extends ConsumerState<ReviewQueueScreen> {
         showCustomSnackBarUtil(
           context,
           context.flipperL10n.ticketMarkReviewedFailed,
-          backgroundColor: Colors.red,
+          type: NotificationType.error,
         );
       }
       rethrow;
@@ -90,7 +90,7 @@ class _ReviewQueueScreenState extends ConsumerState<ReviewQueueScreen> {
       showCustomSnackBarUtil(
         context,
         context.flipperL10n.ticketReviewedSuccess,
-        backgroundColor: Colors.green,
+        type: NotificationType.success,
       );
     }
   }
@@ -101,7 +101,7 @@ class _ReviewQueueScreenState extends ConsumerState<ReviewQueueScreen> {
     showCustomSnackBarUtil(
       context,
       context.flipperL10n.ticketReviewedSuccess,
-      backgroundColor: Colors.green,
+      type: NotificationType.success,
     );
   }
 
@@ -200,7 +200,7 @@ class _ReviewQueueScreenState extends ConsumerState<ReviewQueueScreen> {
                   onDelete: () => showCustomSnackBarUtil(
                     context,
                     ticketDeleteBlockedByReviewMessage(ticket.status),
-                    backgroundColor: Colors.orange,
+                    type: NotificationType.warning,
                   ),
                   onSelectionChanged: (_) {},
                 ),

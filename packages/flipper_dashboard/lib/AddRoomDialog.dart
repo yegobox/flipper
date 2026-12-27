@@ -599,7 +599,10 @@ class _AddRoomDialogState extends ConsumerState<AddRoomDialog> {
 
         ref.read(loadingProvider.notifier).stopLoading();
         Navigator.of(context).pop();
-        toast(FlipperL10n.current.roomAddedSuccess);
+        toast(
+          FlipperL10n.current.roomAddedSuccess,
+          tone: FlipperMessageTone.success,
+        );
 
         final roomData = {
           'roomNumber': _roomNumberController.text,
@@ -609,7 +612,10 @@ class _AddRoomDialogState extends ConsumerState<AddRoomDialog> {
         widget.onRoomAdded(roomData);
       } catch (e) {
         ref.read(loadingProvider.notifier).stopLoading();
-        toast(FlipperL10n.current.roomAddError(e.toString()));
+        toast(
+          FlipperL10n.current.roomAddError(e.toString()),
+          tone: FlipperMessageTone.error,
+        );
       }
     }
   }

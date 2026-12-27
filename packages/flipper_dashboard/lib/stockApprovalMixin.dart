@@ -370,6 +370,7 @@ mixin StockRequestApprovalLogic {
               context.flipperL10n.stockApprovalAdjustedToAvailable(
                 approvedQuantity.toString(),
               ),
+              tone: FlipperMessageTone.warning,
             );
           }
         }
@@ -1068,7 +1069,10 @@ mixin StockRequestApprovalLogic {
   }) async {
     try {
       if (!approvedQuantities.any((qty) => qty != null && qty > 0)) {
-        toast(context.flipperL10n.stockApprovalPleaseApproveOne);
+        toast(
+          context.flipperL10n.stockApprovalPleaseApproveOne,
+          tone: FlipperMessageTone.warning,
+        );
         return;
       }
 

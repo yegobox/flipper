@@ -8,6 +8,7 @@ import 'package:flipper_dashboard/features/delegations/printer_stations_provider
 import 'package:flipper_dashboard/features/delegations/open_sent_receipt.dart';
 import 'package:flipper_dashboard/features/delegations/sent_receipt_card.dart';
 import 'package:flipper_dashboard/features/delegations/sent_receipt_state.dart';
+import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
@@ -334,7 +335,13 @@ void main() {
       find.text(l10n.delegationTillSending('Front counter')),
       findsOneWidget,
     );
-    await tester.tap(find.byIcon(Icons.close_rounded));
+    // The message about the PDF has a close button too.
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SentReceiptCard),
+        matching: find.byIcon(Icons.close_rounded),
+      ),
+    );
     await tester.pump();
     expect(find.byType(SentReceiptCard), findsNothing);
   });
@@ -453,6 +460,44 @@ void main() {
     await press(tester, l10n.cancel);
     await tester.pumpAndSettle();
     expect(jobs.movedTo, isEmpty);
+  });
+
+  testWidgets('a message opens above the card, not over it', (tester) async {
+    await open(tester);
+    await send(tester);
+    await tester.pump();
+    showFlipperMessage(tester.element(find.text('till')), 'Saved');
+    await tester.pumpAndSettle();
+    final message = find.ancestor(
+      of: find.text('Saved'),
+      matching: find.byType(SnackBar),
+    );
+    expect(message, findsOneWidget);
+    expect(
+      tester.getRect(find.text('Saved')).bottom,
+      lessThan(tester.getRect(find.byType(SentReceiptCard)).top),
+    );
+
+    // With the last card closed, nothing stays reserved.
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SentReceiptCard),
+        matching: find.byIcon(Icons.close_rounded),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(SentReceiptCard), findsNothing);
+    expect(FlipperMessageLayout.reservedHeight.value, 0);
+    await send(tester);
+    await tester.pumpAndSettle();
+    expect(FlipperMessageLayout.reservedHeight.value, greaterThan(0));
+
+    // On a phone the cards are at the top, so messages keep the bottom.
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    expect(FlipperMessageLayout.reservedHeight.value, 0);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
   });
 
   test('a PDF is only made of a finished receipt', () async {

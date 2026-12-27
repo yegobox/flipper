@@ -299,7 +299,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         showCustomSnackBarUtil(
           context,
           context.flipperL10n.ticketsSkippedCannotDelete(skippedTickets.length),
-          backgroundColor: Colors.orange,
+          type: NotificationType.warning,
         );
       }
 
@@ -1079,7 +1079,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       showCustomSnackBarUtil(
         context,
         l10n.ticketNoLongerOpen,
-        backgroundColor: Colors.orange,
+        type: NotificationType.warning,
       );
       return;
     }
@@ -1090,7 +1090,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       showCustomSnackBarUtil(
         context,
         l10n.ticketOpenOnAnotherDevice,
-        backgroundColor: Colors.orange,
+        type: NotificationType.warning,
       );
       return;
     }
@@ -1176,7 +1176,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     showCustomSnackBarUtil(
       context,
       context.flipperL10n.ticketOrderResumed,
-      backgroundColor: Colors.green,
+      type: NotificationType.success,
     );
   }
 
@@ -1399,7 +1399,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           showCustomSnackBarUtil(
             context,
             context.flipperL10n.ticketReturnToTillFailed,
-            backgroundColor: Colors.red,
+            type: NotificationType.error,
           );
         }
         return false;
@@ -1434,7 +1434,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         showCustomSnackBarUtil(
           context,
           context.flipperL10n.ticketReturnToTillFailed,
-          backgroundColor: Colors.red,
+          type: NotificationType.error,
         );
       }
       return false;
@@ -1565,7 +1565,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         showCustomSnackBarUtil(
           context,
           context.flipperL10n.ticketSendToKitchenFailed,
-          backgroundColor: Colors.red,
+          type: NotificationType.error,
         );
       }
     } finally {
@@ -1646,7 +1646,11 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           );
       if (!mounted) return;
       if (items.isEmpty && linesSyncingMessage != null) {
-        showCustomSnackBarUtil(context, linesSyncingMessage);
+        showCustomSnackBarUtil(
+          context,
+          linesSyncingMessage,
+          type: NotificationType.warning,
+        );
         return;
       }
       final bytes = await build(items, l10n);
@@ -1668,7 +1672,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         showCustomSnackBarUtil(
           context,
           failedMessage,
-          backgroundColor: Colors.red,
+          type: NotificationType.error,
         );
       }
     } finally {
@@ -1735,12 +1739,16 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       showCustomSnackBarUtil(
         context,
         context.flipperL10n.ticketOrderFormSentWhatsApp(recipient.displayName),
-        backgroundColor: const Color(0xFF16A34A),
+        type: NotificationType.success,
       );
     } on OrderFormWhatsAppException catch (e) {
       talker.error('Order form WhatsApp send failed: $e');
       if (mounted) {
-        showCustomSnackBarUtil(context, e.message, backgroundColor: Colors.red);
+        showCustomSnackBarUtil(
+          context,
+          e.message,
+          type: NotificationType.error,
+        );
       }
     } catch (e, st) {
       talker.error('Order form WhatsApp send failed: $e', st);
@@ -1748,7 +1756,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         showCustomSnackBarUtil(
           context,
           context.flipperL10n.ticketOrderFormWhatsAppFailed,
-          backgroundColor: Colors.red,
+          type: NotificationType.error,
         );
       }
     } finally {
@@ -1773,9 +1781,9 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         false;
     if (!confirmed || !mounted) return;
 
-    void say(String message, Color color) {
+    void say(String message, NotificationType type) {
       if (!mounted) return;
-      showCustomSnackBarUtil(context, message, backgroundColor: color);
+      showCustomSnackBarUtil(context, message, type: type);
     }
 
     final l10n = context.flipperL10n;
@@ -1786,7 +1794,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         await ref
             .read(ticketHandoverProvider)
             .record(transactionId: ticket.id, handoverByUserId: userId);
-        say(l10n.ticketHandoverRecorded, Colors.green);
+        say(l10n.ticketHandoverRecorded, NotificationType.success);
         return;
       }
       final stockTaken = await ref
@@ -1795,16 +1803,19 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             context: context,
             ticket: ticket,
             handoverByUserId: userId,
-            onCompleted: () =>
-                say(l10n.ticketHandoverRecordedReceipt, Colors.green),
+            onCompleted: () => say(
+              l10n.ticketHandoverRecordedReceipt,
+              NotificationType.success,
+            ),
           );
-      if (!stockTaken) say(l10n.ticketHandoverStockNotTaken, Colors.red);
+      if (!stockTaken)
+        say(l10n.ticketHandoverStockNotTaken, NotificationType.error);
     } on TicketHandoverNotRecordedException catch (e, st) {
       talker.error('Record handover: $e', st);
-      say(l10n.ticketHandoverNotCompleted, Colors.red);
+      say(l10n.ticketHandoverNotCompleted, NotificationType.error);
     } catch (e, st) {
       talker.error('Record handover failed: $e', st);
-      say(l10n.ticketHandoverFinalizeFailed, Colors.red);
+      say(l10n.ticketHandoverFinalizeFailed, NotificationType.error);
     }
   }
 
@@ -1846,13 +1857,13 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         showCustomSnackBarUtil(
           context,
           context.flipperL10n.ticketDeleted,
-          backgroundColor: Colors.red,
+          type: NotificationType.success,
         );
       } else {
         showCustomSnackBarUtil(
           context,
           context.flipperL10n.ticketDeleteFailed,
-          backgroundColor: Colors.red,
+          type: NotificationType.error,
         );
       }
     } catch (e, st) {
@@ -1860,7 +1871,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       showCustomSnackBarUtil(
         context,
         context.flipperL10n.ticketDeleteFailedShort,
-        backgroundColor: Colors.red,
+        type: NotificationType.error,
       );
     } finally {
       if (mounted) setState(() => _isDeleting = false);

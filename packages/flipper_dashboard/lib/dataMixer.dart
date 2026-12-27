@@ -91,7 +91,10 @@ mixin Datamixer<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 
       // Only owned (not shared) variants can be deleted.
       if (variant == null || variant.isShared != false) {
-        toast(FlipperL10n.current.dataMixerCannotDelete);
+        toast(
+          FlipperL10n.current.dataMixerCannotDelete,
+          tone: FlipperMessageTone.warning,
+        );
         return;
       }
 
@@ -112,7 +115,10 @@ mixin Datamixer<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         flipperHttpClient: ProxyService.http,
       );
       if (!deleted) {
-        toast(FlipperL10n.current.dataMixerCouldNotDelete);
+        toast(
+          FlipperL10n.current.dataMixerCouldNotDelete,
+          tone: FlipperMessageTone.error,
+        );
         return;
       }
 
@@ -166,7 +172,10 @@ mixin Datamixer<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       }
     } catch (e) {
       talker.error('Error deleting variant: $e');
-      toast(FlipperL10n.current.dataMixerCouldNotDelete);
+      toast(
+        FlipperL10n.current.dataMixerCouldNotDelete,
+        tone: FlipperMessageTone.error,
+      );
     }
   }
 

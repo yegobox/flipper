@@ -653,7 +653,7 @@ class _AiScreenState extends ConsumerState<AiScreen>
 
   void _showError(String message) {
     if (!mounted) return;
-    showCustomSnackBarUtil(context, message, backgroundColor: Colors.red);
+    showCustomSnackBarUtil(context, message, type: NotificationType.error);
   }
 
   /// The one way into WhatsApp setup from Flo (header, menu, home card,

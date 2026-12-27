@@ -103,7 +103,10 @@ class _VariantTableImageCellState extends ConsumerState<VariantTableImageCell> {
 
   Future<void> _pickAndUpload() async {
     if (widget.productId.isEmpty || widget.variant.id.isEmpty) {
-      toast(context.flipperL10n.variantImageSaveProductFirst);
+      toast(
+        context.flipperL10n.variantImageSaveProductFirst,
+        tone: FlipperMessageTone.warning,
+      );
       return;
     }
 
@@ -127,7 +130,10 @@ class _VariantTableImageCellState extends ConsumerState<VariantTableImageCell> {
       _applyFileName(fileName);
     } catch (e, st) {
       talker.error('Variant image upload failed: $e', e, st);
-      toast(FlipperL10n.current.variantImageUploadFailed);
+      toast(
+        FlipperL10n.current.variantImageUploadFailed,
+        tone: FlipperMessageTone.error,
+      );
     } finally {
       if (mounted) {
         setState(() => _uploading = false);

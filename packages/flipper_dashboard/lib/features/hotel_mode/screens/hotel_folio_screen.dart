@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flipper_design_system/flipper_design_system.dart'
-    show CLOSEBUTTON, CustomAppBar, showFlipperDatePicker;
+    show FlipperMessageTone, CLOSEBUTTON, CustomAppBar, showFlipperDatePicker;
 import 'package:flipper_dashboard/features/bar_mode/bar_credit.dart';
 import 'package:flipper_dashboard/features/hotel_mode/hotel_desk_actions.dart';
 import 'package:flipper_dashboard/features/hotel_mode/services/hotel_folio_document_actions.dart';
@@ -605,7 +605,9 @@ class _HotelFolioBody extends ConsumerWidget {
     try {
       await HotelDeskActions.postRoomCharge(ref: ref, stay: stay, clerk: clerk);
     } catch (e) {
-      ref.read(hotelModeProvider.notifier).showToast('$e');
+      ref
+          .read(hotelModeProvider.notifier)
+          .showToast('$e', tone: FlipperMessageTone.error);
     }
   }
 
@@ -675,7 +677,9 @@ class _HotelFolioBody extends ConsumerWidget {
     try {
       await HotelDeskActions.cancelStay(ref: ref, stay: stay);
     } catch (e) {
-      ref.read(hotelModeProvider.notifier).showToast('$e');
+      ref
+          .read(hotelModeProvider.notifier)
+          .showToast('$e', tone: FlipperMessageTone.error);
     }
   }
 
@@ -702,7 +706,10 @@ class _HotelFolioBody extends ConsumerWidget {
         ? bound
         : await HotelDeskActions.folio(stay);
     if (folio == null) {
-      notifier.showToast(FlipperL10n.current.hotelFolioNotFound);
+      notifier.showToast(
+        FlipperL10n.current.hotelFolioNotFound,
+        tone: FlipperMessageTone.error,
+      );
       return;
     }
     if (!identical(folio, bound)) notifier.bindFolio(folio);
@@ -763,7 +770,10 @@ class _HotelFolioBody extends ConsumerWidget {
     } catch (e) {
       notifier.endCheckOut();
       final message = e is StateError ? e.message : '$e';
-      notifier.showToast(FlipperL10n.current.hotelCheckoutFailed(message));
+      notifier.showToast(
+        FlipperL10n.current.hotelCheckoutFailed(message),
+        tone: FlipperMessageTone.error,
+      );
     }
   }
 
@@ -789,7 +799,10 @@ class _HotelFolioBody extends ConsumerWidget {
     } catch (e) {
       notifier.endCheckOut();
       final message = e is StateError ? e.message : '$e';
-      notifier.showToast(FlipperL10n.current.hotelCheckoutFailed(message));
+      notifier.showToast(
+        FlipperL10n.current.hotelCheckoutFailed(message),
+        tone: FlipperMessageTone.error,
+      );
     }
   }
 }

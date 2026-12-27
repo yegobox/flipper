@@ -69,10 +69,16 @@ Future<bool> submitManualPurchase({
       );
       toast(
         stock.rraMessage ?? FlipperL10n.current.manualPurchaseRecordedApproved,
+        tone: stock.rraMessage == null
+            ? FlipperMessageTone.success
+            : FlipperMessageTone.warning,
       );
     } catch (e) {
       // The purchase stays in Waiting; nothing is lost.
-      toast(FlipperL10n.current.manualPurchaseApprovalFailed(e.toString()));
+      toast(
+        FlipperL10n.current.manualPurchaseApprovalFailed(e.toString()),
+        tone: FlipperMessageTone.error,
+      );
     }
   } else {
     // The draft bill carries the credit terms until the purchase is approved.
@@ -83,7 +89,10 @@ Future<bool> submitManualPurchase({
       paidUpfront: paidUpfront,
       dueDate: terms.isOnCredit ? terms.effectiveDueDate : null,
     );
-    toast(FlipperL10n.current.manualPurchaseSavedAsWaiting);
+    toast(
+      FlipperL10n.current.manualPurchaseSavedAsWaiting,
+      tone: FlipperMessageTone.success,
+    );
   }
   return true;
 }

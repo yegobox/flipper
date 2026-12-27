@@ -81,15 +81,12 @@ class ErrorHandler {
     BuildContext context,
     dynamic error, {
     Duration duration = const Duration(seconds: 4),
-    Color? backgroundColor,
   }) {
     showCustomSnackBarUtil(
       context,
       getUserFriendlyMessage(error),
       type: NotificationType.error,
-      backgroundColor: backgroundColor,
       duration: duration,
-      showCloseButton: true,
     );
   }
 

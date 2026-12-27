@@ -11,6 +11,8 @@ import 'package:flipper_dashboard/features/delegations/printer_stations_provider
 import 'package:flipper_dashboard/features/incoming_orders/desktop/orders_status_chip.dart';
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_dashboard/widgets/transaction_delegation_settings.dart';
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageCard;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/delegation/delegation_job_store.dart';
@@ -749,7 +751,7 @@ void main() {
         await tester.tap(find.byTooltip(l10n.delegationRemoveComputer).at(row));
         await tester.pumpAndSettle();
         expect(find.text(l10n.delegationRemoveComputerTitle), findsOneWidget);
-        await tester.tap(find.text(l10n.delete.toUpperCase()));
+        await tester.tap(find.text(l10n.delete));
         await tester.pump();
         await tester.pumpAndSettle();
       }
@@ -782,7 +784,7 @@ void main() {
       await pump(tester);
       await tester.tap(find.byTooltip(l10n.delegationRemoveComputer).first);
       await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.delete.toUpperCase()));
+      await tester.tap(find.text(l10n.delete));
       await tester.pump();
       isOpen.value = false;
       await tester.pump();
@@ -804,7 +806,7 @@ void main() {
       await pump(tester);
       await tester.tap(find.byTooltip(l10n.delegationRemoveComputer).first);
       await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.delete.toUpperCase()));
+      await tester.tap(find.text(l10n.delete));
       await tester.pump();
       isOpen.value = false;
       await tester.pump();
@@ -889,9 +891,6 @@ void main() {
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
   });
 
-  Color? colorOf(WidgetTester tester, String text) =>
-      tester.widget<Text>(find.text(text)).style?.color;
-
   testWidgets('a waiting request is amber, a finished one green', (
     tester,
   ) async {
@@ -954,7 +953,7 @@ void main() {
       await open(tester);
       await finished(tester, DelegationStep.printed);
       expect(find.text(l10n.delegationHerePrinted('Till 2')), findsOneWidget);
-      expect(find.text(l10n.delegationBannerTapToOpen), findsNothing);
+      expect(find.textContaining(l10n.delegationBannerTapToOpen), findsNothing);
       expect(system.shown, isEmpty);
 
       await finished(tester, DelegationStep.printed, from: null);
@@ -972,10 +971,12 @@ void main() {
       await finished(tester, DelegationStep.printFailed, reason: 'No paper.');
       final title = l10n.delegationHereNotPrinted('Till 2');
       expect(find.text(title), findsOneWidget);
-      expect(find.text('No paper.'), findsOneWidget);
-      expect(find.text(l10n.delegationBannerTapToOpen), findsOneWidget);
+      expect(
+        find.text('No paper.\n${l10n.delegationBannerTapToOpen}'),
+        findsOneWidget,
+      );
       expect(system.shown, [(title, 'No paper.')]);
-      await tester.tap(find.byIcon(Icons.close));
+      await tester.tap(find.byIcon(Icons.close_rounded));
       await tester.pump();
       expect(find.text(title), findsNothing);
     });
@@ -987,10 +988,10 @@ void main() {
       await open(tester);
       await finished(tester, DelegationStep.signUnknown, reason: 'lost');
       final page = EventBus().on<OpenDashboardPageEvent>().first;
-      await tester.tap(find.text(l10n.delegationTillUnknown));
+      await tester.tap(find.textContaining(l10n.delegationTillUnknown));
       await tester.pump();
       expect((await page).page, 'delegations');
-      expect(find.text(l10n.delegationTillUnknown), findsNothing);
+      expect(find.textContaining(l10n.delegationTillUnknown), findsNothing);
     });
 
     testWidgets('with no navigator yet the banner is a toast', (tester) async {
@@ -1006,7 +1007,8 @@ void main() {
       await finished(tester, DelegationStep.printed);
       await finished(tester, DelegationStep.signFailed, reason: 'No TIN.');
       await tester.pumpAndSettle();
-      expect(colorOf(tester, 'No TIN.'), Colors.white);
+      expect(find.byType(FlipperMessageCard), findsOneWidget);
+      expect(find.text('No TIN.'), findsOneWidget);
       // The toast leaves by itself; its timer only starts once it is shown.
       await tester.pump(const Duration(seconds: 9));
       await tester.pumpAndSettle();

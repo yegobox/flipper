@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:flipper_dashboard/features/delegations/delegation_quiet_note.dart';
 import 'package:flipper_dashboard/features/delegations/sent_receipts_overlay.dart';
-import 'package:flipper_dashboard/theme/pos_tokens.dart';
+import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_services/constants.dart';
@@ -139,6 +139,7 @@ class _DelegationNotificationListenerState
         title: title,
         body: body,
         icon: Icons.print_disabled_outlined,
+        tone: FlipperMessageTone.error,
         hint: l10n.delegationBannerTapToOpen,
         onTap: () {
           _dismissBanner();
@@ -177,6 +178,7 @@ class _DelegationNotificationListenerState
         title: event.title,
         body: event.body,
         icon: Icons.swap_horiz,
+        tone: FlipperMessageTone.info,
         hint: null,
         onTap: _dismissBanner,
       );
@@ -187,6 +189,7 @@ class _DelegationNotificationListenerState
     required String title,
     required String body,
     required IconData icon,
+    required FlipperMessageTone tone,
     required String? hint,
     required VoidCallback onTap,
   }) {
@@ -195,11 +198,18 @@ class _DelegationNotificationListenerState
         title: title,
         body: body,
         icon: icon,
+        tone: tone,
         hint: hint,
         onTap: onTap,
       );
     } else {
-      _showMobileBanner(title: title, body: body, icon: icon, onTap: onTap);
+      _showMobileBanner(
+        title: title,
+        body: body,
+        icon: icon,
+        tone: tone,
+        onTap: onTap,
+      );
     }
   }
 
@@ -207,6 +217,7 @@ class _DelegationNotificationListenerState
     required String title,
     required String body,
     required IconData icon,
+    required FlipperMessageTone tone,
     required String? hint,
     required VoidCallback onTap,
   }) {
@@ -216,19 +227,27 @@ class _DelegationNotificationListenerState
         '[delegation-banner] navigator overlay unavailable, '
         'falling back to overlay_support',
       );
-      _showMobileBanner(title: title, body: body, icon: icon, onTap: onTap);
+      _showMobileBanner(
+        title: title,
+        body: body,
+        icon: icon,
+        tone: tone,
+        onTap: onTap,
+      );
       return;
     }
 
     late OverlayEntry entry;
     entry = OverlayEntry(
-      builder: (context) => _DelegationBanner(
-        title: title,
-        body: body,
-        icon: icon,
-        hint: hint,
-        onTap: onTap,
-        onDismiss: _dismissBanner,
+      builder: (_) => FlipperMessagePosition(
+        child: FlipperMessageCard(
+          title: title,
+          detail: [body, ?hint].where((t) => t.isNotEmpty).join('\n'),
+          tone: tone,
+          icon: icon,
+          onTap: onTap,
+          onClose: _dismissBanner,
+        ),
       ),
     );
     _desktopEntry = entry;
@@ -240,29 +259,16 @@ class _DelegationNotificationListenerState
     required String title,
     required String body,
     required IconData icon,
+    required FlipperMessageTone tone,
     required VoidCallback onTap,
   }) {
     _mobileEntry = showSimpleNotification(
-      GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              title,
-              style: PosTokens.sectionTitle.copyWith(color: Colors.white),
-            ),
-            const SizedBox(height: 2),
-            Text(body, style: PosTokens.body.copyWith(color: Colors.white)),
-          ],
-        ),
-      ),
-      background: PosTokens.blue,
-      position: NotificationPosition.bottom,
+      title,
+      detail: body,
+      tone: tone,
+      icon: icon,
       duration: const Duration(seconds: 8),
-      leading: Icon(icon, color: Colors.white),
+      onTap: onTap,
     );
   }
 
@@ -277,122 +283,4 @@ class _DelegationNotificationListenerState
 
   @override
   Widget build(BuildContext context) => widget.child;
-}
-
-class _DelegationBanner extends StatelessWidget {
-  const _DelegationBanner({
-    required this.title,
-    required this.body,
-    required this.icon,
-    required this.hint,
-    required this.onTap,
-    required this.onDismiss,
-  });
-
-  final String title;
-  final String body;
-  final IconData icon;
-  final String? hint;
-  final VoidCallback onTap;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-
-    return Positioned(
-      bottom: bottomInset + 20,
-      left: 16,
-      right: 16,
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Material(
-            color: Colors.transparent,
-            elevation: 32,
-            shadowColor: Colors.black54,
-            borderRadius: BorderRadius.circular(PosTokens.radiusLg),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: PosTokens.blue,
-                borderRadius: BorderRadius.circular(PosTokens.radiusLg),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x66000000),
-                    blurRadius: 24,
-                    offset: Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: onTap,
-                  borderRadius: BorderRadius.circular(PosTokens.radiusLg),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(
-                              PosTokens.radiusMd,
-                            ),
-                          ),
-                          child: Icon(icon, color: Colors.white, size: 22),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                title,
-                                style: PosTokens.sectionTitle.copyWith(
-                                  color: Colors.white,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                body,
-                                style: PosTokens.body.copyWith(
-                                  color: Colors.white,
-                                ),
-                              ),
-                              if (hint != null) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  hint!,
-                                  style: PosTokens.meta.copyWith(
-                                    color: Colors.white.withValues(alpha: 0.85),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        GestureDetector(
-                          onTap: onDismiss,
-                          behavior: HitTestBehavior.opaque,
-                          child: const Padding(
-                            padding: EdgeInsets.all(8),
-                            child: Icon(Icons.close, color: Colors.white),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

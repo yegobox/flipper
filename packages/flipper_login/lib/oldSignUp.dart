@@ -109,10 +109,10 @@ class AsyncFieldValidationFormBloc extends FormBloc<String, String> {
     } catch (e) {
       signupViewModel.stopRegistering();
       showSimpleNotification(
-          const Text("Error while signing up try again later"),
-          background: Colors.red,
-          duration: Duration(seconds: 10),
-          position: NotificationPosition.bottom);
+        "Error while signing up try again later",
+        tone: FlipperMessageTone.error,
+        duration: Duration(seconds: 10),
+      );
       emitFailure();
     }
   }

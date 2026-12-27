@@ -521,9 +521,8 @@ class PaymentsState extends ConsumerState<Payments> {
               } else {
                 if (paymentType == null) {
                   showSimpleNotification(
-                    Text(context.flipperL10n.paymentsChooseMethod),
-                    background: Colors.red,
-                    position: NotificationPosition.bottom,
+                    context.flipperL10n.paymentsChooseMethod,
+                    tone: FlipperMessageTone.error,
                   );
                   return;
                 }
@@ -565,11 +564,10 @@ class PaymentsState extends ConsumerState<Payments> {
       }
       Navigator.of(context).pop();
     } catch (e) {
-      showSnackBar(
+      showCustomSnackBarUtil(
         context,
         e.toString().split(': ').last,
-        textColor: Colors.white,
-        backgroundColor: Colors.red,
+        type: NotificationType.error,
       );
       // Signed at RRA, then a later step (receipt PDF, saving) failed: the
       // sale is fiscal, so leave rather than offer a retry that signs again.
@@ -614,11 +612,10 @@ class PaymentsState extends ConsumerState<Payments> {
     } catch (e) {
       model.handlingConfirm = false;
       if (mounted) {
-        showSnackBar(
+        showCustomSnackBarUtil(
           context,
           e.toString().split(': ').last,
-          textColor: Colors.white,
-          backgroundColor: Colors.red,
+          type: NotificationType.error,
         );
       }
       return;

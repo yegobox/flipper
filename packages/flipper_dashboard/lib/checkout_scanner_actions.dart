@@ -24,7 +24,7 @@ class CheckoutScannerActions extends ScannerActions {
       showCustomSnackBarUtil(
         context,
         context.flipperL10n.scannerNoBarcodeValue,
-        backgroundColor: Colors.red,
+        type: NotificationType.error,
       );
       return;
     }
@@ -32,6 +32,7 @@ class CheckoutScannerActions extends ScannerActions {
     showCustomSnackBarUtil(
       context,
       context.flipperL10n.scannerProcessingBarcode(barcode.rawValue!),
+      type: NotificationType.info,
     );
 
     try {
@@ -52,14 +53,14 @@ class CheckoutScannerActions extends ScannerActions {
           context.flipperL10n.scannerProductNotFoundForBarcode(
             barcode.rawValue!,
           ),
-          backgroundColor: Colors.red,
+          type: NotificationType.error,
         );
       }
     } catch (e) {
       showCustomSnackBarUtil(
         context,
         context.flipperL10n.scannerErrorAddingProduct(e.toString()),
-        backgroundColor: Colors.red,
+        type: NotificationType.error,
       );
     } finally {
       pop();
@@ -98,7 +99,7 @@ class CheckoutScannerActions extends ScannerActions {
 
   @override
   void showSimpleNotification(String message) {
-    showCustomSnackBarUtil(context, message);
+    showCustomSnackBarUtil(context, message, type: NotificationType.info);
   }
 
   @override
