@@ -11,6 +11,7 @@ import 'package:flipper_web/modules/accounting/data/accounting_document_math.dar
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
+import 'package:flipper_web/modules/accounting/data/bank_rec_matching.dart';
 import 'package:flipper_web/modules/accounting/data/fiscal_period_models.dart';
 import 'package:flipper_web/modules/accounting/data/repository/accounting_periods_repository.dart';
 import 'package:flipper_web/modules/accounting/data/repository/ditto_accounting_periods_repository.dart';
@@ -506,10 +507,28 @@ final accountingTeamProvider = Provider<List<TeamMember>>((ref) {
 
 // ─── Period close checklist (derived + overrides) ────────────────────────────
 
-final periodCloseTasksProvider = Provider<List<CloseTask>>((ref) {
+/// How many statement lines of one account are not matched yet.
+final _unmatchedLinesProvider = StreamProvider.autoDispose.family<int, String>((
+  ref,
+  accountCode,
+) {
+  final businessId = ref.watch(accountingBusinessIdProvider);
+  if (businessId.isEmpty) return Stream.value(0);
+  return ref
+      .watch(accountingLedgerRepositoryProvider)
+      .watchBankLines(businessId: businessId, bankAccountCode: accountCode)
+      .map((lines) => lines.where((l) => !l.matched).length);
+});
+
+final periodCloseTasksProvider = Provider.autoDispose<List<CloseTask>>((ref) {
   final pending = ref.watch(pendingCountProvider);
-  final bankLines = ref.watch(accountingBankLinesProvider);
-  final unmatched = bankLines.where((l) => !l.matched).length;
+  // Every account, not only the one picked in bank reconciliation.
+  var unmatched = 0;
+  for (final code in reconcilableAccountCodes(
+    ref.watch(accountingAccountsProvider),
+  )) {
+    unmatched += ref.watch(_unmatchedLinesProvider(code)).value ?? 0;
+  }
   final ar = ref.watch(accountingArAgingProvider);
   final invoices = ref.watch(accountingInvoicesProvider);
   final overdueInv = invoices

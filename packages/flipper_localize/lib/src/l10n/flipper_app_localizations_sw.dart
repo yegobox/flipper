@@ -23986,6 +23986,13 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       'Imehamishwa kutoka sanduku lako la fedha';
 
   @override
+  String get booksBankCatFromBank => 'Uhamisho kutoka benki';
+
+  @override
+  String get booksBankCatFromBankHint =>
+      'Imehamishwa kutoka akaunti yako ya benki';
+
+  @override
   String get booksBankCatFromMomo => 'Uhamisho kutoka Mobile Money';
 
   @override
@@ -24056,6 +24063,12 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get booksBankCatToCashHint => 'Imehamishiwa sanduku lako la fedha';
+
+  @override
+  String get booksBankCatToBank => 'Uhamisho kwenda benki';
+
+  @override
+  String get booksBankCatToBankHint => 'Imehamishiwa akaunti yako ya benki';
 
   @override
   String get booksBankCatToMomo => 'Uhamisho kwenda Mobile Money';

@@ -24084,6 +24084,12 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get booksBankCatFromCashHint => 'Byakuwe mu isanduku yawe';
 
   @override
+  String get booksBankCatFromBank => 'Byavuye kuri banki';
+
+  @override
+  String get booksBankCatFromBankHint => 'Byakuwe kuri konti yawe ya banki';
+
+  @override
   String get booksBankCatFromMomo => 'Byavuye kuri Mobile Money';
 
   @override
@@ -24155,6 +24161,12 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get booksBankCatToCashHint => 'Byashyizwe mu isanduku yawe';
+
+  @override
+  String get booksBankCatToBank => 'Kwimurira kuri banki';
+
+  @override
+  String get booksBankCatToBankHint => 'Byashyizwe kuri konti yawe ya banki';
 
   @override
   String get booksBankCatToMomo => 'Kwimurira kuri Mobile Money';

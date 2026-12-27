@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -11,8 +12,10 @@ import 'package:flipper_web/modules/accounting/data/default_chart_of_accounts_se
 import 'package:flipper_web/modules/accounting/data/services/bank_balance_service.dart';
 import 'package:flipper_web/modules/accounting/data/services/bank_statement_service.dart';
 import 'package:flipper_web/modules/accounting/views/desktop/other_desktop_views.dart';
+import 'package:flipper_web/modules/accounting/widgets/status_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../helpers/accounting_unit_test_overrides.dart';
@@ -67,6 +70,14 @@ class _FakeStatements extends BankStatementService {
   Future<ParsedStatement> parse(Uint8List pdfBytes) async => statement;
 }
 
+/// A statement service that takes until [read] completes.
+class _SlowStatements extends BankStatementService {
+  final read = Completer<ParsedStatement>();
+
+  @override
+  Future<ParsedStatement> parse(Uint8List pdfBytes) => read.future;
+}
+
 /// A statement service that cannot read the file.
 class _UnreadableStatements extends BankStatementService {
   @override
@@ -106,6 +117,7 @@ class _FakeBalances extends BankBalanceService {
 }
 
 typedef _Upsert = ({
+  String business,
   String? id,
   String account,
   BankLine line,
@@ -118,6 +130,42 @@ class _Ledger extends FakeAccountingLedgerRepository {
 
   final Map<String, List<BankLine>> linesByAccount;
   final upserts = <_Upsert>[];
+
+  /// The business of each entry written.
+  final entryBusinesses = <String>[];
+
+  /// Set to hold the journal, or the writing of an entry, until it completes.
+  Completer<void>? journalGate;
+  Completer<void>? writeGate;
+
+  @override
+  Stream<List<JournalEntry>> watchJournalEntries({
+    required String businessId,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async* {
+    await journalGate?.future;
+    yield entries;
+  }
+
+  @override
+  Future<String> createJournalEntry({
+    required String businessId,
+    required JournalEntry entry,
+    String? transactionId,
+    String? journalCode,
+    String? entryId,
+  }) async {
+    await writeGate?.future;
+    entryBusinesses.add(businessId);
+    return super.createJournalEntry(
+      businessId: businessId,
+      entry: entry,
+      transactionId: transactionId,
+      journalCode: journalCode,
+      entryId: entryId,
+    );
+  }
 
   @override
   Stream<List<BankLine>> watchBankLines({
@@ -139,6 +187,7 @@ class _Ledger extends FakeAccountingLedgerRepository {
     String? matchedJournalEntryId,
     String? matchedEntryNumber,
   }) async => upserts.add((
+    business: businessId,
     id: id,
     account: bankAccountCode,
     line: line,
@@ -166,6 +215,9 @@ const _momoSms = BankLine(
   isoDate: '2026-10-14',
 );
 
+/// The business that is open.
+final _openBusiness = StateProvider((ref) => 'biz');
+
 Future<void> _pump(
   WidgetTester tester,
   _Ledger ledger, {
@@ -183,7 +235,9 @@ Future<void> _pump(
       overrides: [
         ...accountingUnitTestOverrides(),
         accountingLedgerRepositoryProvider.overrideWithValue(ledger),
-        accountingBusinessIdProvider.overrideWithValue('biz'),
+        accountingBusinessIdProvider.overrideWith(
+          (ref) => ref.watch(_openBusiness),
+        ),
         accountingAccountsProvider.overrideWithValue(chart),
         accountingCurrencyProvider.overrideWithValue('RWF'),
         accountingPeriodLabelProvider.overrideWithValue('Oct 2026'),
@@ -211,6 +265,13 @@ Future<void> _settle(WidgetTester tester) async {
 
 Future<void> _pickMomo(WidgetTester tester) =>
     tester.tap(find.text('Mobile money (1030)'));
+
+ProviderContainer _container(WidgetTester tester) =>
+    ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+
+List<(String, int, int)> _posted(JournalEntry entry) => [
+  for (final l in entry.lines) (l.ac, l.dr, l.cr),
+];
 
 void main() {
   setUp(() => FilePicker.platform = _FakePicker());
@@ -396,10 +457,7 @@ void main() {
     await _settle(tester);
 
     final entry = ledger.entries.single;
-    expect(
-      [for (final l in entry.lines) (l.ac, l.dr, l.cr)],
-      [('6000', 300, 0), ('1030', 0, 300)],
-    );
+    expect(_posted(entry), [('6000', 300, 0), ('1030', 0, 300)]);
     final upsert = ledger.upserts.single;
     expect(upsert.account, '1030');
     // A line without a stored id is keyed the way the import keys it.
@@ -410,6 +468,243 @@ void main() {
       booksEn.booksEntryCreatedMatched,
       detail: 'Bank fee / charge — 300 on Mobile money (${entry.ref})',
     );
+  });
+
+  for (final (tab, account, amount, offered, posted) in [
+    (
+      'Mobile money (1030)',
+      '1030',
+      -5000,
+      ['Transfer to cash', 'Transfer to bank'],
+      [('1020', 5000, 0), ('1030', 0, 5000)],
+    ),
+    (
+      'Mobile money (1030)',
+      '1030',
+      5000,
+      ['Transfer from cash', 'Transfer from bank'],
+      [('1030', 5000, 0), ('1020', 0, 5000)],
+    ),
+    (
+      'Bank (1020)',
+      '1020',
+      -5000,
+      ['Transfer to cash', 'Transfer to Mobile Money'],
+      [('1030', 5000, 0), ('1020', 0, 5000)],
+    ),
+    (
+      'MTN MoMo',
+      '1031',
+      5000,
+      [
+        'Transfer from cash',
+        'Transfer from bank',
+        'Transfer from Mobile Money',
+      ],
+      [('1031', 5000, 0), ('1030', 0, 5000)],
+    ),
+  ]) {
+    testWidgets('$amount on $account is a transfer with another account', (
+      tester,
+    ) async {
+      final ledger = _Ledger({
+        account: [
+          BankLine(
+            date: 'Oct 14',
+            desc: 'Moved money',
+            amt: amount,
+            matched: false,
+          ),
+        ],
+      });
+      await _pump(
+        tester,
+        ledger,
+        chart: [
+          ...defaultChartOfAccountsSeed,
+          providerChartAccount(providerAccountFor('1031')!),
+        ],
+      );
+      await tester.tap(find.text(tab));
+      await _settle(tester);
+      await tester.tap(find.text('Match'));
+      await _settle(tester);
+
+      expect([
+        for (final text in tester.widgetList<Text>(
+          find.textContaining(RegExp('^Transfer ')),
+        ))
+          text.data,
+      ], offered);
+      await tester.tap(find.text(offered.last));
+      await _settle(tester);
+      expect(_posted(ledger.entries.single), posted);
+      expect(ledger.upserts.single.account, account);
+    });
+  }
+
+  group('the user moves on while the page is busy', () {
+    const fee = BankLine(
+      date: 'Oct 14',
+      desc: 'Account fee',
+      amt: -300,
+      matched: false,
+      id: '0f1e2d3c-fee0-4000-8000-000000000001',
+    );
+    const feePaid = JournalEntry(
+      id: 'JE-9',
+      date: 'Oct 14',
+      memo: 'Account fee',
+      ref: 'JE-9',
+      status: JournalStatus.posted,
+      src: 'Manual',
+      lines: [
+        JournalLine(ac: '6000', dr: 300),
+        JournalLine(ac: '1020', cr: 300),
+      ],
+      uuid: 'je-uuid-9',
+    );
+    _Ledger bankAndMomo({List<JournalEntry>? entries}) => _Ledger({
+      '1020': [fee],
+      '1030': [_momoSms],
+    }, entries: entries);
+
+    /// Mobile money is on screen, and its own line is still open.
+    void expectMomoAsItWas() {
+      expect(find.text('MoMo · from Eric'), findsOneWidget);
+      expect(find.text('Match'), findsOneWidget);
+      expect(find.byType(MatchedPill), findsNothing);
+    }
+
+    testWidgets('a match found late stays on the account it was asked for', (
+      tester,
+    ) async {
+      final ledger = bankAndMomo(entries: [feePaid])..journalGate = Completer();
+      await _pump(tester, ledger);
+      await tester.tap(find.text('Match'));
+      await tester.pump();
+      await _pickMomo(tester);
+      await _settle(tester);
+
+      ledger.journalGate!.complete();
+      await _settle(tester);
+      final upsert = ledger.upserts.single;
+      expect(
+        (upsert.id, upsert.account, upsert.matchedEntry),
+        (fee.id, '1020', 'je-uuid-9'),
+      );
+      expectMomoAsItWas();
+    });
+
+    testWidgets('an entry made late is posted on the account it is for', (
+      tester,
+    ) async {
+      final ledger = bankAndMomo()..journalGate = Completer();
+      await _pump(tester, ledger);
+      await tester.tap(find.text('Match'));
+      await tester.pump();
+      await _pickMomo(tester);
+      await _settle(tester);
+
+      ledger.journalGate!.complete();
+      await _settle(tester);
+      await tester.tap(find.text('Bank fee / charge'));
+      await _settle(tester);
+      expect(_posted(ledger.entries.single), [
+        ('6000', 300, 0),
+        ('1020', 0, 300),
+      ]);
+      expect(ledger.upserts.single.account, '1020');
+      expectMomoAsItWas();
+    });
+
+    testWidgets('a line whose entry is still being written keeps its account', (
+      tester,
+    ) async {
+      final ledger = bankAndMomo()..writeGate = Completer();
+      await _pump(tester, ledger);
+      await tester.tap(find.text('Match'));
+      await _settle(tester);
+      await tester.tap(find.text('Bank fee / charge'));
+      await _settle(tester);
+      await _pickMomo(tester);
+      await _settle(tester);
+
+      ledger.writeGate!.complete();
+      await _settle(tester);
+      expect(ledger.upserts.single.account, '1020');
+      expectMomoAsItWas();
+    });
+
+    testWidgets('a line is matched in its own shop when another is opened', (
+      tester,
+    ) async {
+      final ledger = bankAndMomo()..journalGate = Completer();
+      await _pump(tester, ledger);
+      await tester.tap(find.text('Match'));
+      await tester.pump();
+      _container(tester).read(_openBusiness.notifier).state = 'biz-2';
+      await _settle(tester);
+
+      ledger.journalGate!.complete();
+      await _settle(tester);
+      await tester.tap(find.text('Bank fee / charge'));
+      await _settle(tester);
+      expect(ledger.entryBusinesses, ['biz']);
+      expect(ledger.upserts.single.business, 'biz');
+    });
+
+    testWidgets('a line the ledger sends again is still marked matched', (
+      tester,
+    ) async {
+      final ledger = bankAndMomo(entries: [feePaid])..journalGate = Completer();
+      await _pump(tester, ledger);
+      await tester.tap(find.text('Match'));
+      await tester.pump();
+      ledger.linesByAccount['1020'] = [_bankSms, fee.copyWith()];
+      _container(tester).invalidate(bankLinesStreamProvider);
+      await _settle(tester);
+
+      ledger.journalGate!.complete();
+      await _settle(tester);
+      expect(find.byType(MatchedPill), findsOneWidget);
+      expect(find.text('JE-9'), findsOneWidget);
+      expect(find.text('BK · to Jane'), findsOneWidget);
+      expect(find.text('Match'), findsOneWidget);
+    });
+
+    testWidgets('a statement read late is saved where Import was tapped', (
+      tester,
+    ) async {
+      final ledger = bankAndMomo();
+      final statements = _SlowStatements();
+      await _pump(tester, ledger, statements: statements);
+      await tester.tap(find.text('Import statement'));
+      await _settle(tester);
+      await _pickMomo(tester);
+      await _settle(tester);
+
+      statements.read.complete(
+        const ParsedStatement(
+          bankName: 'BK',
+          closingBalance: 90000,
+          lines: [
+            ParsedStatementLine(
+              date: '2026-10-14',
+              description: 'TRANSFER JANE',
+              debit: 2000,
+            ),
+          ],
+        ),
+      );
+      await _settle(tester);
+      expectMessage(tester, 'Statement imported');
+      final upsert = ledger.upserts.single;
+      expect((upsert.business, upsert.account), ('biz', '1020'));
+      expectMomoAsItWas();
+      expect(find.text('TRANSFER JANE'), findsNothing);
+      expect(find.text('from imported statement'), findsNothing);
+    });
   });
 
   testWidgets('the header names the picked account', (tester) async {
@@ -533,10 +828,7 @@ void main() {
       await _settle(tester);
 
       final entry = ledger.entries.single;
-      expect(
-        [for (final l in entry.lines) (l.ac, l.dr, l.cr)],
-        [('1020', 12000, 0), ('3010', 0, 12000)],
-      );
+      expect(_posted(entry), [('1020', 12000, 0), ('3010', 0, 12000)]);
       expect(entry.uuid, startsWith('je_bankrec_bal_1020_'));
       expect(entry.memo, 'Owner added money · Balance per bank SMS');
       expectMessage(
@@ -703,10 +995,7 @@ void main() {
       await tester.tap(find.text('Owner added money'));
       await _settle(tester);
       final entry = ledger.entries.single;
-      expect(
-        [for (final l in entry.lines) (l.ac, l.dr, l.cr)],
-        [('1021', 8000, 0), ('3010', 0, 8000)],
-      );
+      expect(_posted(entry), [('1021', 8000, 0), ('3010', 0, 8000)]);
       expectMessage(
         tester,
         'Entry created & matched',

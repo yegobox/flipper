@@ -24244,6 +24244,13 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get booksBankCatFromCashHint => 'Transféré depuis votre caisse';
 
   @override
+  String get booksBankCatFromBank => 'Virement depuis la banque';
+
+  @override
+  String get booksBankCatFromBankHint =>
+      'Transféré depuis votre compte bancaire';
+
+  @override
   String get booksBankCatFromMomo => 'Virement depuis Mobile Money';
 
   @override
@@ -24315,6 +24322,12 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get booksBankCatToCashHint => 'Transféré vers votre caisse';
+
+  @override
+  String get booksBankCatToBank => 'Virement vers la banque';
+
+  @override
+  String get booksBankCatToBankHint => 'Transféré vers votre compte bancaire';
 
   @override
   String get booksBankCatToMomo => 'Virement vers Mobile Money';

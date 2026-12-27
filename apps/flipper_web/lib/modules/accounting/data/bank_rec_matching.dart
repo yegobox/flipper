@@ -1,11 +1,19 @@
-import 'package:flipper_accounting/liquid_accounts.dart'
-    show providerAccountFor;
+import 'package:flipper_accounting/liquid_accounts.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/services/bank_statement_service.dart';
 
 /// Liquid accounts POS sales/expenses can post to (see [accountingLiquidAccountCode]).
 const bankLiquidAccountCodes = ['1020', '1030', '1010'];
+
+/// The accounts that can be reconciled: Bank, Mobile money, and each bank or
+/// wallet with its own account in [chart], where its SMS lines land.
+List<String> reconcilableAccountCodes(List<Account> chart) => [
+  kBankAccountCode,
+  kMobileMoneyAccountCode,
+  for (final provider in providerAccounts)
+    if (chart.any((a) => a.code == provider.code)) provider.code,
+];
 
 /// Net movement an entry posts to [accountCode]: debits minus credits.
 int bankMovement(JournalEntry entry, String accountCode) => entry.lines
