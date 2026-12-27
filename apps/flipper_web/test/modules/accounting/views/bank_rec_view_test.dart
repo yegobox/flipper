@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flipper_accounting/liquid_accounts.dart'
     show providerAccountFor, providerChartAccount;
+import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
@@ -15,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../helpers/accounting_unit_test_overrides.dart';
+import '../../../helpers/books_message.dart';
 import '../../../helpers/fake_accounting_ledger_repository.dart';
 
 /// Hands the import a one-page "PDF" without a native file dialog.
@@ -63,6 +65,13 @@ class _FakeStatements extends BankStatementService {
 
   @override
   Future<ParsedStatement> parse(Uint8List pdfBytes) async => statement;
+}
+
+/// A statement service that cannot read the file.
+class _UnreadableStatements extends BankStatementService {
+  @override
+  Future<ParsedStatement> parse(Uint8List pdfBytes) async =>
+      throw StateError('unreadable');
 }
 
 /// Bank SMS balances as the data-connector serves them to an owner, or (with
@@ -161,6 +170,7 @@ Future<void> _pump(
   WidgetTester tester,
   _Ledger ledger, {
   ParsedStatement statement = const ParsedStatement(),
+  BankStatementService? statements,
   BankBalanceService? balances,
   List<Account> chart = defaultChartOfAccountsSeed,
 }) async {
@@ -178,7 +188,7 @@ Future<void> _pump(
         accountingCurrencyProvider.overrideWithValue('RWF'),
         accountingPeriodLabelProvider.overrideWithValue('Oct 2026'),
         bankStatementServiceProvider.overrideWithValue(
-          _FakeStatements(statement),
+          statements ?? _FakeStatements(statement),
         ),
         if (balances != null)
           bankBalanceServiceProvider.overrideWithValue(balances),
@@ -289,6 +299,79 @@ void main() {
     expect(upsert.matchedEntry, 'je-uuid-7');
     expect(upsert.line.matched, isTrue);
     expect(upsert.line.source, 'sms');
+  });
+
+  testWidgets('a statement that cannot be read says the import failed', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _Ledger({'1020': const []}),
+      statements: _UnreadableStatements(),
+    );
+    await tester.tap(find.text('Import statement'));
+    await _settle(tester);
+    expectMessage(
+      tester,
+      booksEn.booksImportFailed,
+      detail: 'unreadable',
+      tone: FlipperMessageTone.error,
+    );
+  });
+
+  testWidgets('clearing an import and finishing a reconciliation', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _Ledger({
+        '1020': const [
+          BankLine(date: 'Oct 14', desc: 'Fee', amt: -300, matched: true),
+        ],
+      }),
+    );
+    await tester.tap(find.text(booksEn.booksFinishReconciliation));
+    await _settle(tester);
+    expectMessage(tester, booksEn.booksReconciliationComplete);
+    expect(find.text(booksEn.booksReconciled), findsOneWidget);
+
+    await tester.tap(find.text('Clear import'));
+    await _settle(tester);
+    await tester.tap(find.text('Clear'));
+    await _settle(tester);
+    expectMessage(
+      tester,
+      'Bank import cleared',
+      detail: 'You can import a statement again',
+    );
+  });
+
+  testWidgets('a bank line whose entry cannot be written says so', (
+    tester,
+  ) async {
+    const charge = BankLine(
+      date: 'Oct 14',
+      desc: 'Withdrawal fee',
+      amt: -300,
+      matched: false,
+      isoDate: '2026-10-14',
+    );
+    await _pump(
+      tester,
+      _FailingLedger({
+        '1020': [charge],
+      }),
+    );
+    await tester.tap(find.text('Match'));
+    await _settle(tester);
+    await tester.tap(find.byType(ListTile).first);
+    await _settle(tester);
+    expectMessage(
+      tester,
+      booksEn.booksCouldNotCreateEntry,
+      detail: 'ledger down',
+      tone: FlipperMessageTone.error,
+    );
   });
 
   testWidgets('a categorised MoMo charge posts against Mobile money', (
