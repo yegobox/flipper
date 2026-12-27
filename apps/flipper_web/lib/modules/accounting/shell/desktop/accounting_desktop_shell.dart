@@ -1,3 +1,4 @@
+import 'package:flipper_web/features/apps/app_downloads_fab.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
 import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
 import 'package:flipper_web/modules/accounting/shell/desktop/accounting_sidebar.dart';
@@ -13,11 +14,15 @@ import 'package:flipper_web/modules/accounting/views/desktop/other_desktop_views
 import 'package:flipper_web/modules/accounting/widgets/create_account_modal.dart';
 import 'package:flipper_web/modules/accounting/widgets/expense_entry_panel.dart';
 import 'package:flipper_web/modules/accounting/widgets/journal_composer.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class AccountingDesktopShell extends ConsumerWidget {
-  const AccountingDesktopShell({super.key});
+  const AccountingDesktopShell({super.key, this.offerApps = kIsWeb});
+
+  /// Shows the floating "Get the apps" button on the page.
+  final bool offerApps;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -58,15 +63,20 @@ class AccountingDesktopShell extends ConsumerWidget {
                           return Stack(
                             fit: StackFit.expand,
                             children: [
-                              Align(
-                                alignment: Alignment.topCenter,
-                                child: SizedBox(
-                                  width: contentWidth,
-                                  height: constraints.maxHeight,
-                                  child: _DesktopViewRouter(
-                                    view: view,
-                                    onNewEntry: openComposer,
-                                    onRecordExpense: openExpensePanel,
+                              // Under the panels, which keep Save and Pay in
+                              // the corner this button floats in.
+                              AppDownloadsFab(
+                                enabled: offerApps,
+                                child: Align(
+                                  alignment: Alignment.topCenter,
+                                  child: SizedBox(
+                                    width: contentWidth,
+                                    height: constraints.maxHeight,
+                                    child: _DesktopViewRouter(
+                                      view: view,
+                                      onNewEntry: openComposer,
+                                      onRecordExpense: openExpensePanel,
+                                    ),
                                   ),
                                 ),
                               ),

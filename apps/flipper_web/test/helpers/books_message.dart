@@ -45,7 +45,7 @@ Future<ProviderContainer> pumpBooks(
     ),
   );
   await tester.pumpAndSettle();
-  return ProviderScope.containerOf(tester.element(find.byType(Scaffold)));
+  return ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
 }
 
 /// The one message on screen says [title] (and [detail]) with [icon], or with
