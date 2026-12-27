@@ -50,6 +50,25 @@ JournalEntry _entry(
   ],
 );
 
+/// Counts the reads of the closed months, and fails them when asked to.
+class _PeriodReads extends InMemoryAccountingStore {
+  int count = 0;
+  bool fail = false;
+
+  @override
+  Future<List<Map<String, dynamic>>> queryCollection(
+    String collection,
+    String query,
+    Map<String, dynamic> arguments,
+  ) {
+    if (collection == ClosedPeriods.collection) {
+      count++;
+      if (fail) throw StateError('store closed');
+    }
+    return super.queryCollection(collection, query, arguments);
+  }
+}
+
 void main() {
   Future<Map<String, dynamic>> save(
     InMemoryAccountingStore store,
@@ -92,6 +111,70 @@ void main() {
       );
       expect(store.all('journal_entries'), isEmpty);
       expect(store.all('journal_lines'), isEmpty);
+    });
+  });
+
+  group('an open entry given a date in a closed month', () {
+    Future<InMemoryAccountingStore> change(ClosedPeriodRule rule) async {
+      final store = _storeWithClosed(['2025-10']);
+      await save(store, _entry('1 Nov 2025'), rule: rule);
+      await DittoAccountingLedgerRepository(
+        store,
+        closedPeriodRule: rule,
+      ).updateJournalEntry(
+        businessId: _biz,
+        entryId: 'e1',
+        entry: _entry('30 Oct 2025', status: JournalStatus.draft),
+      );
+      return store;
+    }
+
+    test('is refused in Books', () async {
+      await expectLater(
+        change(ClosedPeriodRule.refuse),
+        throwsA(isA<ClosedPeriodException>()),
+      );
+    });
+
+    // Undoing an SMS transfer on a till writes the SMS's own date.
+    test('stays out of that month on a till', () async {
+      final store = await change(ClosedPeriodRule.postLater);
+      final row = store.doc('journal_entries', 'e1')!;
+      expect(row['entryDate'], startsWith('2025-11-01'));
+      expect(row['status'], 'draft');
+    });
+  });
+
+  group('a till posting many entries', () {
+    Future<void> post(_PeriodReads store) async {
+      final ledger = DittoAccountingLedgerRepository(store);
+      for (final id in ['a', 'b', 'c']) {
+        await ledger.createJournalEntry(
+          businessId: _biz,
+          entry: _entry('30 Oct 2025'),
+          entryId: id,
+        );
+      }
+    }
+
+    test('reads the closed months once', () async {
+      final store = _PeriodReads();
+      _setMonth(store, '2025-10', FiscalPeriodStatus.closed);
+      await post(store);
+      expect(store.count, 1);
+      for (final row in store.all('journal_entries')) {
+        expect(row['entryDate'], startsWith('2025-11-01'));
+      }
+    });
+
+    test('goes on when they cannot be read', () async {
+      final store = _PeriodReads()..fail = true;
+      await post(store);
+      expect(store.all('journal_entries'), hasLength(3));
+      expect(
+        store.doc('journal_entries', 'a')!['entryDate'],
+        startsWith('2025-10-30'),
+      );
     });
   });
 

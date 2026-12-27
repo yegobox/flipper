@@ -21,22 +21,48 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
 
   final AccountingDittoStore _ditto;
 
-  /// What [createJournalEntry] does with an entry dated in a closed month.
-  /// Changing or approving one that is already there is always refused.
+  /// What [createJournalEntry] and [updateJournalEntry] do with an entry dated
+  /// in a closed month. Changing or approving one that is stored there is
+  /// always refused.
   final ClosedPeriodRule closedPeriodRule;
 
   Future<ClosedPeriods> _closedPeriods(String businessId) =>
       ClosedPeriods.read(_ditto, businessId);
 
+  /// What [_closedPeriodsForPosting] read last, and when.
+  final Map<String, (ClosedPeriods, DateTime)> _recentPeriods = {};
+
+  /// The closed months for a posting that must go on
+  /// ([ClosedPeriodRule.postLater]): read once per batch, and none when they
+  /// cannot be read.
+  Future<ClosedPeriods> _closedPeriodsForPosting(String businessId) async {
+    final recent = _recentPeriods[businessId];
+    if (recent != null &&
+        DateTime.now().difference(recent.$2) < const Duration(seconds: 30)) {
+      return recent.$1;
+    }
+    try {
+      final periods = await _closedPeriods(businessId);
+      _recentPeriods[businessId] = (periods, DateTime.now());
+      return periods;
+    } catch (e) {
+      debugPrint('[Accounting] closed months not read, posting as dated: $e');
+      return const ClosedPeriods([]);
+    }
+  }
+
   /// [entry], or a copy on the first open day when its month is closed.
   Future<JournalEntry> _inOpenPeriod(
     String businessId,
-    JournalEntry entry,
+    JournalEntry entry, [
     DateTime? recordedAt,
-  ) async {
+  ]) async {
     final day = LedgerRowMapper.entryDay(entry);
-    final periods = await _closedPeriods(businessId);
-    if (closedPeriodRule == ClosedPeriodRule.refuse) periods.check(day);
+    final refuse = closedPeriodRule == ClosedPeriodRule.refuse;
+    final periods = refuse
+        ? await _closedPeriods(businessId)
+        : await _closedPeriodsForPosting(businessId);
+    if (refuse) periods.check(day);
     final open = periods.firstOpenAfter(day, recordedAt: recordedAt);
     if (open == null) return entry;
     final format = DateFormat('d MMM y');
@@ -514,7 +540,7 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
     await _checkStoredEntryIsOpen(businessId, entryId);
     final header = LedgerRowMapper.entryToRow(
       businessId: businessId,
-      entry: entry,
+      entry: await _inOpenPeriod(businessId, entry),
       id: entryId,
     );
     await batchWrites(
