@@ -1,25 +1,19 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flipper_design_system/flipper_design_system.dart';
+import 'package:flipper_design_system/pos_tokens.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_routing/app.locator.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_services/setting_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 enum AdminPinMode { set, verify }
 
 const int _kPinLength = 4;
 const int _kMaxFailedAttempts = 5;
 const Duration _kLockoutDuration = Duration(seconds: 30);
-
-const Color _kTitleText = Color(0xFF111827);
-const Color _kSubtitleText = Color(0xFF6B7280);
-const Color _kKeySurface = Color(0xFFF3F4F6);
-const Color _kCellBorder = Color(0xFFE5E7EB);
 
 /// Shows the administrator PIN dialog.
 ///
@@ -49,11 +43,7 @@ Future<bool?> showAdminPinDialog({
 enum _Phase { entry, saving, success }
 
 class _AdminPinDialog extends StatefulWidget {
-  const _AdminPinDialog({
-    required this.mode,
-    this.expectedPin,
-    this.onSavePin,
-  });
+  const _AdminPinDialog({required this.mode, this.expectedPin, this.onSavePin});
 
   final AdminPinMode mode;
   final String? expectedPin;
@@ -301,63 +291,35 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      backgroundColor: FlipperColors.surface,
+      backgroundColor: PosTokens.surface,
       surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: PosTokens.line),
+      ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 380),
+        constraints: const BoxConstraints(maxWidth: 360),
         child: Focus(
           autofocus: true,
           onKeyEvent: _onKeyEvent,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+            padding: const EdgeInsets.all(20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: IconButton(
-                    onPressed: _phase == _Phase.saving ? null : _cancel,
-                    icon: const Icon(Icons.close_rounded, size: 20),
-                    color: _kSubtitleText,
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ),
-                _buildBadge(),
-                const SizedBox(height: 16),
-                Text(
-                  _title,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.outfit(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                    color: _kTitleText,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  _subtitle,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.outfit(
-                    fontSize: 14,
-                    height: 1.4,
-                    color: _kSubtitleText,
-                  ),
-                ),
-                if (_isSetMode && _phase != _Phase.success) ...[
-                  const SizedBox(height: 14),
-                  _buildStepPill(),
-                ],
-                const SizedBox(height: 24),
+                _buildHeader(),
+                const SizedBox(height: 20),
                 _buildPinCells(),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 _buildMessage(),
-                const SizedBox(height: 16),
+                const SizedBox(height: 10),
                 _buildKeypad(),
-                const SizedBox(height: 8),
-                _buildFooter(context),
+                if (_isConfirming && _phase == _Phase.entry) ...[
+                  const SizedBox(height: 8),
+                  _buildStartOver(),
+                ],
               ],
             ),
           ),
@@ -366,48 +328,83 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
     );
   }
 
-  Widget _buildBadge() {
-    final success = _phase == _Phase.success;
-    final color = success ? FlipperColors.success : FlipperColors.primary;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 250),
-      width: 56,
-      height: 56,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        shape: BoxShape.circle,
-      ),
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 250),
-        transitionBuilder: (child, animation) =>
-            ScaleTransition(scale: animation, child: child),
-        child: Icon(
-          success
-              ? Icons.check_rounded
-              : (_isLockedOut
-                  ? Icons.lock_clock_outlined
-                  : Icons.shield_outlined),
-          key: ValueKey('${success}_$_isLockedOut'),
-          color: color,
-          size: 28,
+  Widget _buildHeader() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildBadge(),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _title,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  height: 1.2,
+                  color: PosTokens.ink1,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _subtitle,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.3,
+                  color: PosTokens.ink2,
+                ),
+              ),
+              if (_isSetMode && _phase != _Phase.success) ...[
+                const SizedBox(height: 8),
+                _buildStepPill(),
+              ],
+            ],
+          ),
         ),
+        const SizedBox(width: 8),
+        IconButton(
+          onPressed: _phase == _Phase.saving ? null : _cancel,
+          icon: const Icon(Icons.close_rounded, size: 20),
+          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+          color: PosTokens.ink3,
+          visualDensity: VisualDensity.compact,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBadge() {
+    final (icon, color) = _phase == _Phase.success
+        ? (Icons.check_rounded, PosTokens.gainInk)
+        : _isLockedOut
+            ? (Icons.lock_clock_outlined, PosTokens.lossInk)
+            : (Icons.shield_outlined, PosTokens.blue);
+    return Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(PosTokens.radiusMd),
       ),
+      child: Icon(icon, color: color, size: 18),
     );
   }
 
   Widget _buildStepPill() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: FlipperColors.primary.withValues(alpha: 0.10),
+        color: PosTokens.blueTint,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         context.flipperL10n.signupStepOf(_isConfirming ? '2' : '1', '2'),
-        style: GoogleFonts.outfit(
-          fontSize: 12,
+        style: const TextStyle(
+          fontSize: 11.5,
           fontWeight: FontWeight.w600,
-          color: const Color(0xFF0891B2),
+          color: PosTokens.blue,
         ),
       ),
     );
@@ -416,15 +413,13 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
   Widget _buildPinCells() {
     if (_phase == _Phase.saving) {
       return const SizedBox(
-        height: 64,
+        height: 52,
         child: Center(
           child: SizedBox(
             width: 28,
             height: 28,
             child: CircularProgressIndicator(
-              strokeWidth: 2.5,
-              color: FlipperColors.primary,
-            ),
+                strokeWidth: 2.5, color: PosTokens.blue),
           ),
         ),
       );
@@ -438,47 +433,36 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
         final active = _inputEnabled && index == _pin.length;
         final Color border;
         if (_phase == _Phase.success) {
-          border = FlipperColors.success;
+          border = PosTokens.gainInk;
         } else if (hasError) {
-          border = FlipperColors.error;
+          border = PosTokens.lossInk;
         } else if (active) {
-          border = FlipperColors.primary;
-        } else if (filled) {
-          border = FlipperColors.primary.withValues(alpha: 0.5);
+          border = PosTokens.blue;
         } else {
-          border = _kCellBorder;
+          border = PosTokens.lineStrong;
         }
         return AnimatedContainer(
           key: ValueKey('admin_pin_cell_$index'),
           duration: const Duration(milliseconds: 150),
-          margin: const EdgeInsets.symmetric(horizontal: 6),
-          width: 56,
-          height: 64,
+          margin: const EdgeInsets.symmetric(horizontal: 5),
+          width: 48,
+          height: 52,
           decoration: BoxDecoration(
-            color: _isLockedOut ? _kKeySurface : FlipperColors.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: border, width: active ? 2 : 1.5),
-            boxShadow: active
-                ? [
-                    BoxShadow(
-                      color: FlipperColors.primary.withValues(alpha: 0.18),
-                      blurRadius: 0,
-                      spreadRadius: 3,
-                    ),
-                  ]
-                : const [],
+            color: _isLockedOut ? PosTokens.surface2 : PosTokens.surface,
+            borderRadius: BorderRadius.circular(PosTokens.radiusMd),
+            border: Border.all(color: border, width: active ? 2 : 1),
           ),
           alignment: Alignment.center,
           child: AnimatedScale(
             duration: const Duration(milliseconds: 150),
             scale: filled || _phase == _Phase.success ? 1 : 0,
             child: Container(
-              width: 14,
-              height: 14,
+              width: 10,
+              height: 10,
               decoration: BoxDecoration(
                 color: _phase == _Phase.success
-                    ? FlipperColors.success
-                    : _kTitleText,
+                    ? PosTokens.gainInk
+                    : PosTokens.ink1,
                 shape: BoxShape.circle,
               ),
             ),
@@ -488,8 +472,10 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
     );
 
     return Semantics(
-      label: context.flipperL10n
-          .uiAdminPinDigitsSemantic('${_pin.length}', '$_kPinLength'),
+      label: context.flipperL10n.uiAdminPinDigitsSemantic(
+        '${_pin.length}',
+        '$_kPinLength',
+      ),
       child: AnimatedBuilder(
         animation: _shake,
         builder: (context, child) {
@@ -508,21 +494,21 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: FlipperColors.error.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(10),
+          color: PosTokens.lossTint,
+          borderRadius: BorderRadius.circular(PosTokens.radiusMd),
         ),
         child: Row(
           children: [
             const Icon(Icons.timer_outlined,
-                size: 18, color: FlipperColors.error),
+                size: 18, color: PosTokens.lossInk),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 context.flipperL10n.uiAdminPinLockout('$_lockoutSecondsLeft'),
-                style: GoogleFonts.outfit(
+                style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
-                  color: FlipperColors.error,
+                  color: PosTokens.lossInk,
                 ),
               ),
             ),
@@ -538,10 +524,10 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
           _error,
           key: ValueKey(_error),
           textAlign: TextAlign.center,
-          style: GoogleFonts.outfit(
+          style: const TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w500,
-            color: FlipperColors.error,
+            color: PosTokens.lossInk,
           ),
         ),
       ),
@@ -561,11 +547,11 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
         children: [
           for (final row in rows)
             Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.only(bottom: 8),
               child: Row(
                 children: [
                   for (var i = 0; i < row.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 10),
+                    if (i > 0) const SizedBox(width: 8),
                     Expanded(child: _digitKey(row[i])),
                   ],
                 ],
@@ -573,20 +559,20 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
             ),
           Row(
             children: [
-              const Expanded(child: SizedBox(height: 60)),
-              const SizedBox(width: 10),
+              const Expanded(child: SizedBox(height: 48)),
+              const SizedBox(width: 8),
               Expanded(child: _digitKey('0')),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 child: _KeypadKey(
                   semanticsLabel: context.flipperL10n.delete,
                   onTap: _inputEnabled ? _onBackspace : null,
                   onLongPress: _inputEnabled ? _onClear : null,
-                  background: Colors.transparent,
+                  outlined: false,
                   child: const Icon(
                     Icons.backspace_outlined,
-                    size: 22,
-                    color: _kTitleText,
+                    size: 20,
+                    color: PosTokens.ink2,
                   ),
                 ),
               ),
@@ -602,40 +588,33 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
       key: ValueKey('admin_pin_key_$digit'),
       semanticsLabel: digit,
       onTap: _inputEnabled ? () => _onDigit(digit) : null,
-      background: _kKeySurface,
       child: Text(
         digit,
-        style: GoogleFonts.outfit(
-          fontSize: 24,
-          fontWeight: FontWeight.w500,
-          color: _kTitleText,
+        style: const TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          color: PosTokens.ink1,
         ),
       ),
     );
   }
 
-  Widget _buildFooter(BuildContext context) {
-    final saving = _phase != _Phase.entry;
-    final textStyle = GoogleFonts.outfit(
-      fontSize: 14,
-      fontWeight: FontWeight.w600,
-    );
-    return Row(
-      children: [
-        if (_isConfirming && !saving)
-          TextButton(
-            onPressed: _startOver,
-            style: TextButton.styleFrom(foregroundColor: _kSubtitleText),
-            child:
-                Text(context.flipperL10n.uiAdminPinStartOver, style: textStyle),
+  Widget _buildStartOver() {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton(
+        onPressed: _startOver,
+        style: TextButton.styleFrom(
+          foregroundColor: PosTokens.ink2,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(PosTokens.radiusMd),
           ),
-        const Spacer(),
-        TextButton(
-          onPressed: saving ? null : _cancel,
-          style: TextButton.styleFrom(foregroundColor: _kSubtitleText),
-          child: Text(context.flipperL10n.cancel, style: textStyle),
         ),
-      ],
+        child: Text(
+          context.flipperL10n.uiAdminPinStartOver,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+      ),
     );
   }
 }
@@ -645,36 +624,39 @@ class _KeypadKey extends StatelessWidget {
     super.key,
     required this.semanticsLabel,
     required this.child,
-    required this.background,
+    this.outlined = true,
     this.onTap,
     this.onLongPress,
   });
 
   final String semanticsLabel;
   final Widget child;
-  final Color background;
+  final bool outlined;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(14);
+    final radius = BorderRadius.circular(PosTokens.radiusMd);
     return Semantics(
       button: true,
       label: semanticsLabel,
       excludeSemantics: true,
       child: Material(
-        color: background,
-        borderRadius: radius,
+        color: PosTokens.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: outlined
+              ? const BorderSide(color: PosTokens.lineStrong)
+              : BorderSide.none,
+        ),
         child: InkWell(
           onTap: onTap,
           onLongPress: onLongPress,
           borderRadius: radius,
           canRequestFocus: false,
-          splashColor: FlipperColors.primary.withValues(alpha: 0.16),
-          highlightColor: FlipperColors.primary.withValues(alpha: 0.08),
-          hoverColor: Colors.black.withValues(alpha: 0.04),
-          child: SizedBox(height: 60, child: Center(child: child)),
+          hoverColor: PosTokens.blueTint,
+          child: SizedBox(height: 48, child: Center(child: child)),
         ),
       ),
     );
