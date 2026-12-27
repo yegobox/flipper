@@ -9,17 +9,18 @@ import 'stock_recount_helpers.dart';
 import 'stock_recount_icons.dart';
 import 'stock_recount_tokens.dart';
 
+/// [lift] raises it above a bottom bar the screen draws itself.
 void showStockRecountToast(
   BuildContext context,
   String message, {
   FlipperMessageTone tone = FlipperMessageTone.success,
+  double lift = 0,
 }) => showFlipperMessage(
   context,
   message,
   tone: tone,
   duration: const Duration(milliseconds: 2600),
-  // Above the count's own bottom bar.
-  lift: 76,
+  lift: lift,
 );
 
 /// Screen background per `.rc-shell` in recount.css.
