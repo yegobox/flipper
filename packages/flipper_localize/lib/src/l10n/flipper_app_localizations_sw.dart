@@ -24781,7 +24781,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get booksTaskDepreciationUpToDate => 'Uchakavu uko sawa';
 
   @override
-  String get booksStatusSent => 'Imetumwa';
+  String get booksStatusUnpaid => 'Haijalipwa';
 
   @override
   String get booksStatusPartPaid => 'Imelipwa sehemu';
@@ -25076,7 +25076,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get booksDraftSaved => 'Rasimu imehifadhiwa';
 
   @override
-  String get booksInvoiceSentPosted => 'Ankara imetumwa na kuingizwa';
+  String get booksInvoicePosted => 'Ankara imeingizwa kwenye vitabu';
 
   @override
   String get booksBillRecordedPosted => 'Bili imerekodiwa na kuingizwa';
@@ -25407,10 +25407,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get booksSaveDraft => 'Hifadhi rasimu';
 
   @override
-  String get booksSaveAndSend => 'Hifadhi na utume';
-
-  @override
-  String get booksDownloadPdfOnly => 'Pakua PDF pekee';
+  String get booksSaveAndPost => 'Hifadhi na uingize kwenye vitabu';
 
   @override
   String get booksApproveInPurchases => 'Idhinisha katika Manunuzi';

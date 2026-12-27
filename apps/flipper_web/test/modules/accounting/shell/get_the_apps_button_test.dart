@@ -102,7 +102,7 @@ void main() {
       _billing(
         BillingUiState(kind: DocKind.invoice, editing: _doc(DocStatus.sent)),
       ),
-      booksEn.booksSaveAndSend,
+      booksEn.booksSaveAndPost,
     ),
     (
       'a new customer',

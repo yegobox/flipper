@@ -60,7 +60,7 @@ AccountingDocument withPaymentsApplied(
 
 String docStatusLabel(DocStatus status) => switch (status) {
   DocStatus.draft => FlipperL10n.current.booksDraft,
-  DocStatus.sent => FlipperL10n.current.booksStatusSent,
+  DocStatus.sent => FlipperL10n.current.booksStatusUnpaid,
   DocStatus.partiallyPaid => FlipperL10n.current.booksStatusPartPaid,
   DocStatus.paid => FlipperL10n.current.booksStatusPaid,
   DocStatus.overdue => FlipperL10n.current.booksStatusOverdue,

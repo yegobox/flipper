@@ -361,28 +361,14 @@ class _DocEditorPanelState extends ConsumerState<DocEditorPanel> {
                     : () => _save(_build(DocStatus.draft), 'draft'),
               ),
               if (_isInvoice)
-                PopupMenuButton<String>(
-                  offset: const Offset(0, -8),
-                  padding: EdgeInsets.zero,
+                AccountingButton(
+                  label: l10n.booksSaveAndPost,
+                  icon: Icons.check,
+                  primary: true,
                   enabled: _valid && !_saving,
-                  child: AccountingButton(
-                    label: l10n.booksSaveAndSend,
-                    icon: Icons.mail_outline,
-                    primary: true,
-                    enabled: _valid && !_saving,
-                  ),
-                  itemBuilder: (context) => [
-                    PopupMenuItem(value: 'email', child: Text(l10n.email)),
-                    const PopupMenuItem(
-                      value: 'whatsapp',
-                      child: Text('WhatsApp'),
-                    ),
-                    PopupMenuItem(
-                      value: 'pdf',
-                      child: Text(l10n.booksDownloadPdfOnly),
-                    ),
-                  ],
-                  onSelected: (_) => _save(_build(DocStatus.sent), 'send'),
+                  onPressed: _valid && !_saving
+                      ? () => _save(_build(DocStatus.sent), 'send')
+                      : null,
                 )
               else
                 AccountingButton(

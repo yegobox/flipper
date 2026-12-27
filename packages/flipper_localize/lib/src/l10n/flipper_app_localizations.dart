@@ -41051,11 +41051,11 @@ abstract class FlipperAppLocalizations {
   /// **'Depreciation up to date'**
   String get booksTaskDepreciationUpToDate;
 
-  /// No description provided for @booksStatusSent.
+  /// No description provided for @booksStatusUnpaid.
   ///
   /// In en, this message translates to:
-  /// **'Sent'**
-  String get booksStatusSent;
+  /// **'Unpaid'**
+  String get booksStatusUnpaid;
 
   /// No description provided for @booksStatusPartPaid.
   ///
@@ -41525,11 +41525,11 @@ abstract class FlipperAppLocalizations {
   /// **'Draft saved'**
   String get booksDraftSaved;
 
-  /// No description provided for @booksInvoiceSentPosted.
+  /// No description provided for @booksInvoicePosted.
   ///
   /// In en, this message translates to:
-  /// **'Invoice sent & posted'**
-  String get booksInvoiceSentPosted;
+  /// **'Invoice posted'**
+  String get booksInvoicePosted;
 
   /// No description provided for @booksBillRecordedPosted.
   ///
@@ -42071,17 +42071,11 @@ abstract class FlipperAppLocalizations {
   /// **'Save draft'**
   String get booksSaveDraft;
 
-  /// No description provided for @booksSaveAndSend.
+  /// No description provided for @booksSaveAndPost.
   ///
   /// In en, this message translates to:
-  /// **'Save & send'**
-  String get booksSaveAndSend;
-
-  /// No description provided for @booksDownloadPdfOnly.
-  ///
-  /// In en, this message translates to:
-  /// **'Download PDF only'**
-  String get booksDownloadPdfOnly;
+  /// **'Save & post'**
+  String get booksSaveAndPost;
 
   /// No description provided for @booksApproveInPurchases.
   ///

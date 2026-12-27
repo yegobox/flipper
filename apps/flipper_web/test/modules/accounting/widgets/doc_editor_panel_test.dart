@@ -170,7 +170,7 @@ void main() {
     expect(dueDate, supplier);
   });
 
-  testWidgets('an invoice is saved and sent from the send menu', (
+  testWidgets('an invoice is saved and posted, and nothing claims to send it', (
     tester,
   ) async {
     final modes = <String>[];
@@ -180,10 +180,10 @@ void main() {
       doc: _doc(),
       onSaved: (doc, mode) async => modes.add(mode),
     );
-    await tester.tap(find.text('Save & send'));
+    await tester.tap(find.text('Save & post'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Email').last);
-    await tester.pumpAndSettle();
+    expect(find.text('Email'), findsNothing);
+    expect(find.text('WhatsApp'), findsNothing);
     expect(modes, ['send']);
   });
 

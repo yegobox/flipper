@@ -128,9 +128,9 @@ void main() {
       expectMessage(tester, booksEn.booksDraftSaved, detail: 'NEW-1');
     });
 
-    testWidgets('an invoice sent', (tester) async {
+    testWidgets('an invoice posted', (tester) async {
       await save(tester, DocKind.invoice, fresh, 'send');
-      expectMessage(tester, booksEn.booksInvoiceSentPosted, detail: 'Hooli');
+      expectMessage(tester, booksEn.booksInvoicePosted, detail: 'Hooli');
     });
 
     testWidgets('a bill recorded', (tester) async {
