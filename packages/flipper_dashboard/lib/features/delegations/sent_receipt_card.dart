@@ -262,98 +262,33 @@ class _SentReceiptCardState extends ConsumerState<SentReceiptCard> {
       ],
       _ => const <(String, Future<void> Function())>[],
     };
-    final (icon, ink) = switch (_state) {
-      SentReceiptState.printed ||
-      SentReceiptState.over => (Icons.check_circle_rounded, PosTokens.gainInk),
+    final (icon, tone) = switch (_state) {
+      SentReceiptState.printed || SentReceiptState.over => (
+        Icons.check_circle_rounded,
+        FlipperMessageTone.success,
+      ),
       SentReceiptState.noAnswer || SentReceiptState.waitingForRra => (
         Icons.schedule_rounded,
-        PosTokens.warnInk,
+        FlipperMessageTone.warning,
       ),
       final state when state.isProblem => (
         Icons.error_outline_rounded,
-        PosTokens.lossInk,
+        FlipperMessageTone.error,
       ),
-      _ => (Icons.print_outlined, PosTokens.blue),
+      _ => (Icons.print_outlined, FlipperMessageTone.info),
     };
 
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      child: Material(
-        color: PosTokens.surface,
-        elevation: 8,
-        shadowColor: Colors.black38,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(PosTokens.radiusMd),
-          side: const BorderSide(color: PosTokens.line),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(icon, color: ink, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: PosTokens.bodyStrong.copyWith(
-                        color: _state.isProblem ? ink : PosTokens.ink1,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).closeButtonTooltip,
-                    iconSize: 18,
-                    visualDensity: VisualDensity.compact,
-                    color: PosTokens.ink3,
-                    onPressed: widget.onClose,
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-              for (final text in [detail, _trouble])
-                if (text != null && text.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(30, 0, 10, 6),
-                    child: Text(
-                      text,
-                      maxLines: 4,
-                      overflow: TextOverflow.ellipsis,
-                      style: PosTokens.body.copyWith(
-                        color: text == detail
-                            ? PosTokens.ink2
-                            : PosTokens.lossInk,
-                      ),
-                    ),
-                  ),
-              if (buttons.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(30, 2, 10, 8),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final (label, action) in buttons)
-                        FlipperButton(
-                          text: label,
-                          height: 40,
-                          radius: PosTokens.radiusMd,
-                          color: PosTokens.blue,
-                          onPressed: _busy ? null : action,
-                        ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+    return FlipperMessageCard(
+      title: title,
+      detail: detail,
+      error: _trouble,
+      tone: tone,
+      icon: icon,
+      onClose: widget.onClose,
+      actions: [
+        for (final (label, action) in buttons)
+          FlipperMessageAction(label: label, onPressed: _busy ? null : action),
+      ],
     );
   }
 }

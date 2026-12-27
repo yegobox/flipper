@@ -1,6 +1,8 @@
 import 'package:flipper_dashboard/features/delegations/sent_receipt_card.dart';
+import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_services/event_bus.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 /// The receipts this device just sent to another computer, above every screen
 /// so Pay never waits for them.
@@ -49,6 +51,7 @@ class SentReceiptsOverlay {
     _entry?.remove();
     _entry?.dispose();
     _entry = null;
+    FlipperMessageLayout.reservedHeight.value = 0;
   }
 
   void dispose() {
@@ -76,22 +79,67 @@ class _Cards extends StatelessWidget {
       width: isPhone ? media.size.width - 32 : 380,
       child: ValueListenableBuilder(
         valueListenable: receipts,
-        builder: (context, shown, _) => Column(
-          mainAxisSize: MainAxisSize.min,
-          verticalDirection: isPhone
-              ? VerticalDirection.down
-              : VerticalDirection.up,
-          spacing: 8,
-          children: [
-            for (final receipt in shown.take(SentReceiptsOverlay._most))
-              SentReceiptCard(
-                key: ObjectKey(receipt),
-                receipt: receipt,
-                onClose: () => onClose(receipt),
-              ),
-          ],
+        builder: (context, shown, _) => _ReserveHeight(
+          // On a phone they are at the top, out of the way of messages.
+          enabled: !isPhone,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            verticalDirection: isPhone
+                ? VerticalDirection.down
+                : VerticalDirection.up,
+            spacing: 8,
+            children: [
+              for (final receipt in shown.take(SentReceiptsOverlay._most))
+                SentReceiptCard(
+                  key: ObjectKey(receipt),
+                  receipt: receipt,
+                  onClose: () => onClose(receipt),
+                ),
+            ],
+          ),
         ),
       ),
     );
+  }
+}
+
+/// Keeps [FlipperMessageLayout.reservedHeight] at its child's height, so a
+/// message opens above these cards instead of under them.
+class _ReserveHeight extends SingleChildRenderObjectWidget {
+  const _ReserveHeight({required this.enabled, required super.child});
+
+  final bool enabled;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderReserveHeight(enabled);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderReserveHeight renderObject,
+  ) => renderObject.enabled = enabled;
+}
+
+class _RenderReserveHeight extends RenderProxyBox {
+  _RenderReserveHeight(this._enabled);
+
+  static const _gap = 8.0;
+
+  bool _enabled;
+  set enabled(bool value) {
+    if (value == _enabled) return;
+    _enabled = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final height = _enabled ? size.height + _gap : 0.0;
+    // Listeners rebuild, which layout does not allow.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (attached) FlipperMessageLayout.reservedHeight.value = height;
+    });
   }
 }

@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone;
 import 'package:flipper_dashboard/features/bar_mode/providers/bar_mode_providers.dart';
 import 'package:flipper_dashboard/features/bar_mode/widgets/bar_credit_collect_sheet.dart';
 import 'package:flipper_dashboard/features/hotel_mode/hotel_desk_actions.dart';
@@ -284,7 +286,10 @@ class _CheckedOutTile extends ConsumerWidget {
     try {
       final folio = await HotelDeskActions.folio(stay);
       if (folio == null) {
-        notifier.showToast(FlipperL10n.current.hotelFolioNotFound);
+        notifier.showToast(
+          FlipperL10n.current.hotelFolioNotFound,
+          tone: FlipperMessageTone.error,
+        );
         return;
       }
       await HotelDeskActions.settleHeldAdvances(
@@ -299,7 +304,10 @@ class _CheckedOutTile extends ConsumerWidget {
         FlipperL10n.current.hotelAdvanceAppliedToast(stay.guestName),
       );
     } catch (e) {
-      notifier.showToast(FlipperL10n.current.hotelAdvanceFailed('$e'));
+      notifier.showToast(
+        FlipperL10n.current.hotelAdvanceFailed('$e'),
+        tone: FlipperMessageTone.error,
+      );
     }
   }
 }

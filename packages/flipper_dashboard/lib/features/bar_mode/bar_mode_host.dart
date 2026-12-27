@@ -114,7 +114,6 @@ class _BarModeHostState extends ConsumerState<BarModeHost> {
                   if (bar.toastMessage != null)
                     BarToast(
                       message: bar.toastMessage!,
-                      mobile: true,
                       onDone: () =>
                           ref.read(barModeProvider.notifier).clearToast(),
                     ),

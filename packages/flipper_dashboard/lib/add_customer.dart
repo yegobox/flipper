@@ -341,7 +341,7 @@ class AddCustomerState extends ConsumerState<AddCustomer> {
                               e.toString().isNotEmpty
                                   ? e.toString()
                                   : context.flipperL10n.customerFormAddFailed,
-                              backgroundColor: Colors.red,
+                              type: NotificationType.error,
                             );
                           }
                         } finally {

@@ -5,14 +5,8 @@ mixin SnackBarMixin {
   void showCustomSnackBar(
     BuildContext context,
     String message, {
-    Color? backgroundColor,
-    NotificationType? type,
+    NotificationType type = NotificationType.success,
   }) {
-    showCustomSnackBarUtil(
-      context,
-      message,
-      backgroundColor: backgroundColor,
-      type: type ?? NotificationType.success,
-    );
+    showCustomSnackBarUtil(context, message, type: type);
   }
 }

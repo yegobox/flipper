@@ -73,8 +73,8 @@ class SellState extends ConsumerState<Sell> {
               );
               if (!saved) {
                 showSimpleNotification(
-                  Text(context.flipperL10n.sellNoItemSelected),
-                  background: Colors.red,
+                  context.flipperL10n.sellNoItemSelected,
+                  tone: FlipperMessageTone.error,
                 );
               }
 

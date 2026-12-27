@@ -14,6 +14,7 @@ export 'src/widgets/flipper_data_table.dart';
 export 'src/widgets/flipper_date_picker.dart';
 export 'src/widgets/flipper_divider.dart';
 export 'src/widgets/flipper_image_icon.dart';
+export 'src/widgets/flipper_message.dart';
 export 'src/widgets/flipper_onboarding.dart';
 export 'src/widgets/flipper_stat_tile.dart';
 export 'src/widgets/flipper_sync_status_badge.dart';

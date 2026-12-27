@@ -4,17 +4,15 @@ import 'package:flipper_overlay/flipper_overlay.dart';
 class FlipperDialogs {
   static showSuccessDialog(BuildContext context, String type, String message) {
     showSimpleNotification(
-      Text(message),
-      background: Colors.green,
-      position: NotificationPosition.top,
+      message,
+      tone: FlipperMessageTone.success,
     );
   }
 
   static showErrorDialog(BuildContext context, String type, String message) {
     showSimpleNotification(
-      Text(message),
-      background: Colors.red,
-      position: NotificationPosition.top,
+      message,
+      tone: FlipperMessageTone.error,
     );
   }
 }

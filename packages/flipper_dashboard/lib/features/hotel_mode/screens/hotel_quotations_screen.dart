@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone;
 import 'package:flutter/material.dart';
 import 'package:flipper_dashboard/features/hotel_mode/hotel_desk_actions.dart';
 import 'package:flipper_dashboard/features/hotel_mode/services/hotel_quotation_actions.dart';
@@ -974,6 +976,7 @@ class HotelQuotationsScreen extends ConsumerWidget {
           .read(hotelModeProvider.notifier)
           .showToast(
             context.flipperL10n.hotelRoomNoLongerOnBranch(quote.roomName),
+            tone: FlipperMessageTone.warning,
           );
       return;
     }

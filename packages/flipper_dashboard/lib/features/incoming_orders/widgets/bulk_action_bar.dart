@@ -30,7 +30,7 @@ class BulkActionBar extends HookConsumerWidget with StockRequestApprovalLogic {
         showCustomSnackBarUtil(
           context,
           l10n.incomingOrdersNoApprovePermission,
-          backgroundColor: Colors.red,
+          type: NotificationType.error,
         );
         return;
       }

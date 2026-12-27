@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone;
 import 'package:flutter/material.dart';
 import 'package:flipper_dashboard/features/hotel_mode/hotel_mode_settings.dart';
 import 'package:flipper_dashboard/features/hotel_mode/services/hotel_quotation_actions.dart';
@@ -133,7 +135,10 @@ class _HotelModeHostState extends ConsumerState<HotelModeHost> {
 
       notifier.resolveEntry(requirePin: false, signedInClerk: signedIn);
       if (signedIn == null) {
-        notifier.showToast(context.flipperL10n.hotelSignInWithPinToOpenDesk);
+        notifier.showToast(
+          context.flipperL10n.hotelSignInWithPinToOpenDesk,
+          tone: FlipperMessageTone.warning,
+        );
       }
     } catch (e) {
       // Never leave the desk on the starting screen, and never open it on a
@@ -200,7 +205,7 @@ class _HotelModeHostState extends ConsumerState<HotelModeHost> {
                 if (hotel.toastMessage != null)
                   HotelToast(
                     message: hotel.toastMessage!,
-                    mobile: isMobile,
+                    tone: hotel.toastTone,
                     onDone: () =>
                         ref.read(hotelModeProvider.notifier).clearToast(),
                   ),

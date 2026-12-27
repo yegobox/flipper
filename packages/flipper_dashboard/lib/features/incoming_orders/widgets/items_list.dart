@@ -12,6 +12,7 @@ import 'package:flipper_models/providers/orders_provider.dart';
 import 'package:flipper_models/providers/selection_provider.dart';
 import 'package:flipper_models/view_models/mixins/riverpod_states.dart';
 import 'package:flipper_services/constants.dart';
+import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -107,7 +108,7 @@ class ItemsList extends HookConsumerWidget
       showCustomSnackBar(
         context,
         context.flipperL10n.incomingOrdersUpdateItemFailed(e.toString()),
-        backgroundColor: PosTokens.loss,
+        type: NotificationType.error,
       );
     }
   }

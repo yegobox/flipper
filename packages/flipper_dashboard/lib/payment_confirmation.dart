@@ -120,11 +120,10 @@ class PaymentConfirmationState extends ConsumerState<PaymentConfirmation> {
       ).handleReceipt(filterType: filterType, purchaseCode: purchaseCode);
       if (closeDialog && mounted) Navigator.of(context).pop();
     } catch (e) {
-      showSnackBar(
+      showCustomSnackBarUtil(
         context,
         e.toString().split(': ').last,
-        textColor: Colors.white,
-        backgroundColor: Colors.red,
+        type: NotificationType.error,
       );
     }
   }

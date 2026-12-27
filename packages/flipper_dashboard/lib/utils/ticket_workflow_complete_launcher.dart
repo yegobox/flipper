@@ -201,7 +201,7 @@ class _TicketWorkflowCompleteHostState
       showCustomSnackBarUtil(
         context,
         FlipperL10n.current.ticketCompleteDone,
-        backgroundColor: Colors.green,
+        type: NotificationType.success,
       );
       Navigator.of(context).pop();
     } catch (e, st) {
@@ -213,7 +213,7 @@ class _TicketWorkflowCompleteHostState
         showCustomSnackBarUtil(
           context,
           message.isEmpty ? FlipperL10n.current.ticketCompleteFailed : message,
-          backgroundColor: Colors.red,
+          type: NotificationType.error,
         );
         Navigator.of(context).pop();
       }

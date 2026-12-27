@@ -40,8 +40,6 @@ abstract final class HotelTokens {
   static const Color blockedTint = Color(0xFFEDF0F5);
 
   static const Color dangerBorder = Color(0xFFF3C9C9);
-  static const Color toastBg = Color(0xFF10233F);
-  static const Color toastCheck = Color(0xFF55E3A0);
 
   static const double radiusMd = 14;
   static const double radiusLg = 20;

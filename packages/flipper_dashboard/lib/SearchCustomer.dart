@@ -418,7 +418,7 @@ class _SearchInputWithDropdownState
       });
     } catch (e, s) {
       talker.warning('Error adding customer to transaction: $s');
-      showToast(context, '$e', color: Colors.red);
+      showToast(context, '$e', tone: FlipperMessageTone.error);
     }
   }
 

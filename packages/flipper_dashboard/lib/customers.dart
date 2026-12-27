@@ -214,10 +214,7 @@ class CustomersState extends ConsumerState<Customers> {
                               onDismissed: _closeFormPanel,
                               onCompleted: (message) {
                                 _closeFormPanel();
-                                _showCustomersToast(
-                                  message,
-                                  backgroundColor: Colors.green[600],
-                                );
+                                _showCustomersToast(message);
                               },
                             ),
                           ),
@@ -943,8 +940,9 @@ class CustomersState extends ConsumerState<Customers> {
         customerNameController.clear();
       }
 
-      await ProxyService.getStrategy(Strategy.capella)
-          .assignCustomerToTransaction(customer: customer, transaction: target);
+      await ProxyService.getStrategy(
+        Strategy.capella,
+      ).assignCustomerToTransaction(customer: customer, transaction: target);
 
       if (name.isNotEmpty) {
         await ProxyService.box.writeString(key: 'customerName', value: name);
@@ -969,7 +967,6 @@ class CustomersState extends ConsumerState<Customers> {
       if (!mounted) return;
       _showCustomersToast(
         context.flipperL10n.customersAddedToSale(customer.custNm ?? ''),
-        backgroundColor: PosTokens.gain,
       );
       // Return to checkout so the red "customer attached" control is visible.
       _routerService.pop();
@@ -979,18 +976,21 @@ class CustomersState extends ConsumerState<Customers> {
         e.toString().isNotEmpty
             ? e.toString()
             : context.flipperL10n.customersFailedToAdd,
-        backgroundColor: PosTokens.loss,
+        type: NotificationType.error,
       );
     } finally {
       if (mounted) setState(() => _saleActionCustomerId = null);
     }
   }
 
-  void _showCustomersToast(String message, {Color? backgroundColor}) {
+  void _showCustomersToast(
+    String message, {
+    NotificationType type = NotificationType.success,
+  }) {
     if (!mounted) return;
     // Use this State's context (Customers Scaffold), not the root navigator —
     // Customers is a CustomPage above the dashboard, so root snackbars sit behind it.
-    showCustomSnackBarUtil(context, message, backgroundColor: backgroundColor);
+    showCustomSnackBarUtil(context, message, type: type);
   }
 
   Future<void> _removeCustomerFromSale(
@@ -1011,8 +1011,9 @@ class CustomersState extends ConsumerState<Customers> {
 
     try {
       final oldCustomerId = target.customerId;
-      await ProxyService.getStrategy(Strategy.capella)
-          .removeCustomerFromTransaction(transaction: target);
+      await ProxyService.getStrategy(
+        Strategy.capella,
+      ).removeCustomerFromTransaction(transaction: target);
 
       await ProxyService.box.remove(key: 'customerName');
       await ProxyService.box.remove(key: 'currentSaleCustomerPhoneNumber');
@@ -1026,7 +1027,7 @@ class CustomersState extends ConsumerState<Customers> {
       ref.invalidate(transactionByIdProvider(target.id));
       _showCustomersToast(
         context.flipperL10n.customersRemovedFromSale,
-        backgroundColor: PosTokens.warnAmber,
+        type: NotificationType.info,
       );
     } catch (e, s) {
       talker.warning('Customers.remove failed: $e\n$s');
@@ -1034,7 +1035,7 @@ class CustomersState extends ConsumerState<Customers> {
         e.toString().isNotEmpty
             ? e.toString()
             : context.flipperL10n.customersFailedToRemove,
-        backgroundColor: PosTokens.loss,
+        type: NotificationType.error,
       );
     } finally {
       if (mounted) setState(() => _saleActionCustomerId = null);
@@ -1071,10 +1072,7 @@ class CustomersState extends ConsumerState<Customers> {
       flipperHttpClient: ProxyService.http,
     );
     if (!mounted) return;
-    _showCustomersToast(
-      context.flipperL10n.customersDeleted,
-      backgroundColor: PosTokens.blue,
-    );
+    _showCustomersToast(context.flipperL10n.customersDeleted);
     ref.invalidate(customersProvider);
     ref.invalidate(attachedCustomerProvider(customer.id));
   }
@@ -1132,12 +1130,12 @@ class CustomersState extends ConsumerState<Customers> {
       );
 
       if (message != null && message.isNotEmpty) {
-        _showCustomersToast(message, backgroundColor: Colors.green[600]);
+        _showCustomersToast(message);
       }
     } catch (e) {
       _showCustomersToast(
         context.flipperL10n.customersCouldNotOpenForm(e.toString()),
-        backgroundColor: PosTokens.loss,
+        type: NotificationType.error,
       );
     } finally {
       if (mounted) setState(() => _openingCustomerForm = false);

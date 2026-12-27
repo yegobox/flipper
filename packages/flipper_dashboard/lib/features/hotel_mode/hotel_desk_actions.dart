@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone;
 import 'package:flipper_dashboard/features/bar_mode/bar_credit.dart';
 import 'package:flipper_dashboard/features/hotel_mode/hotel_mode_settings.dart';
 import 'package:flipper_dashboard/features/hotel_mode/providers/hotel_mode_providers.dart';
@@ -103,7 +105,10 @@ abstract final class HotelDeskActions {
       );
       ref
           .read(hotelModeProvider.notifier)
-          .showToast(FlipperL10n.current.hotelAutoRoomChargeOff);
+          .showToast(
+            FlipperL10n.current.hotelAutoRoomChargeOff,
+            tone: FlipperMessageTone.warning,
+          );
     }
     return stay;
   }
@@ -147,11 +152,12 @@ abstract final class HotelDeskActions {
       talker.info('hotel: room charge posted for ${room.name}');
     } on StateError catch (e) {
       talker.error('hotel: room charge failed for ${room.name}: ${e.message}');
-      notifier.showToast(e.message);
+      notifier.showToast(e.message, tone: FlipperMessageTone.error);
     } catch (e, st) {
       talker.error('hotel: room charge failed for ${room.name}', e, st);
       notifier.showToast(
         FlipperL10n.current.hotelRoomChargeNotPosted(e.toString()),
+        tone: FlipperMessageTone.error,
       );
     }
   }
@@ -205,7 +211,9 @@ abstract final class HotelDeskActions {
       }
       return stay;
     } on StateError catch (e) {
-      ref.read(hotelModeProvider.notifier).showToast(e.message);
+      ref
+          .read(hotelModeProvider.notifier)
+          .showToast(e.message, tone: FlipperMessageTone.error);
       return null;
     }
   }
@@ -278,7 +286,10 @@ abstract final class HotelDeskActions {
         // failed confirmation would train them to ignore toasts.
         if (outcome != BookingNotificationOutcome.outOfCredits) return;
         try {
-          notifier.showToast(FlipperL10n.current.hotelSmsOutOfCredits);
+          notifier.showToast(
+            FlipperL10n.current.hotelSmsOutOfCredits,
+            tone: FlipperMessageTone.warning,
+          );
         } catch (e) {
           talker.info('hotel: credits toast dropped, desk closed: $e');
         }
@@ -344,6 +355,7 @@ abstract final class HotelDeskActions {
         );
         notifier.showToast(
           FlipperL10n.current.hotelQuotationNotSent(quotation.reference),
+          tone: FlipperMessageTone.error,
         );
         return QuotationSendResult.failed;
       }
@@ -371,6 +383,7 @@ abstract final class HotelDeskActions {
           quotation.reference,
           e.toString(),
         ),
+        tone: FlipperMessageTone.error,
       );
       return QuotationSendResult.failed;
     }
@@ -398,7 +411,7 @@ abstract final class HotelDeskActions {
         ),
       );
     } on StateError catch (e) {
-      notifier.showToast(e.message);
+      notifier.showToast(e.message, tone: FlipperMessageTone.error);
     }
   }
 
@@ -490,6 +503,7 @@ abstract final class HotelDeskActions {
       if (room == null) {
         notifier.showToast(
           FlipperL10n.current.hotelRoomNoLongerOnBranch(stay.roomName),
+          tone: FlipperMessageTone.warning,
         );
         return;
       }
@@ -807,6 +821,7 @@ abstract final class HotelDeskActions {
         FlipperL10n.current.hotelAdvanceFailed(
           e is StateError ? e.message : '$e',
         ),
+        tone: FlipperMessageTone.error,
       );
       return null;
     }
@@ -1027,7 +1042,7 @@ abstract final class HotelDeskActions {
       );
       return updated;
     } on StateError catch (e) {
-      notifier.showToast(e.message);
+      notifier.showToast(e.message, tone: FlipperMessageTone.error);
       return null;
     }
   }

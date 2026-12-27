@@ -238,7 +238,14 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
       ref.read(delegationStoreProvider),
       delegation.id,
     );
-    if (message != null && mounted) showCustomSnackBarUtil(context, message);
+    if (message == null || !mounted) return;
+    showCustomSnackBarUtil(
+      context,
+      message,
+      type: message == context.flipperL10n.delegationRetryError
+          ? NotificationType.error
+          : NotificationType.info,
+    );
   }
 
   Future<void> _retryDelegation(TransactionDelegation delegation) async {
@@ -252,7 +259,14 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
     } catch (e, s) {
       talker.error('[delegation-ui] retry not saved: $e', s);
     }
-    if (mounted) showCustomSnackBarUtil(context, message);
+    if (!mounted) return;
+    showCustomSnackBarUtil(
+      context,
+      message,
+      type: message == l10n.delegationRetryError
+          ? NotificationType.error
+          : NotificationType.success,
+    );
   }
 
   List<TransactionDelegation> _filterBySearch(

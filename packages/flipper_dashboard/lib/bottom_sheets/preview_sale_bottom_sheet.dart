@@ -11,6 +11,7 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:stacked_services/stacked_services.dart';
 import 'package:flipper_ui/flipper_ui.dart';
+import 'package:flipper_ui/snack_bar_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:stacked/stacked.dart';
@@ -212,11 +213,10 @@ class PreviewSaleBottomSheetState
           transactionAsyncValue.when(
             data: (transaction) {
               if (totalPayable.round() == 0) {
-                showSnackBar(
+                showCustomSnackBarUtil(
                   context,
                   context.flipperL10n.previewSaleCartEmpty,
-                  textColor: Colors.white,
-                  backgroundColor: Colors.green,
+                  type: NotificationType.warning,
                 );
                 return;
               }
@@ -237,11 +237,10 @@ class PreviewSaleBottomSheetState
               // Optional: Handle loading state if needed
             },
             error: (error, stackTrace) {
-              showSnackBar(
+              showCustomSnackBarUtil(
                 context,
                 context.flipperL10n.errorMessage(error.toString()),
-                textColor: Colors.white,
-                backgroundColor: Colors.red,
+                type: NotificationType.error,
               );
             },
           );

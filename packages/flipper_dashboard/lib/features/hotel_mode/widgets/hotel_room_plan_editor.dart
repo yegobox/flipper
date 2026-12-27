@@ -83,11 +83,7 @@ class _HotelRoomPlanEditorState extends ConsumerState<HotelRoomPlanEditor> {
         await action();
       } catch (e) {
         if (mounted) {
-          showCustomSnackBarUtil(
-            context,
-            '$e',
-            backgroundColor: Colors.red.shade600,
-          );
+          showCustomSnackBarUtil(context, '$e', type: NotificationType.error);
         }
       } finally {
         if (mounted) setState(() => _busy = false);
@@ -116,7 +112,7 @@ class _HotelRoomPlanEditorState extends ConsumerState<HotelRoomPlanEditor> {
           showCustomSnackBarUtil(
             context,
             context.flipperL10n.hotelRoomSavedNotUpdatedAtRra(room.name),
-            backgroundColor: Colors.orange.shade800,
+            type: NotificationType.warning,
           );
         }
       }
@@ -141,7 +137,7 @@ class _HotelRoomPlanEditorState extends ConsumerState<HotelRoomPlanEditor> {
           showCustomSnackBarUtil(
             context,
             context.flipperL10n.hotelRoomSavedNotRegistered(room.name, '$e'),
-            backgroundColor: Colors.orange.shade800,
+            type: NotificationType.warning,
           );
         }
       }
@@ -258,7 +254,7 @@ class _HotelRoomPlanEditorState extends ConsumerState<HotelRoomPlanEditor> {
       showCustomSnackBarUtil(
         context,
         context.flipperL10n.hotelRoomHasGuest(room.name),
-        backgroundColor: Colors.red.shade600,
+        type: NotificationType.error,
       );
       return;
     }
@@ -302,7 +298,7 @@ class _HotelRoomPlanEditorState extends ConsumerState<HotelRoomPlanEditor> {
       showCustomSnackBarUtil(
         context,
         context.flipperL10n.hotelRoomStillHasGuest(blocked.first.name),
-        backgroundColor: Colors.red.shade600,
+        type: NotificationType.error,
       );
       return;
     }

@@ -38,7 +38,7 @@ class _WhatsAppConnectionDialogState
         showCustomSnackBarUtil(
           context,
           context.flipperL10n.aiWhatsappPhoneIdEmpty,
-          backgroundColor: FloTheme.loss,
+          type: NotificationType.error,
         );
       }
       return;
@@ -49,7 +49,7 @@ class _WhatsAppConnectionDialogState
         showCustomSnackBarUtil(
           context,
           context.flipperL10n.aiWhatsappPhoneIdInvalid,
-          backgroundColor: FloTheme.loss,
+          type: NotificationType.error,
         );
       }
       return;
@@ -63,7 +63,7 @@ class _WhatsAppConnectionDialogState
       showCustomSnackBarUtil(
         context,
         context.flipperL10n.aiWhatsappConnectedSuccess,
-        backgroundColor: FloTheme.blue,
+        type: NotificationType.success,
       );
       Navigator.of(context).pop();
     }
@@ -78,7 +78,7 @@ class _WhatsAppConnectionDialogState
       showCustomSnackBarUtil(
         context,
         context.flipperL10n.aiWhatsappDisconnectedSuccess,
-        backgroundColor: FloTheme.blue,
+        type: NotificationType.success,
       );
       Navigator.of(context).pop();
     }

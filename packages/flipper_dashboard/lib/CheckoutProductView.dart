@@ -874,7 +874,7 @@ class _CheckoutProductViewState extends ConsumerState<CheckoutProductView>
       showCustomSnackBarUtil(
         context,
         context.flipperL10n.checkoutErrorLoadingItemsDetail(error.toString()),
-        backgroundColor: Colors.red[600],
+        type: NotificationType.error,
         duration: const Duration(seconds: 5),
       );
     });

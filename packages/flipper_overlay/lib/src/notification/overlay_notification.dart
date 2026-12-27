@@ -1,3 +1,4 @@
+import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flipper_overlay/flipper_overlay.dart';
 
@@ -29,7 +30,7 @@ OverlaySupportEntry showOverlayNotification(
         children: <Widget>[
           position == NotificationPosition.top
               ? TopSlideNotification(builder: builder, progress: t)
-              : BottomSlideNotification(builder: builder, progress: t)
+              : BottomSlideNotification(builder: builder, progress: t),
         ],
       );
     },
@@ -39,92 +40,38 @@ OverlaySupportEntry showOverlayNotification(
   );
 }
 
+/// Shows [title] as Flipper's message card, above every screen.
 ///
-/// Show a simple notification above the top of window.
-///
+/// Unlike `showFlipperMessage` it needs no Scaffold and no context. [duration]
+/// defaults to [kNotificationDuration]; [autoDismiss] false keeps it until it
+/// is closed.
 OverlaySupportEntry showSimpleNotification(
-  Widget content, {
-  /**
-   * See more [ListTile.leading].
-   */
-  Widget? leading,
-  /**
-   * See more [ListTile.subtitle].
-   */
-  Widget? subtitle,
-  /**
-   * See more [ListTile.trailing].
-   */
-  Widget? trailing,
-  /**
-   * See more [ListTile.contentPadding].
-   */
-  EdgeInsetsGeometry? contentPadding,
-  /**
-   * The background color for notification, default to [ColorScheme.secondary].
-   */
-  Color? background,
-  /**
-   * See more [ListTileTheme.textColor],[ListTileTheme.iconColor].
-   */
-  Color? foreground,
-  /**
-   * The elevation of notification, see more [Material.elevation].
-   */
-  double elevation = 16,
+  String title, {
+  String? detail,
+  FlipperMessageTone tone = FlipperMessageTone.info,
+  IconData? icon,
   Duration? duration,
   Key? key,
-  /**
-   * True to auto hide after duration [kNotificationDuration].
-   */
   bool autoDismiss = true,
-  /**
-   * Support left/right to dismiss notification.
-   */
-  @Deprecated('use slideDismissDirection instead') bool slideDismiss = false,
-  /**
-   * The position of notification, default is [NotificationPosition.top],
-   */
-  NotificationPosition position = NotificationPosition.top,
+  VoidCallback? onTap,
   BuildContext? context,
-  /**
-   * The direction in which the notification can be dismissed.
-   */
-  DismissDirection? slideDismissDirection,
 }) {
-  final dismissDirection = slideDismissDirection ??
-      (slideDismiss ? DismissDirection.horizontal : DismissDirection.none);
-  final entry = showOverlayNotification(
-    (context) {
-      return SlideDismissible(
-        direction: dismissDirection,
-        key: ValueKey(key),
-        child: Material(
-          color: background ?? Theme.of(context).colorScheme.secondary,
-          elevation: elevation,
-          child: SafeArea(
-              bottom: position == NotificationPosition.bottom,
-              top: position == NotificationPosition.top,
-              child: ListTileTheme(
-                textColor:
-                    foreground ?? Theme.of(context).colorScheme.onSecondary,
-                iconColor:
-                    foreground ?? Theme.of(context).colorScheme.onSecondary,
-                child: ListTile(
-                  leading: leading,
-                  title: content,
-                  subtitle: subtitle,
-                  trailing: trailing,
-                  contentPadding: contentPadding,
-                ),
-              )),
+  return showOverlay(
+    (context, t) => Opacity(
+      opacity: t,
+      child: FlipperMessagePosition(
+        child: FlipperMessageCard(
+          title: title,
+          detail: detail,
+          tone: tone,
+          icon: icon,
+          onTap: onTap,
+          onClose: () => OverlaySupportEntry.of(context)?.dismiss(),
         ),
-      );
-    },
+      ),
+    ),
     duration: autoDismiss ? duration : Duration.zero,
     key: key,
-    position: position,
     context: context,
   );
-  return entry;
 }

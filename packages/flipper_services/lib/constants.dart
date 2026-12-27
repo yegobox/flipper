@@ -209,30 +209,6 @@ const List<String> paymentTypes = [
 
 List<String> accessLevels = ['No Access', 'read', 'write', 'admin'];
 
-// Functions
-void showSnackBar(
-  BuildContext context,
-  String message, {
-  required Color textColor,
-  required Color backgroundColor,
-}) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      width: 400,
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: backgroundColor,
-      content: Text(
-        message,
-        style: GoogleFonts.poppins(
-          fontWeight: FontWeight.w400,
-          fontSize: 20,
-          color: textColor,
-        ),
-      ),
-    ),
-  );
-}
-
 // Variables
 // String EBMURL = "http://localhost:8080/rra";
 // String EBMURL = "https://turbo.yegobox.com/rra";

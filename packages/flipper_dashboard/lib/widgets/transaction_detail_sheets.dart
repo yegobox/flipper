@@ -320,7 +320,7 @@ class _TransactionRefundSheetState
       }
     } catch (e) {
       if (!mounted) return;
-      toast(e.toString());
+      toast(e.toString(), tone: FlipperMessageTone.error);
       setState(() => _step = _RefundStep.form);
     }
   }
