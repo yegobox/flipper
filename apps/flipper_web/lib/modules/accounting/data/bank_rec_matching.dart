@@ -2,6 +2,7 @@ import 'package:flipper_accounting/liquid_accounts.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/services/bank_statement_service.dart';
+import 'package:intl/intl.dart';
 
 /// Liquid accounts POS sales/expenses can post to (see [accountingLiquidAccountCode]).
 const bankLiquidAccountCodes = ['1020', '1030', '1010'];
@@ -61,14 +62,14 @@ DateTime correctStatementYear(DateTime date, DateTime now) {
   return DateTime(now.year, date.month, date.day);
 }
 
-/// The date of [line] with its year, for an entry made from it. Imported lines
-/// are stored without one (they read back as 1970): theirs is the last such
-/// day up to [now].
+/// The date of [line] with its year, for an entry made from it. Only an SMS
+/// line has one to go by: parsers misread a statement's, and it is not stored.
+/// A statement line is from the last such day up to [now].
 String bankLineEntryDate(BankLine line, DateTime now) {
-  final iso = DateTime.tryParse(line.isoDate ?? '');
-  if (iso != null && iso.year >= 2000) return line.isoDate!;
-  final day = iso ?? DateFormat('MMM d', 'en_US').tryParse(line.date);
+  if (line.isFromSms && line.isoDate != null) return line.isoDate!;
+  final day = DateFormat('MMM d', 'en_US').tryParse(line.date);
   if (day == null) return line.date;
+  // The bank's day can be ahead of this computer's.
   final tomorrow = DateTime(now.year, now.month, now.day + 1);
   final thisYear = DateTime(now.year, day.month, day.day);
   final dated = thisYear.isAfter(tomorrow)

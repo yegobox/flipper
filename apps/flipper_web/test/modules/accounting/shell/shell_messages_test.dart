@@ -64,27 +64,38 @@ void main() {
     expectMessage(tester, booksEn.booksPeriodChanged, detail: 'Jan 2026');
   });
 
-  testWidgets('top bar: December of last year can be picked', (tester) async {
-    final now = DateTime.now();
+  test('the month menu reaches back into last year, not further', () {
+    List<String> listed(DateTime shown, DateTime now) => [
+      for (final (year, months) in periodMenuMonths(shown, now))
+        '$year: ${months.first.month}-${months.last.month}',
+    ];
+    final january = DateTime(2027, 1, 5);
+    expect(listed(january, january), ['2027: 1-12', '2026: 2-12']);
+    expect(listed(DateTime(2026, 12, 31), january), [
+      '2026: 1-12',
+      '2027: 1-12',
+    ]);
+    final december = DateTime(2026, 12, 28);
+    expect(listed(december, december), ['2026: 1-12']);
+  });
+
+  testWidgets('top bar: back from last year to this one', (tester) async {
+    final year = DateTime.now().year;
     await pumpBooks(
       tester,
       const AccountingTopbar(),
-      overrides: [pendingCountProvider.overrideWithValue(0)],
+      overrides: [
+        pendingCountProvider.overrideWithValue(0),
+        accountingDateRangeProvider.overrideWith(
+          (ref) => (DateTime(year - 1, 12), DateTime(year - 1, 12, 31)),
+        ),
+      ],
     );
-    Future<void> pick(String month) async {
-      await tapAndSettle(
-        tester,
-        find.byTooltip(booksEn.booksFiscalPeriod).first,
-      );
-      final item = find.widgetWithText(PopupMenuItem<DateTime>, month);
-      await tester.ensureVisible(item);
-      await tapAndSettle(tester, item);
-      expectMessage(tester, booksEn.booksPeriodChanged, detail: month);
-    }
-
-    await pick('Dec ${now.year - 1}');
-    // And back to this year.
-    await pick('Jan ${now.year}');
+    await tapAndSettle(tester, find.byTooltip(booksEn.booksFiscalPeriod).first);
+    final item = find.widgetWithText(PopupMenuItem<DateTime>, 'Jan $year');
+    await tester.ensureVisible(item);
+    await tapAndSettle(tester, item);
+    expectMessage(tester, booksEn.booksPeriodChanged, detail: 'Jan $year');
   });
 
   testWidgets('phone header: the bell with nothing pending', (tester) async {
