@@ -315,15 +315,21 @@ class _GlPostingRow extends StatelessWidget {
 
 /// Stable id per statement line so re-imports and match updates upsert the
 /// same row on both backends (valid UUID for Postgres, plain doc id for Ditto).
-String _bankLineId(String businessId, BankLine line) => const Uuid().v5(
+String _bankLineId(
+  String businessId, {
+  required String date,
+  required int amt,
+  required String desc,
+}) => const Uuid().v5(
   Namespace.url.value,
-  'flipper:bank-line:$businessId:${line.date}:${line.amt}:${line.desc}',
+  'flipper:bank-line:$businessId:$date:$amt:$desc',
 );
 
 /// The id to update an existing line under: its stored id when it has one
 /// (an SMS Bridge line's id is not derivable), else the import scheme.
 String _bankLineDocId(String businessId, BankLine line) =>
-    line.id ?? _bankLineId(businessId, line);
+    line.id ??
+    _bankLineId(businessId, date: line.date, amt: line.amt, desc: line.desc);
 
 String _bankLineDateLabel(String? isoDate) {
   final dt = isoDate == null ? null : DateTime.tryParse(isoDate);
@@ -443,9 +449,14 @@ Future<void> _importBankStatement(BuildContext context, WidgetRef ref) async {
         lines.add(sameSms.removeAt(0));
         continue;
       }
+      final date = _bankLineDateLabel(parsed.date);
+      final desc = parsed.description ?? '';
       final line = BankLine(
-        date: _bankLineDateLabel(parsed.date),
-        desc: parsed.description ?? '',
+        // The id it is stored under, so a match still finds the line when the
+        // statement was imported again meanwhile.
+        id: _bankLineId(businessId, date: date, amt: amt, desc: desc),
+        date: date,
+        desc: desc,
         amt: amt,
         matched: false,
         isoDate: isoDate,
@@ -455,7 +466,7 @@ Future<void> _importBankStatement(BuildContext context, WidgetRef ref) async {
         await repo.upsertBankLine(
           businessId: businessId,
           line: line,
-          id: _bankLineId(businessId, line),
+          id: line.id,
           bankAccountCode: accountCode,
         );
       }
