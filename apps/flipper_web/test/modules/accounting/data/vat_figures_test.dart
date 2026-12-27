@@ -79,6 +79,25 @@ void main() {
     );
   });
 
+  test('other income is a sale only with VAT; a discount lowers sales', () {
+    final interest = _entry([('1020', 700, 0), ('4020', 0, 700)]);
+    final service = _entry([
+      ('1010', 1180, 0),
+      ('4020', 0, 1000),
+      ('2100', 0, 180),
+    ]);
+    final discounted = _entry([
+      ('1010', 400, 0),
+      ('4090', 100, 0),
+      ('4010', 0, 500),
+    ]);
+    int sales(JournalEntry e) => _figures([e]).salesVatInclusive;
+    expect(
+      [sales(interest), sales(service), sales(discounted)],
+      [0, 1180, 400],
+    );
+  });
+
   test('paying RRA is neither input nor output VAT', () {
     // As is a corrected entry that kept an empty stock line.
     for (final bank in ['1010', '1020', '1021', '1031']) {
