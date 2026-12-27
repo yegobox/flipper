@@ -429,8 +429,7 @@ class StockRecountPdfExport {
       );
     }
 
-    String skuFor(StockRecountItem item) =>
-        variantSkus[item.variantId] ?? item.variantId;
+    String skuFor(StockRecountItem item) => variantSkus[item.variantId] ?? '—';
 
     return pw.Table(
       border: const pw.TableBorder(

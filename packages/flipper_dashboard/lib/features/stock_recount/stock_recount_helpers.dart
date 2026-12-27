@@ -6,6 +6,7 @@ import 'package:flipper_services/proxy.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_models/brick/models/stock_recount_item.model.dart';
+import 'package:supabase_models/brick/models/variant.model.dart';
 
 import 'stock_recount_tokens.dart';
 
@@ -32,6 +33,15 @@ abstract final class StockRecountHelpers {
   }
 
   static String formatQty(num value) => _qtyFormat.format(value);
+
+  /// What an item goes by on a recount: its SKU, else its item code or barcode.
+  static String? skuOf(Variant variant) {
+    for (final code in [variant.sku, variant.itemCd, variant.bcd]) {
+      final shown = code?.trim() ?? '';
+      if (shown.isNotEmpty) return shown;
+    }
+    return null;
+  }
 
   static String formatSignedVariance(num value) {
     if (value == 0) return '0';
@@ -187,7 +197,21 @@ abstract final class StockRecountExportContext {
     return FlipperL10n.current.stockRecountFallbackBranch;
   }
 
+  /// [variantSkus] for the PDF, which waits for them: none when the lookup
+  /// fails or takes too long.
   static Future<Map<String, String>> resolveVariantSkus(
+    List<StockRecountItem> items,
+  ) async {
+    try {
+      return await variantSkus(items).timeout(const Duration(seconds: 8));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// [StockRecountHelpers.skuOf] by variant id, without the items that have
+  /// none. Throws when the lookup fails.
+  static Future<Map<String, String>> variantSkus(
     List<StockRecountItem> items,
   ) async {
     final ids = items
@@ -197,24 +221,12 @@ abstract final class StockRecountExportContext {
         .toList();
     if (ids.isEmpty) return {};
 
-    try {
-      final variants = await ProxyService.strategy
-          .batchGetVariantsByIds(ids)
-          .timeout(const Duration(seconds: 8));
-      final skus = <String, String>{};
-      for (final entry in variants.entries) {
-        final variant = entry.value;
-        final sku = variant.sku?.trim();
-        if (sku != null && sku.isNotEmpty) {
-          skus[entry.key] = sku;
-          continue;
-        }
-        final code = variant.itemCd?.trim() ?? variant.bcd?.trim();
-        if (code != null && code.isNotEmpty) skus[entry.key] = code;
-      }
-      return skus;
-    } catch (_) {
-      return {};
+    final variants = await ProxyService.strategy.batchGetVariantsByIds(ids);
+    final skus = <String, String>{};
+    for (final entry in variants.entries) {
+      final sku = StockRecountHelpers.skuOf(entry.value);
+      if (sku != null) skus[entry.key] = sku;
     }
+    return skus;
   }
 }

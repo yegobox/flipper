@@ -40,6 +40,12 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
 
   StockRecount? _recount;
   List<StockRecountItem> _items = [];
+
+  /// By variant id, which is all a line knows of the item it counts.
+  final Map<String, String> _skus = {};
+
+  /// Variant ids already looked up, so a tap on + doesn't ask again.
+  final Set<String> _skusAsked = {};
   bool _loading = true;
   Object? _error;
   bool _submitting = false;
@@ -100,6 +106,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
         _items = items;
         _loading = false;
       });
+      _loadSkus();
     } catch (e, st) {
       talker.error('StockRecountDetail: bootstrap failed', e, st);
       if (!mounted) return;
@@ -114,6 +121,23 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
     final items = await _service.getItems(widget.recountId);
     if (!mounted) return;
     setState(() => _items = items);
+    _loadSkus();
+  }
+
+  Future<void> _loadSkus() async {
+    final asked = [
+      for (final item in _items)
+        if (_skusAsked.add(item.variantId)) item,
+    ];
+    if (asked.isEmpty) return;
+    try {
+      final found = await StockRecountExportContext.variantSkus(asked);
+      if (mounted) setState(() => _skus.addAll(found));
+    } catch (e, st) {
+      talker.warning('StockRecountDetail: SKU lookup failed', e, st);
+      // The next change to the list asks again.
+      _skusAsked.removeAll(asked.map((item) => item.variantId));
+    }
   }
 
   Future<void> _saveNote() async {
@@ -453,6 +477,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
             : _DetailBody(
                 recount: recount,
                 items: _items,
+                skus: _skus,
                 editable: _editable,
                 stats: _stats,
                 submitting: _submitting,
@@ -485,6 +510,7 @@ class _DetailBody extends StatelessWidget {
   const _DetailBody({
     required this.recount,
     required this.items,
+    required this.skus,
     required this.editable,
     required this.stats,
     required this.submitting,
@@ -511,6 +537,7 @@ class _DetailBody extends StatelessWidget {
 
   final StockRecount recount;
   final List<StockRecountItem> items;
+  final Map<String, String> skus;
   final bool editable;
   final RecountItemStats stats;
   final bool submitting;
@@ -565,6 +592,7 @@ class _DetailBody extends StatelessWidget {
                     if (editable) ...[
                       const SizedBox(height: 14),
                       _AddPanel(
+                        narrow: narrow,
                         searchController: searchController,
                         onSearch: onSearch,
                         searching: searching,
@@ -581,14 +609,15 @@ class _DetailBody extends StatelessWidget {
                     const SizedBox(height: 16),
                     Row(
                       children: [
-                        Text(
-                          context.flipperL10n.stockRecountCountedItems,
-                          style: StockRecountHelpers.text(
-                            size: 16,
-                            weight: FontWeight.w700,
+                        Expanded(
+                          child: Text(
+                            context.flipperL10n.stockRecountCountedItems,
+                            style: StockRecountHelpers.text(
+                              size: 16,
+                              weight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                        const Spacer(),
                         Text(
                           context.flipperL10n.stockRecountItemsNet(
                             stats.count,
@@ -613,6 +642,7 @@ class _DetailBody extends StatelessWidget {
                           padding: const EdgeInsets.only(bottom: 12),
                           child: _CountItemCard(
                             item: item,
+                            sku: skus[item.variantId],
                             editable: editable,
                             narrow: narrow,
                             onQtyChanged: (q) => onQtyChanged(item, q),
@@ -876,6 +906,7 @@ class _StatCard extends StatelessWidget {
 
 class _AddPanel extends StatefulWidget {
   const _AddPanel({
+    required this.narrow,
     required this.searchController,
     required this.onSearch,
     required this.searching,
@@ -889,6 +920,7 @@ class _AddPanel extends StatefulWidget {
     required this.onScan,
   });
 
+  final bool narrow;
   final TextEditingController searchController;
   final ValueChanged<String> onSearch;
   final bool searching;
@@ -1157,70 +1189,86 @@ class _AddPanelState extends State<_AddPanel> {
           ),
           if (staged != null) ...[
             const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-              decoration: BoxDecoration(
-                color: StockRecountTokens.accentTint,
-                border: Border.all(
-                  color: StockRecountTokens.accentTint2,
-                  width: 1.5,
-                ),
-                borderRadius: BorderRadius.circular(
-                  StockRecountTokens.radiusMd,
-                ),
-              ),
-              child: Row(
-                children: [
-                  StockRecountItemSwatch(name: staged.name, size: 38),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          staged.name,
-                          style: StockRecountHelpers.text(
-                            size: 14.5,
-                            weight: FontWeight.w700,
-                            color: StockRecountTokens.accentDeep,
-                          ),
-                        ),
-                        Text(
-                          l10n.stockRecountStagedLine(
-                            staged.sku ?? '—',
-                            StockRecountHelpers.formatQty(_qtyFor(staged.id)),
-                          ),
-                          style: StockRecountHelpers.text(
-                            size: 12,
-                            color: StockRecountTokens.ink3,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  StockRecountQtyStepper(
-                    value: widget.stagedQty,
-                    onChanged: widget.onStagedQty,
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 100,
-                    child: StockRecountPrimaryButton(
-                      label: l10n.add,
-                      leading: StockRecountIcons.check(
-                        size: 18,
-                        color: Colors.white,
-                      ),
-                      height: 48,
-                      onPressed: widget.onCommit,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            _stagedCard(l10n, staged),
           ],
         ],
       ),
+    );
+  }
+
+  Widget _stagedCard(FlipperAppLocalizations l10n, Variant staged) {
+    final product = Row(
+      children: [
+        StockRecountItemSwatch(name: staged.name, size: 38),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                staged.name,
+                style: StockRecountHelpers.text(
+                  size: 14.5,
+                  weight: FontWeight.w700,
+                  color: StockRecountTokens.accentDeep,
+                ),
+              ),
+              Text(
+                l10n.stockRecountStagedLine(
+                  StockRecountHelpers.skuOf(staged) ?? '—',
+                  StockRecountHelpers.formatQty(_qtyFor(staged.id)),
+                ),
+                style: StockRecountHelpers.text(
+                  size: 12,
+                  color: StockRecountTokens.ink3,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final stepper = StockRecountQtyStepper(
+      compact: widget.narrow,
+      value: widget.stagedQty,
+      onChanged: widget.onStagedQty,
+    );
+    final add = StockRecountPrimaryButton(
+      label: l10n.add,
+      leading: StockRecountIcons.check(size: 18, color: Colors.white),
+      height: 48,
+      onPressed: widget.onCommit,
+    );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: StockRecountTokens.accentTint,
+        border: Border.all(color: StockRecountTokens.accentTint2, width: 1.5),
+        borderRadius: BorderRadius.circular(StockRecountTokens.radiusMd),
+      ),
+      // On a phone, one row leaves no room for the name.
+      child: widget.narrow
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                product,
+                const SizedBox(height: 12),
+                stepper,
+                const SizedBox(height: 10),
+                add,
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: product),
+                stepper,
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 100),
+                  child: add,
+                ),
+              ],
+            ),
     );
   }
 }
@@ -1228,6 +1276,7 @@ class _AddPanelState extends State<_AddPanel> {
 class _CountItemCard extends StatelessWidget {
   const _CountItemCard({
     required this.item,
+    required this.sku,
     required this.editable,
     required this.narrow,
     required this.onQtyChanged,
@@ -1235,6 +1284,7 @@ class _CountItemCard extends StatelessWidget {
   });
 
   final StockRecountItem item;
+  final String? sku;
   final bool editable;
   final bool narrow;
   final ValueChanged<int> onQtyChanged;
@@ -1270,7 +1320,7 @@ class _CountItemCard extends StatelessWidget {
                     ),
                     Text(
                       l10n.stockRecountItemLine(
-                        item.variantId,
+                        sku ?? '—',
                         StockRecountHelpers.formatTime(item.createdAt),
                       ),
                       style: StockRecountHelpers.text(

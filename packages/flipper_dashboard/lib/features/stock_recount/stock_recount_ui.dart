@@ -703,23 +703,10 @@ class StockRecountPrimaryButton extends StatelessWidget {
                           color: Colors.white,
                         ),
                       )
-                    : Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (leading != null) ...[
-                            leading!,
-                            const SizedBox(width: 9),
-                          ],
-                          Text(
-                            label,
-                            style: StockRecountHelpers.text(
-                              size: 15.5,
-                              weight: FontWeight.w700,
-                              color: Colors.white,
-                              letterSpacing: -0.24,
-                            ),
-                          ),
-                        ],
+                    : _ButtonContent(
+                        label: label,
+                        leading: leading,
+                        color: Colors.white,
                       ),
               ),
             ),
@@ -728,6 +715,41 @@ class StockRecountPrimaryButton extends StatelessWidget {
       ),
     );
     return expanded ? Expanded(child: button) : button;
+  }
+}
+
+/// Icon and label on one line, smaller when a translation doesn't fit.
+class _ButtonContent extends StatelessWidget {
+  const _ButtonContent({
+    required this.label,
+    required this.leading,
+    required this.color,
+  });
+
+  final String label;
+  final Widget? leading;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (leading != null) ...[leading!, const SizedBox(width: 9)],
+          Text(
+            label,
+            style: StockRecountHelpers.text(
+              size: 15.5,
+              weight: FontWeight.w700,
+              color: color,
+              letterSpacing: -0.24,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -773,23 +795,10 @@ class StockRecountGhostButton extends StatelessWidget {
                         height: 22,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (leading != null) ...[
-                            leading!,
-                            const SizedBox(width: 9),
-                          ],
-                          Text(
-                            label,
-                            style: StockRecountHelpers.text(
-                              size: 15.5,
-                              weight: FontWeight.w700,
-                              color: StockRecountTokens.ink1,
-                              letterSpacing: -0.24,
-                            ),
-                          ),
-                        ],
+                    : _ButtonContent(
+                        label: label,
+                        leading: leading,
+                        color: StockRecountTokens.ink1,
                       ),
               ),
             ),
