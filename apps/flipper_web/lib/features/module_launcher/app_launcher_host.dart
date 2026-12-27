@@ -21,6 +21,11 @@ class AppLauncherHost extends InheritedWidget {
     return context.dependOnInheritedWidgetOfExactType<AppLauncherHost>();
   }
 
+  /// Whether Books runs inside another app. The sign-in and the chosen business
+  /// then belong to that app: signing out or switching from Books would act on
+  /// it, and there is no web router to go to afterwards.
+  static bool isHosted(BuildContext context) => maybeOf(context) != null;
+
   @override
   bool updateShouldNotify(AppLauncherHost oldWidget) {
     return onOpenLauncher != oldWidget.onOpenLauncher ||

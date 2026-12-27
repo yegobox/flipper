@@ -2,6 +2,7 @@ import 'package:flipper_design_system/flipper_design_system.dart'
     show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/features/business_selection/business_branch_selector.dart';
+import 'package:flipper_web/features/module_launcher/app_launcher_host.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_session_actions.dart';
 import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
@@ -26,6 +27,7 @@ class AccountingSidebar extends ConsumerWidget {
         business?.name ?? context.flipperL10n.booksBusinessFallback;
     final fiscalYear = ref.watch(accountingFiscalYearLabelProvider);
     final currency = ref.watch(accountingCurrencyProvider);
+    final hosted = AppLauncherHost.isHosted(context);
 
     return Container(
       width: AccountingTokens.sidebarWidth,
@@ -51,7 +53,9 @@ class AccountingSidebar extends ConsumerWidget {
                 side: const BorderSide(color: AccountingTokens.line),
               ),
               child: InkWell(
-                onTap: () => context.goNamed(AppRoute.businessSelection.name),
+                onTap: hosted
+                    ? null
+                    : () => context.goNamed(AppRoute.businessSelection.name),
                 borderRadius: BorderRadius.circular(12),
                 hoverColor: AccountingTokens.surface2,
                 child: Padding(
@@ -100,11 +104,12 @@ class AccountingSidebar extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      const Icon(
-                        Icons.expand_more,
-                        color: AccountingTokens.ink4,
-                        size: 18,
-                      ),
+                      if (!hosted)
+                        const Icon(
+                          Icons.expand_more,
+                          color: AccountingTokens.ink4,
+                          size: 18,
+                        ),
                     ],
                   ),
                 ),
