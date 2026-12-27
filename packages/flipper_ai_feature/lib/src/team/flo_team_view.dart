@@ -1,6 +1,6 @@
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_design_system/flipper_design_system.dart'
-    show showFlipperDatePicker;
+    show FlipperMessageTone, FlipperMessenger, showFlipperDatePicker;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -109,7 +109,7 @@ Future<void> _guard(
   try {
     await action();
   } catch (e) {
-    messenger?.showSnackBar(SnackBar(content: Text('$e')));
+    messenger?.showFlipperMessage('$e', tone: FlipperMessageTone.error);
   }
 }
 

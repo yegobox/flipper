@@ -1,3 +1,4 @@
+import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_services/momo/momo_client.dart';
@@ -147,19 +148,10 @@ class PaymentService {
   }
 
   void _showErrorSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        duration: Duration(seconds: 10),
-        backgroundColor: Colors.red,
-        content: Text(message),
-        action: SnackBarAction(
-          label: context.flipperL10n.close,
-          onPressed: () {
-            ScaffoldMessenger.of(context).hideCurrentSnackBar();
-          },
-        ),
-        closeIconColor: Colors.red,
-      ),
+    ScaffoldMessenger.of(context).showFlipperMessage(
+      message,
+      tone: FlipperMessageTone.error,
+      duration: const Duration(seconds: 10),
     );
   }
 }

@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'dart:async';
 
 import 'package:flipper_routing/app.dialogs.dart';
@@ -240,12 +242,10 @@ Future<bool> prepareSessionExitAfterShiftHandling({
 
       if (context.mounted) {
         if (askConfirmNoShift) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(l10n.shiftClosedTakingToLogin),
-              behavior: SnackBarBehavior.floating,
-              duration: const Duration(seconds: 4),
-            ),
+          ScaffoldMessenger.of(context).showFlipperMessage(
+            l10n.shiftClosedTakingToLogin,
+            duration: const Duration(seconds: 4),
+            tone: FlipperMessageTone.success,
           );
           await Future<void>.delayed(kPostShiftCloseLogoutDelay);
         }
@@ -276,12 +276,9 @@ Future<bool> prepareSessionExitAfterShiftHandling({
     }
 
     if (context.mounted && askConfirmNoShift) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(l10n.shiftSigningOut),
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 3),
-        ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        l10n.shiftSigningOut,
+        duration: const Duration(seconds: 3),
       );
       await Future<void>.delayed(kNoOpenShiftLogoutDelay);
     }

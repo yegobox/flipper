@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -188,15 +190,10 @@ class WhatsAppMetaOptInDialog extends StatelessWidget {
                         onTap: () async {
                           await Clipboard.setData(ClipboardData(text: chatUrl));
                           if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                context.flipperL10n.waOptInLinkCopied,
-                                style: GoogleFonts.outfit(),
-                              ),
-                              behavior: SnackBarBehavior.floating,
-                              duration: const Duration(seconds: 2),
-                            ),
+                          ScaffoldMessenger.of(context).showFlipperMessage(
+                            context.flipperL10n.waOptInLinkCopied,
+                            duration: const Duration(seconds: 2),
+                            tone: FlipperMessageTone.success,
                           );
                         },
                         borderRadius: BorderRadius.circular(10),

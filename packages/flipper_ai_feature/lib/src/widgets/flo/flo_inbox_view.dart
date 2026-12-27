@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -259,9 +261,9 @@ class _FloInboxViewState extends ConsumerState<FloInboxView> {
             await client.reply(connection.senderPhone, thread.waId, text);
         if (!mounted) return;
         if (queued) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.flipperL10n.waReplyQueued)),
-          );
+          ScaffoldMessenger.of(context).showFlipperMessage(
+              context.flipperL10n.waReplyQueued,
+              tone: FlipperMessageTone.success);
         }
         ref.invalidate(whatsappDittoThreadsProvider);
       } finally {
@@ -273,18 +275,13 @@ class _FloInboxViewState extends ConsumerState<FloInboxView> {
       setState(() => _draftText = null);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              context.flipperL10n.aiWhatsappSendFailed(
-                e is WhatsAppSetupError
-                    ? whatsAppErrorText(context.flipperL10n, e)
-                    : '$e',
-              ),
+        ScaffoldMessenger.of(context).showFlipperMessage(
+            context.flipperL10n.aiWhatsappSendFailed(
+              e is WhatsAppSetupError
+                  ? whatsAppErrorText(context.flipperL10n, e)
+                  : '$e',
             ),
-            backgroundColor: FloTheme.loss,
-          ),
-        );
+            tone: FlipperMessageTone.error);
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -1037,12 +1034,9 @@ class _PdfAttachmentState extends ConsumerState<_PdfAttachment> {
       );
       if (!mounted) return;
       if (bytes == null || bytes.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.flipperL10n.aiWhatsappPdfDownloadFailed),
-            backgroundColor: FloTheme.loss,
-          ),
-        );
+        ScaffoldMessenger.of(context).showFlipperMessage(
+            context.flipperL10n.aiWhatsappPdfDownloadFailed,
+            tone: FlipperMessageTone.error);
         return;
       }
 
@@ -1060,20 +1054,14 @@ class _PdfAttachmentState extends ConsumerState<_PdfAttachment> {
       if (!mounted) return;
       if (savedPath == null) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.flipperL10n.aiWhatsappSavedFile(fileName)),
-          backgroundColor: FloTheme.blueDeep,
-        ),
-      );
+      ScaffoldMessenger.of(context).showFlipperMessage(
+          context.flipperL10n.aiWhatsappSavedFile(fileName),
+          tone: FlipperMessageTone.success);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.flipperL10n.aiWhatsappDownloadFailed('$e')),
-          backgroundColor: FloTheme.loss,
-        ),
-      );
+      ScaffoldMessenger.of(context).showFlipperMessage(
+          context.flipperL10n.aiWhatsappDownloadFailed('$e'),
+          tone: FlipperMessageTone.error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

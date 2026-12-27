@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 
@@ -81,13 +83,8 @@ class _FloComposerState extends State<FloComposer> {
     setState(() {});
     final error = _dictation.consumeError();
     if (error != null) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          content: Text(error),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: FloTheme.lossInk,
-        ),
-      );
+      ScaffoldMessenger.maybeOf(context)
+          ?.showFlipperMessage(error, tone: FlipperMessageTone.error);
     }
   }
 

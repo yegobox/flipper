@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_models/providers/access_provider.dart';
 import 'package:flipper_models/providers/transaction_items_provider.dart';
 import 'package:flipper_dashboard/new_ticket.dart';
@@ -159,11 +161,10 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
         },
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.flipperL10n.ticketAddItemsFirst),
-          duration: const Duration(seconds: 2),
-        ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        context.flipperL10n.ticketAddItemsFirst,
+        duration: const Duration(seconds: 2),
+        tone: FlipperMessageTone.warning,
       );
     }
   }

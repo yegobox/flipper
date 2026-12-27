@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_dashboard/features/bar_mode/bar_split_tender.dart';
 import 'package:flipper_dashboard/features/bar_mode/providers/bar_mode_providers.dart';
 import 'package:flipper_dashboard/features/bar_mode/widgets/bar_credit_due_picker.dart';
@@ -156,8 +158,9 @@ abstract final class BarCredit {
           );
       return true;
     } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      messenger.showFlipperMessage(
+        e.toString().replaceFirst('Exception: ', ''),
+        tone: FlipperMessageTone.error,
       );
       return false;
     }
@@ -219,20 +222,18 @@ abstract final class BarCredit {
           );
       return after;
     } on BarCreditOverpaid catch (e) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            l10n.barCreditAmountTooHigh(
-              barCreditDebtorName(loan),
-              barCreditMoney(e.balance),
-            ),
-          ),
+      messenger.showFlipperMessage(
+        l10n.barCreditAmountTooHigh(
+          barCreditDebtorName(loan),
+          barCreditMoney(e.balance),
         ),
+        tone: FlipperMessageTone.warning,
       );
       return null;
     } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      messenger.showFlipperMessage(
+        e.toString().replaceFirst('Exception: ', ''),
+        tone: FlipperMessageTone.error,
       );
       return null;
     }

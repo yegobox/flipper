@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_dashboard/features/personal_finance/loans/loan_form_sheet.dart';
 import 'package:flipper_dashboard/features/personal_finance/loans/loans_screen.dart';
 import 'package:flipper_dashboard/features/personal_finance/personal_add_money_sheet.dart';
@@ -257,8 +259,9 @@ class LoanDetailScreen extends ConsumerWidget {
           if (context.mounted) Navigator.of(context).pop();
       }
     } catch (_) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text(l10n.personalMoneySaveFailed)),
+      messenger?.showFlipperMessage(
+        l10n.personalMoneySaveFailed,
+        tone: FlipperMessageTone.error,
       );
     }
   }

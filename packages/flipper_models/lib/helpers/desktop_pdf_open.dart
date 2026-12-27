@@ -1,3 +1,6 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessenger;
+
 import 'dart:async';
 import 'dart:io';
 
@@ -43,12 +46,9 @@ Future<void> openPdfBytesOnDesktop({
   }
   final elapsed = Stopwatch()..start();
   if (context != null && context.mounted) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(
-        content: Text(openingReceiptMessage),
-        behavior: SnackBarBehavior.floating,
-        duration: Duration(seconds: 2),
-      ),
+    ScaffoldMessenger.maybeOf(context)?.showFlipperMessage(
+      openingReceiptMessage,
+      duration: Duration(seconds: 2),
     );
   }
   unawaited(

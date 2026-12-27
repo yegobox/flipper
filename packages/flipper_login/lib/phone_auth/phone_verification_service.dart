@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_services/GlobalLogError.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flipper_localize/flipper_localize.dart';
@@ -126,12 +128,9 @@ class PhoneVerificationService {
           state.resendToken = resendToken;
           state.otpExpired = false;
 
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(FlipperL10n.current.phoneAuthNewCodeSent),
-              backgroundColor: Colors.green,
-            ),
-          );
+          ScaffoldMessenger.of(context).showFlipperMessage(
+              FlipperL10n.current.phoneAuthNewCodeSent,
+              tone: FlipperMessageTone.success);
           startResendTimer();
         },
         codeAutoRetrievalTimeout: (String verificationId) {

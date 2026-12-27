@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_dashboard/features/branch_location/branch_services.dart';
 import 'package:flipper_dashboard/features/personal_finance/loans/loan_picker.dart';
 import 'package:flipper_dashboard/features/personal_finance/personal_finance_data.dart';
@@ -199,7 +201,10 @@ class _PersonalAddMoneySheetState extends ConsumerState<PersonalAddMoneySheet> {
       if (!mounted) return;
       final messenger = ScaffoldMessenger.maybeOf(context);
       Navigator.of(context).pop();
-      messenger?.showSnackBar(SnackBar(content: Text(l10n.personalMoneySaved)));
+      messenger?.showFlipperMessage(
+        l10n.personalMoneySaved,
+        tone: FlipperMessageTone.success,
+      );
     } catch (_) {
       if (mounted) {
         setState(() {

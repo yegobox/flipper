@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'dart:async';
 
 import 'package:flipper_dashboard/features/admin/mobile/settings_list.dart'
@@ -161,8 +163,9 @@ class _SmsBridgePageState extends ConsumerState<SmsBridgePage> {
       opened = false;
     }
     if (!opened) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.smsBridgeNotInstalled)),
+      messenger.showFlipperMessage(
+        l10n.smsBridgeNotInstalled,
+        tone: FlipperMessageTone.warning,
       );
     }
   }
@@ -171,11 +174,10 @@ class _SmsBridgePageState extends ConsumerState<SmsBridgePage> {
     final l10n = context.flipperL10n;
     final messenger = ScaffoldMessenger.of(context);
     await Clipboard.setData(ClipboardData(text: text));
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(l10n.smsBridgeCopied),
-        duration: const Duration(seconds: 2),
-      ),
+    messenger.showFlipperMessage(
+      l10n.smsBridgeCopied,
+      duration: const Duration(seconds: 2),
+      tone: FlipperMessageTone.success,
     );
   }
 

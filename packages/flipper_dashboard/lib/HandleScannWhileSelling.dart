@@ -1,5 +1,7 @@
 // ignore_for_file: unused_result
 
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/providers/pending_cart_sale_session_provider.dart';
@@ -84,12 +86,10 @@ mixin HandleScannWhileSelling<T extends ConsumerStatefulWidget>
         }
         if (variants.isEmpty) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(context.flipperL10n.scanNoVariantsFor(value)),
-                duration: const Duration(seconds: 2),
-                behavior: SnackBarBehavior.floating,
-              ),
+            ScaffoldMessenger.of(context).showFlipperMessage(
+              context.flipperL10n.scanNoVariantsFor(value),
+              duration: const Duration(seconds: 2),
+              tone: FlipperMessageTone.warning,
             );
           }
           return;
@@ -112,14 +112,10 @@ mixin HandleScannWhileSelling<T extends ConsumerStatefulWidget>
         }
       } catch (e, _) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                context.flipperL10n.scanErrorSearching(e.toString()),
-              ),
-              duration: const Duration(seconds: 2),
-              behavior: SnackBarBehavior.floating,
-            ),
+          ScaffoldMessenger.of(context).showFlipperMessage(
+            context.flipperL10n.scanErrorSearching(e.toString()),
+            duration: const Duration(seconds: 2),
+            tone: FlipperMessageTone.error,
           );
         }
       }
@@ -184,11 +180,10 @@ mixin HandleScannWhileSelling<T extends ConsumerStatefulWidget>
   Future<Variant?> _showVariantSelectionDialog(List<Variant> variants) async {
     // Early return if list is empty
     if (variants.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.flipperL10n.scanNoVariantsAvailable),
-          duration: const Duration(seconds: 2),
-        ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        context.flipperL10n.scanNoVariantsAvailable,
+        duration: const Duration(seconds: 2),
+        tone: FlipperMessageTone.warning,
       );
       return null;
     }
@@ -394,11 +389,10 @@ mixin HandleScannWhileSelling<T extends ConsumerStatefulWidget>
       );
     } catch (e) {
       debugPrint('Error showing variant selection dialog: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.flipperL10n.scanErrorShowing(e.toString())),
-          duration: const Duration(seconds: 3),
-        ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        context.flipperL10n.scanErrorShowing(e.toString()),
+        duration: const Duration(seconds: 3),
+        tone: FlipperMessageTone.error,
       );
       return null;
     }

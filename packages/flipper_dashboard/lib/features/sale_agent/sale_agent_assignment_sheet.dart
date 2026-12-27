@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:demo_ui_components/demo_ui_components.dart';
 import 'package:flipper_dashboard/features/tickets/widgets/tickets_list.dart';
 import 'package:flipper_dashboard/pos_layout_breakpoints.dart';
@@ -248,42 +250,33 @@ Future<void> showSaleAgentAssignmentSheet({
                             ),
                             onPressed: () async {
                               if (selectedAgent == null) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      l10n.saleAgentSelectAgent,
-                                      style: GoogleFonts.outfit(),
-                                    ),
-                                    behavior: SnackBarBehavior.floating,
-                                  ),
+                                ScaffoldMessenger.of(
+                                  context,
+                                ).showFlipperMessage(
+                                  l10n.saleAgentSelectAgent,
+                                  tone: FlipperMessageTone.warning,
                                 );
                                 return;
                               }
                               final raw = valueController.text.trim();
                               final value = num.tryParse(raw);
                               if (value == null || value <= 0) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      l10n.saleAgentEnterValidCommission,
-                                      style: GoogleFonts.outfit(),
-                                    ),
-                                    behavior: SnackBarBehavior.floating,
-                                  ),
+                                ScaffoldMessenger.of(
+                                  context,
+                                ).showFlipperMessage(
+                                  l10n.saleAgentEnterValidCommission,
+                                  tone: FlipperMessageTone.warning,
                                 );
                                 return;
                               }
                               if (commissionType ==
                                       SaleAgentCommissionType.percent &&
                                   value > 100) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      l10n.saleAgentPercentMax,
-                                      style: GoogleFonts.outfit(),
-                                    ),
-                                    behavior: SnackBarBehavior.floating,
-                                  ),
+                                ScaffoldMessenger.of(
+                                  context,
+                                ).showFlipperMessage(
+                                  l10n.saleAgentPercentMax,
+                                  tone: FlipperMessageTone.warning,
                                 );
                                 return;
                               }

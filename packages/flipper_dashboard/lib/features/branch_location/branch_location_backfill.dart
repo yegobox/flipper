@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessenger;
 import 'dart:convert';
 
 import 'package:flipper_dashboard/features/branch_location/branch_location_picker.dart';
@@ -250,5 +252,5 @@ Future<void> _snooze(LocalStorage box, String branchId, Duration duration) {
 
 void _showSnack(ScaffoldMessengerState? messenger, String message) {
   if (messenger == null || !messenger.mounted) return;
-  messenger.showSnackBar(SnackBar(content: Text(message)));
+  messenger.showFlipperMessage(message);
 }

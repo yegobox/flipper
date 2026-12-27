@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_dashboard/DateCoreWidget.dart';
 import 'package:flipper_dashboard/data_view_reports/DynamicDataSource.dart';
 import 'package:flipper_dashboard/data_view_reports/EmptyDataSource.dart';
@@ -458,16 +460,12 @@ class DataViewState extends ConsumerState<DataView>
 
                 // Show success feedback to user
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        context.flipperL10n.reportStockCountUpdated(
-                          '${data.productName}',
-                        ),
-                      ),
-                      backgroundColor: Colors.green,
-                      duration: const Duration(seconds: 3),
+                  ScaffoldMessenger.of(context).showFlipperMessage(
+                    context.flipperL10n.reportStockCountUpdated(
+                      '${data.productName}',
                     ),
+                    duration: const Duration(seconds: 3),
+                    tone: FlipperMessageTone.success,
                   );
                 }
               } catch (e, s) {
@@ -479,21 +477,12 @@ class DataViewState extends ConsumerState<DataView>
 
                 // Show error feedback to user
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        context.flipperL10n.reportStockCountUpdateFailed(
-                          e.toString(),
-                        ),
-                      ),
-                      backgroundColor: Colors.red,
-                      duration: const Duration(seconds: 5),
-                      action: SnackBarAction(
-                        label: context.flipperL10n.reportDismiss,
-                        textColor: Colors.white,
-                        onPressed: () {},
-                      ),
+                  ScaffoldMessenger.of(context).showFlipperMessage(
+                    context.flipperL10n.reportStockCountUpdateFailed(
+                      e.toString(),
                     ),
+                    duration: const Duration(seconds: 5),
+                    tone: FlipperMessageTone.error,
                   );
                 }
               }

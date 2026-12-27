@@ -540,13 +540,9 @@ class SharedTicketFormState extends ConsumerState<SharedTicketForm> {
       return true;
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.flipperL10n.uiTicketParkFailed('$e')),
-            backgroundColor: Colors.red,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        ScaffoldMessenger.of(context).showFlipperMessage(
+            context.flipperL10n.uiTicketParkFailed('$e'),
+            tone: FlipperMessageTone.error);
       }
       return false;
     }

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flipper_design_system/flipper_design_system.dart'
-    show CLOSEBUTTON, CustomAppBar;
+    show CLOSEBUTTON, CustomAppBar, FlipperMessageTone, FlipperMessenger;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flipper_dashboard/features/bar_mode/bar_credit.dart';
@@ -775,9 +775,10 @@ class _BarSettleDesktopScreenState
     final l10n = context.flipperL10n;
     if (!_receiptPhoneIsValid()) {
       setState(() => _phoneShowError = true);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.barInvalidReceiptPhone)));
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        l10n.barInvalidReceiptPhone,
+        tone: FlipperMessageTone.warning,
+      );
       _receiptPhoneFocus.requestFocus();
       return;
     }
@@ -834,8 +835,9 @@ class _BarSettleDesktopScreenState
           );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        e.toString().replaceFirst('Exception: ', ''),
+        tone: FlipperMessageTone.error,
       );
     } finally {
       if (mounted) setState(() => _settling = false);

@@ -1,3 +1,6 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
+
 import 'dart:async';
 
 import 'package:flipper_models/SyncStrategy.dart';
@@ -14,11 +17,14 @@ import 'package:flipper_services/digital_receipt_service.dart';
 import 'package:flipper_services/keypad_service.dart';
 import 'package:flipper_services/locator.dart';
 import 'package:flipper_services/proxy.dart';
+
 import 'dart:io';
+
 import 'package:flutter/foundation.dart' hide Category;
 import 'package:talker_flutter/talker_flutter.dart';
 import 'package:printing/printing.dart';
 import 'package:pdf/pdf.dart';
+
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -820,29 +826,21 @@ mixin TransactionMixinOld {
             );
           }
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  notSentMessage?.call(selectedPrinter.name) ??
-                      'Sale completed. The receipt could not be sent to '
-                          '${selectedPrinter.name} — reprint it from Tickets.',
-                ),
-                behavior: SnackBarBehavior.floating,
-                duration: const Duration(seconds: 5),
-              ),
+            ScaffoldMessenger.of(context).showFlipperMessage(
+              notSentMessage?.call(selectedPrinter.name) ??
+                  'Sale completed. The receipt could not be sent to '
+                      '${selectedPrinter.name} — reprint it from Tickets.',
+              duration: const Duration(seconds: 5),
+              tone: FlipperMessageTone.warning,
             );
           }
           return;
         }
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Sent ${copies > 1 ? '$copies copies' : '1 copy'} to ${selectedPrinter.name}',
-              ),
-              behavior: SnackBarBehavior.floating,
-              duration: const Duration(milliseconds: 2400),
-            ),
+          ScaffoldMessenger.of(context).showFlipperMessage(
+            'Sent ${copies > 1 ? '$copies copies' : '1 copy'} to ${selectedPrinter.name}',
+            duration: const Duration(milliseconds: 2400),
+            tone: FlipperMessageTone.success,
           );
         }
       }

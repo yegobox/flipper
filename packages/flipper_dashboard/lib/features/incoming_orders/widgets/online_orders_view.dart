@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_dashboard/features/incoming_orders/om_tokens.dart';
 import 'package:flipper_dashboard/features/incoming_orders/widgets/online_order_card.dart';
 import 'package:flipper_dashboard/features/online_shop/online_shop_providers.dart';
@@ -60,10 +62,13 @@ class _OnlineOrdersViewState extends ConsumerState<OnlineOrdersView> {
     try {
       final message = await task();
       if (message != null) {
-        messenger.showSnackBar(SnackBar(content: Text(message)));
+        messenger.showFlipperMessage(message);
       }
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(_failure(l10n, e))));
+      messenger.showFlipperMessage(
+        _failure(l10n, e),
+        tone: FlipperMessageTone.error,
+      );
     } finally {
       if (mounted) setState(() => _busy.remove(order.id));
     }

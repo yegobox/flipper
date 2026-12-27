@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'dart:async';
 
 import 'package:flipper_models/helperModels/talker.dart';
@@ -149,12 +151,9 @@ class _PaymentFinalizeState extends State<PaymentFinalize> with PaymentHandler {
       );
     } catch (e) {
       if (!_mounted || !context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.flipperL10n.paymentFinalizeListenerError(e.toString()),
-          ),
-        ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        context.flipperL10n.paymentFinalizeListenerError(e.toString()),
+        tone: FlipperMessageTone.error,
       );
     }
   }
@@ -334,13 +333,10 @@ class _PaymentFinalizeState extends State<PaymentFinalize> with PaymentHandler {
           isLoading = false;
           _awaitingCardPayment = false;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              result.message ??
-                  context.flipperL10n.paymentFinalizeSubscriptionEnded,
-            ),
-          ),
+        ScaffoldMessenger.of(context).showFlipperMessage(
+          result.message ??
+              context.flipperL10n.paymentFinalizeSubscriptionEnded,
+          tone: FlipperMessageTone.warning,
         );
         return;
 
@@ -970,7 +966,7 @@ class _PaymentFinalizeState extends State<PaymentFinalize> with PaymentHandler {
         });
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(e.message)));
+        ).showFlipperMessage(e.message, tone: FlipperMessageTone.error);
       }
     } on DodoException catch (e) {
       talker.warning('Card payment refused: $e');
@@ -980,7 +976,7 @@ class _PaymentFinalizeState extends State<PaymentFinalize> with PaymentHandler {
         });
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(e.displayMessage)));
+        ).showFlipperMessage(e.displayMessage, tone: FlipperMessageTone.error);
       }
     } on MomoPreapprovalDeclined catch (e) {
       // Consent was refused, so nothing was charged. Worth its own message:
@@ -991,12 +987,9 @@ class _PaymentFinalizeState extends State<PaymentFinalize> with PaymentHandler {
         setState(() {
           isLoading = false;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              context.flipperL10n.paymentFinalizeApproveMomo(e.message),
-            ),
-          ),
+        ScaffoldMessenger.of(context).showFlipperMessage(
+          context.flipperL10n.paymentFinalizeApproveMomo(e.message),
+          tone: FlipperMessageTone.info,
         );
       }
     } catch (e, s) {
@@ -1006,12 +999,9 @@ class _PaymentFinalizeState extends State<PaymentFinalize> with PaymentHandler {
         setState(() {
           isLoading = false;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              context.flipperL10n.paymentFinalizeFailedToInitiate(e.toString()),
-            ),
-          ),
+        ScaffoldMessenger.of(context).showFlipperMessage(
+          context.flipperL10n.paymentFinalizeFailedToInitiate(e.toString()),
+          tone: FlipperMessageTone.error,
         );
       }
     }

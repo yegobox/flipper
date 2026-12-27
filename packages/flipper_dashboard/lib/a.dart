@@ -1,3 +1,4 @@
+import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_dashboard/CreditIcon.dart';
 import 'package:flutter/material.dart';
@@ -296,14 +297,10 @@ class _CreditHomePageState extends State<CreditHomePage>
                                         creditData.useCredits(10);
                                         ScaffoldMessenger.of(
                                           context,
-                                        ).showSnackBar(
-                                          _buildSnackBar(
-                                            context.flipperL10n.creditHubUsed(
-                                              10,
-                                            ),
-                                            Icons.check_circle,
-                                            Colors.blue,
-                                          ),
+                                        ).showFlipperMessage(
+                                          context.flipperL10n.creditHubUsed(10),
+                                          tone: FlipperMessageTone.success,
+                                          duration: const Duration(seconds: 2),
                                         );
                                       }
                                     : null,
@@ -317,14 +314,10 @@ class _CreditHomePageState extends State<CreditHomePage>
                                         creditData.useCredits(50);
                                         ScaffoldMessenger.of(
                                           context,
-                                        ).showSnackBar(
-                                          _buildSnackBar(
-                                            context.flipperL10n.creditHubUsed(
-                                              50,
-                                            ),
-                                            Icons.check_circle,
-                                            Colors.blue,
-                                          ),
+                                        ).showFlipperMessage(
+                                          context.flipperL10n.creditHubUsed(50),
+                                          tone: FlipperMessageTone.success,
+                                          duration: const Duration(seconds: 2),
                                         );
                                       }
                                     : null,
@@ -338,14 +331,12 @@ class _CreditHomePageState extends State<CreditHomePage>
                                         creditData.useCredits(100);
                                         ScaffoldMessenger.of(
                                           context,
-                                        ).showSnackBar(
-                                          _buildSnackBar(
-                                            context.flipperL10n.creditHubUsed(
-                                              100,
-                                            ),
-                                            Icons.check_circle,
-                                            Colors.blue,
+                                        ).showFlipperMessage(
+                                          context.flipperL10n.creditHubUsed(
+                                            100,
                                           ),
+                                          tone: FlipperMessageTone.success,
+                                          duration: const Duration(seconds: 2),
                                         );
                                       }
                                     : null,
@@ -369,40 +360,19 @@ class _CreditHomePageState extends State<CreditHomePage>
     );
   }
 
-  SnackBar _buildSnackBar(String message, IconData icon, Color color) {
-    return SnackBar(
-      content: Row(
-        children: [
-          Icon(icon, color: Colors.white),
-          const SizedBox(width: 16),
-          Text(message),
-        ],
-      ),
-      backgroundColor: color,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      margin: const EdgeInsets.all(12),
+  void _showSuccessSnackBar(BuildContext context, int amount) {
+    ScaffoldMessenger.of(context).showFlipperMessage(
+      context.flipperL10n.creditHubAdded(amount),
+      tone: FlipperMessageTone.success,
       duration: const Duration(seconds: 2),
     );
   }
 
-  void _showSuccessSnackBar(BuildContext context, int amount) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      _buildSnackBar(
-        context.flipperL10n.creditHubAdded(amount),
-        Icons.check_circle,
-        Colors.green.shade600,
-      ),
-    );
-  }
-
   void _showErrorSnackBar(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      _buildSnackBar(
-        context.flipperL10n.creditHubInvalidAmount,
-        Icons.error_outline,
-        Colors.red.shade600,
-      ),
+    ScaffoldMessenger.of(context).showFlipperMessage(
+      context.flipperL10n.creditHubInvalidAmount,
+      tone: FlipperMessageTone.error,
+      duration: const Duration(seconds: 2),
     );
   }
 }

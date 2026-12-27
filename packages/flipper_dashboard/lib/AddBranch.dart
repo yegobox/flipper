@@ -1,5 +1,7 @@
 // ignore_for_file: unused_result
 
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'dart:async';
 
@@ -345,16 +347,15 @@ class _AddBranchState extends ConsumerState<AddBranch> {
       );
       await _refreshBranchesFromSupabase();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.flipperL10n.branchLocationSaved)),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        context.flipperL10n.branchLocationSaved,
+        tone: FlipperMessageTone.success,
       );
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.flipperL10n.branchLocationSaveFailed),
-          backgroundColor: Colors.red,
-        ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        context.flipperL10n.branchLocationSaveFailed,
+        tone: FlipperMessageTone.error,
       );
     }
   }
@@ -519,7 +520,7 @@ class _AddBranchState extends ConsumerState<AddBranch> {
           : context.flipperL10n.branchesKeepOne;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      ).showFlipperMessage(message, tone: FlipperMessageTone.warning);
       return;
     }
 
@@ -557,15 +558,11 @@ class _AddBranchState extends ConsumerState<AddBranch> {
           await _refreshBranchesFromSupabase();
         } catch (e) {
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                e.toString().contains('Default branch')
-                    ? context.flipperL10n.branchesDefaultCannotDelete
-                    : context.flipperL10n.branchesDeleteFailed,
-              ),
-              backgroundColor: Colors.red,
-            ),
+          ScaffoldMessenger.of(context).showFlipperMessage(
+            e.toString().contains('Default branch')
+                ? context.flipperL10n.branchesDefaultCannotDelete
+                : context.flipperL10n.branchesDeleteFailed,
+            tone: FlipperMessageTone.error,
           );
         }
       }
@@ -596,11 +593,9 @@ class _AddBranchState extends ConsumerState<AddBranch> {
           _pickedLocation = null;
         });
       } catch (e) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.flipperL10n.branchesAddError),
-            backgroundColor: Colors.red,
-          ),
+        ScaffoldMessenger.of(context).showFlipperMessage(
+          context.flipperL10n.branchesAddError,
+          tone: FlipperMessageTone.error,
         );
       } finally {
         ref.read(isProcessingProvider.notifier).stopProcessing();

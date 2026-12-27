@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessenger;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/bulk_rra_client.dart'
     show resolveDataConnectorBaseUrl;
@@ -165,7 +167,7 @@ class _CashResetDialogState extends ConsumerState<CashResetDialog> {
       final messenger = ScaffoldMessenger.maybeOf(context);
       final done = context.flipperL10n.cashResetDone(result.transactions);
       Navigator.of(context).pop();
-      messenger?.showSnackBar(SnackBar(content: Text(done)));
+      messenger?.showFlipperMessage(done);
     } catch (e) {
       if (!mounted) return;
       setState(() {

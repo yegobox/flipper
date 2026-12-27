@@ -1,5 +1,7 @@
 import 'dart:ui';
 
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone;
 import 'package:collection/collection.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_localize/flipper_localize.dart';
@@ -161,6 +163,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
     showStockRecountToast(
       context,
       context.flipperL10n.stockRecountAlreadyInCount(name),
+      tone: FlipperMessageTone.warning,
     );
   }
 
@@ -202,6 +205,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
         showStockRecountToast(
           context,
           context.flipperL10n.stockRecountAddItemFailed(e.toString()),
+          tone: FlipperMessageTone.error,
         );
       }
     }
@@ -221,6 +225,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
         showStockRecountToast(
           context,
           context.flipperL10n.stockRecountUpdateFailed(e.toString()),
+          tone: FlipperMessageTone.error,
         );
       }
     }
@@ -242,6 +247,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
         showStockRecountToast(
           context,
           context.flipperL10n.stockRecountRemoveFailed(e.toString()),
+          tone: FlipperMessageTone.error,
         );
       }
     }
@@ -259,6 +265,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
               showStockRecountToast(
                 context,
                 context.flipperL10n.stockRecountUnknownBarcode,
+                tone: FlipperMessageTone.warning,
               );
               return;
             }
@@ -325,6 +332,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
         showStockRecountToast(
           context,
           context.flipperL10n.stockRecountExportFailed(e.toString()),
+          tone: FlipperMessageTone.error,
         );
       }
     } finally {
@@ -383,13 +391,18 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
         showStockRecountToast(
           context,
           context.flipperL10n.stockRecountSubmitFailed(e.toString()),
+          tone: FlipperMessageTone.error,
         );
       }
     }
   }
 
   void _showInfo() {
-    showStockRecountToast(context, context.flipperL10n.stockRecountInfo);
+    showStockRecountToast(
+      context,
+      context.flipperL10n.stockRecountInfo,
+      tone: FlipperMessageTone.info,
+    );
   }
 
   @override

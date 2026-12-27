@@ -1,3 +1,4 @@
+import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 
@@ -8,46 +9,12 @@ void showImportPurchaseToast(
   BuildContext context,
   String message, {
   bool isError = false,
-}) {
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  if (messenger == null) return;
-  messenger.clearSnackBars();
-  messenger.showSnackBar(
-    SnackBar(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: ImportPurchaseTokens.ink,
-      margin: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        MediaQuery.paddingOf(context).bottom + 26,
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      duration: const Duration(milliseconds: 2600),
-      content: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            isError ? Icons.cancel_outlined : Icons.check_circle_outline,
-            color: isError ? const Color(0xFFFF9B9E) : const Color(0xFF6EE7A8),
-            size: 18,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: ImportPurchaseHelpers.text(
-                size: 14,
-                weight: FontWeight.w600,
-                color: Colors.white,
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
+}) => showFlipperMessage(
+  context,
+  message,
+  tone: isError ? FlipperMessageTone.error : FlipperMessageTone.success,
+  duration: const Duration(milliseconds: 2600),
+);
 
 class IpmScreenBackground extends StatelessWidget {
   const IpmScreenBackground({super.key, required this.child});

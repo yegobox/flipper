@@ -2,6 +2,8 @@
 ///
 /// Dialog for adding or editing a data source connection.
 
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -315,17 +317,11 @@ class DataSourceConnectionDialog extends HookConsumerWidget {
                       Navigator.of(context).pop();
                       onConnected?.call();
 
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            isEditing
-                                ? l10n.aiDataSourceUpdated
-                                : l10n.aiDataSourceConnected,
-                          ),
-                          backgroundColor:
-                              Theme.of(context).colorScheme.primary,
-                        ),
-                      );
+                      ScaffoldMessenger.of(context).showFlipperMessage(
+                          isEditing
+                              ? l10n.aiDataSourceUpdated
+                              : l10n.aiDataSourceConnected,
+                          tone: FlipperMessageTone.success);
                     }
                   } catch (e) {
                     errorMessage.value = l10n.aiDataSourceConnectFailed('$e');

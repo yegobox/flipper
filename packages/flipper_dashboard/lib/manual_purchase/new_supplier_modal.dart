@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_models/domain/party/party_validation.dart';
 import 'package:flipper_dashboard/features/import_purchase/import_purchase_tokens.dart';
 import 'package:flipper_dashboard/manual_purchase/manual_purchase_notifier.dart';
@@ -97,7 +99,7 @@ class _NewSupplierDialogState extends ConsumerState<_NewSupplierDialog> {
     if (tinError != null) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(tinError)));
+      ).showFlipperMessage(tinError, tone: FlipperMessageTone.error);
       return;
     }
 

@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'dart:async';
 
@@ -481,8 +483,9 @@ Future<void> _offerPinnedShortcut({
   final l10n = context.flipperL10n;
   final supported = await AppShortcutsPlatform.isPinShortcutSupported();
   if (!supported) {
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.dashboardShortcutUnsupported)),
+    messenger?.showFlipperMessage(
+      l10n.dashboardShortcutUnsupported,
+      tone: FlipperMessageTone.error,
     );
     return;
   }
@@ -497,18 +500,13 @@ Future<void> _offerPinnedShortcut({
   if (!context.mounted) return;
 
   if (result.ok) {
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.dashboardShortcutAddPrompt(label))),
-    );
+    messenger?.showFlipperMessage(l10n.dashboardShortcutAddPrompt(label));
   } else {
-    messenger?.showSnackBar(
-      SnackBar(
-        content: Text(
-          result.reason == 'launcher_unsupported'
-              ? l10n.dashboardShortcutLauncherUnsupported
-              : l10n.dashboardShortcutFailed,
-        ),
-      ),
+    messenger?.showFlipperMessage(
+      result.reason == 'launcher_unsupported'
+          ? l10n.dashboardShortcutLauncherUnsupported
+          : l10n.dashboardShortcutFailed,
+      tone: FlipperMessageTone.error,
     );
   }
 }
