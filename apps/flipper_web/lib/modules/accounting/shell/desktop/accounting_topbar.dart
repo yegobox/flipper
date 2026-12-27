@@ -476,8 +476,12 @@ class _PeriodButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final (_, end) = ref.watch(accountingDateRangeProvider);
-    final fiscalYear = end.year;
-    final months = List.generate(12, (i) => DateTime(fiscalYear, i + 1, 1));
+    // The year shown, then its neighbours: December is closed in January.
+    final years = [
+      end.year,
+      if (end.year < DateTime.now().year) end.year + 1,
+      end.year - 1,
+    ];
 
     return PopupMenuButton<DateTime>(
       tooltip: context.flipperL10n.booksFiscalPeriod,
@@ -497,24 +501,25 @@ class _PeriodButton extends ConsumerWidget {
         );
       },
       itemBuilder: (context) => [
-        PopupMenuItem<DateTime>(
-          enabled: false,
-          child: Text(
-            context.flipperL10n.booksFiscalPeriodYear('$fiscalYear'),
-            style: AccountingTokens.sans(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: AccountingTokens.ink3,
-              letterSpacing: 0.05 * 11,
+        for (final year in years) ...[
+          PopupMenuItem<DateTime>(
+            enabled: false,
+            child: Text(
+              context.flipperL10n.booksFiscalPeriodYear('$year'),
+              style: AccountingTokens.sans(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: AccountingTokens.ink3,
+                letterSpacing: 0.05 * 11,
+              ),
             ),
           ),
-        ),
-        ...months.map(
-          (m) => PopupMenuItem(
-            value: m,
-            child: Text(DateFormat('MMM yyyy').format(m)),
-          ),
-        ),
+          for (var month = 1; month <= 12; month++)
+            PopupMenuItem(
+              value: DateTime(year, month),
+              child: Text(DateFormat('MMM yyyy').format(DateTime(year, month))),
+            ),
+        ],
       ],
       child: Material(
         color: AccountingTokens.surface,

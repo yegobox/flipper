@@ -32,11 +32,12 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
   Future<JournalEntry> _inOpenPeriod(
     String businessId,
     JournalEntry entry,
+    DateTime? recordedAt,
   ) async {
     final day = LedgerRowMapper.entryDay(entry);
     final periods = await _closedPeriods(businessId);
     if (closedPeriodRule == ClosedPeriodRule.refuse) periods.check(day);
-    final open = periods.firstOpenAfter(day);
+    final open = periods.firstOpenAfter(day, recordedAt: recordedAt);
     if (open == null) return entry;
     final format = DateFormat('d MMM y');
     return JournalEntry(
@@ -63,8 +64,9 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
     );
     if (rows.isEmpty) return;
     final row = rows.first;
-    (await _closedPeriods(businessId))
-        .check(_parseEntryRowDate(row['entry_date'] ?? row['entryDate']));
+    (await _closedPeriods(
+      businessId,
+    )).check(_parseEntryRowDate(row['entry_date'] ?? row['entryDate']));
   }
 
   @override
@@ -462,6 +464,9 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
     return rows.isNotEmpty;
   }
 
+  /// [recordedAt] is when the record behind [entry] was made, for a caller
+  /// that can post one record again from another device
+  /// (see [ClosedPeriods.firstOpenAfter]).
   @override
   Future<String> createJournalEntry({
     required String businessId,
@@ -469,6 +474,7 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
     String? transactionId,
     String? journalCode,
     String? entryId,
+    DateTime? recordedAt,
   }) async {
     // Line doc ids are `<entryId>_<accountCode>` (accounting_mixin), so an
     // entry cannot carry two lines on the same account code. entry.id is the
@@ -481,7 +487,7 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
     );
     final header = LedgerRowMapper.entryToRow(
       businessId: businessId,
-      entry: await _inOpenPeriod(businessId, entry),
+      entry: await _inOpenPeriod(businessId, entry, recordedAt),
       id: entryId,
       transactionId: transactionId,
     );

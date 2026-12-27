@@ -893,7 +893,7 @@ Future<void> _categorizeBankLine(
       'ADJ-${bankLineId.replaceAll('-', '').substring(0, 10).toUpperCase()}';
   final entry = JournalEntry(
     id: refText,
-    date: line.date,
+    date: bankLineEntryDate(line, DateTime.now()),
     memo: '$memoLabel · ${line.desc}',
     ref: refText,
     status: JournalStatus.posted,
@@ -968,6 +968,7 @@ Future<void> _postSmsBalanceAdjustment(
     desc: 'Balance per bank SMS',
     amt: amount,
     matched: false,
+    isoDate: DateFormat('yyyy-MM-dd', 'en_US').format(total.observedAt),
   );
   final categoryIndex = await showDialog<int>(
     context: context,
@@ -990,7 +991,7 @@ Future<void> _postSmsBalanceAdjustment(
   final refText = 'BAL-$bank-$stamp';
   final entry = JournalEntry(
     id: refText,
-    date: line.date,
+    date: bankLineEntryDate(line, DateTime.now()),
     memo: '$memoLabel · ${line.desc}',
     ref: refText,
     status: JournalStatus.posted,

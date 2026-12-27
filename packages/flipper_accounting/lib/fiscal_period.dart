@@ -74,6 +74,12 @@ class FiscalPeriod {
   /// entry has to be dated in the future.
   bool blocksPostingOn(DateTime today) => isClosed && isOverOn(today);
 
+  /// Whether this period still took entries at [moment]: it was not over yet,
+  /// or not closed yet.
+  bool tookEntriesAt(DateTime moment) =>
+      moment.isBefore(DateTime(endsOn.year, endsOn.month, endsOn.day + 1)) ||
+      (closedAt != null && moment.isBefore(closedAt!));
+
   /// Whether [date] falls inside this period, inclusive of both ends.
   bool covers(DateTime date) {
     final d = DateTime.utc(date.year, date.month, date.day);

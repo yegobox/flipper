@@ -144,6 +144,23 @@ void main() {
     });
   });
 
+  test('a record made before the close stays in its month', () {
+    final november = FiscalPeriod(
+      key: '2025-11',
+      name: 'Nov 2025',
+      startsOn: DateTime.utc(2025, 11),
+      endsOn: DateTime.utc(2025, 11, 30),
+      status: FiscalPeriodStatus.closed,
+      closedAt: DateTime(2025, 12, 5, 9),
+    );
+    DateTime? moved(DateTime recordedAt) => ClosedPeriods([
+      november,
+    ]).firstOpenAfter(DateTime(2025, 11, 30), recordedAt: recordedAt);
+    expect(moved(DateTime(2025, 11, 28)), isNull);
+    expect(moved(DateTime(2025, 12, 5, 8)), isNull);
+    expect(moved(DateTime(2025, 12, 5, 10)), DateTime(2025, 12));
+  });
+
   test('a month closed early takes entries until it is over', () async {
     final store = _storeWithClosed(['2025-10']);
     final during = await ClosedPeriods.read(

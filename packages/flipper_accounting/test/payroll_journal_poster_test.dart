@@ -1,4 +1,6 @@
 import 'package:flipper_accounting/accounting_models.dart';
+import 'package:flipper_accounting/fiscal_period.dart';
+import 'package:flipper_accounting/fiscal_period_row_mapper.dart';
 import 'package:flipper_accounting/payroll_journal_poster.dart';
 import 'package:flipper_accounting/statutory_accounts.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -280,6 +282,42 @@ void main() {
         expect(
           seedAccount(otherPayrollDeductionsCode)?.type,
           AccountType.liability,
+        );
+      },
+    );
+
+    test(
+      'a closed month keeps the payroll recorded before the close',
+      () async {
+        final store = InMemoryAccountingStore();
+        store.collections['fiscal_periods'] = {
+          'biz_2026-11': {
+            '_id': 'biz_2026-11',
+            ...FiscalPeriodRowMapper.toRow(
+              businessId: 'biz',
+              period:
+                  FiscalPeriod.openMonth(
+                    DateTime(2026, 11),
+                    name: 'Nov 2026',
+                  ).copyWith(
+                    status: FiscalPeriodStatus.closed,
+                    closedAt: DateTime.utc(2026, 12, 5),
+                  ),
+            ),
+          },
+        };
+        // This device has no ledger rows yet, so it posts both slips. The first
+        // may be in November already, on another one.
+        await PayrollJournalPoster(store).sync(
+          businessId: 'biz',
+          payslips: [
+            _payslip(),
+            _payslip(id: 'late', createdAt: DateTime.utc(2026, 12, 6)),
+          ],
+        );
+        expect(
+          [for (final e in store.all('journal_entries')) e['entryDate']],
+          [startsWith('2026-11-30'), startsWith('2026-12-01')],
         );
       },
     );

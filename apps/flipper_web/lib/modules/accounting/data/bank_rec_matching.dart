@@ -62,6 +62,22 @@ DateTime correctStatementYear(DateTime date, DateTime now) {
   return DateTime(now.year, date.month, date.day);
 }
 
+/// The date of [line] with its year, for an entry made from it. Imported lines
+/// are stored without one (they read back as 1970): theirs is the last such
+/// day up to [now].
+String bankLineEntryDate(BankLine line, DateTime now) {
+  final iso = DateTime.tryParse(line.isoDate ?? '');
+  if (iso != null && iso.year >= 2000) return line.isoDate!;
+  final day = iso ?? DateFormat('MMM d', 'en_US').tryParse(line.date);
+  if (day == null) return line.date;
+  final tomorrow = DateTime(now.year, now.month, now.day + 1);
+  final thisYear = DateTime(now.year, day.month, day.day);
+  final dated = thisYear.isAfter(tomorrow)
+      ? DateTime(now.year - 1, day.month, day.day)
+      : thisYear;
+  return DateFormat('yyyy-MM-dd', 'en_US').format(dated);
+}
+
 class BankMatchCandidate {
   const BankMatchCandidate(this.entry, this.accountCode);
 

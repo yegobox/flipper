@@ -69,12 +69,16 @@ class ClosedPeriods {
 
   /// The first open day after the closed month(s) [day] is in; null when
   /// [day] is open.
-  DateTime? firstOpenAfter(DateTime day) {
+  ///
+  /// A record made at [recordedAt], before its month was closed, is part of
+  /// that month: another device may have posted it there already.
+  DateTime? firstOpenAfter(DateTime day, {DateTime? recordedAt}) {
     var open = DateTime(day.year, day.month, day.day);
     var moved = false;
     for (var i = 0; i < _closed.length; i++) {
       final period = _closed.where((p) => p.covers(open)).firstOrNull;
       if (period == null) break;
+      if (recordedAt != null && period.tookEntriesAt(recordedAt)) break;
       final end = period.endsOn;
       open = DateTime(end.year, end.month, end.day + 1);
       moved = true;

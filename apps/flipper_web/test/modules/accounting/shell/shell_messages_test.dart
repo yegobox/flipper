@@ -64,6 +64,29 @@ void main() {
     expectMessage(tester, booksEn.booksPeriodChanged, detail: 'Jan 2026');
   });
 
+  testWidgets('top bar: December of last year can be picked', (tester) async {
+    final now = DateTime.now();
+    await pumpBooks(
+      tester,
+      const AccountingTopbar(),
+      overrides: [pendingCountProvider.overrideWithValue(0)],
+    );
+    Future<void> pick(String month) async {
+      await tapAndSettle(
+        tester,
+        find.byTooltip(booksEn.booksFiscalPeriod).first,
+      );
+      final item = find.widgetWithText(PopupMenuItem<DateTime>, month);
+      await tester.ensureVisible(item);
+      await tapAndSettle(tester, item);
+      expectMessage(tester, booksEn.booksPeriodChanged, detail: month);
+    }
+
+    await pick('Dec ${now.year - 1}');
+    // And back to this year.
+    await pick('Jan ${now.year}');
+  });
+
   testWidgets('phone header: the bell with nothing pending', (tester) async {
     await pumpBooks(
       tester,
