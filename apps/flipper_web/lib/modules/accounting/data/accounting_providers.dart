@@ -15,12 +15,6 @@ import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_providers.dart'
     show accountingBillsProvider;
 import 'package:flipper_web/modules/accounting/data/mapper/ledger_row_mapper.dart';
-import 'package:flipper_web/modules/accounting/data/mapper/accounting_transaction_semantics.dart'
-    show
-        accountingSubTotal,
-        accountingTaxAmount,
-        isAccountingExpense,
-        isAccountingRecognizedTransaction;
 import 'package:flipper_web/modules/accounting/data/mapper/transaction_aging.dart';
 import 'package:flipper_web/modules/accounting/data/mapper/transaction_to_accounts.dart';
 import 'package:flipper_web/modules/accounting/data/repository/accounting_ledger_repository.dart';
@@ -34,6 +28,7 @@ import 'package:flipper_web/modules/accounting/data/services/bank_balance_servic
 import 'package:flipper_web/modules/accounting/data/services/bank_statement_service.dart';
 import 'package:flipper_web/modules/accounting/data/services/journal_approval_service.dart';
 import 'package:flipper_web/modules/accounting/data/services/vat_position_service.dart';
+import 'package:flipper_web/modules/accounting/data/vat_figures.dart';
 import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
 import 'package:flipper_web/services/ditto_service.dart';
 import 'package:flutter/foundation.dart';
@@ -933,26 +928,16 @@ final accountingApAgingProvider = Provider<List<AgingRow>>((ref) {
   ];
 });
 
+/// The selected period's VAT return, from the ledger (see
+/// [vatFiguresFromJournal]). Null when the period has no VAT.
 final accountingVatProvider = Provider<VatInfo?>((ref) {
-  final txns = ref.watch(rawTransactionStreamProvider).value ?? [];
+  final figures = vatFiguresFromJournal(
+    ref.watch(accountingJournalProvider),
+    ref.watch(accountingCoaProvider),
+  );
   final settings = ref.watch(accountingSettingsProvider).value;
 
-  var outputVat = 0;
-  var inputVat = 0;
-  var totalSalesVatInclusive = 0;
-  for (final t in txns) {
-    if (!isAccountingRecognizedTransaction(t)) continue;
-    final tax = accountingTaxAmount(t);
-    final isExpense = isAccountingExpense(t);
-    if (isExpense) {
-      inputVat += tax;
-    } else {
-      outputVat += tax;
-      totalSalesVatInclusive += accountingSubTotal(t) + tax;
-    }
-  }
-
-  if (outputVat == 0 && inputVat == 0) return null;
+  if (figures.outputVat == 0 && figures.inputVat == 0) return null;
 
   final (_, end) = ref.watch(accountingDateRangeProvider);
   final dueDay =
@@ -964,9 +949,9 @@ final accountingVatProvider = Provider<VatInfo?>((ref) {
 
   return LedgerRowMapper.settingsToVat(
     settings,
-    outputVat: outputVat,
-    inputVat: inputVat,
-    totalSalesVatInclusive: totalSalesVatInclusive,
+    outputVat: figures.outputVat,
+    inputVat: figures.inputVat,
+    totalSalesVatInclusive: figures.salesVatInclusive,
     dueDateLabel: dueLabel,
   );
 });

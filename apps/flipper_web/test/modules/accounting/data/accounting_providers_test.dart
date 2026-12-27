@@ -21,7 +21,8 @@ ProviderContainer _container({
     overrides: [
       ...accountingUnitTestOverrides(),
       accountingRepositoryProvider.overrideWithValue(
-        repo ?? FakeAccountingRepository(transactions: transactions, items: items),
+        repo ??
+            FakeAccountingRepository(transactions: transactions, items: items),
       ),
       accountingLedgerRepositoryProvider.overrideWithValue(
         ledger ?? FakeAccountingLedgerRepository(entries: journalEntries),
@@ -67,10 +68,7 @@ final _cashExpense = {
   'note': 'Rent',
 };
 
-final _item = {
-  'transaction_id': 'txn-1',
-  'sply_amt': 70000,
-};
+final _item = {'transaction_id': 'txn-1', 'sply_amt': 70000};
 
 void main() {
   group('rawTransactionStreamProvider', () {
@@ -154,18 +152,64 @@ void main() {
       addTearDown(container.dispose);
 
       await container.read(rawTransactionStreamProvider.future);
-      expect(container.read(accountingTrendProvider).any((t) => t.m == 'May'), isTrue);
+      expect(
+        container.read(accountingTrendProvider).any((t) => t.m == 'May'),
+        isTrue,
+      );
     });
   });
 
   group('accountingVatProvider', () {
-    test('sums output VAT from sales', () async {
-      final container = _container(transactions: [_cashSale]);
+    JournalEntry entry(List<JournalLine> lines) => JournalEntry(
+      id: 'JE-1',
+      date: 'Oct 1',
+      memo: '',
+      ref: '',
+      status: JournalStatus.posted,
+      src: 'POS',
+      lines: lines,
+    );
+    Future<VatInfo?> vatOf(List<JournalEntry> journal) async {
+      // The transactions themselves are not read: the ledger decides.
+      final container = _container(
+        transactions: [_cashSale],
+        journalEntries: journal,
+      );
       addTearDown(container.dispose);
+      container.listen(accountingVatProvider, (_, _) {});
+      await container.read(chartOfAccountsStreamProvider.future);
+      await container.read(journalEntriesStreamProvider.future);
+      return container.read(accountingVatProvider);
+    }
 
-      await container.read(rawTransactionStreamProvider.future);
-      final vat = container.read(accountingVatProvider);
+    test('reads sales and purchases from the ledger', () async {
+      final vat = await vatOf([
+        entry(const [
+          JournalLine(ac: '1010', dr: 118000),
+          JournalLine(ac: '4010', cr: 100000),
+          JournalLine(ac: '2100', cr: 18000),
+        ]),
+        entry(const [
+          JournalLine(ac: '1200', dr: 50000),
+          JournalLine(ac: '2100', dr: 9000),
+          JournalLine(ac: '2010', cr: 59000),
+        ]),
+      ]);
       expect(vat?.outputVat, 18000);
+      expect(vat?.inputVat, 9000);
+      expect(vat?.netPayable, 9000);
+      expect(vat?.totalSalesVatInclusive, 118000);
+      expect(vat?.dueDate, '15 Jan 2027');
+    });
+
+    test('is empty for a business that books no VAT', () async {
+      final vat = await vatOf([
+        entry(const [
+          JournalLine(ac: '1010', dr: 118000),
+          JournalLine(ac: '4010', cr: 118000),
+        ]),
+      ]);
+      expect(vat, isNull);
     });
   });
 
@@ -241,7 +285,10 @@ void main() {
     test('still derives journal lines from transactions for poster', () {
       final journal = TransactionToAccounts.toJournal([_cashSale], [_item]);
       expect(journal, hasLength(1));
-      expect(journal.first.lines.any((l) => l.ac == '1010' && l.dr > 0), isTrue);
+      expect(
+        journal.first.lines.any((l) => l.ac == '1010' && l.dr > 0),
+        isTrue,
+      );
     });
   });
 }
