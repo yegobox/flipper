@@ -842,6 +842,40 @@ void main() {
       expect(find.text('Match'), findsOneWidget);
     });
 
+    testWidgets('a line imported again is still marked matched', (
+      tester,
+    ) async {
+      final ledger = bankAndMomo(entries: [feePaid]);
+      await _pump(
+        tester,
+        ledger,
+        statement: const ParsedStatement(
+          bankName: 'BK',
+          lines: [
+            ParsedStatementLine(
+              date: '2026-10-14',
+              description: 'Account fee',
+              debit: 300,
+            ),
+          ],
+        ),
+      );
+      await tester.tap(find.text('Import statement'));
+      await _settle(tester);
+      ledger.journalGate = Completer();
+      await tester.tap(find.text('Match'));
+      await tester.pump();
+      await tester.tap(find.text('Import statement'));
+      await _settle(tester);
+      expect(find.byType(MatchedPill), findsNothing);
+
+      ledger.journalGate!.complete();
+      await _settle(tester);
+      expect(find.byType(MatchedPill), findsOneWidget);
+      expect(find.text('Match'), findsNothing);
+      expect(ledger.upserts.map((u) => u.id).toSet(), hasLength(1));
+    });
+
     testWidgets('a statement read late is saved where Import was tapped', (
       tester,
     ) async {
