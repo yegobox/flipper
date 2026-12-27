@@ -41,6 +41,9 @@ class _Chat extends Mock implements FloChatService {}
 class _FakeFilePicker extends FilePicker {
   Uint8List? savedBytes;
 
+  /// Thrown instead of saving.
+  Object? failure;
+
   @override
   Future<String?> saveFile({
     String? dialogTitle,
@@ -51,6 +54,7 @@ class _FakeFilePicker extends FilePicker {
     Uint8List? bytes,
     bool lockParentWindow = false,
   }) async {
+    if (failure case final failure?) throw failure;
     savedBytes = bytes;
     return '/tmp/$fileName';
   }
@@ -611,6 +615,26 @@ void main() {
       });
       expect(fetch.headers['X-WhatsApp-Number'], 'pn-1');
       expect(picker.savedBytes, pdf);
+      await drainSnackBar(tester);
+    });
+
+    testWidgets('a file that cannot be saved says why', (tester) async {
+      picker.failure = Exception('disk full');
+      await pumpInbox(
+        tester,
+        threads: Stream.value([
+          _thread([_remotePdf(mediaUrl: 'https://cdn.example/x.pdf')]),
+        ]),
+        open: (branch) async =>
+            client(branch, (_) => http.Response.bytes([1, 2, 3], 200)),
+      );
+      await tester.pump();
+      await openThread(tester);
+      await tapPdf(tester);
+
+      expect(find.text(l10n.aiWhatsappDownloadFailed('Exception: disk full')),
+          findsOneWidget);
+      expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
       await drainSnackBar(tester);
     });
 
