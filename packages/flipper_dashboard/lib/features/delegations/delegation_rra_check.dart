@@ -6,8 +6,9 @@ import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flutter/material.dart';
 
 /// Nobody here knows whether RRA signed the receipt of job [id], so the person
-/// decides. Returns what to tell them, or null when they did not answer.
-Future<String?> askWhetherRraHasIt(
+/// decides. Returns what to tell them and whether it went wrong, or null when
+/// they did not answer.
+Future<({String message, bool failed})?> askWhetherRraHasIt(
   BuildContext context,
   DittoDelegationJobStore store,
   String id,
@@ -20,7 +21,8 @@ Future<String?> askWhetherRraHasIt(
   } catch (e, s) {
     talker.error('[delegation-ui] job not read: $e', s);
   }
-  if (job == null) return l10n.delegationRetryError;
+  final failure = (message: l10n.delegationRetryError, failed: true);
+  if (job == null) return failure;
   if (!context.mounted) return null;
   final hasIt = await showDialog<bool>(
     context: context,
@@ -50,12 +52,15 @@ Future<String?> askWhetherRraHasIt(
   if (hasIt == null) return null;
   try {
     if (await store.answerUnknown(job, hasIt: hasIt)) {
-      return hasIt
-          ? l10n.delegationCheckRraConfirmed
-          : l10n.delegationRetryQueued;
+      return (
+        message: hasIt
+            ? l10n.delegationCheckRraConfirmed
+            : l10n.delegationRetryQueued,
+        failed: false,
+      );
     }
   } catch (e, s) {
     talker.error('[delegation-ui] answer not saved: $e', s);
   }
-  return l10n.delegationRetryError;
+  return failure;
 }
