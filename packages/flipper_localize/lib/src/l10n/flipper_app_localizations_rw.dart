@@ -4029,7 +4029,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String perfWindowLastDays(int count) {
-    return 'iminsi $count ishize';
+    return 'mu minsi $count ishize';
   }
 
   @override
@@ -4051,8 +4051,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Igurisha $count ryarangiye mu $period',
-      one: 'Igurisha 1 ryarangiye mu $period',
+      other: 'Amagurisha $count yarangiye $period',
+      one: 'Igurisha 1 ryarangiye $period',
     );
     return '$_temp0';
   }
@@ -4135,7 +4135,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String perfEveryItemSold(String period) {
-    return 'Buri gicuruzwa cyagurishijwe nibura rimwe mu $period';
+    return 'Buri gicuruzwa gifite ububiko cyagurishijwe nibura rimwe $period';
   }
 
   @override
@@ -4143,8 +4143,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Ibicuruzwa $count bifite ububiko bitagurishijwe mu $period',
-      one: 'Igicuruzwa 1 gifite ububiko kitagurishijwe mu $period',
+      other: 'Ibicuruzwa $count bifite ububiko bitagurishijwe $period',
+      one: 'Igicuruzwa 1 gifite ububiko kitagurishijwe $period',
     );
     return '$_temp0';
   }
@@ -4271,7 +4271,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String perfMovementMeasuredOver(String period) {
-    return 'Imigendekere yapimwe mu $period';
+    return 'Imigendekere yapimwe $period';
   }
 
   @override
@@ -24038,12 +24038,13 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String booksMatchDifferentAccountBody(
-    String account,
     String amount,
-    String bankCode,
+    String account,
     String code,
+    String bank,
+    String bankCode,
   ) {
-    return 'Iyi nyandiko yimura $amount kuri $account ($code), si kuri Banki ($bankCode). Uhuze uko byagenda kose?';
+    return 'Iyi nyandiko yimura $amount kuri $account ($code), si kuri $bank ($bankCode). Uhuze uko byagenda kose?';
   }
 
   @override
@@ -24172,11 +24173,12 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String booksEntryCreatedMatchedDetail(
-    String amount,
     String category,
+    String amount,
+    String account,
     String ref,
   ) {
-    return '$category — $amount kuri Banki ($ref)';
+    return '$category — $amount kuri $account ($ref)';
   }
 
   @override
@@ -24200,7 +24202,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String booksBankRecSubtitle(String bank, String currency, String period) {
-    return 'Banki · $bank · inyandiko ya $period · $currency';
+    return '$bank · inyandiko ya $period · $currency';
   }
 
   @override

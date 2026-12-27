@@ -26,6 +26,16 @@ void main() {
     );
   });
 
+  test('money accounts go by the name the user knows', () {
+    expect(
+      [
+        for (final code in ['1010', '1020', '1030', '1021', '1031', '1999'])
+          liquidAccountLabel(code),
+      ],
+      ['Cash', 'Bank', 'Mobile money', 'BK', 'MTN MoMo', '1999'],
+    );
+  });
+
   test('findBankMatchCandidates prefers bank then liquid fallbacks', () {
     const line = BankLine(
       date: 'May 7',
@@ -65,10 +75,7 @@ void main() {
     expect(bankMatch.first.entry.id, 'JE-BANK');
     expect(bankMatch.first.accountCode, '1020');
 
-    final momoOnly = findBankMatchCandidates(
-      journal: [journal[1]],
-      line: line,
-    );
+    final momoOnly = findBankMatchCandidates(journal: [journal[1]], line: line);
     expect(momoOnly.single.accountCode, '1030');
   });
 }

@@ -4008,7 +4008,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String perfWindowLastDays(int count) {
-    return 'siku $count zilizopita';
+    return 'katika siku $count zilizopita';
   }
 
   @override
@@ -4030,8 +4030,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Mauzo $count yaliyokamilika katika $period',
-      one: 'Mauzo 1 yaliyokamilika katika $period',
+      other: 'Mauzo $count yaliyokamilika $period',
+      one: 'Mauzo 1 yaliyokamilika $period',
     );
     return '$_temp0';
   }
@@ -4112,7 +4112,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String perfEveryItemSold(String period) {
-    return 'Kila bidhaa imeuzwa angalau mara moja katika $period';
+    return 'Kila bidhaa yenye hisa imeuzwa angalau mara moja $period';
   }
 
   @override
@@ -4120,8 +4120,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Bidhaa $count zenye hisa bila mauzo katika $period',
-      one: 'Bidhaa 1 yenye hisa bila mauzo katika $period',
+      other: 'Bidhaa $count zenye hisa bila mauzo $period',
+      one: 'Bidhaa 1 yenye hisa bila mauzo $period',
     );
     return '$_temp0';
   }
@@ -4251,7 +4251,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String perfMovementMeasuredOver(String period) {
-    return 'Mwenendo umepimwa katika $period';
+    return 'Mwenendo umepimwa $period';
   }
 
   @override
@@ -23939,12 +23939,13 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String booksMatchDifferentAccountBody(
-    String account,
     String amount,
-    String bankCode,
+    String account,
     String code,
+    String bank,
+    String bankCode,
   ) {
-    return 'Ingizo hili linahamisha $amount kwenye $account ($code), si Benki ($bankCode). Linganisha hata hivyo?';
+    return 'Ingizo hili linahamisha $amount kwenye $account ($code), si $bank ($bankCode). Linganisha hata hivyo?';
   }
 
   @override
@@ -24000,7 +24001,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get booksBankRecAccountBank => 'Benki (1020)';
 
   @override
-  String get booksBankRecAccountMomo => 'Pesa kwa simu (1030)';
+  String get booksBankRecAccountMomo => 'Pesa ya simu (1030)';
 
   @override
   String get booksBankCatBankFee => 'Ada / gharama ya benki';
@@ -24073,11 +24074,12 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String booksEntryCreatedMatchedDetail(
-    String amount,
     String category,
+    String amount,
+    String account,
     String ref,
   ) {
-    return '$category — $amount kwenye Benki ($ref)';
+    return '$category — $amount kwenye $account ($ref)';
   }
 
   @override
@@ -24101,7 +24103,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String booksBankRecSubtitle(String bank, String currency, String period) {
-    return 'Benki · $bank · taarifa ya $period · $currency';
+    return '$bank · taarifa ya $period · $currency';
   }
 
   @override

@@ -2420,7 +2420,8 @@ String _windowShort(FlipperAppLocalizations l10n, InventoryWindow window) =>
       _ => l10n.perfWindowDays(window.days),
     };
 
-/// Localized phrase for a reporting window inside a sentence ("the last 7 days").
+/// Localized phrase for a reporting window inside a sentence, with its own
+/// preposition ("in the last 7 days", "today").
 String _windowLong(FlipperAppLocalizations l10n, InventoryWindow window) =>
     switch (window) {
       InventoryWindow.today => l10n.perfWindowTodayLower,

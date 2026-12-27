@@ -202,7 +202,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count objectifs',
-      one: '1 objectif',
+      one: '$count objectif',
     );
     return 'Total réservé sur $_temp0';
   }
@@ -237,7 +237,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles sélectionnés',
-      one: '1 article sélectionné',
+      one: '$count article sélectionné',
     );
     return '$_temp0';
   }
@@ -255,7 +255,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return 'Voulez-vous vraiment supprimer $_temp0 ? Cette action est irréversible.';
   }
@@ -637,7 +637,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return '$_temp0';
   }
@@ -1940,7 +1940,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count notifications',
-      one: '1 notification',
+      one: '$count notification',
     );
     return '$_temp0';
   }
@@ -2709,7 +2709,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles approuvés',
-      one: '1 article approuvé',
+      one: '$count article approuvé',
     );
     return '$_temp0';
   }
@@ -2944,7 +2944,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count variantes',
-      one: '1 variante',
+      one: '$count variante',
     );
     return '$_temp0';
   }
@@ -3047,7 +3047,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count crédits utilisés',
-      one: '1 crédit utilisé',
+      one: '$count crédit utilisé',
     );
     return '$_temp0';
   }
@@ -3058,7 +3058,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count crédits ajoutés avec succès',
-      one: '1 crédit ajouté avec succès',
+      one: '$count crédit ajouté avec succès',
     );
     return '$_temp0';
   }
@@ -3250,7 +3250,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count SMS bancaires ou MoMo à approuver',
-      one: '1 SMS bancaire ou MoMo à approuver',
+      one: '$count SMS bancaire ou MoMo à approuver',
     );
     return '$_temp0';
   }
@@ -3748,7 +3748,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles échangés le $date',
-      one: '1 article échangé le $date',
+      one: '$count article échangé le $date',
     );
     return '$_temp0';
   }
@@ -3953,7 +3953,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'Rechercher $count paramètres',
-      one: 'Rechercher 1 paramètre',
+      one: 'Rechercher $count paramètre',
     );
     return '$_temp0';
   }
@@ -3991,7 +3991,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles suivis',
-      one: '1 article suivi',
+      one: '$count article suivi',
     );
     return '$_temp0';
   }
@@ -4012,7 +4012,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count jours',
-      one: '1 jour',
+      one: '$count jour',
     );
     return '$_temp0';
   }
@@ -4023,7 +4023,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count mois',
-      one: '1 mois',
+      one: '$count mois',
     );
     return '$_temp0';
   }
@@ -4044,7 +4044,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String perfWindowLastDays(int count) {
-    return 'les $count derniers jours';
+    return 'sur les $count derniers jours';
   }
 
   @override
@@ -4066,8 +4066,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count ventes finalisées sur $period',
-      one: '1 vente finalisée sur $period',
+      other: '$count ventes finalisées $period',
+      one: '$count vente finalisée $period',
     );
     return '$_temp0';
   }
@@ -4078,7 +4078,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return '$units unités · $_temp0';
   }
@@ -4149,7 +4149,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String perfEveryItemSold(String period) {
-    return 'Chaque article s\'est vendu au moins une fois sur $period';
+    return 'Chaque article en stock s\'est vendu au moins une fois $period';
   }
 
   @override
@@ -4157,8 +4157,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count articles en stock sans vente sur $period',
-      one: '1 article en stock sans vente sur $period',
+      other: '$count articles en stock sans vente $period',
+      one: '$count article en stock sans vente $period',
     );
     return '$_temp0';
   }
@@ -4187,7 +4187,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return '$units unités manquantes sur $_temp0';
   }
@@ -4201,7 +4201,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles à risque',
-      one: '1 article à risque',
+      one: '$count article à risque',
     );
     return '$_temp0';
   }
@@ -4262,7 +4262,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return '$_temp0';
   }
@@ -4288,7 +4288,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String perfMovementMeasuredOver(String period) {
-    return 'Mouvement mesuré sur $period';
+    return 'Mouvement mesuré $period';
   }
 
   @override
@@ -4338,7 +4338,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'dans $count jours',
-      one: 'dans 1 jour',
+      one: 'dans $count jour',
     );
     return '$_temp0';
   }
@@ -4393,7 +4393,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'Expire dans $count jours',
-      one: 'Expire dans 1 jour',
+      one: 'Expire dans $count jour',
     );
     return '$_temp0';
   }
@@ -4764,7 +4764,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       days,
       locale: localeName,
       other: 'il y a $days jours',
-      one: 'il y a 1 jour',
+      one: 'il y a $days jour',
     );
     return 'Dernière connexion $_temp0';
   }
@@ -5733,7 +5733,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles exportés avec succès',
-      one: '1 article exporté avec succès',
+      one: '$count article exporté avec succès',
     );
     return '$_temp0';
   }
@@ -5771,7 +5771,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count transactions synchronisées trouvées',
-      one: '1 transaction synchronisée trouvée',
+      one: '$count transaction synchronisée trouvée',
     );
     return '$_temp0';
   }
@@ -5805,7 +5805,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count nouveaux articles récupérés depuis RRA',
-      one: '1 nouvel article récupéré depuis RRA',
+      one: '$count nouvel article récupéré depuis RRA',
     );
     return '$_temp0';
   }
@@ -5816,7 +5816,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count nouvelles factures récupérées depuis RRA',
-      one: '1 nouvelle facture récupérée depuis RRA',
+      one: '$count nouvelle facture récupérée depuis RRA',
     );
     return '$_temp0';
   }
@@ -5885,7 +5885,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count unités',
-      one: '1 unité',
+      one: '$count unité',
     );
     return '$_temp0 - $location';
   }
@@ -5896,7 +5896,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count jours restants',
-      one: '1 jour restant',
+      one: '$count jour restant',
     );
     return '$_temp0';
   }
@@ -6116,7 +6116,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count à livrer',
-      one: '1 à livrer',
+      one: '$count à livrer',
       zero: 'Rien à livrer',
     );
     return '$_temp0';
@@ -6141,7 +6141,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       lines,
       locale: localeName,
       other: '$lines articles',
-      one: '1 article',
+      one: '$lines article',
     );
     return '$_temp0 · $units unités';
   }
@@ -6369,7 +6369,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'Confirmer $count articles',
-      one: 'Confirmer 1 article',
+      one: 'Confirmer $count article',
     );
     return '$_temp0';
   }
@@ -6460,7 +6460,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       other:
           'Transfert de stock : $count articles sont en route depuis une autre succursale (#$requestId). Confirmez-les dans Commandes à l\'arrivée.',
       one:
-          'Transfert de stock : 1 article est en route depuis une autre succursale (#$requestId). Confirmez-le dans Commandes à l\'arrivée.',
+          'Transfert de stock : $count article est en route depuis une autre succursale (#$requestId). Confirmez-le dans Commandes à l\'arrivée.',
     );
     return '$_temp0';
   }
@@ -6615,7 +6615,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return '$_temp0, RWF $total';
   }
@@ -6644,7 +6644,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count succursales',
-      one: '1 succursale',
+      one: '$count succursale',
     );
     return '$role · $_temp0';
   }
@@ -6769,7 +6769,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count succursales',
-      one: '1 succursale',
+      one: '$count succursale',
     );
     return '$_temp0';
   }
@@ -6803,7 +6803,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count clients trouvés',
-      one: '1 client trouvé',
+      one: '$count client trouvé',
     );
     return '$_temp0';
   }
@@ -6935,7 +6935,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count événements',
-      one: '1 événement',
+      one: '$count événement',
     );
     return '$_temp0';
   }
@@ -7152,7 +7152,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles en stock faible',
-      one: '1 article en stock faible',
+      one: '$count article en stock faible',
     );
     return '$_temp0';
   }
@@ -7615,7 +7615,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'Synchronisé avec $count pairs sur le réseau maillé.',
-      one: 'Synchronisé avec 1 pair sur le réseau maillé.',
+      one: 'Synchronisé avec $count pair sur le réseau maillé.',
     );
     return '$_temp0';
   }
@@ -7639,7 +7639,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'Connecté à $count appareils. Touchez pour voir les détails.',
-      one: 'Connecté à 1 appareil. Touchez pour voir les détails.',
+      one: 'Connecté à $count appareil. Touchez pour voir les détails.',
     );
     return '$_temp0';
   }
@@ -7703,7 +7703,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles, RWF $total',
-      one: '1 article, RWF $total',
+      one: '$count article, RWF $total',
     );
     return '$_temp0';
   }
@@ -7714,7 +7714,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles dans le panier',
-      one: '1 article dans le panier',
+      one: '$count article dans le panier',
     );
     return '$_temp0';
   }
@@ -8381,7 +8381,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return '$table → $target · $_temp0 sur le folio';
   }
@@ -8446,7 +8446,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count notes impayées',
-      one: '1 note impayée',
+      one: '$count note impayée',
     );
     return '$_temp0 · $amount dus';
   }
@@ -8598,7 +8598,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'Vous avez saisi $count lignes sur cette note',
-      one: 'Vous avez saisi 1 ligne sur cette note',
+      one: 'Vous avez saisi $count ligne sur cette note',
     );
     return '$_temp0';
   }
@@ -8612,7 +8612,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return 'Total de la note · $_temp0';
   }
@@ -8836,7 +8836,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return '$zone · $_temp0';
   }
@@ -8979,7 +8979,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count tables',
-      one: '1 table',
+      one: '$count table',
     );
     return '$_temp0';
   }
@@ -9024,7 +9024,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count places',
-      one: '1 place',
+      one: '$count place',
     );
     return '$_temp0';
   }
@@ -9050,7 +9050,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return '$_temp0';
   }
@@ -9138,7 +9138,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count nuits',
-      one: '1 nuit',
+      one: '$count nuit',
     );
     return '$_temp0';
   }
@@ -9155,7 +9155,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count adultes',
-      one: '1 adulte',
+      one: '$count adulte',
     );
     return '$_temp0';
   }
@@ -9166,7 +9166,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count enfants',
-      one: '1 enfant',
+      one: '$count enfant',
     );
     return '$_temp0';
   }
@@ -9264,7 +9264,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       guests,
       locale: localeName,
       other: '$guests clients',
-      one: '1 client',
+      one: '$guests client',
     );
     return '$occupied chambres occupées sur $sellable disponibles · $_temp0 sur place';
   }
@@ -9308,7 +9308,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count folios ouverts',
-      one: '1 folio ouvert',
+      one: '$count folio ouvert',
     );
     return '$_temp0';
   }
@@ -9333,7 +9333,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count séjours ont dépassé',
-      one: '1 séjour a dépassé',
+      one: '$count séjour a dépassé',
     );
     return '$_temp0 la date de départ — $rooms';
   }
@@ -9370,7 +9370,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return '$_temp0';
   }
@@ -10210,7 +10210,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count nuits au devis',
-      one: '1 nuit au devis',
+      one: '$count nuit au devis',
     );
     return '$_temp0';
   }
@@ -10237,7 +10237,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count personnes',
-      one: '1 personne',
+      one: '$count personne',
     );
     return '$_temp0';
   }
@@ -10346,7 +10346,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'Supprime $count chambres de cet étage.',
-      one: 'Supprime 1 chambre de cet étage.',
+      one: 'Supprime $count chambre de cet étage.',
     );
     return '$_temp0';
   }
@@ -10364,7 +10364,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count chambres',
-      one: '1 chambre',
+      one: '$count chambre',
     );
     return '$_temp0';
   }
@@ -10729,7 +10729,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count objectifs',
-      one: '1 objectif',
+      one: '$count objectif',
     );
     return '+$amount épargnés sur $_temp0';
   }
@@ -11153,7 +11153,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       minutes,
       locale: localeName,
       other: '$minutes minutes',
-      one: '1 minute',
+      one: '$minutes minute',
     );
     return '$_temp0';
   }
@@ -11164,7 +11164,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       minutes,
       locale: localeName,
       other: 'À livrer dans $minutes minutes',
-      one: 'À livrer dans 1 minute',
+      one: 'À livrer dans $minutes minute',
     );
     return '$_temp0';
   }
@@ -11246,7 +11246,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count tickets en attente de révision',
-      one: '1 ticket en attente de révision',
+      one: '$count ticket en attente de révision',
     );
     return '$_temp0';
   }
@@ -11361,7 +11361,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count tickets supprimés avec succès',
-      one: '1 ticket supprimé avec succès',
+      one: '$count ticket supprimé avec succès',
     );
     return '$_temp0';
   }
@@ -11455,7 +11455,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count tickets ignorés car ils ne peuvent pas être supprimés (paiements partiels ou révisés)',
-      one: '1 ticket ignoré car il ne peut pas être supprimé (paiements partiels ou révisé)',
+      one:
+          '$count ticket ignoré car il ne peut pas être supprimé (paiements partiels ou révisé)',
     );
     return '$_temp0';
   }
@@ -12107,7 +12108,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count produits',
-      one: '1 produit',
+      one: '$count produit',
     );
     return 'L’IA a extrait $_temp0 d’intérêt';
   }
@@ -12308,7 +12309,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count lignes',
-      one: '1 ligne',
+      one: '$count ligne',
     );
     return '$_temp0';
   }
@@ -12834,7 +12835,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count missions financées dans les données',
-      one: '1 mission financée dans les données',
+      one: '$count mission financée dans les données',
     );
     return '$_temp0';
   }
@@ -12898,7 +12899,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count avis',
-      one: '1 avis',
+      one: '$count avis',
     );
     return '$_temp0';
   }
@@ -12909,7 +12910,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count missions',
-      one: '1 mission',
+      one: '$count mission',
     );
     return '$_temp0';
   }
@@ -13625,7 +13626,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count unités - $location',
-      one: '1 unité - $location',
+      one: '$count unité - $location',
     );
     return '$_temp0';
   }
@@ -13636,7 +13637,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count jours restants',
-      one: '1 jour restant',
+      one: '$count jour restant',
     );
     return '$_temp0';
   }
@@ -13702,7 +13703,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles à réapprovisionner',
-      one: '1 article à réapprovisionner',
+      one: '$count article à réapprovisionner',
     );
     return '$_temp0';
   }
@@ -13787,7 +13788,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count produits',
-      one: '1 produit',
+      one: '$count produit',
     );
     return '$_temp0';
   }
@@ -13805,7 +13806,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'RWF · $count articles',
-      one: 'RWF · 1 article',
+      one: 'RWF · $count article',
     );
     return '$_temp0';
   }
@@ -13866,7 +13867,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count lignes copiées en CSV dans le presse-papiers.',
-      one: '1 ligne copiée en CSV dans le presse-papiers.',
+      one: '$count ligne copiée en CSV dans le presse-papiers.',
     );
     return '$_temp0';
   }
@@ -13877,13 +13878,13 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       products,
       locale: localeName,
       other: '$products produits',
-      one: '1 produit',
+      one: '$products produit',
     );
     String _temp1 = intl.Intl.pluralLogic(
       categories,
       locale: localeName,
       other: '$categories catégories',
-      one: '1 catégorie',
+      one: '$categories catégorie',
     );
     return '$_temp0 dans $_temp1 · Mis à jour aujourd\'hui à $time';
   }
@@ -14357,7 +14358,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return '$_temp0';
   }
@@ -14463,7 +14464,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count transferts',
-      one: '1 transfert',
+      one: '$count transfert',
     );
     return '$_temp0 vers $branch';
   }
@@ -14530,7 +14531,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return '$_temp0';
   }
@@ -14582,7 +14583,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count transferts',
-      one: '1 transfert',
+      one: '$count transfert',
     );
     return '$_temp0';
   }
@@ -14593,7 +14594,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count unités',
-      one: '1 unité',
+      one: '$count unité',
     );
     return '$_temp0';
   }
@@ -14704,7 +14705,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count fichiers téléchargés',
-      one: '1 fichier téléchargé',
+      one: '$count fichier téléchargé',
     );
     return '$_temp0';
   }
@@ -14715,7 +14716,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count fichiers partagés',
-      one: '1 fichier partagé',
+      one: '$count fichier partagé',
     );
     return '$_temp0';
   }
@@ -14738,7 +14739,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count fichiers archivés',
-      one: '1 fichier archivé',
+      one: '$count fichier archivé',
     );
     return '$_temp0';
   }
@@ -14758,7 +14759,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count rapports fusionnés. Nouveau classeur ajouté à la liste.',
-      one: '1 rapport fusionné. Nouveau classeur ajouté à la liste.',
+      one: '$count rapport fusionné. Nouveau classeur ajouté à la liste.',
     );
     return '$_temp0';
   }
@@ -14859,7 +14860,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count fichiers',
-      one: '1 fichier',
+      one: '$count fichier',
     );
     return '$_temp0';
   }
@@ -15252,7 +15253,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count lignes doivent encore être associées',
-      one: '1 ligne doit encore être associée',
+      one: '$count ligne doit encore être associée',
     );
     return '$_temp0';
   }
@@ -15298,7 +15299,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count articles ont besoin d\'un prix d\'achat et de vente, ou d\'un lien vers l\'un de vos produits',
-      one: '1 article a besoin d\'un prix d\'achat et de vente, ou d\'un lien vers l\'un de vos produits',
+      one:
+          '$count article a besoin d\'un prix d\'achat et de vente, ou d\'un lien vers l\'un de vos produits',
     );
     return '$_temp0';
   }
@@ -15309,7 +15311,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'Approuver $count articles ?',
-      one: 'Approuver 1 article ?',
+      one: 'Approuver $count article ?',
     );
     return '$_temp0';
   }
@@ -15327,7 +15329,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles approuvés',
-      one: '1 article approuvé',
+      one: '$count article approuvé',
     );
     return '$_temp0';
   }
@@ -15495,7 +15497,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return '$_temp0';
   }
@@ -15562,7 +15564,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count produits',
-      one: '1 produit',
+      one: '$count produit',
     );
     return '$_temp0';
   }
@@ -15603,7 +15605,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count lignes sans nom',
-      one: '1 ligne sans nom',
+      one: '$count ligne sans nom',
     );
     return '$_temp0';
   }
@@ -15614,7 +15616,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count codes-barres en double',
-      one: '1 code-barres en double',
+      one: '$count code-barres en double',
     );
     return '$_temp0';
   }
@@ -15752,7 +15754,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count produits chargés',
-      one: '1 produit chargé',
+      one: '$count produit chargé',
     );
     return '$_temp0';
   }
@@ -15908,7 +15910,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return '$_temp0';
   }
@@ -16003,7 +16005,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return '$_temp0 · net $net';
   }
@@ -16014,7 +16016,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return '$net · $_temp0';
   }
@@ -16116,7 +16118,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles comptés',
-      one: '1 article compté',
+      one: '$count article compté',
     );
     return '$_temp0 en dessous du système — l\'enregistrement soumettra un écart net de $net. Indiquez un motif…';
   }
@@ -16178,7 +16180,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return 'Totaux · $_temp0';
   }
@@ -16220,7 +16222,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count éléments',
-      one: '1 élément',
+      one: '$count élément',
     );
     return '$_temp0';
   }
@@ -16752,7 +16754,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count sélectionnés',
-      one: '1 sélectionné',
+      one: '$count sélectionné',
     );
     return '$_temp0';
   }
@@ -16903,7 +16905,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '($count articles)',
-      one: '(1 article)',
+      one: '($count article)',
     );
     return '$_temp0';
   }
@@ -16914,7 +16916,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles',
-      one: '1 article',
+      one: '$count article',
     );
     return '$_temp0';
   }
@@ -16940,7 +16942,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count demandes',
-      one: '1 demande',
+      one: '$count demande',
     );
     return '$_temp0';
   }
@@ -16951,7 +16953,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       requested,
       locale: localeName,
       other: '$requested articles',
-      one: '1 article',
+      one: '$requested article',
     );
     return '$approved/$_temp0';
   }
@@ -17143,7 +17145,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'Vous pouvez reporter encore $count fois',
-      one: 'Vous pouvez reporter encore 1 fois',
+      one: 'Vous pouvez reporter encore $count fois',
     );
     return '$_temp0';
   }
@@ -17696,7 +17698,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count transactions',
-      one: '1 transaction',
+      one: '$count transaction',
     );
     return '$_temp0';
   }
@@ -17935,7 +17937,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       other:
           'Transfert de stock : $count articles reçus d\'une autre succursale (n° $requestId).',
       one:
-          'Transfert de stock : 1 article reçu d\'une autre succursale (n° $requestId).',
+          'Transfert de stock : $count article reçu d\'une autre succursale (n° $requestId).',
     );
     return '$_temp0';
   }
@@ -18359,7 +18361,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count lignes',
-      one: '1 ligne',
+      one: '$count ligne',
     );
     return '$_temp0';
   }
@@ -18382,7 +18384,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count unités',
-      one: '1 unité',
+      one: '$count unité',
     );
     return '$_temp0';
   }
@@ -18630,7 +18632,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'Nouvelle commande de $count articles, total : $total',
-      one: 'Nouvelle commande de 1 article, total : $total',
+      one: 'Nouvelle commande de $count article, total : $total',
     );
     return '$_temp0';
   }
@@ -19173,7 +19175,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count jours',
-      one: '1 jour',
+      one: '$count jour',
     );
     return '$_temp0';
   }
@@ -19224,7 +19226,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'Examiner $count demandes',
-      one: 'Examiner 1 demande',
+      one: 'Examiner $count demande',
     );
     return '$_temp0';
   }
@@ -19917,7 +19919,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count demandes vous attendent',
-      one: '1 demande vous attend',
+      one: '$count demande vous attend',
     );
     return '$_temp0';
   }
@@ -20105,7 +20107,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count personnes lui rendent compte : elle approuvera leurs congés quel que soit le rôle choisi. Le rôle de responsable ajoute l\'effectif et la paie de tous.',
-      one: '1 personne lui rend compte : elle approuvera ses congés quel que soit le rôle choisi. Le rôle de responsable ajoute l\'effectif et la paie de tous.',
+      one:
+          '$count personne lui rend compte : elle approuvera ses congés quel que soit le rôle choisi. Le rôle de responsable ajoute l\'effectif et la paie de tous.',
     );
     return '$_temp0';
   }
@@ -20337,7 +20340,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       other:
           'Vous utilisez un accès gratuit sans payer ($used report(s) sur $max utilisé(s)). Il prend fin dans $days jours.',
       one:
-          'Vous utilisez un accès gratuit sans payer ($used report(s) sur $max utilisé(s)). Il prend fin dans 1 jour.',
+          'Vous utilisez un accès gratuit sans payer ($used report(s) sur $max utilisé(s)). Il prend fin dans $days jour.',
     );
     return '$_temp0';
   }
@@ -20358,7 +20361,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       days,
       locale: localeName,
       other: 'Votre abonnement prend fin dans $days jours.',
-      one: 'Votre abonnement prend fin dans 1 jour.',
+      one: 'Votre abonnement prend fin dans $days jour.',
     );
     return '$_temp0';
   }
@@ -20654,7 +20657,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count sessions',
-      one: '1 session',
+      one: '$count session',
     );
     return '$_temp0';
   }
@@ -20790,7 +20793,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count jours d\'affilée !',
-      one: '1 jour d\'affilée !',
+      one: '$count jour d\'affilée !',
     );
     return '$_temp0';
   }
@@ -20997,7 +21000,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count récompenses à proximité',
-      one: '1 récompense à proximité',
+      one: '$count récompense à proximité',
     );
     return '$_temp0';
   }
@@ -21308,7 +21311,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count paiements de RWF $amount chacun.',
-      one: '1 paiement de RWF $amount.',
+      one: '$count paiement de RWF $amount.',
     );
     return '$_temp0';
   }
@@ -21708,7 +21711,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count postes affichés',
-      one: '1 poste affiché',
+      one: '$count poste affiché',
     );
     return '$_temp0';
   }
@@ -21764,7 +21767,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'PIN incorrect. $count essais restants.',
-      one: 'PIN incorrect. 1 essai restant.',
+      one: 'PIN incorrect. $count essai restant.',
     );
     return '$_temp0';
   }
@@ -22084,7 +22087,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count articles restants',
-      one: '1 article restant',
+      one: '$count article restant',
     );
     return '$_temp0';
   }
@@ -22154,7 +22157,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'Confirmation de suppression pour $count articles',
-      one: 'Confirmation de suppression pour 1 article',
+      one: 'Confirmation de suppression pour $count article',
     );
     return '$_temp0';
   }
@@ -22165,7 +22168,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'Supprimer $count articles ?',
-      one: 'Supprimer 1 article ?',
+      one: 'Supprimer $count article ?',
     );
     return '$_temp0';
   }
@@ -22176,7 +22179,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '+ $count autres articles',
-      one: '+ 1 autre article',
+      one: '+ $count autre article',
     );
     return '$_temp0';
   }
@@ -22215,7 +22218,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count jours',
-      one: '1 jour',
+      one: '$count jour',
     );
     return '$_temp0';
   }
@@ -22226,7 +22229,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count heures',
-      one: '1 heure',
+      one: '$count heure',
     );
     return '$_temp0';
   }
@@ -22877,7 +22880,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count colonnes',
-      one: '1 colonne',
+      one: '$count colonne',
     );
     return '$_temp0';
   }
@@ -23278,7 +23281,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count transactions',
-      one: '1 transaction',
+      one: '$count transaction',
     );
     return '$_temp0';
   }
@@ -23445,7 +23448,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count chiffres saisis',
-      one: '1 chiffre saisi',
+      one: '$count chiffre saisi',
     );
     return '$_temp0';
   }
@@ -23513,7 +23516,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count jours',
-      one: '1 jour',
+      one: '$count jour',
     );
     return '$_temp0';
   }
@@ -24181,7 +24184,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count lignes chargées',
-      one: '1 ligne chargée',
+      one: '$count ligne chargée',
     );
     return '$source · $_temp0';
   }
@@ -24195,12 +24198,13 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String booksMatchDifferentAccountBody(
-    String account,
     String amount,
-    String bankCode,
+    String account,
     String code,
+    String bank,
+    String bankCode,
   ) {
-    return 'Cette écriture mouvemente $amount sur $account ($code), et non sur Banque ($bankCode). Rapprocher quand même ?';
+    return 'Cette écriture mouvemente $amount sur $account ($code), et non sur $bank ($bankCode). Rapprocher quand même ?';
   }
 
   @override
@@ -24255,7 +24259,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get booksBankRecAccountBank => 'Banque (1020)';
 
   @override
-  String get booksBankRecAccountMomo => 'Mobile money (1030)';
+  String get booksBankRecAccountMomo => 'Argent mobile (1030)';
 
   @override
   String get booksBankCatBankFee => 'Frais bancaires';
@@ -24329,11 +24333,12 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String booksEntryCreatedMatchedDetail(
-    String amount,
     String category,
+    String amount,
+    String account,
     String ref,
   ) {
-    return '$category — $amount sur Banque ($ref)';
+    return '$category — $amount sur $account ($ref)';
   }
 
   @override
@@ -24357,7 +24362,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String booksBankRecSubtitle(String bank, String currency, String period) {
-    return 'Banque · $bank · relevé $period · $currency';
+    return '$bank · relevé $period · $currency';
   }
 
   @override
@@ -24411,7 +24416,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count lignes SMS pas encore rapprochées',
-      one: '1 ligne SMS pas encore rapprochée',
+      one: '$count ligne SMS pas encore rapprochée',
     );
     return '$_temp0';
   }
@@ -24940,7 +24945,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count écritures en attente d\'approbation',
-      one: '1 écriture en attente d\'approbation',
+      one: '$count écriture en attente d\'approbation',
     );
     return '$_temp0';
   }
@@ -24957,7 +24962,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count lignes de relevé non rapprochées',
-      one: '1 ligne de relevé non rapprochée',
+      one: '$count ligne de relevé non rapprochée',
     );
     return '$_temp0';
   }
@@ -24977,7 +24982,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'Échéancier confirmé · $count factures en retard',
-      one: 'Échéancier confirmé · 1 facture en retard',
+      one: 'Échéancier confirmé · $count facture en retard',
     );
     return '$_temp0';
   }
@@ -24988,7 +24993,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'Échéancier confirmé · $count soldes',
-      one: 'Échéancier confirmé · 1 solde',
+      one: 'Échéancier confirmé · $count solde',
     );
     return '$_temp0';
   }
@@ -25166,7 +25171,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count écritures en attente d\'approbation',
-      one: '1 écriture en attente d\'approbation',
+      one: '$count écriture en attente d\'approbation',
     );
     return '$_temp0';
   }
@@ -25231,7 +25236,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count comptes',
-      one: '1 compte',
+      one: '$count compte',
     );
     return '$_temp0';
   }
@@ -25248,7 +25253,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'sur $count comptes',
-      one: 'sur 1 compte',
+      one: 'sur $count compte',
     );
     return '$_temp0';
   }
@@ -25276,7 +25281,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count factures ouvertes',
-      one: '1 facture ouverte',
+      one: '$count facture ouverte',
     );
     return '$_temp0';
   }
@@ -25348,7 +25353,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count factures',
-      one: '1 facture',
+      one: '$count facture',
     );
     return '$_temp0';
   }
@@ -25359,7 +25364,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count factures fournisseurs',
-      one: '1 facture fournisseur',
+      one: '$count facture fournisseur',
     );
     return '$_temp0';
   }
@@ -26329,7 +26334,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count jours',
-      one: '1 jour',
+      one: '$count jour',
     );
     return '$_temp0';
   }
@@ -27302,7 +27307,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'Propriétaire · $count succursales',
-      one: 'Propriétaire · 1 succursale',
+      one: 'Propriétaire · $count succursale',
     );
     return '$_temp0';
   }
@@ -27313,7 +27318,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'Membre · $count succursales',
-      one: 'Membre · 1 succursale',
+      one: 'Membre · $count succursale',
     );
     return '$_temp0';
   }
@@ -27871,7 +27876,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count bulletins',
-      one: '1 bulletin',
+      one: '$count bulletin',
     );
     return '$_temp0';
   }
@@ -28394,7 +28399,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: 'Payer $count personnes',
-      one: 'Payer 1 personne',
+      one: 'Payer $count personne',
     );
     return '$_temp0';
   }
@@ -28415,7 +28420,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       days,
       locale: localeName,
       other: 'Série de $days jours',
-      one: 'Série d\'1 jour',
+      one: 'Série de $days jour',
     );
     return '$_temp0';
   }
@@ -29088,7 +29093,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       months,
       locale: localeName,
       other: '$months mois restants',
-      one: '1 mois restant',
+      one: '$months mois restant',
     );
     return '$_temp0';
   }
@@ -29421,7 +29426,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       locale: localeName,
       other:
           '$count enregistrements seront définitivement supprimés de toutes les succursales, avec leurs écritures comptables. Cette action est irréversible.',
-      one: '1 enregistrement sera définitivement supprimé de toutes les succursales, avec ses écritures comptables. Cette action est irréversible.',
+      one:
+          '$count enregistrement sera définitivement supprimé de toutes les succursales, avec ses écritures comptables. Cette action est irréversible.',
     );
     return '$_temp0';
   }
@@ -29445,7 +29451,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       count,
       locale: localeName,
       other: '$count enregistrements supprimés.',
-      one: '1 enregistrement supprimé.',
+      one: '$count enregistrement supprimé.',
     );
     return '$_temp0';
   }

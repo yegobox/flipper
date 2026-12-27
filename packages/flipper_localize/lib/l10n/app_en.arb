@@ -3436,7 +3436,7 @@
             }
         }
     },
-    "perfWindowLastDays": "the last {count} days",
+    "perfWindowLastDays": "in the last {count} days",
     "@perfWindowLastDays": {
         "placeholders": {
             "count": {
@@ -3448,7 +3448,7 @@
     "perfNoMatchesMessage": "Clear the search or pick a different filter.",
     "perfReadingSales": "Reading sales…",
     "perfMovementUnavailable": "Sales movement unavailable — stock figures only",
-    "perfCompletedSalesIn": "{count, plural, =1{1 completed sale in {period}} other{{count} completed sales in {period}}}",
+    "perfCompletedSalesIn": "{count, plural, =1{1 completed sale {period}} other{{count} completed sales {period}}}",
     "@perfCompletedSalesIn": {
         "placeholders": {
             "count": {
@@ -3535,7 +3535,7 @@
         }
     },
     "perfNotSelling": "Not selling",
-    "perfEveryItemSold": "Every item sold at least once in {period}",
+    "perfEveryItemSold": "Every item in stock sold at least once {period}",
     "@perfEveryItemSold": {
         "placeholders": {
             "period": {
@@ -3543,7 +3543,7 @@
             }
         }
     },
-    "perfDeadItems": "{count, plural, =1{1 item with stock and no sales in {period}} other{{count} items with stock and no sales in {period}}}",
+    "perfDeadItems": "{count, plural, =1{1 item with stock and no sales {period}} other{{count} items with stock and no sales {period}}}",
     "@perfDeadItems": {
         "placeholders": {
             "count": {
@@ -3650,7 +3650,7 @@
     "perfDaysLeft": "Days left",
     "perfNoSellingPace": "No selling pace yet — nothing sold in this period",
     "perfNothingToChart": "Nothing to chart",
-    "perfMovementMeasuredOver": "Movement measured over {period}",
+    "perfMovementMeasuredOver": "Movement measured {period}",
     "@perfMovementMeasuredOver": {
         "placeholders": {
             "period": {
@@ -18593,19 +18593,22 @@
     },
     "booksImportFailed": "Import failed",
     "booksMatchDifferentAccountTitle": "Match on a different account?",
-    "booksMatchDifferentAccountBody": "This journal entry moves {amount} on {account} ({code}), not Bank ({bankCode}). Match anyway?",
+    "booksMatchDifferentAccountBody": "This journal entry moves {amount} on {account} ({code}), not {bank} ({bankCode}). Match anyway?",
     "@booksMatchDifferentAccountBody": {
         "placeholders": {
-            "account": {
-                "type": "String"
-            },
             "amount": {
                 "type": "String"
             },
-            "bankCode": {
+            "account": {
                 "type": "String"
             },
             "code": {
+                "type": "String"
+            },
+            "bank": {
+                "type": "String"
+            },
+            "bankCode": {
                 "type": "String"
             }
         }
@@ -18651,13 +18654,16 @@
     "booksBankCatOtherExpense": "Other expense",
     "booksBankCatOtherExpenseHint": "Anything else you paid",
     "booksEntryCreatedMatched": "Entry created & matched",
-    "booksEntryCreatedMatchedDetail": "{category} — {amount} on Bank ({ref})",
+    "booksEntryCreatedMatchedDetail": "{category} — {amount} on {account} ({ref})",
     "@booksEntryCreatedMatchedDetail": {
         "placeholders": {
+            "category": {
+                "type": "String"
+            },
             "amount": {
                 "type": "String"
             },
-            "category": {
+            "account": {
                 "type": "String"
             },
             "ref": {
@@ -18671,7 +18677,7 @@
     "booksPickClosestMatch": "Pick the closest match — we'll record it correctly for you.",
     "booksMatchBankLine": "Match bank line",
     "booksBank": "Bank",
-    "booksBankRecSubtitle": "Bank · {bank} · statement {period} · {currency}",
+    "booksBankRecSubtitle": "{bank} · statement {period} · {currency}",
     "@booksBankRecSubtitle": {
         "placeholders": {
             "bank": {

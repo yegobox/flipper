@@ -7064,7 +7064,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @perfWindowLastDays.
   ///
   /// In en, this message translates to:
-  /// **'the last {count} days'**
+  /// **'in the last {count} days'**
   String perfWindowLastDays(int count);
 
   /// No description provided for @perfNoMatchesTitle.
@@ -7094,7 +7094,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @perfCompletedSalesIn.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 completed sale in {period}} other{{count} completed sales in {period}}}'**
+  /// **'{count, plural, =1{1 completed sale {period}} other{{count} completed sales {period}}}'**
   String perfCompletedSalesIn(int count, String period);
 
   /// No description provided for @perfUnitsAndItems.
@@ -7208,13 +7208,13 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @perfEveryItemSold.
   ///
   /// In en, this message translates to:
-  /// **'Every item sold at least once in {period}'**
+  /// **'Every item in stock sold at least once {period}'**
   String perfEveryItemSold(String period);
 
   /// No description provided for @perfDeadItems.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 item with stock and no sales in {period}} other{{count} items with stock and no sales in {period}}}'**
+  /// **'{count, plural, =1{1 item with stock and no sales {period}} other{{count} items with stock and no sales {period}}}'**
   String perfDeadItems(int count, String period);
 
   /// No description provided for @perfCountsMatch.
@@ -7382,7 +7382,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @perfMovementMeasuredOver.
   ///
   /// In en, this message translates to:
-  /// **'Movement measured over {period}'**
+  /// **'Movement measured {period}'**
   String perfMovementMeasuredOver(String period);
 
   /// No description provided for @perfSellingPace.
@@ -39615,12 +39615,13 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @booksMatchDifferentAccountBody.
   ///
   /// In en, this message translates to:
-  /// **'This journal entry moves {amount} on {account} ({code}), not Bank ({bankCode}). Match anyway?'**
+  /// **'This journal entry moves {amount} on {account} ({code}), not {bank} ({bankCode}). Match anyway?'**
   String booksMatchDifferentAccountBody(
-    String account,
     String amount,
-    String bankCode,
+    String account,
     String code,
+    String bank,
+    String bankCode,
   );
 
   /// No description provided for @booksMatch.
@@ -39872,10 +39873,11 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @booksEntryCreatedMatchedDetail.
   ///
   /// In en, this message translates to:
-  /// **'{category} — {amount} on Bank ({ref})'**
+  /// **'{category} — {amount} on {account} ({ref})'**
   String booksEntryCreatedMatchedDetail(
-    String amount,
     String category,
+    String amount,
+    String account,
     String ref,
   );
 
@@ -39918,7 +39920,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @booksBankRecSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Bank · {bank} · statement {period} · {currency}'**
+  /// **'{bank} · statement {period} · {currency}'**
   String booksBankRecSubtitle(String bank, String currency, String period);
 
   /// No description provided for @booksImportStatement.
