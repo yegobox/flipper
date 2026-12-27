@@ -523,11 +523,18 @@ final _unmatchedLinesProvider = StreamProvider.autoDispose.family<int, String>((
 final periodCloseTasksProvider = Provider.autoDispose<List<CloseTask>>((ref) {
   final pending = ref.watch(pendingCountProvider);
   // Every account, not only the one picked in bank reconciliation.
+  final accounts = ref.watch(accountingAccountsProvider);
   var unmatched = 0;
-  for (final code in reconcilableAccountCodes(
-    ref.watch(accountingAccountsProvider),
-  )) {
-    unmatched += ref.watch(_unmatchedLinesProvider(code)).value ?? 0;
+  // The task stays open until the chart and the lines of each account are in:
+  // not knowing is not the same as having nothing left to match.
+  var allCounted = accounts.isNotEmpty;
+  for (final code in reconcilableAccountCodes(accounts)) {
+    final count = ref.watch(_unmatchedLinesProvider(code));
+    if (count.hasValue && !count.hasError) {
+      unmatched += count.requireValue;
+    } else {
+      allCounted = false;
+    }
   }
   final ar = ref.watch(accountingArAgingProvider);
   final invoices = ref.watch(accountingInvoicesProvider);
@@ -559,8 +566,10 @@ final periodCloseTasksProvider = Provider.autoDispose<List<CloseTask>>((ref) {
       label: l10n.booksTaskBankReconciled,
       detail: unmatched > 0
           ? l10n.booksTaskLinesUnmatched(unmatched)
-          : l10n.booksTaskAllLinesMatched,
-      done: done('ct2', unmatched == 0),
+          : allCounted
+          ? l10n.booksTaskAllLinesMatched
+          : '…',
+      done: done('ct2', allCounted && unmatched == 0),
       goView: 'bankrec',
       iconName: 'Refresh',
     ),
