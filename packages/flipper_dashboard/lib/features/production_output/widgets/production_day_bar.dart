@@ -12,7 +12,7 @@ import '../providers/production_output_derived_providers.dart';
 const double _kStackedBelow = 600;
 
 /// Picks the day the Production Output screen shows: the week around it, each
-/// day with how many orders are due, arrows that step one day and a calendar
+/// day with how many orders are due, arrows that step one week and a calendar
 /// for any other date.
 class ProductionDayBar extends ConsumerWidget {
   const ProductionDayBar({super.key});
@@ -47,45 +47,33 @@ class ProductionDayBar extends ConsumerWidget {
         ? l10n.productionOutputToday
         : loc.formatMediumDate(day);
 
-    final previous = _StepButton(
-      icon: Icons.chevron_left_rounded,
-      tooltip: l10n.productionOutputPreviousDay,
-      onPressed: day.isAfter(firstDay) ? () => setDay(shiftDay(day, -1)) : null,
-    );
-    final next = _StepButton(
-      icon: Icons.chevron_right_rounded,
-      tooltip: l10n.productionOutputNextDay,
-      onPressed: day.isBefore(lastDay) ? () => setDay(shiftDay(day, 1)) : null,
-    );
-    final calendar = Builder(
-      builder: (anchor) => TextButton.icon(
-        key: const ValueKey('production-day-calendar'),
-        style: TextButton.styleFrom(
-          foregroundColor: PosTokens.ink1,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          minimumSize: const Size(0, PosTokens.controlHeightSm),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(PosTokens.radiusMd),
-          ),
-        ),
-        icon: const Icon(
-          Icons.calendar_today,
-          size: PosTokens.iconSm,
-          color: PosTokens.ink2,
-        ),
-        label: Text(label, style: PosTokens.bodyStrong),
-        onPressed: () async {
-          final picked = await showFlipperDatePicker(
-            context: anchor,
-            anchorContext: anchor,
-            // In range: only the arrows, the week and this picker set the day.
-            initialDate: day,
-            firstDate: firstDay,
-            lastDate: lastDay,
-          );
-          if (picked != null) setDay(picked);
-        },
-      ),
+    // The same weekday a week away, or the last day allowed that way.
+    void step(int days) {
+      final to = shiftDay(day, days);
+      setDay(
+        to.isBefore(firstDay)
+            ? firstDay
+            : to.isAfter(lastDay)
+            ? lastDay
+            : to,
+      );
+    }
+
+    final dateControl = _DateControl(
+      label: label,
+      onPrevious: day.isAfter(firstDay) ? () => step(-7) : null,
+      onNext: day.isBefore(lastDay) ? () => step(7) : null,
+      onPick: (anchor) async {
+        final picked = await showFlipperDatePicker(
+          context: anchor,
+          anchorContext: anchor,
+          // In range: only the arrows, the week and this picker set the day.
+          initialDate: day,
+          firstDate: firstDay,
+          lastDate: lastDay,
+        );
+        if (picked != null) setDay(picked);
+      },
     );
     final backToToday = day == today
         ? null
@@ -99,6 +87,7 @@ class ProductionDayBar extends ConsumerWidget {
             child: Text(l10n.productionOutputToday),
           );
 
+    final weekHasOrders = week.any((d) => (counts[d] ?? 0) > 0);
     List<Widget> cells({required bool expand}) => [
       for (final d in week)
         _wrap(
@@ -106,6 +95,7 @@ class ProductionDayBar extends ConsumerWidget {
           _DayCell(
             date: d,
             count: counts[d] ?? 0,
+            showCounts: weekHasOrders,
             selected: d == day,
             isToday: d == today,
             enabled: !d.isBefore(firstDay) && !d.isAfter(lastDay),
@@ -123,11 +113,11 @@ class ProductionDayBar extends ConsumerWidget {
             children: [
               Row(
                 children: [
-                  Flexible(child: calendar),
-                  const Spacer(),
-                  ?backToToday,
-                  previous,
-                  next,
+                  Flexible(child: dateControl),
+                  if (backToToday != null) ...[
+                    const SizedBox(width: 4),
+                    backToToday,
+                  ],
                 ],
               ),
               const SizedBox(height: 6),
@@ -138,11 +128,9 @@ class ProductionDayBar extends ConsumerWidget {
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            previous,
+            dateControl,
+            const SizedBox(width: 12),
             ...cells(expand: false),
-            next,
-            const SizedBox(width: 8),
-            calendar,
             if (backToToday != null) ...[const SizedBox(width: 2), backToToday],
           ],
         );
@@ -152,6 +140,102 @@ class ProductionDayBar extends ConsumerWidget {
 
   static Widget _wrap(bool expand, Widget child) =>
       expand ? Expanded(child: child) : SizedBox(width: 54, child: child);
+}
+
+/// Previous week, the shown date (opens the calendar) and next week, joined in
+/// one outlined control.
+class _DateControl extends StatelessWidget {
+  const _DateControl({
+    required this.label,
+    required this.onPrevious,
+    required this.onNext,
+    required this.onPick,
+  });
+
+  final String label;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+
+  /// Gets the date button's own context, which the calendar opens under.
+  final ValueChanged<BuildContext> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.flipperL10n;
+    const divider = SizedBox(
+      width: 1,
+      height: PosTokens.controlHeight,
+      child: ColoredBox(color: PosTokens.line),
+    );
+    return Container(
+      height: PosTokens.controlHeight,
+      decoration: BoxDecoration(
+        color: PosTokens.surface,
+        borderRadius: BorderRadius.circular(PosTokens.radiusMd),
+      ),
+      // Over the buttons, so their hover colour never hides the outline.
+      foregroundDecoration: BoxDecoration(
+        border: Border.all(color: PosTokens.lineStrong),
+        borderRadius: BorderRadius.circular(PosTokens.radiusMd),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _StepButton(
+              icon: Icons.chevron_left_rounded,
+              tooltip: l10n.productionOutputPreviousWeek,
+              onPressed: onPrevious,
+            ),
+            divider,
+            Flexible(
+              child: Builder(
+                builder: (anchor) => InkWell(
+                  key: const ValueKey('production-day-calendar'),
+                  hoverColor: PosTokens.blueTint,
+                  onTap: () => onPick(anchor),
+                  child: Semantics(
+                    button: true,
+                    child: Container(
+                      height: PosTokens.controlHeight,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.calendar_today,
+                            size: PosTokens.iconSm,
+                            color: PosTokens.ink2,
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: PosTokens.bodyStrong,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            divider,
+            _StepButton(
+              icon: Icons.chevron_right_rounded,
+              tooltip: l10n.productionOutputNextWeek,
+              onPressed: onNext,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _StepButton extends StatelessWidget {
@@ -171,17 +255,17 @@ class _StepButton extends StatelessWidget {
       icon: Icon(icon, size: PosTokens.iconMd),
       tooltip: tooltip,
       onPressed: onPressed,
-      color: PosTokens.ink2,
+      color: PosTokens.ink1,
       disabledColor: PosTokens.ink4,
+      hoverColor: PosTokens.blueTint,
       constraints: const BoxConstraints.tightFor(
-        width: PosTokens.controlHeightSm,
-        height: PosTokens.controlHeightSm,
+        width: PosTokens.controlHeight,
+        height: PosTokens.controlHeight,
       ),
       padding: EdgeInsets.zero,
       style: IconButton.styleFrom(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(PosTokens.radiusMd),
-        ),
+        shape: const RoundedRectangleBorder(),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
     );
   }
@@ -192,6 +276,7 @@ class _DayCell extends StatelessWidget {
   const _DayCell({
     required this.date,
     required this.count,
+    required this.showCounts,
     required this.selected,
     required this.isToday,
     required this.enabled,
@@ -200,6 +285,10 @@ class _DayCell extends StatelessWidget {
 
   final DateTime date;
   final int count;
+
+  /// Whether any day of the week has orders. When none has, no room is kept for
+  /// the badge and the date sits in the middle.
+  final bool showCounts;
   final bool selected;
   final bool isToday;
   final bool enabled;
@@ -280,8 +369,10 @@ class _DayCell extends StatelessWidget {
                       color: ink,
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  _CountBadge(count: count, selected: selected),
+                  if (showCounts) ...[
+                    const SizedBox(height: 3),
+                    _CountBadge(count: count, selected: selected),
+                  ],
                 ],
               ),
             ),
@@ -312,14 +403,17 @@ class _CountBadge extends StatelessWidget {
         color: selected ? Colors.white : PosTokens.blueTint,
         borderRadius: BorderRadius.circular(7),
       ),
-      alignment: Alignment.center,
-      child: Text(
-        MaterialLocalizations.of(context).formatDecimal(count),
-        style: const TextStyle(
-          fontSize: 10,
-          height: 1,
-          fontWeight: FontWeight.w700,
-          color: PosTokens.blue,
+      // `alignment` would stretch the badge across the whole day.
+      child: Center(
+        widthFactor: 1,
+        child: Text(
+          MaterialLocalizations.of(context).formatDecimal(count),
+          style: const TextStyle(
+            fontSize: 10,
+            height: 1,
+            fontWeight: FontWeight.w700,
+            color: PosTokens.blue,
+          ),
         ),
       ),
     );

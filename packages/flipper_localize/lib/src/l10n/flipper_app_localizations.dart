@@ -26384,17 +26384,17 @@ abstract class FlipperAppLocalizations {
   /// **'Today'**
   String get productionOutputToday;
 
-  /// No description provided for @productionOutputPreviousDay.
+  /// No description provided for @productionOutputPreviousWeek.
   ///
   /// In en, this message translates to:
-  /// **'Previous day'**
-  String get productionOutputPreviousDay;
+  /// **'Previous week'**
+  String get productionOutputPreviousWeek;
 
-  /// No description provided for @productionOutputNextDay.
+  /// No description provided for @productionOutputNextWeek.
   ///
   /// In en, this message translates to:
-  /// **'Next day'**
-  String get productionOutputNextDay;
+  /// **'Next week'**
+  String get productionOutputNextWeek;
 
   /// No description provided for @productionOutputCarriedOver.
   ///

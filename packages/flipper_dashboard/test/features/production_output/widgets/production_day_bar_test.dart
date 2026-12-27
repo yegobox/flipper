@@ -48,34 +48,68 @@ void main() {
     ),
   );
 
-  testWidgets('the arrows step one calendar day, Today goes back', (
-    tester,
-  ) async {
+  testWidgets('the arrows step one week, Today goes back', (tester) async {
     final container = await pumpBar(tester);
 
-    await tester.tap(find.byTooltip('Previous day'));
+    await tester.tap(find.byTooltip('Previous week'));
     await tester.pump();
-    await tester.tap(find.byTooltip('Previous day'));
+    await tester.tap(find.byTooltip('Previous week'));
     await tester.pump();
-    expect(container.read(productionDayProvider), shiftDay(today, -2));
+    expect(container.read(productionDayProvider), shiftDay(today, -14));
 
-    await tester.tap(find.byTooltip('Next day'));
+    await tester.tap(find.byTooltip('Next week'));
     await tester.pump();
-    expect(container.read(productionDayProvider), shiftDay(today, -1));
+    expect(container.read(productionDayProvider), shiftDay(today, -7));
 
-    await tester.tap(find.widgetWithText(TextButton, 'Today').last);
+    await tester.tap(find.widgetWithText(TextButton, 'Today'));
     await tester.pump();
     expect(container.read(productionDayProvider), today);
   });
 
   testWidgets('the arrows stop where the date picker does', (tester) async {
     await pumpBar(tester, day: ProductionDayBar.firstDay);
-    expect(arrow(tester, 'Previous day').onPressed, isNull);
-    expect(arrow(tester, 'Next day').onPressed, isNotNull);
+    expect(arrow(tester, 'Previous week').onPressed, isNull);
+    expect(arrow(tester, 'Next week').onPressed, isNotNull);
 
     await pumpBar(tester, day: ProductionDayBar.lastDay(today));
-    expect(arrow(tester, 'Next day').onPressed, isNull);
-    expect(arrow(tester, 'Previous day').onPressed, isNotNull);
+    expect(arrow(tester, 'Next week').onPressed, isNull);
+    expect(arrow(tester, 'Previous week').onPressed, isNotNull);
+  });
+
+  testWidgets('a step near the end of the range lands on its last day', (
+    tester,
+  ) async {
+    final last = ProductionDayBar.lastDay(today);
+    final late = await pumpBar(tester, day: shiftDay(last, -3));
+    await tester.tap(find.byTooltip('Next week'));
+    await tester.pump();
+    expect(late.read(productionDayProvider), last);
+
+    final first = ProductionDayBar.firstDay;
+    final early = await pumpBar(tester, day: shiftDay(first, 3));
+    await tester.tap(find.byTooltip('Previous week'));
+    await tester.pump();
+    expect(early.read(productionDayProvider), first);
+  });
+
+  testWidgets('a step crosses the new year on the same weekday', (
+    tester,
+  ) async {
+    final container = await pumpBar(tester, day: DateTime(2026, 12, 27));
+    await tester.tap(find.byTooltip('Next week'));
+    await tester.pump();
+    expect(container.read(productionDayProvider), DateTime(2027, 1, 3));
+  });
+
+  testWidgets('the date is centred in a week without orders', (tester) async {
+    final day = DateTime(2026, 3, 11);
+    await pumpBar(tester, day: day);
+    final cell = tester.getRect(
+      find.byKey(const ValueKey('production-day-2026-3-11')),
+    );
+    final top = tester.getRect(find.text('Wed')).top - cell.top;
+    final bottom = cell.bottom - tester.getRect(find.text('11')).bottom;
+    expect((top - bottom).abs(), lessThanOrEqualTo(1));
   });
 
   testWidgets('the picker opens on the shown day and sets the pick', (
