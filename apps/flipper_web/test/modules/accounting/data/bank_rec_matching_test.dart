@@ -81,6 +81,43 @@ void main() {
     expect(momoOnly.single.accountCode, '1030');
   });
 
+  test('a line imported again with other words is offered its entry', () {
+    const entry = JournalEntry(
+      id: 'JE-1',
+      date: 'May 7',
+      memo: 'Transfer',
+      ref: 'JE-1',
+      status: JournalStatus.posted,
+      src: 'Bank rec',
+      lines: [
+        JournalLine(ac: '6000', dr: 5000),
+        JournalLine(ac: '1020', cr: 5000),
+      ],
+    );
+    bool offered(String date, String desc, {String otherDate = 'May 7'}) =>
+        findBankMatchCandidates(
+          journal: [entry],
+          line: BankLine(date: date, desc: desc, amt: -5000, matched: false),
+          otherLines: [
+            BankLine(
+              date: otherDate,
+              desc: 'TRANSFER JANE',
+              amt: -5000,
+              matched: true,
+              je: 'JE-1',
+            ),
+          ],
+        ).isNotEmpty;
+
+    expect(offered('May 7', 'Transfer Jane'), isTrue);
+    expect(offered('May 8', 'Transfer Jane'), isTrue);
+    expect(offered('Jan 1', 'Transfer Jane', otherDate: 'Dec 31'), isTrue);
+    expect(offered('?', 'Transfer Jane'), isTrue);
+    // The same words, or days apart: another payment of the same amount.
+    expect(offered('May 7', 'TRANSFER JANE'), isFalse);
+    expect(offered('May 10', 'Transfer Jane'), isFalse);
+  });
+
   test('an entry another line is matched to is not offered again', () {
     JournalEntry fee(String number, String uuid) => JournalEntry(
       id: number,
