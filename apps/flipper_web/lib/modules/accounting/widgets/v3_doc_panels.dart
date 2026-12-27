@@ -1161,16 +1161,6 @@ class DocPreviewPanel extends ConsumerWidget {
           _PanelFooter(
             children: [
               AccountingButton(
-                label: 'PDF',
-                icon: Icons.download_outlined,
-                onPressed: () => showFlipperMessage(
-                  context,
-                  l10n.booksGeneratingPdf,
-                  detail: '${doc.id} · ${doc.who}',
-                  icon: Icons.download_outlined,
-                ),
-              ),
-              AccountingButton(
                 label: l10n.edit,
                 icon: Icons.receipt_long_outlined,
                 onPressed: onEdit,

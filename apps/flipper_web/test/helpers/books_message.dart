@@ -3,6 +3,7 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
 import 'package:flipper_web/modules/accounting/data/default_chart_of_accounts_seed.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,6 +73,28 @@ void expectMessage(
         FlipperMessageTone.info => Icons.info_outline_rounded,
       };
   expect(inside(find.byIcon(expected)), findsOneWidget);
+}
+
+/// The text of every button on screen, in order, whatever kind of button it is.
+/// Icon buttons have no text, so they are not in the list.
+List<String?> buttonLabels(WidgetTester tester) =>
+    _textsIn(tester, find.bySubtype<ButtonStyleButton>());
+
+/// What the open menu offers, in order.
+List<String?> menuLabels(WidgetTester tester) =>
+    _textsIn(tester, find.byType(PopupMenuItem<String>));
+
+List<String?> _textsIn(WidgetTester tester, Finder parents) => [
+  for (final text in tester.widgetList<Text>(
+    find.descendant(of: parents, matching: find.byType(Text)),
+  ))
+    text.data,
+];
+
+/// The page has no button, and nothing else on it reacts to a tap.
+void expectReadOnly(WidgetTester tester) {
+  expect(buttonLabels(tester), isEmpty);
+  expect(find.semantics.byAction(SemanticsAction.tap), findsNothing);
 }
 
 /// Waits for the message of a failed cloud refresh, which Books first retries

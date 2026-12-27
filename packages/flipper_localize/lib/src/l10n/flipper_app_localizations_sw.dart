@@ -24432,15 +24432,14 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get booksRoleOwner => 'Mmiliki';
 
   @override
-  String get booksRoleOwnerDesc =>
-      'Ufikiaji kamili — kuidhinisha, kuingiza, kuwasilisha kodi, kusimamia timu';
+  String get booksRoleOwnerDesc => 'Ufikiaji kamili — kuidhinisha na kuingiza';
 
   @override
   String get booksRoleBookkeeper => 'Mtunza hesabu';
 
   @override
   String get booksRoleBookkeeperDesc =>
-      'Kuunda na kuhariri maingizo, ankara na bili; hawezi kuidhinisha wala kuwasilisha';
+      'Kuunda na kuhariri maingizo, ankara na bili; hawezi kuidhinisha';
 
   @override
   String get booksRoleCashier => 'Keshia';
@@ -24475,7 +24474,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get booksCapFileVat => 'Kuwasilisha VAT kwa RRA';
 
   @override
-  String get booksCapClosePeriods => 'Kufunga vipindi na kusimamia timu';
+  String get booksCapClosePeriods => 'Kufunga vipindi';
 
   @override
   String get booksRecurringEntries => 'Maingizo yanayojirudia';
@@ -24638,8 +24637,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get booksNoAuditEvents => 'Bado hakuna matukio ya ukaguzi.';
 
   @override
-  String get booksRolesSubtitle =>
-      'Dhibiti nani anaweza kuona na kubadilisha hesabu';
+  String get booksRolesSubtitle => 'Timu na majukumu kwenye Books';
 
   @override
   String get booksInviteTeammate => 'Mkaribishe mwenzako';
@@ -24657,8 +24655,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   }
 
   @override
-  String get booksOnlyYouHaveAccess =>
-      'Ni wewe tu una ufikiaji. Karibisha wenzako mshirikiane.';
+  String get booksNoTeamMembers => 'Hakuna wafanyakazi wa kuonyesha.';
 
   @override
   String get booksYou => 'Wewe';

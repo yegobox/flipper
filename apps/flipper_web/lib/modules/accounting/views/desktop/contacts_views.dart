@@ -432,10 +432,6 @@ class _AccountingContactsViewState
                             child: Text(l10n.booksViewRecord),
                           ),
                           PopupMenuItem(
-                            value: 'statement',
-                            child: Text(l10n.booksSendStatement),
-                          ),
-                          PopupMenuItem(
                             value: 'call',
                             child: Text(l10n.booksCallContact),
                           ),
@@ -463,13 +459,6 @@ class _AccountingContactsViewState
     switch (action) {
       case 'view':
         _openDetail(p);
-      case 'statement':
-        showFlipperMessage(
-          context,
-          context.flipperL10n.booksStatementSent,
-          detail: '${p.name} · ${p.email.isNotEmpty ? p.email : p.phone}',
-          tone: FlipperMessageTone.success,
-        );
       case 'call':
         showFlipperMessage(
           context,
@@ -767,33 +756,11 @@ class _ContactDetailDrawer extends StatelessWidget {
           const Divider(height: 1, color: AccountingTokens.line),
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: AccountingButton(
-                    label: l10n.booksSendStatement,
-                    accIcon: AccIcon.mail,
-                    onPressed: () => showFlipperMessage(
-                      context,
-                      l10n.booksStatementSent,
-                      detail:
-                          '${person.name} · ${person.email.isNotEmpty ? person.email : person.phone}',
-                      tone: FlipperMessageTone.success,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: AccountingButton(
-                    label: isCustomer
-                        ? l10n.booksNewInvoice
-                        : l10n.booksNewBill,
-                    accIcon: AccIcon.plus,
-                    primary: true,
-                    onPressed: onNewDoc,
-                  ),
-                ),
-              ],
+            child: AccountingButton(
+              label: isCustomer ? l10n.booksNewInvoice : l10n.booksNewBill,
+              accIcon: AccIcon.plus,
+              primary: true,
+              onPressed: onNewDoc,
             ),
           ),
         ],

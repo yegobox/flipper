@@ -65,15 +65,6 @@ void main() {
     await tapAndSettle(tester, find.text(label).last);
   }
 
-  testWidgets('sending a statement names where it went', (tester) async {
-    await rowAction(tester, booksEn.booksSendStatement);
-    expectMessage(
-      tester,
-      booksEn.booksStatementSent,
-      detail: 'Globex · ada@globex.test',
-    );
-  });
-
   testWidgets('calling shows the number', (tester) async {
     await rowAction(tester, booksEn.booksCallContact);
     expectMessage(
@@ -89,36 +80,6 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
     await tapAndSettle(tester, find.text(booksEn.booksDeleteEverywhere));
     expectMessage(tester, booksEn.booksDeleted, detail: 'Globex');
-  });
-
-  testWidgets('the drawer sends a statement, by phone without an email', (
-    tester,
-  ) async {
-    await pump(
-      tester,
-      const AccountingContactsDrawerHost(),
-      ui: const ContactsUiState(
-        isCustomer: true,
-        detailContact: AccountingContact(
-          id: 'C-2',
-          name: 'Hooli',
-          contact: 'Gavin',
-          phone: '0781111111',
-          email: '',
-          tin: '',
-          since: '',
-          terms: '',
-          balance: 0,
-          uuid: 'uuid-2',
-        ),
-      ),
-    );
-    await tapAndSettle(tester, find.text(booksEn.booksSendStatement));
-    expectMessage(
-      tester,
-      booksEn.booksStatementSent,
-      detail: 'Hooli · 0781111111',
-    );
   });
 
   for (final isCustomer in [true, false]) {

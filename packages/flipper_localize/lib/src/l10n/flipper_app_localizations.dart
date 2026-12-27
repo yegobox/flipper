@@ -40488,7 +40488,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @booksRoleOwnerDesc.
   ///
   /// In en, this message translates to:
-  /// **'Full access — approve, post, file taxes, manage team'**
+  /// **'Full access — approve and post'**
   String get booksRoleOwnerDesc;
 
   /// No description provided for @booksRoleBookkeeper.
@@ -40500,7 +40500,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @booksRoleBookkeeperDesc.
   ///
   /// In en, this message translates to:
-  /// **'Create & edit entries, invoices and bills; cannot approve or file'**
+  /// **'Create & edit entries, invoices and bills; cannot approve'**
   String get booksRoleBookkeeperDesc;
 
   /// No description provided for @booksRoleCashier.
@@ -40566,7 +40566,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @booksCapClosePeriods.
   ///
   /// In en, this message translates to:
-  /// **'Close periods & manage team'**
+  /// **'Close periods'**
   String get booksCapClosePeriods;
 
   /// No description provided for @booksRecurringEntries.
@@ -40848,7 +40848,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @booksRolesSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Control who can see and change the books'**
+  /// **'The team and roles in Books'**
   String get booksRolesSubtitle;
 
   /// No description provided for @booksInviteTeammate.
@@ -40875,11 +40875,11 @@ abstract class FlipperAppLocalizations {
   /// **'Team ({count})'**
   String booksTeamCount(String count);
 
-  /// No description provided for @booksOnlyYouHaveAccess.
+  /// No description provided for @booksNoTeamMembers.
   ///
   /// In en, this message translates to:
-  /// **'Only you have access. Invite teammates to collaborate.'**
-  String get booksOnlyYouHaveAccess;
+  /// **'No team members to show.'**
+  String get booksNoTeamMembers;
 
   /// No description provided for @booksYou.
   ///
