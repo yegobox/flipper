@@ -60,10 +60,21 @@ void main() {
     find.descendant(
       of: find.byType(SnackBar),
       matching: find.byWidgetPredicate(
-        (w) => w is Material && w.elevation == 4,
+        (w) => w is Material && w.elevation == 8,
       ),
     ),
   );
+
+  Color? surfaceOf(WidgetTester tester) => tester
+      .widget<Material>(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.byWidgetPredicate(
+            (w) => w is Material && w.elevation == 8,
+          ),
+        ),
+      )
+      .color;
 
   Color? colorOf(WidgetTester tester, String text) =>
       tester.widget<Text>(find.text(text)).style?.color;
@@ -100,10 +111,7 @@ void main() {
       expect(find.byIcon(icon), findsOneWidget);
       expect(find.text('More'), findsOneWidget);
       expect(colorOf(tester, 'Title'), titleColor);
-      expect(
-        tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor,
-        const Color(0xFFFFFFFF),
-      );
+      expect(surfaceOf(tester), const Color(0xFFFFFFFF));
     });
   }
 
@@ -159,6 +167,14 @@ void main() {
     FlipperMessageLayout.reservedHeight.value = 100;
     await pump(tester, (c) => showFlipperMessage(c, 'Saved'));
     expect(card(tester).bottom, 780);
+
+    // It follows them while it shows.
+    FlipperMessageLayout.reservedHeight.value = 200;
+    await tester.pump();
+    expect(card(tester).bottom, 680);
+    FlipperMessageLayout.reservedHeight.value = 0;
+    await tester.pump();
+    expect(card(tester).bottom, 880);
   });
 
   testWidgets('a new message replaces the one on screen', (tester) async {
@@ -247,10 +263,7 @@ void main() {
       (c) => showFlipperMessage(c, 'Saved'),
       theme: ThemeData.dark(),
     );
-    expect(
-      tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor,
-      const Color(0xFF1A202C),
-    );
+    expect(surfaceOf(tester), const Color(0xFF1A202C));
     expect(colorOf(tester, 'Saved'), const Color(0xFFF7F9FE));
   });
 

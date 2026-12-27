@@ -19,6 +19,9 @@ import 'stock_recount_service.dart';
 import 'stock_recount_tokens.dart';
 import 'stock_recount_ui.dart';
 
+/// Keeps messages above [_ActionBar].
+const double _toastLift = 76;
+
 class StockRecountActiveScreen extends StatefulWidget {
   const StockRecountActiveScreen({super.key, required this.recountId});
 
@@ -164,6 +167,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
       context,
       context.flipperL10n.stockRecountAlreadyInCount(name),
       tone: FlipperMessageTone.warning,
+      lift: _toastLift,
     );
   }
 
@@ -198,6 +202,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
       showStockRecountToast(
         context,
         context.flipperL10n.stockRecountAddedToCount(variant.name),
+        lift: _toastLift,
       );
     } catch (e, st) {
       talker.error('StockRecountDetail: add item failed', e, st);
@@ -206,6 +211,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
           context,
           context.flipperL10n.stockRecountAddItemFailed(e.toString()),
           tone: FlipperMessageTone.error,
+          lift: _toastLift,
         );
       }
     }
@@ -226,6 +232,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
           context,
           context.flipperL10n.stockRecountUpdateFailed(e.toString()),
           tone: FlipperMessageTone.error,
+          lift: _toastLift,
         );
       }
     }
@@ -239,6 +246,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
         showStockRecountToast(
           context,
           context.flipperL10n.stockRecountItemRemoved,
+          lift: _toastLift,
         );
       }
     } catch (e, st) {
@@ -248,6 +256,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
           context,
           context.flipperL10n.stockRecountRemoveFailed(e.toString()),
           tone: FlipperMessageTone.error,
+          lift: _toastLift,
         );
       }
     }
@@ -266,6 +275,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
                 context,
                 context.flipperL10n.stockRecountUnknownBarcode,
                 tone: FlipperMessageTone.warning,
+                lift: _toastLift,
               );
               return;
             }
@@ -285,6 +295,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
             showStockRecountToast(
               context,
               context.flipperL10n.stockRecountScanned(variant.name),
+              lift: _toastLift,
             );
           },
         ),
@@ -333,6 +344,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
           context,
           context.flipperL10n.stockRecountExportFailed(e.toString()),
           tone: FlipperMessageTone.error,
+          lift: _toastLift,
         );
       }
     } finally {
@@ -383,7 +395,11 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
         _recount = updated;
         _submitting = false;
       });
-      showStockRecountToast(context, context.flipperL10n.stockRecountSubmitted);
+      showStockRecountToast(
+        context,
+        context.flipperL10n.stockRecountSubmitted,
+        lift: _toastLift,
+      );
     } catch (e, st) {
       talker.error('StockRecountDetail: submit failed', e, st);
       if (mounted) {
@@ -392,6 +408,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
           context,
           context.flipperL10n.stockRecountSubmitFailed(e.toString()),
           tone: FlipperMessageTone.error,
+          lift: _toastLift,
         );
       }
     }
@@ -402,6 +419,7 @@ class _StockRecountActiveScreenState extends State<StockRecountActiveScreen> {
       context,
       context.flipperL10n.stockRecountInfo,
       tone: FlipperMessageTone.info,
+      lift: _toastLift,
     );
   }
 

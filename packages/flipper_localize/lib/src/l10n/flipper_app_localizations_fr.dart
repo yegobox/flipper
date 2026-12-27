@@ -17682,9 +17682,6 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   }
 
   @override
-  String get reportDismiss => 'Ignorer';
-
-  @override
   String get reportTotalStockUnits => 'Stock total (unités) :';
 
   @override
