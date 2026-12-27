@@ -248,31 +248,4 @@ void main() {
       );
     });
   });
-
-  testWidgets('exporting the audit trail', (tester) async {
-    await pumpBooks(
-      tester,
-      const AccountingAuditView(),
-      overrides: [
-        persistedAuditLogProvider.overrideWith((ref) => Stream.value(const [])),
-        accountingJournalProvider.overrideWithValue(const []),
-      ],
-    );
-    await tapAndSettle(tester, find.text(booksEn.booksExport));
-    expectMessage(
-      tester,
-      booksEn.booksExportingAuditLog,
-      tone: FlipperMessageTone.info,
-    );
-  });
-
-  testWidgets('inviting a teammate', (tester) async {
-    await pumpBooks(tester, const AccountingRolesView());
-    await tapAndSettle(tester, find.text(booksEn.booksInviteTeammate));
-    expectMessage(
-      tester,
-      booksEn.booksInviteSent,
-      tone: FlipperMessageTone.info,
-    );
-  });
 }

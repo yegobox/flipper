@@ -1435,22 +1435,6 @@ class AccountingTaxVatView extends ConsumerWidget {
             eyebrow: l10n.booksCompliance,
             title: l10n.booksTaxVat,
             subtitle: l10n.booksVatSubtitle('$ratePct', period),
-            actions: [
-              AccountingButton(
-                label: l10n.booksFileWithRra,
-                accIcon: AccIcon.shieldCheck,
-                primary: true,
-                small: true,
-                onPressed: vat == null
-                    ? null
-                    : () => showFlipperMessage(
-                        context,
-                        l10n.booksVatReturnSubmitted,
-                        detail: l10n.booksRraAckRef('RRA-2026-05-0042'),
-                        tone: FlipperMessageTone.success,
-                      ),
-              ),
-            ],
           ),
           AccountingKpiGrid(
             maxColumns: 3,
@@ -1628,32 +1612,6 @@ class AccountingFinancialStatementsView extends ConsumerWidget {
             eyebrow: l10n.reports,
             title: l10n.booksFinancialStatements,
             subtitle: entityName.isNotEmpty ? '$entityName · $period' : period,
-            actions: [
-              AccountingButton(
-                label: l10n.booksPrint,
-                icon: Icons.print_outlined,
-                small: true,
-                onPressed: () => showFlipperMessage(
-                  context,
-                  l10n.booksPreparingPrintLayout,
-                  detail: '${l10n.booksFinancialStatements} · $period',
-                  icon: Icons.print_outlined,
-                ),
-              ),
-              AccountingButton(
-                label: 'PDF',
-                icon: Icons.picture_as_pdf_outlined,
-                small: true,
-                onPressed: () => showFlipperMessage(
-                  context,
-                  l10n.booksGeneratingPdf,
-                  detail: l10n.booksStatementPack(
-                    ref.watch(accountingCurrencyProvider),
-                  ),
-                  tone: FlipperMessageTone.success,
-                ),
-              ),
-            ],
           ),
           Wrap(
             spacing: 6,

@@ -494,13 +494,6 @@ List<PermissionRow> accountingPermissions(FlipperAppLocalizations l10n) => [
     viewer: false,
   ),
   PermissionRow(
-    cap: l10n.booksCapFileVat,
-    owner: true,
-    bookkeeper: false,
-    cashier: false,
-    viewer: false,
-  ),
-  PermissionRow(
     cap: l10n.booksCapClosePeriods,
     owner: true,
     bookkeeper: false,

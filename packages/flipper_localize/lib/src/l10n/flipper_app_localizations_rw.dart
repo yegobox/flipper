@@ -24532,15 +24532,14 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get booksRoleOwner => 'Nyir\'ubucuruzi';
 
   @override
-  String get booksRoleOwnerDesc =>
-      'Uburenganzira bwose — kwemeza, kwandika, kumenyekanisha imisoro, gucunga itsinda';
+  String get booksRoleOwnerDesc => 'Uburenganzira bwose — kwemeza no kwandika';
 
   @override
   String get booksRoleBookkeeper => 'Umucungamari';
 
   @override
   String get booksRoleBookkeeperDesc =>
-      'Gukora no guhindura inyandiko, fagitire n\'izo kwishyura; ntashobora kwemeza cyangwa kumenyekanisha';
+      'Gukora no guhindura inyandiko, fagitire n\'izo kwishyura; ntashobora kwemeza';
 
   @override
   String get booksRoleCashier => 'Umubitsi';
@@ -24575,7 +24574,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get booksCapFileVat => 'Kumenyekanisha TVA kuri RRA';
 
   @override
-  String get booksCapClosePeriods => 'Gufunga ibihe no gucunga itsinda';
+  String get booksCapClosePeriods => 'Gufunga ibihe';
 
   @override
   String get booksRecurringEntries => 'Inyandiko zisubirwamo';
@@ -24739,8 +24738,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get booksNoAuditEvents => 'Nta bikorwa by\'igenzura birahari.';
 
   @override
-  String get booksRolesSubtitle =>
-      'Genzura ushobora kureba no guhindura ibitabo';
+  String get booksRolesSubtitle => 'Itsinda n\'inshingano muri Books';
 
   @override
   String get booksInviteTeammate => 'Tumira mugenzi wawe';
@@ -24757,8 +24755,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   }
 
   @override
-  String get booksOnlyYouHaveAccess =>
-      'Ni wowe wenyine ufite uburenganzira. Tumira bagenzi bawe mufatanye.';
+  String get booksNoTeamMembers => 'Nta bakozi bagaragara.';
 
   @override
   String get booksYou => 'Wowe';

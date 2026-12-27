@@ -18905,9 +18905,9 @@
     "booksFreqQuarterly": "Quarterly",
     "booksFreqYearly": "Yearly",
     "booksRoleOwner": "Owner",
-    "booksRoleOwnerDesc": "Full access — approve, post, file taxes, manage team",
+    "booksRoleOwnerDesc": "Full access — approve and post",
     "booksRoleBookkeeper": "Bookkeeper",
-    "booksRoleBookkeeperDesc": "Create & edit entries, invoices and bills; cannot approve or file",
+    "booksRoleBookkeeperDesc": "Create & edit entries, invoices and bills; cannot approve",
     "booksRoleCashier": "Cashier",
     "booksRoleCashierDesc": "Record sales and receipts from POS only",
     "booksRoleViewer": "Viewer",
@@ -18918,7 +18918,7 @@
     "booksCapPostJournal": "Post & edit journal entries",
     "booksCapApproveEntries": "Approve entries",
     "booksCapFileVat": "File VAT with RRA",
-    "booksCapClosePeriods": "Close periods & manage team",
+    "booksCapClosePeriods": "Close periods",
     "booksRecurringEntries": "Recurring entries",
     "booksRecurringSubtitle": "Rent, salaries and other repeating entries post themselves · {currency}",
     "@booksRecurringSubtitle": {
@@ -19030,7 +19030,7 @@
         }
     },
     "booksNoAuditEvents": "No audit events yet.",
-    "booksRolesSubtitle": "Control who can see and change the books",
+    "booksRolesSubtitle": "The team and roles in Books",
     "booksInviteTeammate": "Invite teammate",
     "booksInviteSent": "Invite sent",
     "booksInvitationsComingSoon": "Team invitations coming soon",
@@ -19042,7 +19042,7 @@
             }
         }
     },
-    "booksOnlyYouHaveAccess": "Only you have access. Invite teammates to collaborate.",
+    "booksNoTeamMembers": "No team members to show.",
     "booksYou": "You",
     "booksRoles": "Roles",
     "booksCapability": "Capability",

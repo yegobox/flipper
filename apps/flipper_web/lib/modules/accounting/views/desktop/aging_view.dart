@@ -1,5 +1,5 @@
 import 'package:flipper_design_system/flipper_design_system.dart'
-    show FlipperMessageTone, showFlipperMessage;
+    show showFlipperMessage;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_derive.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
@@ -56,23 +56,6 @@ class AccountingAgingView extends ConsumerWidget {
                 ? l10n.booksArSubtitle(currency)
                 : l10n.booksApSubtitle(currency),
             actions: [
-              AccountingButton(
-                label: isAr
-                    ? l10n.booksSendReminders
-                    : l10n.booksSchedulePayment,
-                icon: Icons.mail_outlined,
-                small: true,
-                onPressed: () => showFlipperMessage(
-                  context,
-                  isAr ? l10n.booksRemindersSent : l10n.booksPaymentScheduled,
-                  detail: isAr
-                      ? l10n.booksEmailedCustomers('4')
-                      : l10n.booksQueuedSupplierPayments('4'),
-                  tone: isAr
-                      ? FlipperMessageTone.success
-                      : FlipperMessageTone.info,
-                ),
-              ),
               AccountingButton(
                 label: isAr ? l10n.booksNewInvoice : l10n.booksNewBill,
                 icon: Icons.add,

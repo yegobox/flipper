@@ -176,72 +176,15 @@ void main() {
     });
   });
 
-  testWidgets('PDF from the preview', (tester) async {
-    await pump(
-      tester,
-      const AccountingBillingPanelHost(),
-      ui: const BillingUiState(kind: DocKind.invoice, preview: _invoice),
-    );
-    await tapAndSettle(tester, find.text('PDF'));
-    expectMessage(
-      tester,
-      booksEn.booksGeneratingPdf,
-      detail: 'INV-7',
-      icon: Icons.download_outlined,
-    );
+  testWidgets('a deleted invoice', (tester) async {
+    await pump(tester, const AccountingInvoicesView());
+    await tapAndSettle(tester, find.byType(PopupMenuButton<String>));
+    await tapAndSettle(tester, find.text(booksEn.delete));
+    expectMessage(tester, booksEn.booksDeleted, detail: 'INV-7');
   });
 
-  group('Invoice list', () {
-    Future<void> rowAction(WidgetTester tester, String label) async {
-      await pump(tester, const AccountingInvoicesView());
-      await tapAndSettle(tester, find.byType(PopupMenuButton<String>).last);
-      await tapAndSettle(tester, find.text(label).last);
-    }
-
-    testWidgets('a reminder', (tester) async {
-      await rowAction(tester, booksEn.booksSendReminder);
-      expectMessage(tester, booksEn.booksReminderSent, detail: 'Globex');
-    });
-
-    testWidgets('a deleted invoice', (tester) async {
-      await rowAction(tester, booksEn.delete);
-      expectMessage(tester, booksEn.booksDeleted, detail: 'INV-7');
-    });
-
-    for (final (label, title) in [
-      (booksEn.booksExcelWorkbook, booksEn.booksExportingExcel),
-      (booksEn.booksPdfSummary, booksEn.booksGeneratingPdf),
-    ]) {
-      testWidgets('export: $label', (tester) async {
-        await pump(tester, const AccountingInvoicesView());
-        await tapAndSettle(tester, find.byType(PopupMenuButton<String>).first);
-        await tapAndSettle(tester, find.text(label).last);
-        expect(
-          find.descendant(
-            of: find.byType(SnackBar),
-            matching: find.text(title),
-          ),
-          findsOneWidget,
-        );
-      });
-    }
-  });
-
-  for (final (kind, button, title, tone) in [
-    (
-      'ar',
-      booksEn.booksSendReminders,
-      booksEn.booksRemindersSent,
-      FlipperMessageTone.success,
-    ),
-    (
-      'ap',
-      booksEn.booksSchedulePayment,
-      booksEn.booksPaymentScheduled,
-      FlipperMessageTone.info,
-    ),
-  ]) {
-    testWidgets('aging $kind: the button and a row', (tester) async {
+  for (final kind in ['ar', 'ap']) {
+    testWidgets('aging $kind: a row', (tester) async {
       const rows = [
         AgingRow(
           name: 'Globex',
@@ -260,9 +203,6 @@ void main() {
           accountingApAgingProvider.overrideWithValue(rows),
         ],
       );
-      await tapAndSettle(tester, find.text(button));
-      expectMessage(tester, title, tone: tone);
-
       await tapAndSettle(tester, find.text('Globex').first);
       expectMessage(
         tester,

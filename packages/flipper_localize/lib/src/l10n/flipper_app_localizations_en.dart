@@ -24298,15 +24298,14 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get booksRoleOwner => 'Owner';
 
   @override
-  String get booksRoleOwnerDesc =>
-      'Full access — approve, post, file taxes, manage team';
+  String get booksRoleOwnerDesc => 'Full access — approve and post';
 
   @override
   String get booksRoleBookkeeper => 'Bookkeeper';
 
   @override
   String get booksRoleBookkeeperDesc =>
-      'Create & edit entries, invoices and bills; cannot approve or file';
+      'Create & edit entries, invoices and bills; cannot approve';
 
   @override
   String get booksRoleCashier => 'Cashier';
@@ -24340,7 +24339,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get booksCapFileVat => 'File VAT with RRA';
 
   @override
-  String get booksCapClosePeriods => 'Close periods & manage team';
+  String get booksCapClosePeriods => 'Close periods';
 
   @override
   String get booksRecurringEntries => 'Recurring entries';
@@ -24503,7 +24502,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get booksNoAuditEvents => 'No audit events yet.';
 
   @override
-  String get booksRolesSubtitle => 'Control who can see and change the books';
+  String get booksRolesSubtitle => 'The team and roles in Books';
 
   @override
   String get booksInviteTeammate => 'Invite teammate';
@@ -24520,8 +24519,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   }
 
   @override
-  String get booksOnlyYouHaveAccess =>
-      'Only you have access. Invite teammates to collaborate.';
+  String get booksNoTeamMembers => 'No team members to show.';
 
   @override
   String get booksYou => 'You';

@@ -840,16 +840,6 @@ class AccountingAuditView extends ConsumerWidget {
                   small: true,
                 ),
               ),
-              AccountingButton(
-                label: l10n.booksExport,
-                accIcon: AccIcon.download,
-                small: true,
-                onPressed: () => showFlipperMessage(
-                  context,
-                  l10n.booksExportingAuditLog,
-                  detail: l10n.booksEventsCsv('${display.length}'),
-                ),
-              ),
             ],
           ),
           AccountingCard(
@@ -980,18 +970,6 @@ class AccountingRolesView extends ConsumerWidget {
             eyebrow: l10n.booksSetup,
             title: l10n.booksUsersRoles,
             subtitle: l10n.booksRolesSubtitle,
-            actions: [
-              AccountingButton(
-                label: l10n.booksInviteTeammate,
-                accIcon: AccIcon.plus,
-                primary: true,
-                onPressed: () => showFlipperMessage(
-                  context,
-                  l10n.booksInviteSent,
-                  detail: l10n.booksInvitationsComingSoon,
-                ),
-              ),
-            ],
           ),
           AccountingCard(
             child: Column(
@@ -1004,7 +982,7 @@ class AccountingRolesView extends ConsumerWidget {
                   Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      l10n.booksOnlyYouHaveAccess,
+                      l10n.booksNoTeamMembers,
                       style: AccountingTokens.sans(
                         color: AccountingTokens.ink3,
                       ),

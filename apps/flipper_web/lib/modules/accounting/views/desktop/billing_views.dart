@@ -455,33 +455,6 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
                 ? l10n.booksInvoicesSubtitle(currency)
                 : l10n.booksBillsSubtitle(currency),
             actions: [
-              PopupMenuButton<String>(
-                offset: const Offset(0, 40),
-                itemBuilder: (context) => [
-                  PopupMenuItem(
-                    value: 'xlsx',
-                    child: Text(l10n.booksExcelWorkbook),
-                  ),
-                  PopupMenuItem(
-                    value: 'pdf',
-                    child: Text(l10n.booksPdfSummary),
-                  ),
-                ],
-                onSelected: (v) => showFlipperMessage(
-                  context,
-                  v == 'xlsx'
-                      ? l10n.booksExportingExcel
-                      : l10n.booksGeneratingPdf,
-                  detail: _isInvoice
-                      ? l10n.booksInvoicesCount(_docs.length)
-                      : l10n.booksBillsCount(_docs.length),
-                  icon: Icons.download_outlined,
-                ),
-                child: AccountingButton(
-                  label: l10n.booksExport,
-                  icon: Icons.download_outlined,
-                ),
-              ),
               AccountingButton(
                 label: _isInvoice ? l10n.booksNewInvoice : l10n.booksNewBill,
                 icon: Icons.add,
@@ -688,12 +661,6 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
                                               : l10n.booksPayThisBill,
                                         ),
                                       ),
-                                    if (_isInvoice &&
-                                        d.status != DocStatus.paid)
-                                      PopupMenuItem(
-                                        value: 'remind',
-                                        child: Text(l10n.booksSendReminder),
-                                      ),
                                     PopupMenuItem(
                                       value: 'delete',
                                       child: Text(l10n.delete),
@@ -743,13 +710,6 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
         _openBilling(BillingUiState(kind: widget.kind, editing: d));
       case 'pay':
         _openBilling(BillingUiState(kind: widget.kind, paying: d));
-      case 'remind':
-        showFlipperMessage(
-          context,
-          context.flipperL10n.booksReminderSent,
-          detail: '${d.who} · ${d.id}',
-          tone: FlipperMessageTone.success,
-        );
       case 'delete':
         _deleteDoc(d);
     }
