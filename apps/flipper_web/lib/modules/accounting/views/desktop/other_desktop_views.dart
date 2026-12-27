@@ -315,14 +315,20 @@ class _GlPostingRow extends StatelessWidget {
 
 /// Stable id per statement line so re-imports and match updates upsert the
 /// same row on both backends (valid UUID for Postgres, plain doc id for Ditto).
+///
+/// A statement can hold the same line twice (two equal fees in a day):
+/// [repeat] counts the equal lines before this one. The first keeps the plain
+/// id, which lines imported before repeats were counted already have.
 String _bankLineId(
   String businessId, {
   required String date,
   required int amt,
   required String desc,
+  int repeat = 0,
 }) => const Uuid().v5(
   Namespace.url.value,
-  'flipper:bank-line:$businessId:$date:$amt:$desc',
+  'flipper:bank-line:$businessId:$date:$amt:$desc'
+  '${repeat == 0 ? '' : ':repeat-$repeat'}',
 );
 
 /// The id to update an existing line under: its stored id when it has one
@@ -440,6 +446,7 @@ Future<void> _importBankStatement(BuildContext context, WidgetRef ref) async {
     }
 
     final lines = <BankLine>[];
+    final repeats = <(String, int, String), int>{};
     for (final parsed in statement.lines) {
       final iso = DateTime.tryParse(parsed.date ?? '');
       final isoDate = iso?.toIso8601String().substring(0, 10);
@@ -451,10 +458,16 @@ Future<void> _importBankStatement(BuildContext context, WidgetRef ref) async {
       }
       final date = _bankLineDateLabel(parsed.date);
       final desc = parsed.description ?? '';
+      final repeat = repeats[(date, amt, desc)] ?? 0;
+      repeats[(date, amt, desc)] = repeat + 1;
       final line = BankLine(
-        // The id it is stored under, so a match still finds the line when the
-        // statement was imported again meanwhile.
-        id: _bankLineId(businessId, date: date, amt: amt, desc: desc),
+        id: _bankLineId(
+          businessId,
+          date: date,
+          amt: amt,
+          desc: desc,
+          repeat: repeat,
+        ),
         date: date,
         desc: desc,
         amt: amt,
@@ -524,6 +537,30 @@ Future<List<JournalEntry>> _journalEntriesForBankRec(WidgetRef ref) async {
   ];
 }
 
+/// The account's lines as stored: a fresh import shows its lines unmatched.
+/// Falls back to the lines on screen when they cannot be read in time, so the
+/// match goes on without them. Never fails.
+Future<List<BankLine>> _storedBankLines(
+  WidgetRef ref, {
+  required String businessId,
+  required String bankAccountCode,
+}) async {
+  final onScreen = ref.read(accountingBankLinesProvider);
+  if (businessId.isEmpty) return onScreen;
+  try {
+    return await ref
+        .read(accountingLedgerRepositoryProvider)
+        .watchBankLines(
+          businessId: businessId,
+          bankAccountCode: bankAccountCode,
+        )
+        .first
+        .timeout(const Duration(seconds: 5));
+  } catch (_) {
+    return onScreen;
+  }
+}
+
 Future<void> _matchBankLine(
   BuildContext context,
   WidgetRef ref,
@@ -533,11 +570,21 @@ Future<void> _matchBankLine(
   // the match keeps to the account and business the line was tapped in.
   final bankAccountCode = ref.read(bankRecAccountCodeProvider);
   final businessId = ref.read(accountingBusinessIdProvider);
+  final lineId = _bankLineDocId(businessId, line);
+  final stored = _storedBankLines(
+    ref,
+    businessId: businessId,
+    bankAccountCode: bankAccountCode,
+  );
   final journal = await _journalEntriesForBankRec(ref);
+  final storedLines = await stored;
   final matchCandidates = findBankMatchCandidates(
     journal: journal,
     line: line,
     primaryAccountCode: bankAccountCode,
+    otherLines: storedLines.where(
+      (l) => _bankLineDocId(businessId, l) != lineId,
+    ),
   );
   if (!context.mounted) return;
 
