@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flipper_web/features/business_selection/business_branch_selector.dart';
@@ -16,9 +18,10 @@ Future<void> showBranchSelectionDialog(
   // Get the selected business
   final selectedBusiness = ref.read(selectedBusinessProvider);
   if (selectedBusiness == null) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('No business selected')));
+    ScaffoldMessenger.of(context).showFlipperMessage(
+      'No business selected',
+      tone: FlipperMessageTone.warning,
+    );
     return;
   }
 
@@ -193,12 +196,9 @@ Future<void> showBranchSelectionDialog(
                                             // Show a confirmation message
                                             ScaffoldMessenger.of(
                                               context,
-                                            ).showSnackBar(
-                                              SnackBar(
-                                                content: Text(
-                                                  'Switched to branch: ${branch.name}',
-                                                ),
-                                              ),
+                                            ).showFlipperMessage(
+                                              'Switched to branch: ${branch.name}',
+                                              tone: FlipperMessageTone.success,
                                             );
                                           }
                                         } catch (e) {
@@ -210,12 +210,9 @@ Future<void> showBranchSelectionDialog(
                                           if (context.mounted) {
                                             ScaffoldMessenger.of(
                                               context,
-                                            ).showSnackBar(
-                                              SnackBar(
-                                                content: Text(
-                                                  'Error switching branch: $e',
-                                                ),
-                                              ),
+                                            ).showFlipperMessage(
+                                              'Error switching branch: $e',
+                                              tone: FlipperMessageTone.error,
                                             );
                                           }
                                         }

@@ -92,33 +92,20 @@ class _SignupViewState extends ConsumerState<SignupView> {
     // Replace whatever is showing. Queued snackbars play one after another,
     // which reads as one message that will not go away.
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: SITokens.danger,
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.all(8),
-        duration: const Duration(seconds: 8),
-        action: SnackBarAction(
-          label: context.flipperL10n.webSignupDismiss,
-          textColor: Colors.white,
-          onPressed: () => ScaffoldMessenger.of(context).hideCurrentSnackBar(),
-        ),
-      ),
+    ScaffoldMessenger.of(context).showFlipperMessage(
+      message,
+      duration: const Duration(seconds: 8),
+      tone: FlipperMessageTone.error,
     );
   }
 
   void _showSuccess(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: SITokens.win,
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.all(8),
-        duration: const Duration(seconds: 4),
-      ),
+    ScaffoldMessenger.of(context).showFlipperMessage(
+      message,
+      duration: const Duration(seconds: 4),
+      tone: FlipperMessageTone.success,
     );
   }
 

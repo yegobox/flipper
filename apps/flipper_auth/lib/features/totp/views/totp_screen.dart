@@ -1,4 +1,6 @@
 // lib/features/totp/views/totp_screen.dart
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -312,17 +314,10 @@ class _ModernTOTPCardState extends ConsumerState<ModernTOTPCard> {
       Clipboard.setData(ClipboardData(text: _currentCode));
       HapticFeedback.lightImpact();
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.flipperL10n.authCodeCopied),
-          backgroundColor: const Color(0xFF0066CC),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+          context.flipperL10n.authCodeCopied,
           duration: const Duration(seconds: 2),
-        ),
-      );
+          tone: FlipperMessageTone.success);
     }
   }
 

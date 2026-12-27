@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_hr/features/ui/hr_theme.dart';
 import 'package:flipper_hr/features/invite/data/hr_invite.dart';
 import 'package:flipper_hr/features/people/data/employee.dart';
@@ -196,8 +198,9 @@ Future<void> showInvitePinDialog(
                           ClipboardData(text: invite.pin),
                         );
                         if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(l10n.hrPinCopied)),
+                          ScaffoldMessenger.of(context).showFlipperMessage(
+                            l10n.hrPinCopied,
+                            tone: FlipperMessageTone.success,
                           );
                         }
                       },

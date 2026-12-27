@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_hr/features/ui/hr_ui.dart';
 import 'package:flipper_hr/features/attendance/data/attendance_day.dart';
 import 'package:flipper_hr/features/attendance/data/attendance_format.dart';
@@ -60,11 +62,9 @@ class _MyAttendancePageState extends ConsumerState<MyAttendancePage> {
   });
 
   void _toast(String message, {bool isError = false}) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
-      ),
+    ScaffoldMessenger.maybeOf(context)?.showFlipperMessage(
+      message,
+      tone: isError ? FlipperMessageTone.error : FlipperMessageTone.info,
     );
   }
 

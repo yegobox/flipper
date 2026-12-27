@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_models/models/challenge_code.dart';
 import 'package:flipper_personal/src/providers.dart';
 import 'package:flipper_localize/flipper_localize.dart';
@@ -621,53 +623,17 @@ class ChallengeFinderWidgetState extends ConsumerState<ChallengeFinderWidget> {
     } catch (e) {
       if (!mounted) return;
       HapticFeedback.heavyImpact(); // Error haptic
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: FlipperPalette.errorRed,
-          content: Row(
-            children: [
-              const Icon(Icons.error_outline, color: Colors.white),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  context.flipperL10n.personalFailedToClaimChallenge('$e'),
-                ),
-              ),
-            ],
-          ),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        context.flipperL10n.personalFailedToClaimChallenge('$e'),
+        tone: FlipperMessageTone.error,
       );
     }
   }
 
   void _showActionFeedback(String message, {bool isError = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: isError
-            ? FlipperPalette.errorRed
-            : FlipperPalette.successGreen,
-        content: Row(
-          children: [
-            Icon(
-              isError ? Icons.warning_amber : Icons.celebration,
-              color: Colors.white,
-            ),
-            const SizedBox(width: 12),
-            Expanded(child: Text(message)),
-          ],
-        ),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        action: SnackBarAction(
-          label: context.flipperL10n.ok,
-          textColor: Colors.white70,
-          onPressed: () {},
-        ),
-      ),
+    ScaffoldMessenger.of(context).showFlipperMessage(
+      message,
+      tone: isError ? FlipperMessageTone.error : FlipperMessageTone.success,
     );
   }
 }

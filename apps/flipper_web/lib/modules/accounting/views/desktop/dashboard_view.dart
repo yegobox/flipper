@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, showFlipperMessage;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/features/business_selection/business_branch_selector.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_derive.dart';
@@ -10,7 +12,6 @@ import 'package:flipper_web/modules/accounting/widgets/accounting_icon.dart';
 import 'package:flipper_web/modules/accounting/widgets/books_vat_card.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_kpi_card.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_page_header.dart';
-import 'package:flipper_web/modules/accounting/widgets/accounting_toast.dart';
 import 'package:flipper_web/modules/accounting/widgets/money_accounts_breakdown.dart';
 import 'package:flipper_web/modules/accounting/widgets/status_pill.dart';
 import 'package:flipper_web/modules/accounting/widgets/trend_chart.dart';
@@ -555,14 +556,14 @@ Future<void> _exportOverview(
     ext,
   );
 
-  showAccountingToast(
+  showFlipperMessage(
     context,
     switch (format) {
       'excel' => l10n.booksExportingExcel,
       'pdf' => l10n.booksGeneratingPdf,
       _ => l10n.booksExportingCsv,
     },
-    subtitle: fileName,
+    detail: fileName,
     icon: Icons.download_outlined,
   );
   try {
@@ -573,20 +574,18 @@ Future<void> _exportOverview(
     };
     final saved = await saver.save(bytes, fileName, ext);
     if (!saved || !context.mounted) return;
-    showAccountingToast(
+    showFlipperMessage(
       context,
       l10n.booksExportReady,
-      subtitle: fileName,
-      icon: Icons.download_done_outlined,
-      tone: AccountingToastTone.success,
+      detail: fileName,
+      tone: FlipperMessageTone.success,
     );
   } catch (e) {
     if (!context.mounted) return;
-    showAccountingToast(
+    showFlipperMessage(
       context,
       l10n.booksActionFailed('$e'),
-      icon: Icons.error_outline,
-      tone: AccountingToastTone.warn,
+      tone: FlipperMessageTone.error,
     );
   }
 }

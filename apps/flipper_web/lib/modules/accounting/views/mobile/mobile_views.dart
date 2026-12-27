@@ -1,5 +1,5 @@
 import 'package:flipper_design_system/flipper_design_system.dart'
-    show CustomAppBar;
+    show CustomAppBar, FlipperMessageTone, FlipperMessenger, showFlipperMessage;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/features/business_selection/business_branch_selector.dart';
 import 'package:flipper_web/features/module_launcher/app_launcher_host.dart';
@@ -12,7 +12,6 @@ import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
 import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flipper_web/modules/accounting/widgets/books_vat_card.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_icon.dart';
-import 'package:flipper_web/modules/accounting/widgets/accounting_toast.dart';
 import 'package:flipper_web/modules/accounting/widgets/journal_approval_card.dart';
 import 'package:flipper_web/modules/accounting/widgets/money_accounts_breakdown.dart';
 import 'package:flipper_web/modules/accounting/widgets/trend_chart.dart';
@@ -446,35 +445,32 @@ class _AccountingApprovalsTabState
       } else if (result.alreadyPosted) {
         _showAlreadyApproved(entry);
       } else {
-        showAccountingToast(
+        showFlipperMessage(
           context,
           'Cannot approve',
-          subtitle: '${entry.id} is ${result.status} (no longer pending)',
-          icon: Icons.info_outline,
-          tone: AccountingToastTone.warn,
+          detail: '${entry.id} is ${result.status} (no longer pending)',
+          tone: FlipperMessageTone.warning,
         );
       }
     } on JournalApprovalException catch (err) {
       if (!mounted) return;
       if (!err.isOffline) {
-        showAccountingToast(
+        showFlipperMessage(
           context,
           'Approval failed',
-          subtitle: err.message,
-          icon: Icons.error_outline,
-          tone: AccountingToastTone.warn,
+          detail: err.message,
+          tone: FlipperMessageTone.error,
         );
         return;
       }
       await _approveEntryOffline(entry, businessId: businessId, entryId: uuid);
     } catch (err) {
       if (!mounted) return;
-      showAccountingToast(
+      showFlipperMessage(
         context,
         'Approval failed',
-        subtitle: err.toString(),
-        icon: Icons.error_outline,
-        tone: AccountingToastTone.warn,
+        detail: err.toString(),
+        tone: FlipperMessageTone.error,
       );
     } finally {
       if (mounted) setState(() => _approvingEntryId = null);
@@ -502,12 +498,11 @@ class _AccountingApprovalsTabState
       }
     } catch (err) {
       if (!mounted) return;
-      showAccountingToast(
+      showFlipperMessage(
         context,
         'Offline approval failed',
-        subtitle: err.toString(),
-        icon: Icons.error_outline,
-        tone: AccountingToastTone.warn,
+        detail: err.toString(),
+        tone: FlipperMessageTone.error,
       );
     }
   }
@@ -516,26 +511,23 @@ class _AccountingApprovalsTabState
     ref
         .read(approvalActionsProvider.notifier)
         .update((m) => {...m, entry.id: ApprovalAction.approve});
-    showAccountingToast(
+    showFlipperMessage(
       context,
       offline ? 'Approved offline' : 'Approved & posted',
-      subtitle: offline
+      detail: offline
           ? '${entry.id} posted on this device. Reconnect to confirm — '
                 'another device may have approved while you were offline.'
           : '${entry.id} is now on the ledger',
-      icon: offline ? Icons.cloud_off : Icons.check,
-      tone: offline ? AccountingToastTone.warn : AccountingToastTone.success,
+      tone: offline ? FlipperMessageTone.warning : FlipperMessageTone.success,
     );
   }
 
   void _showAlreadyApproved(JournalEntry entry) {
-    showAccountingToast(
+    showFlipperMessage(
       context,
       'Already approved',
-      subtitle:
+      detail:
           '${entry.id} was posted on another device while you were reviewing',
-      icon: Icons.info_outline,
-      tone: AccountingToastTone.info,
     );
   }
 
@@ -882,15 +874,17 @@ class _AccountingMoreTabState extends ConsumerState<AccountingMoreTab> {
     try {
       await refreshAccountingFromCloud(ref);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Books data refreshed from cloud')),
+        ScaffoldMessenger.of(context).showFlipperMessage(
+          'Books data refreshed from cloud',
+          tone: FlipperMessageTone.success,
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Refresh failed: $e')));
+        ScaffoldMessenger.of(context).showFlipperMessage(
+          'Refresh failed: $e',
+          tone: FlipperMessageTone.error,
+        );
       }
     } finally {
       if (mounted) setState(() => _refreshing = false);
@@ -918,11 +912,10 @@ class _AccountingMoreTabState extends ConsumerState<AccountingMoreTab> {
               subtitle: Text(group.section),
               onTap: () {
                 ref.read(accountingViewProvider.notifier).state = item.view;
-                showAccountingToast(
+                showFlipperMessage(
                   context,
                   item.view.label,
-                  subtitle: 'Open on a wider screen for the desktop workspace',
-                  accIcon: item.icon,
+                  detail: 'Open on a wider screen for the desktop workspace',
                 );
               },
             ),
@@ -957,12 +950,9 @@ class _AccountingMoreTabState extends ConsumerState<AccountingMoreTab> {
             minimumSize: const Size.fromHeight(48),
           ),
           onPressed: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'Use a wider screen for the full desktop workspace.',
-                ),
-              ),
+            ScaffoldMessenger.of(context).showFlipperMessage(
+              'Use a wider screen for the full desktop workspace.',
+              tone: FlipperMessageTone.warning,
             );
           },
           child: const Text('Open desktop workspace'),

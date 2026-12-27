@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_hr/features/ui/hr_ui.dart';
 import 'package:flipper_hr/features/ui/hr_theme.dart';
 import 'package:flipper_hr/features/leave/data/leave_providers.dart';
@@ -120,12 +122,10 @@ class _LeaveApprovalsPageState extends ConsumerState<LeaveApprovalsPage> {
   }
 
   void _toast(String message, {bool isError = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
-        duration: Duration(seconds: isError ? 8 : 4),
-      ),
+    ScaffoldMessenger.of(context).showFlipperMessage(
+      message,
+      duration: Duration(seconds: isError ? 8 : 4),
+      tone: isError ? FlipperMessageTone.error : FlipperMessageTone.info,
     );
   }
 

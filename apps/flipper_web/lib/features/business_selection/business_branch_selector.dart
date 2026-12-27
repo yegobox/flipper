@@ -335,11 +335,9 @@ class _BusinessBranchSelectorState
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.flipperL10n.webBizCouldNotSet),
-            backgroundColor: Colors.red,
-          ),
+        ScaffoldMessenger.of(context).showFlipperMessage(
+          context.flipperL10n.webBizCouldNotSet,
+          tone: FlipperMessageTone.error,
         );
         setState(() => _loadingItemId = null);
       }

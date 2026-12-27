@@ -8,7 +8,7 @@ import 'package:flipper_hr/features/people/data/employee.dart';
 import 'package:flipper_hr/features/people/data/people_providers.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_design_system/flipper_design_system.dart'
-    show showFlipperDatePicker;
+    show FlipperMessageTone, FlipperMessenger, showFlipperDatePicker;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -91,11 +91,9 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
       });
 
   void _toast(String message, {bool isError = false}) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
-      ),
+    ScaffoldMessenger.maybeOf(context)?.showFlipperMessage(
+      message,
+      tone: isError ? FlipperMessageTone.error : FlipperMessageTone.info,
     );
   }
 

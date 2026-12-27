@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_hr/features/ui/hr_theme.dart';
 import 'package:flipper_hr/features/invite/data/hr_invite.dart';
 import 'package:flipper_hr/features/invite/widgets/invite_dialogs.dart';
@@ -263,11 +265,9 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
 
   void _toast(String message, {bool isError = false}) {
     final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
-      ),
+    messenger?.showFlipperMessage(
+      message,
+      tone: isError ? FlipperMessageTone.error : FlipperMessageTone.info,
     );
   }
 

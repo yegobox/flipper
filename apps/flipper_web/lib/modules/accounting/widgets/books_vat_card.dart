@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, showFlipperMessage;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_derive.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
@@ -6,7 +8,6 @@ import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_icon.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_page_header.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_switch.dart';
-import 'package:flipper_web/modules/accounting/widgets/accounting_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -483,19 +484,19 @@ class _RegisteredSettingState extends ConsumerState<_RegisteredSetting> {
     try {
       await ref.read(setBooksVatRegisteredProvider)(registered);
       if (mounted) {
-        showAccountingToast(
+        showFlipperMessage(
           context,
           context.flipperL10n.booksVatSettingSaved,
-          tone: AccountingToastTone.success,
+          tone: FlipperMessageTone.success,
         );
       }
     } catch (e) {
       debugPrint('Books: VAT setting not saved: $e');
       if (mounted) {
-        showAccountingToast(
+        showFlipperMessage(
           context,
           context.flipperL10n.booksVatSettingFailed,
-          tone: AccountingToastTone.warn,
+          tone: FlipperMessageTone.error,
         );
       }
     } finally {

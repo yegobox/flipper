@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, showFlipperMessage;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/features/business_selection/business_branch_selector.dart';
 import 'package:flipper_web/features/module_launcher/all_apps_sheet.dart';
@@ -7,7 +9,6 @@ import 'package:flipper_web/features/module_launcher/app_launcher_icon.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
 import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
 import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
-import 'package:flipper_web/modules/accounting/widgets/accounting_toast.dart';
 import 'package:flipper_web/modules/accounting/widgets/books_brand_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -78,12 +79,11 @@ class AccountingMobileHeader extends ConsumerWidget {
                           ref.read(accountingMobileTabProvider.notifier).state =
                               AccountingMobileTab.approvals;
                         } else {
-                          showAccountingToast(
+                          showFlipperMessage(
                             context,
                             context.flipperL10n.booksAllCaughtUp,
-                            subtitle: context.flipperL10n.booksNoPendingEntries,
-                            icon: Icons.check,
-                            tone: AccountingToastTone.success,
+                            detail: context.flipperL10n.booksNoPendingEntries,
+                            tone: FlipperMessageTone.success,
                           );
                         }
                       },

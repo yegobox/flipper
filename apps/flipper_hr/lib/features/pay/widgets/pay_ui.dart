@@ -3,6 +3,8 @@
 /// the breakdown rows a payslip is made of.
 library;
 
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_hr/features/ui/hr_theme.dart';
 import 'package:flipper_hr/features/branding/hr_tokens.dart';
 import 'package:flipper_hr/features/pay/data/pay_period.dart';
@@ -557,11 +559,8 @@ class _ReasonDialogState extends State<_ReasonDialog> {
 void hrToast(BuildContext context, String message, {bool error = false}) {
   ScaffoldMessenger.maybeOf(context)
     ?..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: error ? HrTokens.danger : HrTokens.ink1,
-      ),
+    ..showFlipperMessage(
+      message,
+      tone: error ? FlipperMessageTone.error : FlipperMessageTone.info,
     );
 }

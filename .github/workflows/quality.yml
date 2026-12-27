@@ -133,6 +133,9 @@ jobs:
       - name: No Ink backgrounds
         run: ./scripts/ci/no_ink_backgrounds.sh
 
+      - name: No raw snackbars
+        run: ./scripts/ci/no_raw_snackbars.sh
+
       - name: Documented rules
         run: python3 scripts/ci/documented_rules_check.py
 

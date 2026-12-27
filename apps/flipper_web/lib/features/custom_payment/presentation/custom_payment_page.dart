@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_localize/flipper_localize.dart';
 
 import 'dart:async';
@@ -525,9 +527,9 @@ class _CustomPaymentPageState extends ConsumerState<CustomPaymentPage> {
   ) async {
     await Clipboard.setData(ClipboardData(text: value));
     if (!context.mounted) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(toast), duration: const Duration(seconds: 2)),
-    );
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showFlipperMessage(toast, duration: const Duration(seconds: 2));
   }
 
   static String _describe(Object error) =>
@@ -911,11 +913,10 @@ class _SettledCard extends StatelessWidget {
           onPressed: () async {
             await Clipboard.setData(ClipboardData(text: receipt));
             if (!context.mounted) return;
-            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-              SnackBar(
-                content: Text(l10n.webPayCopied),
-                duration: const Duration(seconds: 2),
-              ),
+            ScaffoldMessenger.maybeOf(context)?.showFlipperMessage(
+              l10n.webPayCopied,
+              duration: const Duration(seconds: 2),
+              tone: FlipperMessageTone.success,
             );
           },
         ),
