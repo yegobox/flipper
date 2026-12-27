@@ -1471,7 +1471,7 @@
     "onlineOrderCreateTicket": "Create ticket",
     "onlineOrderRejectConfirm": "Reject this order? The customer will see that it was rejected.",
     "onlineOrderMarkPaidConfirm": "Mark this order as paid? Only do this once you have the money.",
-    "onlineOrderTicketPaidNote": "Paid by mobile money – complete with the Mobile money tender",
+    "onlineOrderTicketPaidNote": "Paid by mobile money – complete with the Mobile money (MoMo) tender",
     "onlineOrderAccepted": "Accepted. {ticket} is in Tickets.",
     "@onlineOrderAccepted": {"placeholders": {"ticket": {"type": "String"}}},
     "onlineOrderActionFailed": "Could not update the order: {error}",
