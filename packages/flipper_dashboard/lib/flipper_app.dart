@@ -88,7 +88,8 @@ class FlipperApp extends HookConsumerWidget {
             ? l10n.personalMoneySwitchedElsewherePersonal
             : l10n.personalMoneySwitchedElsewhereBusiness,
         key: const ValueKey('account-mode-switched-elsewhere'),
-        duration: const Duration(seconds: 6),
+        // Long: they did not ask for this, so they may not be looking.
+        duration: const Duration(seconds: 20),
         tone: FlipperMessageTone.warning,
       );
     });
