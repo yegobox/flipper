@@ -73,13 +73,31 @@ class BankMatchCandidate {
 /// Posted journal entries whose bank-side movement equals [line.amt].
 /// Prefers account [primaryAccountCode] (1020); falls back to other liquid
 /// accounts when POS posted to cash/MoMo instead of bank.
+///
+/// [otherLines] are the account's other statement lines. An entry one of them
+/// is matched to is not offered again: two equal fees are two movements.
 List<BankMatchCandidate> findBankMatchCandidates({
   required Iterable<JournalEntry> journal,
   required BankLine line,
   String primaryAccountCode = '1020',
+  Iterable<BankLine> otherLines = const [],
 }) {
+  // Entry numbers can repeat, so each matched line takes one entry at most.
+  final taken = <String, int>{};
+  for (final other in otherLines) {
+    if (other.matched && other.je != null && other.amt == line.amt) {
+      taken.update(other.je!, (n) => n + 1, ifAbsent: () => 1);
+    }
+  }
+  bool isTaken(JournalEntry entry) {
+    final left = taken[entry.id] ?? 0;
+    if (left == 0) return false;
+    taken[entry.id] = left - 1;
+    return true;
+  }
+
   final posted = journal
-      .where((e) => e.status == JournalStatus.posted)
+      .where((e) => e.status == JournalStatus.posted && !isTaken(e))
       .toList();
 
   final primary = _matchesOnAccount(posted, line, primaryAccountCode);

@@ -315,15 +315,27 @@ class _GlPostingRow extends StatelessWidget {
 
 /// Stable id per statement line so re-imports and match updates upsert the
 /// same row on both backends (valid UUID for Postgres, plain doc id for Ditto).
-String _bankLineId(String businessId, BankLine line) => const Uuid().v5(
+///
+/// A statement can hold the same line twice (two equal fees in a day):
+/// [repeat] counts the equal lines before this one. The first keeps the plain
+/// id, which lines imported before repeats were counted already have.
+String _bankLineId(
+  String businessId, {
+  required String date,
+  required int amt,
+  required String desc,
+  int repeat = 0,
+}) => const Uuid().v5(
   Namespace.url.value,
-  'flipper:bank-line:$businessId:${line.date}:${line.amt}:${line.desc}',
+  'flipper:bank-line:$businessId:$date:$amt:$desc'
+  '${repeat == 0 ? '' : ':repeat-$repeat'}',
 );
 
 /// The id to update an existing line under: its stored id when it has one
 /// (an SMS Bridge line's id is not derivable), else the import scheme.
 String _bankLineDocId(String businessId, BankLine line) =>
-    line.id ?? _bankLineId(businessId, line);
+    line.id ??
+    _bankLineId(businessId, date: line.date, amt: line.amt, desc: line.desc);
 
 String _bankLineDateLabel(String? isoDate) {
   final dt = isoDate == null ? null : DateTime.tryParse(isoDate);
@@ -434,6 +446,7 @@ Future<void> _importBankStatement(BuildContext context, WidgetRef ref) async {
     }
 
     final lines = <BankLine>[];
+    final repeats = <(String, int, String), int>{};
     for (final parsed in statement.lines) {
       final iso = DateTime.tryParse(parsed.date ?? '');
       final isoDate = iso?.toIso8601String().substring(0, 10);
@@ -443,9 +456,20 @@ Future<void> _importBankStatement(BuildContext context, WidgetRef ref) async {
         lines.add(sameSms.removeAt(0));
         continue;
       }
+      final date = _bankLineDateLabel(parsed.date);
+      final desc = parsed.description ?? '';
+      final repeat = repeats[(date, amt, desc)] ?? 0;
+      repeats[(date, amt, desc)] = repeat + 1;
       final line = BankLine(
-        date: _bankLineDateLabel(parsed.date),
-        desc: parsed.description ?? '',
+        id: _bankLineId(
+          businessId,
+          date: date,
+          amt: amt,
+          desc: desc,
+          repeat: repeat,
+        ),
+        date: date,
+        desc: desc,
         amt: amt,
         matched: false,
         isoDate: isoDate,
@@ -455,7 +479,7 @@ Future<void> _importBankStatement(BuildContext context, WidgetRef ref) async {
         await repo.upsertBankLine(
           businessId: businessId,
           line: line,
-          id: _bankLineId(businessId, line),
+          id: line.id,
           bankAccountCode: accountCode,
         );
       }
@@ -522,11 +546,25 @@ Future<void> _matchBankLine(
   // the match keeps to the account and business the line was tapped in.
   final bankAccountCode = ref.read(bankRecAccountCodeProvider);
   final businessId = ref.read(accountingBusinessIdProvider);
-  final journal = await _journalEntriesForBankRec(ref);
+  final lineId = _bankLineDocId(businessId, line);
+  final (journal, storedLines) = await (
+    _journalEntriesForBankRec(ref),
+    // As stored: a fresh import shows its lines unmatched.
+    ref
+        .read(accountingLedgerRepositoryProvider)
+        .watchBankLines(
+          businessId: businessId,
+          bankAccountCode: bankAccountCode,
+        )
+        .first,
+  ).wait;
   final matchCandidates = findBankMatchCandidates(
     journal: journal,
     line: line,
     primaryAccountCode: bankAccountCode,
+    otherLines: storedLines.where(
+      (l) => _bankLineDocId(businessId, l) != lineId,
+    ),
   );
   if (!context.mounted) return;
 

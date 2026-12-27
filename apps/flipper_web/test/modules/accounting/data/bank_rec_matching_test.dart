@@ -80,4 +80,60 @@ void main() {
     final momoOnly = findBankMatchCandidates(journal: [journal[1]], line: line);
     expect(momoOnly.single.accountCode, '1030');
   });
+
+  test('an entry another line is matched to is not offered again', () {
+    JournalEntry fee(String number, String uuid) => JournalEntry(
+      id: number,
+      uuid: uuid,
+      date: 'May 7',
+      memo: 'Fee',
+      ref: number,
+      status: JournalStatus.posted,
+      src: 'Bank rec',
+      lines: const [
+        JournalLine(ac: '6000', dr: 300),
+        JournalLine(ac: '1020', cr: 300),
+      ],
+    );
+    BankLine line({bool matched = false, String? je, int amt = -300}) =>
+        BankLine(
+          date: 'May 7',
+          desc: 'Fee',
+          amt: amt,
+          matched: matched,
+          je: je,
+        );
+    List<String?> offered(
+      List<JournalEntry> journal,
+      List<BankLine> otherLines,
+    ) => [
+      for (final c in findBankMatchCandidates(
+        journal: journal,
+        line: line(),
+        otherLines: otherLines,
+      ))
+        c.entry.uuid,
+    ];
+
+    final journal = [fee('ADJ-1', 'a'), fee('ADJ-2', 'b')];
+    expect(offered(journal, const []), ['a', 'b']);
+    expect(offered(journal, [line(matched: true, je: 'ADJ-1')]), ['b']);
+    // An open line, or one of another amount, takes nothing.
+    expect(
+      offered(journal, [
+        line(je: 'ADJ-1'),
+        line(matched: true),
+        line(matched: true, je: 'ADJ-1', amt: -500),
+      ]),
+      ['a', 'b'],
+    );
+    // Two entries with one number: one matched line takes one of them.
+    expect(
+      offered(
+        [fee('JE-1', 'a'), fee('JE-1', 'b')],
+        [line(matched: true, je: 'JE-1')],
+      ),
+      ['b'],
+    );
+  });
 }
