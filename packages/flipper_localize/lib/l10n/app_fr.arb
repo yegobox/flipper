@@ -386,7 +386,7 @@
     "onlineOrderCreateTicket": "Créer le ticket",
     "onlineOrderRejectConfirm": "Refuser cette commande ? Le client verra qu'elle a été refusée.",
     "onlineOrderMarkPaidConfirm": "Marquer cette commande comme payée ? Faites-le seulement une fois l'argent reçu.",
-    "onlineOrderTicketPaidNote": "Payée par argent mobile – finalisez avec « Argent mobile »",
+    "onlineOrderTicketPaidNote": "Payée par argent mobile – finalisez avec « Argent mobile » (MoMo)",
     "onlineOrderAccepted": "Acceptée. {ticket} est dans les tickets.",
     "onlineOrderActionFailed": "Impossible de mettre à jour la commande : {error}",
     "onlineOrderSellAtTill": "Vendez {ticket} à la caisse, puis terminez la commande.",

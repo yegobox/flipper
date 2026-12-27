@@ -1304,7 +1304,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get onlineOrderTicketPaidNote =>
-      'Imelipwa kwa pesa ya simu – kamilisha mauzo kwa \"Pesa ya simu\"';
+      'Imelipwa kwa pesa ya simu – kamilisha mauzo kwa \"Pesa ya simu\" (MoMo)';
 
   @override
   String onlineOrderAccepted(String ticket) {

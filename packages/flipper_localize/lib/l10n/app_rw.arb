@@ -1452,7 +1452,7 @@
   "onlineOrderCreateTicket": "Create ticket",
   "onlineOrderRejectConfirm": "Reject this order? The customer will see that it was rejected.",
   "onlineOrderMarkPaidConfirm": "Mark this order as paid? Only do this once you have the money.",
-  "onlineOrderTicketPaidNote": "Byishyuwe kuri telefoni – rangiza igurisha ukoresheje \"Amafaranga kuri telefoni\"",
+  "onlineOrderTicketPaidNote": "Byishyuwe kuri telefoni – rangiza igurisha ukoresheje \"Amafaranga kuri telefoni\" (MoMo)",
   "onlineOrderAccepted": "Accepted. {ticket} is in Tickets.",
   "onlineOrderActionFailed": "Could not update the order: {error}",
   "onlineOrderSellAtTill": "Sell {ticket} at the till, then complete the order.",

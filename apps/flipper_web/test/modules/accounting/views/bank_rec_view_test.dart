@@ -907,6 +907,29 @@ void main() {
       expect(ledger.upserts.map((u) => u.id).toSet(), hasLength(1));
     });
 
+    testWidgets('the second of two equal lines is matched where it is tapped', (
+      tester,
+    ) async {
+      const fee = ParsedStatementLine(
+        date: '2026-10-14',
+        description: 'Account fee',
+        debit: 300,
+      );
+      await _pump(
+        tester,
+        bankAndMomo(entries: [feePaid]),
+        statement: const ParsedStatement(bankName: 'BK', lines: [fee, fee]),
+      );
+      await tester.tap(find.text('Import statement'));
+      await _settle(tester);
+      await tester.tap(find.text('Match').last);
+      await _settle(tester);
+      expect(
+        tester.getTopLeft(find.byType(MatchedPill)).dy,
+        greaterThan(tester.getTopLeft(find.text('Match')).dy),
+      );
+    });
+
     testWidgets('a statement read late is saved where Import was tapped', (
       tester,
     ) async {
