@@ -232,8 +232,12 @@ class _SummaryCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              _PeriodPill(label: periodLabel, onTap: onPickPeriod),
-              const Spacer(),
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: _PeriodPill(label: periodLabel, onTap: onPickPeriod),
+                ),
+              ),
               if (onViewAll != null)
                 TextButton(
                   onPressed: onViewAll,
@@ -337,12 +341,16 @@ class _PeriodPill extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: fg,
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: fg,
+                  ),
                 ),
               ),
               if (onTap != null) ...[
