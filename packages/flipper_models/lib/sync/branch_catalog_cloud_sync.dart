@@ -371,7 +371,8 @@ purchaseCloudSubscriptionSpecs({required String branchId, String? businessId}) {
 /// them a supplier, bill or payment written on one device never reaches the
 /// others.
 Future<void> ensurePurchaseCloudSubscriptions({
-  required Ditto ditto,
+  // Object, not Ditto: that class is final, and a test needs its own.
+  required Object ditto,
   required String branchId,
   String? businessId,
 }) async {

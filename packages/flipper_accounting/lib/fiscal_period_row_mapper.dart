@@ -5,9 +5,7 @@ import 'package:flipper_accounting/fiscal_period.dart';
 /// Every field is written under BOTH camelCase and snake_case, matching the
 /// rest of the accounting collections: Flutter reads camelCase, and
 /// data-connector maps snake_case straight onto the Postgres columns.
-class FiscalPeriodRowMapper {
-  const FiscalPeriodRowMapper._();
-
+abstract final class FiscalPeriodRowMapper {
   static String? _str(Map<String, dynamic> row, String camel, String snake) {
     final v = row[camel] ?? row[snake];
     if (v == null) return null;

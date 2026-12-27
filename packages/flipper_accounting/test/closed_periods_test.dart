@@ -161,6 +161,17 @@ void main() {
     expect(moved(DateTime(2025, 12, 5, 10)), DateTime(2025, 12));
   });
 
+  test('a stored month without dates is the month of its key', () {
+    final period = FiscalPeriodRowMapper.fromRow({
+      'periodKey': '2025-11',
+      'status': 'closed',
+    });
+    expect(period.startsOn, DateTime.utc(2025, 11));
+    expect(period.endsOn, DateTime.utc(2025, 11, 30));
+    // Naming who closed it leaves it closed.
+    expect(period.copyWith(closedBy: 'Ana').isClosed, isTrue);
+  });
+
   test('a month closed early takes entries until it is over', () async {
     final store = _storeWithClosed(['2025-10']);
     final during = await ClosedPeriods.read(
