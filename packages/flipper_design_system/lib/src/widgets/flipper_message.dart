@@ -53,11 +53,8 @@ abstract final class FlipperMessageLayout {
 
 /// Limits the SnackBar, which spans its Scaffold, to the card at its left:
 /// taps beside the card then reach the page.
-class _CardArea extends ShapeBorder {
+class _CardArea extends RoundedRectangleBorder {
   const _CardArea();
-
-  @override
-  EdgeInsetsGeometry get dimensions => EdgeInsets.zero;
 
   @override
   Path getOuterPath(Rect rect, {TextDirection? textDirection}) => Path()
@@ -65,26 +62,22 @@ class _CardArea extends ShapeBorder {
       rect.topLeft &
           Size(FlipperMessageLayout._cardWidth(rect.width), rect.height),
     );
-
-  @override
-  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
-      getOuterPath(rect);
-
-  @override
-  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {}
-
-  @override
-  ShapeBorder scale(double t) => this;
 }
 
 /// Sizes and places a SnackBar's card from the room there is now, so it
 /// follows a window being resized and [FlipperMessageLayout.reservedHeight].
 class _SnackBarCard extends StatelessWidget {
-  const _SnackBarCard({required this.child});
+  const _SnackBarCard({
+    required this.swipeKey,
+    required this.onSwiped,
+    required this.child,
+  });
 
   /// How much higher a message sits on a computer than on a phone.
   static const double _computerRaise = 8;
 
+  final Key swipeKey;
+  final VoidCallback onSwiped;
   final Widget child;
 
   @override
@@ -106,7 +99,14 @@ class _SnackBarCard extends StatelessWidget {
           heightFactor: 1,
           child: SizedBox(
             width: FlipperMessageLayout._cardWidth(inside),
-            child: child,
+            // Not the SnackBar's own swipe: that one is measured against the
+            // whole Scaffold, so a wide window would need a very long drag.
+            child: Dismissible(
+              key: swipeKey,
+              resizeDuration: null,
+              onDismissed: (_) => onSwiped(),
+              child: child,
+            ),
           ),
         ),
       );
@@ -526,8 +526,11 @@ extension FlipperMessenger on ScaffoldMessengerState {
         ),
         padding: EdgeInsets.zero,
         duration: duration,
-        dismissDirection: DismissDirection.horizontal,
+        dismissDirection: DismissDirection.none,
         content: _SnackBarCard(
+          swipeKey: UniqueKey(),
+          onSwiped: () =>
+              removeCurrentSnackBar(reason: SnackBarClosedReason.swipe),
           child: _Surface(
             palette: palette,
             child: _Body(card: card, palette: palette),

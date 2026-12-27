@@ -202,6 +202,31 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
   });
 
+  testWidgets('a slow swipe over half the card closes it on a wide window', (
+    tester,
+  ) async {
+    SnackBarClosedReason? reason;
+    await pump(
+      tester,
+      (c) => showFlipperMessage(c, 'Saved')!.closed.then((r) => reason = r),
+      size: const Size(1920, 1000),
+    );
+    Future<void> swipe(double dx) async {
+      await tester.timedDrag(
+        find.text('Saved'),
+        Offset(dx, 0),
+        const Duration(seconds: 1),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await swipe(100);
+    expect(card(tester).left, 16);
+    await swipe(220);
+    expect(find.text('Saved'), findsNothing);
+    expect(reason, SnackBarClosedReason.swipe);
+  });
+
   testWidgets('follows the window being resized', (tester) async {
     var taps = 0;
     await pump(
