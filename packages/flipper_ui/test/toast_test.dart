@@ -30,6 +30,24 @@ void main() {
     expect(find.byType(FlipperMessageCard), findsNothing);
   });
 
+  testWidgets('two in the same frame leave only the second', (tester) async {
+    late BuildContext page;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(builder: (context) {
+        page = context;
+        return const SizedBox.expand();
+      }),
+    ));
+    showToast(page, 'First');
+    showToast(page, 'Second');
+    await tester.pump();
+    expect(find.text('First'), findsNothing);
+    expect(find.text('Second'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    expect(find.byType(FlipperMessageCard), findsNothing);
+  });
+
   testWidgets('its close button closes it', (tester) async {
     late BuildContext page;
     await tester.pumpWidget(MaterialApp(

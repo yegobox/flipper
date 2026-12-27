@@ -186,6 +186,44 @@ void main() {
     expect(find.text('Message 2'), findsOneWidget);
   });
 
+  testWidgets('messages waiting behind one that is closing never show', (
+    tester,
+  ) async {
+    var n = 0;
+    await pump(tester, (c) => showFlipperMessage(c, 'Message ${++n}'));
+    // Two more before the first has finished closing.
+    await tester.tap(find.text('show'));
+    await tester.tap(find.text('show'));
+    await tester.pumpAndSettle();
+    expect(find.text('Message 3'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(find.byType(FlipperMessageCard), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('follows the window being resized', (tester) async {
+    var taps = 0;
+    await pump(
+      tester,
+      (c) => showFlipperMessage(c, 'Saved'),
+      onPageTap: () => taps++,
+    );
+    for (final (size, expected) in [
+      (const Size(1000, 700), const Offset(396, 680)),
+      (const Size(390, 844), const Offset(374, 832)),
+      (const Size(1440, 900), const Offset(396, 880)),
+    ]) {
+      tester.view.physicalSize = size;
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(card(tester).left, 16);
+      expect(card(tester).bottomRight, expected);
+    }
+    await tester.tapAt(Offset(420, card(tester).center.dy));
+    expect(taps, 1);
+  });
+
   testWidgets('the close button and an action both close it', (tester) async {
     var undone = 0;
     await pump(

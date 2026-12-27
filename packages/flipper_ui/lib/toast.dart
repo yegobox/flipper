@@ -14,7 +14,9 @@ void _close() {
   _timer = null;
   final entry = _shown;
   _shown = null;
-  if (entry != null && entry.mounted) entry.remove();
+  // Not only when `mounted`: that is false until the frame after the insert,
+  // and a second toast in the same frame would leave this one up for good.
+  entry?.remove();
 }
 
 /// Shows [message] as Flipper's message card in the nearest overlay, for
