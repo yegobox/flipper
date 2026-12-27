@@ -233,39 +233,33 @@ class _DelegationListScreenState extends ConsumerState<DelegationListScreen> {
   }
 
   Future<void> _checkWithRra(TransactionDelegation delegation) async {
-    final message = await askWhetherRraHasIt(
+    final answer = await askWhetherRraHasIt(
       context,
       ref.read(delegationStoreProvider),
       delegation.id,
     );
-    if (message == null || !mounted) return;
+    if (answer == null || !mounted) return;
     showCustomSnackBarUtil(
       context,
-      message,
-      type: message == context.flipperL10n.delegationRetryError
-          ? NotificationType.error
-          : NotificationType.info,
+      answer.message,
+      type: answer.failed ? NotificationType.error : NotificationType.info,
     );
   }
 
   Future<void> _retryDelegation(TransactionDelegation delegation) async {
     final l10n = context.flipperL10n;
-    var message = l10n.delegationRetryError;
+    var queued = false;
     try {
       final store = ref.read(delegationStoreProvider);
-      if (await store.retry(delegation.id)) {
-        message = l10n.delegationRetryQueued;
-      }
+      queued = await store.retry(delegation.id);
     } catch (e, s) {
       talker.error('[delegation-ui] retry not saved: $e', s);
     }
     if (!mounted) return;
     showCustomSnackBarUtil(
       context,
-      message,
-      type: message == l10n.delegationRetryError
-          ? NotificationType.error
-          : NotificationType.success,
+      queued ? l10n.delegationRetryQueued : l10n.delegationRetryError,
+      type: queued ? NotificationType.success : NotificationType.error,
     );
   }
 

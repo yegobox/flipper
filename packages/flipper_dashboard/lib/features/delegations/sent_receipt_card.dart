@@ -181,14 +181,12 @@ class _SentReceiptCardState extends ConsumerState<SentReceiptCard> {
   });
 
   Future<void> _check() => _do(() async {
-    final message = await askWhetherRraHasIt(
+    final answer = await askWhetherRraHasIt(
       context,
       ref.read(delegationStoreProvider),
       _latest!.id,
     );
-    return mounted && message == context.flipperL10n.delegationRetryError
-        ? message
-        : null;
+    return answer != null && answer.failed ? answer.message : null;
   });
 
   Future<void> _sendElsewhere() => _do(() async {
