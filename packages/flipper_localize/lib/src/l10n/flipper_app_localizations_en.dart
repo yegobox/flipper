@@ -17600,7 +17600,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get reportSalesReport => 'Sales Report';
 
   @override
-  String reportPeriodRange(String end, String start) {
+  String reportPeriodRange(String start, String end) {
     return 'Report Period: $start - $end';
   }
 
@@ -17634,8 +17634,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   @override
   String reportSaleItemLine(
     String name,
-    String price,
     String qty,
+    String price,
     String total,
   ) {
     return '$name\n  Qty: $qty × $price\n  Total: $total';
@@ -17690,7 +17690,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   }
 
   @override
-  String pdfSavedTo(String file, String label) {
+  String pdfSavedTo(String label, String file) {
     return '$label saved to $file.';
   }
 
@@ -18594,7 +18594,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   }
 
   @override
-  String cartUnsavedMany(String count, String first, String second) {
+  String cartUnsavedMany(String first, String second, String count) {
     return '$first, $second and $count more could not be saved to this sale. Remove them from the cart and add them again.';
   }
 
@@ -24113,7 +24113,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       'No bank statement lines yet. Import a statement to begin.';
 
   @override
-  String booksVatSubtitle(String period, String rate) {
+  String booksVatSubtitle(String rate, String period) {
     return 'VAT at $rate% (Rwanda standard) · period $period';
   }
 
@@ -26018,7 +26018,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get webHomeMockAutoPosted => 'AUTO-POSTED';
 
   @override
-  String webHomeMockToast(String account, String pos) {
+  String webHomeMockToast(String pos, String account) {
     return 'New sale on $pos — categorized to $account and reconciled to MoMo.';
   }
 

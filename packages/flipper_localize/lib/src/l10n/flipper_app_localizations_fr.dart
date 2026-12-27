@@ -17866,7 +17866,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get reportSalesReport => 'Rapport des ventes';
 
   @override
-  String reportPeriodRange(String end, String start) {
+  String reportPeriodRange(String start, String end) {
     return 'Période du rapport : $start - $end';
   }
 
@@ -17900,8 +17900,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   @override
   String reportSaleItemLine(
     String name,
-    String price,
     String qty,
+    String price,
     String total,
   ) {
     return '$name\n  Qté : $qty × $price\n  Total : $total';
@@ -17957,7 +17957,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   }
 
   @override
-  String pdfSavedTo(String file, String label) {
+  String pdfSavedTo(String label, String file) {
     return '$label enregistré dans $file.';
   }
 
@@ -18886,7 +18886,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   }
 
   @override
-  String cartUnsavedMany(String count, String first, String second) {
+  String cartUnsavedMany(String first, String second, String count) {
     return '$first, $second et $count autre(s) n\'ont pas pu être enregistrés dans cette vente. Retirez-les du panier et ajoutez-les à nouveau.';
   }
 
@@ -24502,7 +24502,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       'Aucune ligne de relevé pour l\'instant. Importez un relevé pour commencer.';
 
   @override
-  String booksVatSubtitle(String period, String rate) {
+  String booksVatSubtitle(String rate, String period) {
     return 'TVA à $rate % (taux standard Rwanda) · période $period';
   }
 
@@ -26424,7 +26424,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get webHomeMockAutoPosted => 'COMPTABILISÉ AUTO';
 
   @override
-  String webHomeMockToast(String account, String pos) {
+  String webHomeMockToast(String pos, String account) {
     return 'Nouvelle vente sur $pos — classée dans $account et rapprochée de MoMo.';
   }
 

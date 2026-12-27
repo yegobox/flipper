@@ -110,8 +110,14 @@ void main() {
         ),
       ],
     );
-    for (final figure in ['1,180', '180', '(90)', '90']) {
-      expect(find.text(figure), findsOneWidget);
+    for (final text in [
+      'VAT at 18% (Rwanda standard) · period Oct 2026',
+      '1,180',
+      '180',
+      '(90)',
+      '90',
+    ]) {
+      expect(find.text(text), findsOneWidget);
     }
     expectReadOnly(tester);
   });

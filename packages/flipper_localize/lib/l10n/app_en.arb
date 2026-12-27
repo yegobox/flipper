@@ -14668,10 +14668,10 @@
     "reportPeriodRange": "Report Period: {start} - {end}",
     "@reportPeriodRange": {
         "placeholders": {
-            "end": {
+            "start": {
                 "type": "String"
             },
-            "start": {
+            "end": {
                 "type": "String"
             }
         }
@@ -14691,10 +14691,10 @@
             "name": {
                 "type": "String"
             },
-            "price": {
+            "qty": {
                 "type": "String"
             },
-            "qty": {
+            "price": {
                 "type": "String"
             },
             "total": {
@@ -14746,10 +14746,10 @@
     "pdfSavedTo": "{label} saved to {file}.",
     "@pdfSavedTo": {
         "placeholders": {
-            "file": {
+            "label": {
                 "type": "String"
             },
-            "label": {
+            "file": {
                 "type": "String"
             }
         }
@@ -15242,13 +15242,13 @@
     "cartUnsavedMany": "{first}, {second} and {count} more could not be saved to this sale. Remove them from the cart and add them again.",
     "@cartUnsavedMany": {
         "placeholders": {
-            "count": {
-                "type": "String"
-            },
             "first": {
                 "type": "String"
             },
             "second": {
+                "type": "String"
+            },
+            "count": {
                 "type": "String"
             }
         }
@@ -18803,10 +18803,10 @@
     "booksVatSubtitle": "VAT at {rate}% (Rwanda standard) · period {period}",
     "@booksVatSubtitle": {
         "placeholders": {
-            "period": {
+            "rate": {
                 "type": "String"
             },
-            "rate": {
+            "period": {
                 "type": "String"
             }
         }
@@ -19914,10 +19914,10 @@
     "webHomeMockToast": "New sale on {pos} — categorized to {account} and reconciled to MoMo.",
     "@webHomeMockToast": {
         "placeholders": {
-            "account": {
+            "pos": {
                 "type": "String"
             },
-            "pos": {
+            "account": {
                 "type": "String"
             }
         }

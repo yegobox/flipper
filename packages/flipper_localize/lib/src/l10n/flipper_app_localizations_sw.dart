@@ -17682,7 +17682,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get reportSalesReport => 'Ripoti ya Mauzo';
 
   @override
-  String reportPeriodRange(String end, String start) {
+  String reportPeriodRange(String start, String end) {
     return 'Kipindi cha Ripoti: $start - $end';
   }
 
@@ -17716,8 +17716,8 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   @override
   String reportSaleItemLine(
     String name,
-    String price,
     String qty,
+    String price,
     String total,
   ) {
     return '$name\n  Idadi: $qty × $price\n  Jumla: $total';
@@ -17773,7 +17773,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   }
 
   @override
-  String pdfSavedTo(String file, String label) {
+  String pdfSavedTo(String label, String file) {
     return '$label imehifadhiwa kwenye $file.';
   }
 
@@ -18686,7 +18686,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   }
 
   @override
-  String cartUnsavedMany(String count, String first, String second) {
+  String cartUnsavedMany(String first, String second, String count) {
     return '$first, $second na nyingine $count hazikuweza kuhifadhiwa kwenye mauzo haya. Ziondoe kwenye kikapu kisha uziongeze tena.';
   }
 
@@ -24247,7 +24247,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       'Bado hakuna mistari ya taarifa ya benki. Ingiza taarifa ili kuanza.';
 
   @override
-  String booksVatSubtitle(String period, String rate) {
+  String booksVatSubtitle(String rate, String period) {
     return 'VAT ya $rate% (kiwango cha kawaida Rwanda) · kipindi $period';
   }
 
@@ -26160,7 +26160,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get webHomeMockAutoPosted => 'IMEINGIZWA KIOTOMATIKI';
 
   @override
-  String webHomeMockToast(String account, String pos) {
+  String webHomeMockToast(String pos, String account) {
     return 'Mauzo mapya kwenye $pos — yamepangwa kwenye $account na kusuluhishwa na MoMo.';
   }
 
