@@ -7,8 +7,8 @@ import 'package:flipper_accounting/liquid_accounts.dart'
     show
         kBankAccountCode,
         kMobileMoneyAccountCode,
-        providerAccountFor,
-        providerAccounts;
+        liquidGroupOf,
+        providerAccountFor;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/features/business_selection/business_branch_selector.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_balances.dart';
@@ -315,15 +315,21 @@ class _GlPostingRow extends StatelessWidget {
 
 /// Stable id per statement line so re-imports and match updates upsert the
 /// same row on both backends (valid UUID for Postgres, plain doc id for Ditto).
-String _bankLineId(String businessId, BankLine line) => const Uuid().v5(
+String _bankLineId(
+  String businessId, {
+  required String date,
+  required int amt,
+  required String desc,
+}) => const Uuid().v5(
   Namespace.url.value,
-  'flipper:bank-line:$businessId:${line.date}:${line.amt}:${line.desc}',
+  'flipper:bank-line:$businessId:$date:$amt:$desc',
 );
 
 /// The id to update an existing line under: its stored id when it has one
 /// (an SMS Bridge line's id is not derivable), else the import scheme.
 String _bankLineDocId(String businessId, BankLine line) =>
-    line.id ?? _bankLineId(businessId, line);
+    line.id ??
+    _bankLineId(businessId, date: line.date, amt: line.amt, desc: line.desc);
 
 String _bankLineDateLabel(String? isoDate) {
   final dt = isoDate == null ? null : DateTime.tryParse(isoDate);
@@ -394,6 +400,10 @@ Future<void> _clearBankStatementImport(
 }
 
 Future<void> _importBankStatement(BuildContext context, WidgetRef ref) async {
+  // Reading a statement takes a while, and the page stays usable: its lines
+  // belong to the account and business open when Import was tapped.
+  final businessId = ref.read(accountingBusinessIdProvider);
+  final accountCode = ref.read(bankRecAccountCodeProvider);
   final picked = await FilePicker.platform.pickFiles(
     type: FileType.custom,
     allowedExtensions: ['pdf'],
@@ -413,19 +423,19 @@ Future<void> _importBankStatement(BuildContext context, WidgetRef ref) async {
 
   try {
     final statement = await ref.read(bankStatementServiceProvider).parse(bytes);
-    final businessId = ref.read(accountingBusinessIdProvider);
     final repo = ref.read(accountingLedgerRepositoryProvider);
-    final accountCode = ref.read(bankRecAccountCodeProvider);
 
     // Lines the SMS Bridge already added for the same day and amount stand
     // in for the statement's copy, so the money is not on the feed twice.
-    // Awaited: right after an account switch the cached value still holds
-    // the previous account's lines.
-    final accountLines = await ref.read(bankLinesStreamProvider.future);
     final smsLines = <String, List<BankLine>>{};
-    for (final l in accountLines) {
-      if (l.isFromSms && l.isoDate != null) {
-        smsLines.putIfAbsent('${l.isoDate}|${l.amt}', () => []).add(l);
+    if (businessId.isNotEmpty) {
+      final accountLines = await repo
+          .watchBankLines(businessId: businessId, bankAccountCode: accountCode)
+          .first;
+      for (final l in accountLines) {
+        if (l.isFromSms && l.isoDate != null) {
+          smsLines.putIfAbsent('${l.isoDate}|${l.amt}', () => []).add(l);
+        }
       }
     }
 
@@ -439,9 +449,14 @@ Future<void> _importBankStatement(BuildContext context, WidgetRef ref) async {
         lines.add(sameSms.removeAt(0));
         continue;
       }
+      final date = _bankLineDateLabel(parsed.date);
+      final desc = parsed.description ?? '';
       final line = BankLine(
-        date: _bankLineDateLabel(parsed.date),
-        desc: parsed.description ?? '',
+        // The id it is stored under, so a match still finds the line when the
+        // statement was imported again meanwhile.
+        id: _bankLineId(businessId, date: date, amt: amt, desc: desc),
+        date: date,
+        desc: desc,
         amt: amt,
         matched: false,
         isoDate: isoDate,
@@ -451,15 +466,18 @@ Future<void> _importBankStatement(BuildContext context, WidgetRef ref) async {
         await repo.upsertBankLine(
           businessId: businessId,
           line: line,
-          id: _bankLineId(businessId, line),
+          id: line.id,
           bankAccountCode: accountCode,
         );
       }
     }
 
-    ref.read(bankRecLocalLinesProvider.notifier).state = lines;
-    ref.read(bankStatementMetaProvider.notifier).state = statement;
-    ref.read(bankRecFinishedProvider.notifier).state = false;
+    if (ref.read(accountingBusinessIdProvider) == businessId &&
+        ref.read(bankRecAccountCodeProvider) == accountCode) {
+      ref.read(bankRecLocalLinesProvider.notifier).state = lines;
+      ref.read(bankStatementMetaProvider.notifier).state = statement;
+      ref.read(bankRecFinishedProvider.notifier).state = false;
+    }
 
     if (!context.mounted) return;
     showFlipperMessage(
@@ -509,10 +527,12 @@ Future<List<JournalEntry>> _journalEntriesForBankRec(WidgetRef ref) async {
 Future<void> _matchBankLine(
   BuildContext context,
   WidgetRef ref,
-  int index,
   BankLine line,
 ) async {
+  // The page stays usable while the journal loads and the match is written, so
+  // the match keeps to the account and business the line was tapped in.
   final bankAccountCode = ref.read(bankRecAccountCodeProvider);
+  final businessId = ref.read(accountingBusinessIdProvider);
   final journal = await _journalEntriesForBankRec(ref);
   final matchCandidates = findBankMatchCandidates(
     journal: journal,
@@ -525,7 +545,13 @@ Future<void> _matchBankLine(
     // No existing journal moves this amount (bank fees, transfers, owner
     // draws, un-rung income, …). Instead of a dead end, let the user pick a
     // plain-language category; we post the balanced entry for them and match.
-    await _categorizeBankLine(context, ref, index, line);
+    await _categorizeBankLine(
+      context,
+      ref,
+      line,
+      businessId: businessId,
+      bank: bankAccountCode,
+    );
     return;
   }
 
@@ -566,8 +592,9 @@ Future<void> _matchBankLine(
   final entry = chosen.entry;
   await _persistBankLineMatch(
     ref,
-    index,
     line,
+    businessId: businessId,
+    bankAccountCode: bankAccountCode,
     entryUuid: entry.uuid ?? entry.id,
     entryNumber: entry.id,
   );
@@ -585,19 +612,26 @@ Future<void> _matchBankLine(
 /// backend. Shared by auto-match and the categorize-and-create flow.
 Future<void> _persistBankLineMatch(
   WidgetRef ref,
-  int index,
   BankLine line, {
+  required String businessId,
+  required String bankAccountCode,
   required String entryUuid,
   required String entryNumber,
 }) async {
   final matched = line.copyWith(matched: true, je: entryNumber);
 
+  // The line is no longer on screen when another account or business was opened
+  // meanwhile: the lines shown now stay as they are.
   final lines = List<BankLine>.from(ref.read(accountingBankLinesProvider));
-  if (index < lines.length) lines[index] = matched;
-  ref.read(bankRecLocalLinesProvider.notifier).state = lines;
-  ref.read(bankRecFinishedProvider.notifier).state = false;
+  final index = lines.indexWhere(
+    (l) => l == line || (l.id != null && l.id == line.id),
+  );
+  if (index >= 0) {
+    lines[index] = matched;
+    ref.read(bankRecLocalLinesProvider.notifier).state = lines;
+    ref.read(bankRecFinishedProvider.notifier).state = false;
+  }
 
-  final businessId = ref.read(accountingBusinessIdProvider);
   if (businessId.isNotEmpty) {
     await ref
         .read(accountingLedgerRepositoryProvider)
@@ -605,7 +639,7 @@ Future<void> _persistBankLineMatch(
           businessId: businessId,
           line: matched,
           id: _bankLineDocId(businessId, line),
-          bankAccountCode: ref.read(bankRecAccountCodeProvider),
+          bankAccountCode: bankAccountCode,
           matchedJournalEntryId: entryUuid,
           matchedEntryNumber: entryNumber,
         );
@@ -624,16 +658,20 @@ class _BankLineCategory {
   final String label;
   final String hint;
 
-  /// GL code for the counter-leg (the bank leg is always 1020).
+  /// GL code for the counter-leg (the other leg is the reconciled account).
   final String accountCode;
 }
 
 /// Categories shown when no journal matches a bank line. Money-in and money-out
-/// lists differ; every code exists in the default chart of accounts.
+/// lists differ; every code exists in the default chart of accounts. [account]
+/// is the reconciled one: money can't be moved from it to itself, and the
+/// ledger keeps one line per account of an entry.
 List<_BankLineCategory> _bankLineCategories(
   FlipperAppLocalizations l10n, {
   required bool moneyIn,
+  required String account,
 }) {
+  final isWallet = liquidGroupOf(account) == kMobileMoneyAccountCode;
   if (moneyIn) {
     return [
       _BankLineCategory(
@@ -661,11 +699,18 @@ List<_BankLineCategory> _bankLineCategories(
         hint: l10n.booksBankCatFromCashHint,
         accountCode: '1010',
       ),
-      _BankLineCategory(
-        label: l10n.booksBankCatFromMomo,
-        hint: l10n.booksBankCatFromMomoHint,
-        accountCode: '1030',
-      ),
+      if (isWallet)
+        _BankLineCategory(
+          label: l10n.booksBankCatFromBank,
+          hint: l10n.booksBankCatFromBankHint,
+          accountCode: kBankAccountCode,
+        ),
+      if (account != kMobileMoneyAccountCode)
+        _BankLineCategory(
+          label: l10n.booksBankCatFromMomo,
+          hint: l10n.booksBankCatFromMomoHint,
+          accountCode: kMobileMoneyAccountCode,
+        ),
       _BankLineCategory(
         label: l10n.booksBankCatOtherIncome,
         hint: l10n.booksBankCatOtherIncomeHint,
@@ -719,11 +764,18 @@ List<_BankLineCategory> _bankLineCategories(
       hint: l10n.booksBankCatToCashHint,
       accountCode: '1010',
     ),
-    _BankLineCategory(
-      label: l10n.booksBankCatToMomo,
-      hint: l10n.booksBankCatToMomoHint,
-      accountCode: '1030',
-    ),
+    if (isWallet)
+      _BankLineCategory(
+        label: l10n.booksBankCatToBank,
+        hint: l10n.booksBankCatToBankHint,
+        accountCode: kBankAccountCode,
+      ),
+    if (account != kMobileMoneyAccountCode)
+      _BankLineCategory(
+        label: l10n.booksBankCatToMomo,
+        hint: l10n.booksBankCatToMomoHint,
+        accountCode: kMobileMoneyAccountCode,
+      ),
     _BankLineCategory(
       label: l10n.booksBankCatOtherExpense,
       hint: l10n.booksBankCatOtherExpenseHint,
@@ -758,27 +810,29 @@ List<JournalLine> _bankAdjustmentLines(
 Future<void> _categorizeBankLine(
   BuildContext context,
   WidgetRef ref,
-  int index,
-  BankLine line,
-) async {
+  BankLine line, {
+  required String businessId,
+  required String bank,
+}) async {
   final moneyIn = line.amt >= 0;
   final categoryIndex = await showDialog<int>(
     context: context,
-    builder: (context) => _BankLineCategoryDialog(line: line),
+    builder: (context) => _BankLineCategoryDialog(line: line, account: bank),
   );
   if (categoryIndex == null || !context.mounted) return;
   final category = _bankLineCategories(
     context.flipperL10n,
     moneyIn: moneyIn,
+    account: bank,
   )[categoryIndex];
   // The memo is persisted ledger data shared by every user of the business,
   // so it is always written in English regardless of the UI language.
   final memoLabel = _bankLineCategories(
     lookupFlipperAppLocalizations(const Locale('en')),
     moneyIn: moneyIn,
+    account: bank,
   )[categoryIndex].label;
 
-  final businessId = ref.read(accountingBusinessIdProvider);
   if (businessId.isEmpty) return;
 
   // Derive everything from the stable bank-line id so a retry after a partial
@@ -789,7 +843,6 @@ Future<void> _categorizeBankLine(
   final deterministicEntryId = 'je_bankrec_$bankLineId';
   final refText =
       'ADJ-${bankLineId.replaceAll('-', '').substring(0, 10).toUpperCase()}';
-  final bank = ref.read(bankRecAccountCodeProvider);
   final entry = JournalEntry(
     id: refText,
     date: line.date,
@@ -825,8 +878,9 @@ Future<void> _categorizeBankLine(
 
     await _persistBankLineMatch(
       ref,
-      index,
       line,
+      businessId: businessId,
+      bankAccountCode: bank,
       entryUuid: entryId,
       entryNumber: refText,
     );
@@ -863,6 +917,7 @@ Future<void> _postSmsBalanceAdjustment(
   int amount,
   SmsBalanceTotal total,
 ) async {
+  final businessId = ref.read(accountingBusinessIdProvider);
   final bank = ref.read(bankRecAccountCodeProvider);
   final line = BankLine(
     date: DateFormat('MMM d', 'en_US').format(total.observedAt),
@@ -873,19 +928,20 @@ Future<void> _postSmsBalanceAdjustment(
   );
   final categoryIndex = await showDialog<int>(
     context: context,
-    builder: (context) => _BankLineCategoryDialog(line: line),
+    builder: (context) => _BankLineCategoryDialog(line: line, account: bank),
   );
   if (categoryIndex == null || !context.mounted) return;
   final category = _bankLineCategories(
     context.flipperL10n,
     moneyIn: amount >= 0,
+    account: bank,
   )[categoryIndex];
   final memoLabel = _bankLineCategories(
     lookupFlipperAppLocalizations(const Locale('en')),
     moneyIn: amount >= 0,
+    account: bank,
   )[categoryIndex].label;
 
-  final businessId = ref.read(accountingBusinessIdProvider);
   if (businessId.isEmpty) return;
   final stamp = total.observedAt.toUtc().millisecondsSinceEpoch;
   final refText = 'BAL-$bank-$stamp';
@@ -967,15 +1023,20 @@ Future<void> _saveSmsBalanceAlert(
 }
 
 class _BankLineCategoryDialog extends StatelessWidget {
-  const _BankLineCategoryDialog({required this.line});
+  const _BankLineCategoryDialog({required this.line, required this.account});
 
   final BankLine line;
+  final String account;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.flipperL10n;
     final moneyIn = line.amt >= 0;
-    final categories = _bankLineCategories(l10n, moneyIn: moneyIn);
+    final categories = _bankLineCategories(
+      l10n,
+      moneyIn: moneyIn,
+      account: account,
+    );
     return AlertDialog(
       title: Text(
         moneyIn ? l10n.booksWhereMoneyFrom : l10n.booksWhatPaymentFor,
@@ -1223,22 +1284,15 @@ class AccountingBankRecView extends ConsumerWidget {
             child: SegmentedButton<String>(
               key: const Key('bank_rec_account'),
               segments: [
-                ButtonSegment(
-                  value: kBankAccountCode,
-                  label: Text(l10n.booksBankRecAccountBank),
-                ),
-                ButtonSegment(
-                  value: kMobileMoneyAccountCode,
-                  label: Text(l10n.booksBankRecAccountMomo),
-                ),
-                // Each bank or wallet with its own account, where its SMS
-                // lines land.
-                for (final provider in providerAccounts)
-                  if (accounts.any((a) => a.code == provider.code))
-                    ButtonSegment(
-                      value: provider.code,
-                      label: Text(provider.providerLabel),
-                    ),
+                for (final code in reconcilableAccountCodes(accounts))
+                  ButtonSegment(
+                    value: code,
+                    label: Text(switch (code) {
+                      kBankAccountCode => l10n.booksBankRecAccountBank,
+                      kMobileMoneyAccountCode => l10n.booksBankRecAccountMomo,
+                      _ => liquidAccountLabel(code),
+                    }),
+                  ),
               ],
               selected: {accountCode},
               onSelectionChanged: (picked) {
@@ -1391,7 +1445,7 @@ class AccountingBankRecView extends ConsumerWidget {
                                 primary: true,
                                 small: true,
                                 onPressed: () =>
-                                    _matchBankLine(context, ref, i, l),
+                                    _matchBankLine(context, ref, l),
                               ),
                           ],
                         ),

@@ -11,6 +11,7 @@ import 'package:flipper_web/modules/accounting/data/accounting_document_math.dar
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
+import 'package:flipper_web/modules/accounting/data/bank_rec_matching.dart';
 import 'package:flipper_web/modules/accounting/data/fiscal_period_models.dart';
 import 'package:flipper_web/modules/accounting/data/repository/accounting_periods_repository.dart';
 import 'package:flipper_web/modules/accounting/data/repository/ditto_accounting_periods_repository.dart';
@@ -506,10 +507,35 @@ final accountingTeamProvider = Provider<List<TeamMember>>((ref) {
 
 // ─── Period close checklist (derived + overrides) ────────────────────────────
 
-final periodCloseTasksProvider = Provider<List<CloseTask>>((ref) {
+/// How many statement lines of one account are not matched yet.
+final _unmatchedLinesProvider = StreamProvider.autoDispose.family<int, String>((
+  ref,
+  accountCode,
+) {
+  final businessId = ref.watch(accountingBusinessIdProvider);
+  if (businessId.isEmpty) return Stream.value(0);
+  return ref
+      .watch(accountingLedgerRepositoryProvider)
+      .watchBankLines(businessId: businessId, bankAccountCode: accountCode)
+      .map((lines) => lines.where((l) => !l.matched).length);
+});
+
+final periodCloseTasksProvider = Provider.autoDispose<List<CloseTask>>((ref) {
   final pending = ref.watch(pendingCountProvider);
-  final bankLines = ref.watch(accountingBankLinesProvider);
-  final unmatched = bankLines.where((l) => !l.matched).length;
+  // Every account, not only the one picked in bank reconciliation.
+  final accounts = ref.watch(accountingAccountsProvider);
+  var unmatched = 0;
+  // The task stays open until the chart and the lines of each account are in:
+  // not knowing is not the same as having nothing left to match.
+  var allCounted = accounts.isNotEmpty;
+  for (final code in reconcilableAccountCodes(accounts)) {
+    final count = ref.watch(_unmatchedLinesProvider(code));
+    if (count.hasValue && !count.hasError) {
+      unmatched += count.requireValue;
+    } else {
+      allCounted = false;
+    }
+  }
   final ar = ref.watch(accountingArAgingProvider);
   final invoices = ref.watch(accountingInvoicesProvider);
   final overdueInv = invoices
@@ -540,8 +566,10 @@ final periodCloseTasksProvider = Provider<List<CloseTask>>((ref) {
       label: l10n.booksTaskBankReconciled,
       detail: unmatched > 0
           ? l10n.booksTaskLinesUnmatched(unmatched)
-          : l10n.booksTaskAllLinesMatched,
-      done: done('ct2', unmatched == 0),
+          : allCounted
+          ? l10n.booksTaskAllLinesMatched
+          : '…',
+      done: done('ct2', allCounted && unmatched == 0),
       goView: 'bankrec',
       iconName: 'Refresh',
     ),

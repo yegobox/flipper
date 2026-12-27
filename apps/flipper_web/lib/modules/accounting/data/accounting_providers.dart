@@ -71,20 +71,33 @@ final approvalActionsProvider = StateProvider<Map<String, ApprovalAction>>(
   (ref) => {},
 );
 
-/// Local bank-rec lines (design handoff seed or user edits). Falls back to ledger stream.
-final bankRecLocalLinesProvider = StateProvider<List<BankLine>?>((ref) => null);
+// What bank reconciliation holds belongs to one business: each of the next four
+// starts afresh when another one is opened.
 
-final bankRecFinishedProvider = StateProvider<bool>((ref) => false);
+/// Local bank-rec lines (design handoff seed or user edits). Falls back to ledger stream.
+final bankRecLocalLinesProvider = StateProvider<List<BankLine>?>((ref) {
+  ref.watch(accountingBusinessIdProvider);
+  return null;
+});
+
+final bankRecFinishedProvider = StateProvider<bool>((ref) {
+  ref.watch(accountingBusinessIdProvider);
+  return false;
+});
 
 /// The ledger account bank reconciliation works on: Bank (1020), or Mobile
 /// money (1030), where SMS Bridge MoMo and Airtel Money lines land.
-final bankRecAccountCodeProvider = StateProvider<String>((ref) => '1020');
+final bankRecAccountCodeProvider = StateProvider<String>((ref) {
+  ref.watch(accountingBusinessIdProvider);
+  return '1020';
+});
 
 /// Metadata (bank name, closing balance, period) from the most recently
 /// imported statement — drives the statement-balance KPI card.
-final bankStatementMetaProvider = StateProvider<ParsedStatement?>(
-  (ref) => null,
-);
+final bankStatementMetaProvider = StateProvider<ParsedStatement?>((ref) {
+  ref.watch(accountingBusinessIdProvider);
+  return null;
+});
 
 final bankStatementServiceProvider = Provider<BankStatementService>(
   (ref) => BankStatementService(analytics: ref.watch(productAnalyticsProvider)),

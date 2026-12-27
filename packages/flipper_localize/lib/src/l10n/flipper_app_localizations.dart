@@ -39696,6 +39696,18 @@ abstract class FlipperAppLocalizations {
   /// **'Moved from your cash box'**
   String get booksBankCatFromCashHint;
 
+  /// No description provided for @booksBankCatFromBank.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer from bank'**
+  String get booksBankCatFromBank;
+
+  /// No description provided for @booksBankCatFromBankHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved from your bank account'**
+  String get booksBankCatFromBankHint;
+
   /// No description provided for @booksBankCatFromMomo.
   ///
   /// In en, this message translates to:
@@ -39839,6 +39851,18 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'Moved to your cash box'**
   String get booksBankCatToCashHint;
+
+  /// No description provided for @booksBankCatToBank.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer to bank'**
+  String get booksBankCatToBank;
+
+  /// No description provided for @booksBankCatToBankHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved to your bank account'**
+  String get booksBankCatToBankHint;
 
   /// No description provided for @booksBankCatToMomo.
   ///

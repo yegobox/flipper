@@ -23856,6 +23856,12 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get booksBankCatFromCashHint => 'Moved from your cash box';
 
   @override
+  String get booksBankCatFromBank => 'Transfer from bank';
+
+  @override
+  String get booksBankCatFromBankHint => 'Moved from your bank account';
+
+  @override
   String get booksBankCatFromMomo => 'Transfer from Mobile Money';
 
   @override
@@ -23926,6 +23932,12 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get booksBankCatToCashHint => 'Moved to your cash box';
+
+  @override
+  String get booksBankCatToBank => 'Transfer to bank';
+
+  @override
+  String get booksBankCatToBankHint => 'Moved to your bank account';
 
   @override
   String get booksBankCatToMomo => 'Transfer to Mobile Money';
