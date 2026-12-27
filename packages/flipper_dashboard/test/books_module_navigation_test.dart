@@ -13,6 +13,7 @@ import 'package:flipper_web/modules/accounting/accounting_module.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_backend_config.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
 import 'package:flipper_web/modules/accounting/shell/mobile/accounting_mobile_shell.dart';
+import 'package:flipper_web/modules/accounting/shell/desktop/accounting_sidebar.dart';
 import 'package:flipper_web/services/ditto_service.dart';
 import 'package:flipper_web/modules/accounting/shell/mobile/accounting_mobile_header.dart';
 import 'package:flipper_web/modules/accounting/views/mobile/mobile_views.dart';
@@ -203,6 +204,44 @@ void main() {
     // The desktop chooser (POS, Books, HR, Flo), not the phone's sheet.
     expect(dialogs.variants, [DialogType.appChoice]);
     expect(find.byType(BottomSheet), findsNothing);
+  });
+
+  testWidgets('Books on a phone leaves signing out to Flipper', (tester) async {
+    await _pumpBooks(tester, const Size(400, 860));
+    await tester.tap(find.text('More').last);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Open desktop workspace'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(AccountingMoreTab),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+
+    expect(find.text('Refresh from cloud'), findsOneWidget);
+    expect(find.text('Sign out'), findsNothing);
+  });
+
+  testWidgets('Books on a computer leaves signing out to Flipper', (
+    tester,
+  ) async {
+    await _pumpBooks(tester, const Size(1400, 900));
+    // The business is chosen in Flipper, so its card opens nothing.
+    expect(
+      find.descendant(
+        of: find.byType(AccountingSidebar),
+        matching: find.byIcon(Icons.expand_more),
+      ),
+      findsNothing,
+    );
+    await tester.tap(find.byType(AccountingAccountFooter));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Refresh from cloud'), findsOneWidget);
+    expect(find.text('Sign out'), findsNothing);
   });
 
   testWidgets('a report on a phone: one header, and back steps out of it', (

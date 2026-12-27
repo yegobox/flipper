@@ -2,6 +2,7 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/core/ditto/accounting_cloud_sync.dart';
 import 'package:flipper_web/core/user_profile_cache.dart';
 import 'package:flipper_web/features/business_selection/business_branch_selector.dart';
+import 'package:flipper_web/features/module_launcher/app_launcher_host.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
 import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flipper_web/repositories/user_repository.dart';
@@ -68,6 +69,7 @@ Future<bool> confirmBooksSignOut(BuildContext context) {
   ).then((value) => value ?? false);
 }
 
+/// For Books on the web only; see [AppLauncherHost.isHosted].
 Future<void> signOutFromBooks(BuildContext context, WidgetRef ref) async {
   if (!await confirmBooksSignOut(context)) return;
   await ref.read(authServiceProvider).signOut();
@@ -101,15 +103,16 @@ Future<AccountingAccountMenuAction?> showAccountingAccountMenu(
           visualDensity: VisualDensity.compact,
         ),
       ),
-      PopupMenuItem(
-        value: AccountingAccountMenuAction.signOut,
-        child: ListTile(
-          leading: const Icon(Icons.logout, size: 20),
-          title: Text(context.flipperL10n.signOut),
-          contentPadding: EdgeInsets.zero,
-          visualDensity: VisualDensity.compact,
+      if (!AppLauncherHost.isHosted(context))
+        PopupMenuItem(
+          value: AccountingAccountMenuAction.signOut,
+          child: ListTile(
+            leading: const Icon(Icons.logout, size: 20),
+            title: Text(context.flipperL10n.signOut),
+            contentPadding: EdgeInsets.zero,
+            visualDensity: VisualDensity.compact,
+          ),
         ),
-      ),
     ],
   );
 }

@@ -934,15 +934,17 @@ class _AccountingMoreTabState extends ConsumerState<AccountingMoreTab> {
             minimumSize: const Size.fromHeight(48),
           ),
         ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () => signOutFromBooks(context, ref),
-          icon: const Icon(Icons.logout),
-          label: const Text('Sign out'),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(48),
+        if (!AppLauncherHost.isHosted(context)) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => signOutFromBooks(context, ref),
+            icon: const Icon(Icons.logout),
+            label: const Text('Sign out'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+            ),
           ),
-        ),
+        ],
         const SizedBox(height: 16),
         FilledButton(
           style: FilledButton.styleFrom(
