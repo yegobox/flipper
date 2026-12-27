@@ -670,9 +670,11 @@ Future<void> _persistBankLineMatch(
   // The line is no longer on screen when another account or business was opened
   // meanwhile: the lines shown now stay as they are.
   final lines = List<BankLine>.from(ref.read(accountingBankLinesProvider));
-  final index = lines.indexWhere(
-    (l) => l == line || (l.id != null && l.id == line.id),
-  );
+  // Equal lines of one statement share an id, so the tapped one goes first.
+  var index = lines.indexOf(line);
+  if (index < 0 && line.id != null) {
+    index = lines.indexWhere((l) => l.id == line.id);
+  }
   if (index >= 0) {
     lines[index] = matched;
     ref.read(bankRecLocalLinesProvider.notifier).state = lines;

@@ -1320,7 +1320,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get onlineOrderTicketPaidNote =>
-      'Payée par argent mobile – finalisez avec « Argent mobile »';
+      'Payée par argent mobile – finalisez avec « Argent mobile » (MoMo)';
 
   @override
   String onlineOrderAccepted(String ticket) {

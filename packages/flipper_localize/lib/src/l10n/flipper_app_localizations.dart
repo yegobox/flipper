@@ -2428,7 +2428,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @onlineOrderTicketPaidNote.
   ///
   /// In en, this message translates to:
-  /// **'Paid by mobile money – complete with the Mobile money tender'**
+  /// **'Paid by mobile money – complete with the Mobile money (MoMo) tender'**
   String get onlineOrderTicketPaidNote;
 
   /// No description provided for @onlineOrderAccepted.

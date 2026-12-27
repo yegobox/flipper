@@ -1305,7 +1305,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get onlineOrderTicketPaidNote =>
-      'Byishyuwe kuri telefoni – rangiza igurisha ukoresheje \"Amafaranga kuri telefoni\"';
+      'Byishyuwe kuri telefoni – rangiza igurisha ukoresheje \"Amafaranga kuri telefoni\" (MoMo)';
 
   @override
   String onlineOrderAccepted(String ticket) {
