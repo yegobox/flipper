@@ -92,6 +92,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
     }
     expect(File(opened.single).readAsBytesSync(), bytes);
-    expect(find.textContaining('r.pdf'), findsOneWidget);
+    expect(find.text('Document saved to r.pdf.'), findsOneWidget);
   });
 }

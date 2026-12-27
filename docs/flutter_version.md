@@ -11,6 +11,7 @@ Change all of these in one PR:
 | `.github/workflows/release.yml` | `env.FLUTTER_VERSION` (the reference; the others follow it) |
 | `.github/workflows/quality.yml` | `env.FLUTTER_VERSION` |
 | `.github/workflows/web_ci.yml` | `env.FLUTTER_VERSION` |
+| `.github/workflows/l10n-guard.yml` | `env.FLUTTER_VERSION` |
 | `.github/workflows/android_preview.yml` | `env.FLUTTER_VERSION` |
 | `.github/workflows/mobile_shorebird.yml` | `env.FLUTTER_VERSION` |
 | `.github/workflows/desktop_launcher_release.yml` | `env.FLUTTER_VERSION` |

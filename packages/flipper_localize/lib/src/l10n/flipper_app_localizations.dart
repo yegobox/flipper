@@ -29160,7 +29160,7 @@ abstract class FlipperAppLocalizations {
   ///
   /// In en, this message translates to:
   /// **'Report Period: {start} - {end}'**
-  String reportPeriodRange(String end, String start);
+  String reportPeriodRange(String start, String end);
 
   /// No description provided for @reportTotalRevenue.
   ///
@@ -29222,8 +29222,8 @@ abstract class FlipperAppLocalizations {
   /// **'{name}\n  Qty: {qty} × {price}\n  Total: {total}'**
   String reportSaleItemLine(
     String name,
-    String price,
     String qty,
+    String price,
     String total,
   );
 
@@ -29291,7 +29291,7 @@ abstract class FlipperAppLocalizations {
   ///
   /// In en, this message translates to:
   /// **'{label} saved to {file}.'**
-  String pdfSavedTo(String file, String label);
+  String pdfSavedTo(String label, String file);
 
   /// No description provided for @pdfSavedOnDevice.
   ///
@@ -30833,7 +30833,7 @@ abstract class FlipperAppLocalizations {
   ///
   /// In en, this message translates to:
   /// **'{first}, {second} and {count} more could not be saved to this sale. Remove them from the cart and add them again.'**
-  String cartUnsavedMany(String count, String first, String second);
+  String cartUnsavedMany(String first, String second, String count);
 
   /// No description provided for @cartAddItemsBeforeReview.
   ///
@@ -40147,7 +40147,7 @@ abstract class FlipperAppLocalizations {
   ///
   /// In en, this message translates to:
   /// **'VAT at {rate}% (Rwanda standard) · period {period}'**
-  String booksVatSubtitle(String period, String rate);
+  String booksVatSubtitle(String rate, String period);
 
   /// No description provided for @booksFileWithRra.
   ///
@@ -43429,7 +43429,7 @@ abstract class FlipperAppLocalizations {
   ///
   /// In en, this message translates to:
   /// **'New sale on {pos} — categorized to {account} and reconciled to MoMo.'**
-  String webHomeMockToast(String account, String pos);
+  String webHomeMockToast(String pos, String account);
 
   /// No description provided for @webHomeMockSalesRevenue.
   ///

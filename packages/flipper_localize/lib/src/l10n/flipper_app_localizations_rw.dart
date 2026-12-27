@@ -17743,7 +17743,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get reportSalesReport => 'Raporo y\'ibyagurishijwe';
 
   @override
-  String reportPeriodRange(String end, String start) {
+  String reportPeriodRange(String start, String end) {
     return 'Igihe cya raporo: $start - $end';
   }
 
@@ -17777,8 +17777,8 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   @override
   String reportSaleItemLine(
     String name,
-    String price,
     String qty,
+    String price,
     String total,
   ) {
     return '$name\n  Ingano: $qty × $price\n  Igiteranyo: $total';
@@ -17834,7 +17834,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   }
 
   @override
-  String pdfSavedTo(String file, String label) {
+  String pdfSavedTo(String label, String file) {
     return '$label yabitswe muri $file.';
   }
 
@@ -18751,7 +18751,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   }
 
   @override
-  String cartUnsavedMany(String count, String first, String second) {
+  String cartUnsavedMany(String first, String second, String count) {
     return '$first, $second n\'ibindi $count ntibyashoboye kubikwa muri iri gurisha. Bikure mu gaseke wongere ubishyiremo.';
   }
 
@@ -24347,7 +24347,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       'Nta mirongo y\'inyandiko ya banki irahari. Tumiza inyandiko ngo utangire.';
 
   @override
-  String booksVatSubtitle(String period, String rate) {
+  String booksVatSubtitle(String rate, String period) {
     return 'TVA ya $rate% (igipimo gisanzwe mu Rwanda) · igihe $period';
   }
 
@@ -26265,7 +26265,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get webHomeMockAutoPosted => 'BYANDITSWE BYIKORA';
 
   @override
-  String webHomeMockToast(String account, String pos) {
+  String webHomeMockToast(String pos, String account) {
     return 'Igurisha rishya kuri $pos — ryashyizwe muri $account kandi rihuzwa na MoMo.';
   }
 

@@ -5,22 +5,26 @@ name: l10n source guard
 # and a Crowdin PR runs only the CodeQL scanners, so PR #540 merged an empty
 # `app_en.arb` with every check green and broke the Windows build on main.
 #
-# This is the cheap check that would have caught it: seconds, no toolchain.
+# source-arb-intact is the cheap check that would have caught it: seconds, no
+# toolchain.
 
 on:
   pull_request:
     paths:
-      - packages/flipper_localize/lib/l10n/**
+      - packages/flipper_localize/**
       - crowdin.yml
       - .github/workflows/l10n-crowdin.yml
       - .github/workflows/l10n-guard.yml
   push:
     branches: [main, v4]
     paths:
-      - packages/flipper_localize/lib/l10n/**
+      - packages/flipper_localize/**
 
 permissions:
   contents: read
+
+env:
+  FLUTTER_VERSION: "3.50.1" # keep in step with release.yml
 
 jobs:
   source-arb-intact:
@@ -97,3 +101,22 @@ jobs:
                         "localizations from it would render those strings in English.")
           sys.exit(1 if failed else 0)
           PY
+
+  # No other workflow runs this package's tests. They pin what still compiles
+  # when it breaks: the order in which each text takes its values, and the loan
+  # category names the ledger matches on.
+  localize-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: "stable"
+
+      - name: Run the localization tests
+        working-directory: packages/flipper_localize
+        run: flutter test
