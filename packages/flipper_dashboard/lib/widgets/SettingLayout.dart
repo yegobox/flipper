@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_dashboard/local_mode/turn_on_cloud_sync.dart';
 import 'package:flipper_web/core/local_mode/local_mode.dart';
 import 'package:flipper_localize/flipper_localize.dart';
@@ -239,17 +241,14 @@ void _onCheckSubscriptionTap(BuildContext context) {
           .read(manualPaymentVerificationProvider.notifier)
           .run();
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(paymentVerificationResultMessage(response))),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showFlipperMessage(paymentVerificationResultMessage(response));
     } catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.flipperL10n.couldNotCheckSubscription(e.toString()),
-          ),
-        ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        context.flipperL10n.couldNotCheckSubscription(e.toString()),
+        tone: FlipperMessageTone.error,
       );
     }
   }());

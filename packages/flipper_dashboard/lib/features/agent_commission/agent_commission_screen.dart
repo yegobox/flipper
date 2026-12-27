@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_dashboard/features/agent_commission/agent_commission_admin_provider.dart';
 import 'package:flipper_dashboard/features/agent_commission/agent_commission_payout_repository.dart';
 import 'package:flipper_dashboard/features/agent_commission/agent_commission_provider.dart';
@@ -1784,28 +1786,22 @@ class _AdminCommissionShellState extends ConsumerState<_AdminCommissionShell> {
       );
       ref.invalidate(agentCommissionAdminSummaryProvider);
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              context.flipperL10n.agentCommissionPayoutRecorded(
-                _formatRwf(amount),
-              ),
-            ),
-          ),
+        ScaffoldMessenger.of(context).showFlipperMessage(
+          context.flipperL10n.agentCommissionPayoutRecorded(_formatRwf(amount)),
+          tone: FlipperMessageTone.success,
         );
       }
     } on AgentCommissionPayoutException catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(e.message)));
+        ).showFlipperMessage(e.message, tone: FlipperMessageTone.error);
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.flipperL10n.agentCommissionPayoutFailed),
-          ),
+        ScaffoldMessenger.of(context).showFlipperMessage(
+          context.flipperL10n.agentCommissionPayoutFailed,
+          tone: FlipperMessageTone.error,
         );
       }
     }

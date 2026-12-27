@@ -67,37 +67,37 @@ class _SmsReviewDetailState extends ConsumerState<SmsReviewDetail> {
       // Once the sheet is gone, popping would close the screen beneath it.
       if (mounted) navigator.pop();
       final undo = outcome.undo;
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(outcome.message),
-          duration: const Duration(seconds: 6),
-          persist: false,
-          action: undo == null
-              ? null
-              : SnackBarAction(
-                  key: const Key('sms_review_undo'),
-                  label: l10n.smsReviewUndo,
-                  onPressed: () async {
-                    try {
-                      await undo();
-                      container.invalidate(cashbookRecentTransactionsProvider);
-                      messenger.showSnackBar(
-                        SnackBar(content: Text(l10n.smsReviewUndone)),
-                      );
-                    } catch (e) {
-                      messenger.showSnackBar(
-                        SnackBar(
-                          content: Text(l10n.smsReviewFailed(e.toString())),
-                        ),
-                      );
-                    }
-                  },
-                ),
-        ),
+      messenger.showFlipperMessage(
+        outcome.message,
+        tone: FlipperMessageTone.success,
+        duration: const Duration(seconds: 6),
+        actions: [
+          if (undo != null)
+            FlipperMessageAction(
+              key: const Key('sms_review_undo'),
+              label: l10n.smsReviewUndo,
+              onPressed: () async {
+                try {
+                  await undo();
+                  container.invalidate(cashbookRecentTransactionsProvider);
+                  messenger.showFlipperMessage(
+                    l10n.smsReviewUndone,
+                    tone: FlipperMessageTone.success,
+                  );
+                } catch (e) {
+                  messenger.showFlipperMessage(
+                    l10n.smsReviewFailed(e.toString()),
+                    tone: FlipperMessageTone.error,
+                  );
+                }
+              },
+            ),
+        ],
       );
     } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.smsReviewFailed(e.toString()))),
+      messenger.showFlipperMessage(
+        l10n.smsReviewFailed(e.toString()),
+        tone: FlipperMessageTone.error,
       );
       if (mounted) setState(() => _busy = false);
     }

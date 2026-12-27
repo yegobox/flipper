@@ -1,5 +1,7 @@
 // ignore_for_file: unused_result
 
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'dart:async';
 import 'dart:io';
 
@@ -72,30 +74,23 @@ class _BrowsephotosState extends ConsumerState<Browsephotos> {
   void _handleSyncStatusUpdate(SyncStatus status) {
     if (status.status == SyncState.inProgress) {
       // Show a subtle indicator that sync is happening
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(status.message),
-          duration: const Duration(seconds: 2),
-          backgroundColor: Colors.blue,
-        ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        status.message,
+        duration: const Duration(seconds: 2),
       );
     } else if (status.status == SyncState.completed && status.count > 0) {
       // Show success message if assets were synced
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(status.message),
-          duration: const Duration(seconds: 3),
-          backgroundColor: Colors.green,
-        ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        status.message,
+        duration: const Duration(seconds: 3),
+        tone: FlipperMessageTone.success,
       );
     } else if (status.status == SyncState.error) {
       // Show error message
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(status.message),
-          duration: const Duration(seconds: 5),
-          backgroundColor: Colors.red,
-        ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        status.message,
+        duration: const Duration(seconds: 5),
+        tone: FlipperMessageTone.error,
       );
     }
   }
@@ -410,12 +405,10 @@ class _BrowsephotosState extends ConsumerState<Browsephotos> {
       // Background sync service will handle uploading when online
 
       // Show success message
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.flipperL10n.photosSavedLocally),
-          duration: const Duration(seconds: 3),
-          backgroundColor: Colors.green,
-        ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        context.flipperL10n.photosSavedLocally,
+        duration: const Duration(seconds: 3),
+        tone: FlipperMessageTone.success,
       );
 
       setState(() {
@@ -428,11 +421,9 @@ class _BrowsephotosState extends ConsumerState<Browsephotos> {
       });
       ref.read(uploadProgressProvider.notifier).setProgress(0.0);
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.flipperL10n.errorWithValue(e.toString())),
-          backgroundColor: Colors.red,
-        ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        context.flipperL10n.errorWithValue(e.toString()),
+        tone: FlipperMessageTone.error,
       );
     }
   }

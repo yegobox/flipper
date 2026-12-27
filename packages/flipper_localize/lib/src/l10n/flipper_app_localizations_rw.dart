@@ -17557,9 +17557,6 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   }
 
   @override
-  String get reportDismiss => 'Funga';
-
-  @override
   String get reportTotalStockUnits => 'Stock yose (ibice):';
 
   @override

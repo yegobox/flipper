@@ -1,14 +1,17 @@
 import 'package:flipper_design_system/flipper_design_system.dart'
     show
+        captionStyle,
         Corners,
         FlipperButton,
         FlipperColors,
+        FlipperMessageAction,
+        FlipperMessageTone,
+        FlipperMessenger,
         FontSizes,
-        Insets,
-        Sizes,
-        captionStyle,
+        heading3Style,
         headlineStyle,
-        heading3Style;
+        Insets,
+        Sizes;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -106,10 +109,12 @@ class _FloSalesCardState extends State<FloSalesCard> {
       return;
     }
     final l = context.flipperL10n;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(l.floTargetSaveFailed),
-        action: SnackBarAction(
-            label: l.retry, onPressed: () => _save(key, value))));
+    ScaffoldMessenger.of(context).showFlipperMessage(l.floTargetSaveFailed,
+        tone: FlipperMessageTone.error,
+        actions: [
+          FlipperMessageAction(
+              label: l.retry, onPressed: () => _save(key, value))
+        ]);
   }
 
   Future<void> _copy() async {
@@ -127,8 +132,9 @@ class _FloSalesCardState extends State<FloSalesCard> {
     ];
     await Clipboard.setData(ClipboardData(text: lines.join('\n')));
     if (mounted)
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l.stockValueCopiedSummary)));
+      ScaffoldMessenger.of(context).showFlipperMessage(
+          l.stockValueCopiedSummary,
+          tone: FlipperMessageTone.success);
   }
 
   @override

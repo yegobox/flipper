@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'dart:developer';
 import 'package:flipper_dashboard/widgets/transaction_delegation_settings.dart';
 import 'package:flipper_dashboard/widgets/pos_shift_gate.dart';
@@ -1206,21 +1208,14 @@ class _CheckSubscriptionDrawerRow extends ConsumerWidget {
               try {
                 final response = await triggerManualPaymentVerification(ref);
                 if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(paymentVerificationResultMessage(response)),
-                  ),
+                ScaffoldMessenger.of(context).showFlipperMessage(
+                  paymentVerificationResultMessage(response),
                 );
               } catch (e) {
                 if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      context.flipperL10n.couldNotCheckSubscription(
-                        e.toString(),
-                      ),
-                    ),
-                  ),
+                ScaffoldMessenger.of(context).showFlipperMessage(
+                  context.flipperL10n.couldNotCheckSubscription(e.toString()),
+                  tone: FlipperMessageTone.error,
                 );
               }
             },

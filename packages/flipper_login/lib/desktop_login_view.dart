@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessenger;
 import 'dart:async';
 
 import 'package:flipper_localize/flipper_localize.dart';
@@ -410,14 +412,11 @@ class _DesktopLoginViewState extends ConsumerState<DesktopLoginView> {
                                   launchUrl(Uri.parse(
                                       'https://apps.apple.com/rw/app/flipperrw/id6711352372'));
                                   // Show a snackbar for feedback
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(context
-                                          .flipperL10n.loginOpeningAppStore),
-                                      duration: Duration(seconds: 1),
-                                      behavior: SnackBarBehavior.floating,
-                                    ),
-                                  );
+                                  ScaffoldMessenger.of(context)
+                                      .showFlipperMessage(
+                                          context
+                                              .flipperL10n.loginOpeningAppStore,
+                                          duration: Duration(seconds: 1));
                                 },
                                 child: Padding(
                                   padding: const EdgeInsets.all(8.0),
@@ -446,14 +445,11 @@ class _DesktopLoginViewState extends ConsumerState<DesktopLoginView> {
                                   launchUrl(Uri.parse(
                                       'https://play.google.com/store/apps/details?id=rw.flipper&hl=en'));
                                   // Show a snackbar for feedback
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(context
-                                          .flipperL10n.loginOpeningPlayStore),
-                                      duration: Duration(seconds: 1),
-                                      behavior: SnackBarBehavior.floating,
-                                    ),
-                                  );
+                                  ScaffoldMessenger.of(context)
+                                      .showFlipperMessage(
+                                          context.flipperL10n
+                                              .loginOpeningPlayStore,
+                                          duration: Duration(seconds: 1));
                                 },
                                 child: Padding(
                                   padding: const EdgeInsets.all(8.0),

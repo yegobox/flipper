@@ -6397,7 +6397,6 @@
   "reportPeriodCredit": "Igihe — Ideni",
   "reportStockCountUpdated": "Ibarura rya stock ryavuguruwe neza kuri {product}",
   "reportStockCountUpdateFailed": "Kuvugurura ibarura rya stock byanze: {error}",
-  "reportDismiss": "Funga",
   "reportTotalStockUnits": "Stock yose (ibice):",
   "reportTotalSalesLines": "Igiteranyo cy'ibyagurishijwe (imirongo):",
   "reportTotalSalesLabel": "Igiteranyo cy'ibyagurishijwe:",

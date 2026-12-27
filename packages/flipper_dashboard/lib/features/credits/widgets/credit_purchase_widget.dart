@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flipper_localize/flipper_localize.dart';
@@ -215,21 +217,10 @@ class _CreditPurchaseWidgetState extends State<CreditPurchaseWidget> {
   }
 
   void _showErrorSnackBar(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.error_outline, color: Colors.white),
-            const SizedBox(width: 16),
-            Text(message),
-          ],
-        ),
-        backgroundColor: Colors.red.shade600,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        margin: const EdgeInsets.all(12),
-        duration: const Duration(seconds: 2),
-      ),
+    ScaffoldMessenger.of(context).showFlipperMessage(
+      message,
+      duration: const Duration(seconds: 2),
+      tone: FlipperMessageTone.error,
     );
   }
 

@@ -263,21 +263,6 @@ Widget customAlert(
   );
 }
 
-void customSnackBar(
-  GlobalKey<ScaffoldState> _scaffoldKey,
-  String msg, {
-  double height = 30,
-  Color backgroundColor = Colors.black,
-}) {
-  if (_scaffoldKey.currentState == null) {
-    return;
-  }
-  SnackBar(
-    backgroundColor: backgroundColor,
-    content: Text(msg, style: const TextStyle(color: Colors.white)),
-  );
-}
-
 Widget emptyListWidget(
   BuildContext context,
   String title, {

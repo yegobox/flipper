@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'dart:async';
 
 import 'package:flipper_dashboard/features/bar_mode/bar_mode_settings.dart';
@@ -81,16 +83,14 @@ class FlipperApp extends HookConsumerWidget {
         return;
       }
       final l10n = context.flipperL10n;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          key: const ValueKey('account-mode-switched-elsewhere'),
-          duration: const Duration(seconds: 6),
-          content: Text(
-            now.mode.isPersonal
-                ? l10n.personalMoneySwitchedElsewherePersonal
-                : l10n.personalMoneySwitchedElsewhereBusiness,
-          ),
-        ),
+      ScaffoldMessenger.maybeOf(context)?.showFlipperMessage(
+        now.mode.isPersonal
+            ? l10n.personalMoneySwitchedElsewherePersonal
+            : l10n.personalMoneySwitchedElsewhereBusiness,
+        key: const ValueKey('account-mode-switched-elsewhere'),
+        // Long: they did not ask for this, so they may not be looking.
+        duration: const Duration(seconds: 20),
+        tone: FlipperMessageTone.warning,
       );
     });
     if (watchAccountMode(ref).isPersonal) return const PersonalShell();

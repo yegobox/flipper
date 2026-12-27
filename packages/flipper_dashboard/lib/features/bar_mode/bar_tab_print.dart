@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_dashboard/features/tickets/utils/order_form_pdf.dart';
 import 'package:flipper_dashboard/features/tickets/utils/ticket_pdf_presenter.dart';
 import 'package:flipper_localize/flipper_localize.dart';
@@ -71,11 +73,9 @@ class BarTabPrint {
       );
     } catch (e, st) {
       talker.error('Print bar tab failed: $e', st);
-      messenger?.showSnackBar(
-        SnackBar(
-          content: Text(l10n.ticketPrintFailed),
-          backgroundColor: Colors.red,
-        ),
+      messenger?.showFlipperMessage(
+        l10n.ticketPrintFailed,
+        tone: FlipperMessageTone.error,
       );
     } finally {
       _inFlight.remove(tab.id);

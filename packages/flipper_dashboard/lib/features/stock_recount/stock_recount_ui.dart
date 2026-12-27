@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,50 +9,19 @@ import 'stock_recount_helpers.dart';
 import 'stock_recount_icons.dart';
 import 'stock_recount_tokens.dart';
 
-void showStockRecountToast(BuildContext context, String message) {
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  if (messenger == null) return;
-  messenger.clearSnackBars();
-  messenger.showSnackBar(
-    SnackBar(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: StockRecountTokens.ink1,
-      margin: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        MediaQuery.paddingOf(context).bottom + 96,
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-      duration: const Duration(milliseconds: 2600),
-      content: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 20,
-            height: 20,
-            decoration: const BoxDecoration(
-              color: StockRecountTokens.pos,
-              shape: BoxShape.circle,
-            ),
-            child: StockRecountIcons.check(size: 12, color: Colors.white),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: StockRecountHelpers.text(
-                size: 14,
-                weight: FontWeight.w600,
-                color: Colors.white,
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
+/// [lift] raises it above a bottom bar the screen draws itself.
+void showStockRecountToast(
+  BuildContext context,
+  String message, {
+  FlipperMessageTone tone = FlipperMessageTone.success,
+  double lift = 0,
+}) => showFlipperMessage(
+  context,
+  message,
+  tone: tone,
+  duration: const Duration(milliseconds: 2600),
+  lift: lift,
+);
 
 /// Screen background per `.rc-shell` in recount.css.
 class StockRecountScreenBackground extends StatelessWidget {

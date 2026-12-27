@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flutter/material.dart';
 import 'internal/responsive_page.dart' as b;
 
@@ -75,12 +77,8 @@ class _PhoneInputScreenState extends State<PhoneInputScreen>
   void _showErrorSnackBar(String message) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Colors.red,
-      ),
-    );
+    ScaffoldMessenger.of(context)
+        .showFlipperMessage(message, tone: FlipperMessageTone.error);
   }
 
   void _startResendTimer() {

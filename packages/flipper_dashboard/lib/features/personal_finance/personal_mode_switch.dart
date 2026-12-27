@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/account_mode/account_mode.dart';
@@ -81,18 +83,18 @@ Future<void> confirmAndSwitchAccountMode(
     if (navigator.mounted) navigator.pop();
     container.invalidate(accountModeProvider);
     if (result.cardSubscriptionPaused == false) {
-      messenger?.showSnackBar(
-        SnackBar(
-          duration: const Duration(seconds: 8),
-          content: Text(l10n.personalMoneyCardStillActive),
-        ),
+      messenger?.showFlipperMessage(
+        l10n.personalMoneyCardStillActive,
+        duration: const Duration(seconds: 8),
+        tone: FlipperMessageTone.warning,
       );
     }
     await afterSwitch(result.mode);
   } catch (e) {
     if (navigator.mounted) navigator.pop();
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.personalMoneySwitchFailed('$e'))),
+    messenger?.showFlipperMessage(
+      l10n.personalMoneySwitchFailed('$e'),
+      tone: FlipperMessageTone.error,
     );
   }
 }

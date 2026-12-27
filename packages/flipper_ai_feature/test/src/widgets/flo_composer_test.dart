@@ -124,4 +124,25 @@ void main() {
     verify(() => speech.stop()).called(1);
     expect(dictation.isListening, isFalse);
   });
+
+  testWidgets('dictation that cannot start says why', (tester) async {
+    when(() => speech.initialize(
+          onError: any(named: 'onError'),
+          onStatus: any(named: 'onStatus'),
+        )).thenAnswer((_) async => false);
+    await pumpComposer(tester);
+    await tester.tap(micButton());
+    await tester.pumpAndSettle();
+
+    final snackBar = find.byType(SnackBar);
+    final l10n = lookupFlipperAppLocalizations(const Locale('en'));
+    expect(
+        find.descendant(of: snackBar, matching: find.text(l10n.aiMicAccessOff)),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: snackBar, matching: find.byIcon(Icons.error_outline_rounded)),
+        findsOneWidget);
+    expect(dictation.isListening, isFalse);
+  });
 }

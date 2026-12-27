@@ -2,6 +2,8 @@
 ///
 /// Screen for managing data source connections.
 
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -293,12 +295,9 @@ class DataSourceListScreen extends HookConsumerWidget {
               await notifier.removeDataSource(dataSource.id);
               if (context.mounted) {
                 Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(l10n.aiDataSourceDeleted(dataSource.name)),
-                    backgroundColor: Theme.of(context).colorScheme.primary,
-                  ),
-                );
+                ScaffoldMessenger.of(context).showFlipperMessage(
+                    l10n.aiDataSourceDeleted(dataSource.name),
+                    tone: FlipperMessageTone.success);
               }
             },
             style: FilledButton.styleFrom(

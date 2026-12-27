@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_dashboard/features/admin/mobile/settings_list.dart'
     show settingsPageAppBar;
 import 'package:flipper_dashboard/features/online_shop/online_shop_items_section.dart';
@@ -211,7 +213,10 @@ class _OnlineShopFormState extends ConsumerState<OnlineShopForm> {
         _state = saved;
         if (saved.shop?.slug != null) _slug.text = saved.shop!.slug!;
       });
-      messenger.showSnackBar(SnackBar(content: Text(l10n.onlineShopSaved)));
+      messenger.showFlipperMessage(
+        l10n.onlineShopSaved,
+        tone: FlipperMessageTone.success,
+      );
     } on OnlineShopException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -234,9 +239,7 @@ class _OnlineShopFormState extends ConsumerState<OnlineShopForm> {
     final messenger = ScaffoldMessenger.of(context);
     final text = context.flipperL10n.onlineShopLinkCopied;
     await Clipboard.setData(ClipboardData(text: url));
-    messenger.showSnackBar(
-      SnackBar(content: Text(text), duration: const Duration(seconds: 2)),
-    );
+    messenger.showFlipperMessage(text, duration: const Duration(seconds: 2));
   }
 
   @override

@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_dashboard/local_mode/local_mode_access_gate.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/services/local_mode_controller.dart';
@@ -43,7 +45,7 @@ Future<void> confirmAndTurnOnCloudSync(BuildContext context) async {
         : l10n.localModeOptInOffline;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ).showFlipperMessage(message, tone: FlipperMessageTone.warning);
     return;
   }
 

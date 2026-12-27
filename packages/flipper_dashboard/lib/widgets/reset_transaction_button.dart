@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
@@ -94,37 +96,17 @@ class ResetTransactionButton extends ConsumerWidget {
 
   /// Shows a success message after successfully resetting the transaction
   void _showSuccessMessage(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.check_circle_outline, color: Colors.white),
-            const SizedBox(width: 8),
-            Text(context.flipperL10n.transactionResetSuccessfully),
-          ],
-        ),
-        backgroundColor: Colors.green[600],
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
+    ScaffoldMessenger.of(context).showFlipperMessage(
+      context.flipperL10n.transactionResetSuccessfully,
+      tone: FlipperMessageTone.success,
     );
   }
 
   /// Shows an error message if the transaction reset fails
   void _showErrorMessage(BuildContext context, Object error) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.error_outline, color: Colors.white),
-            const SizedBox(width: 8),
-            Text(context.flipperL10n.errorResettingTransaction(error)),
-          ],
-        ),
-        backgroundColor: Colors.red[600],
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
+    ScaffoldMessenger.of(context).showFlipperMessage(
+      context.flipperL10n.errorResettingTransaction(error),
+      tone: FlipperMessageTone.error,
     );
   }
 }

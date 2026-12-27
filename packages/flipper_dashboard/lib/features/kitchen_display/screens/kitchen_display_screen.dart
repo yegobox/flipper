@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_analytics/flipper_analytics.dart';
 import 'package:flipper_dashboard/features/kitchen_display/kitchen_stage.dart';
 import 'package:flipper_dashboard/features/kitchen_display/providers/kitchen_display_provider.dart';
@@ -184,12 +186,9 @@ class _KitchenDisplayScreenState extends ConsumerState<KitchenDisplayScreen> {
         clearDueDate: due.clear,
       );
       if (to == KitchenStage.served && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              servedMessage(view.ticket?.status, context.flipperL10n),
-            ),
-          ),
+        ScaffoldMessenger.of(context).showFlipperMessage(
+          servedMessage(view.ticket?.status, context.flipperL10n),
+          tone: FlipperMessageTone.success,
         );
       }
 
@@ -225,12 +224,9 @@ class _KitchenDisplayScreenState extends ConsumerState<KitchenDisplayScreen> {
       );
       if (!mounted) return;
       overridesNotifier.remove(id);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.flipperL10n.kitchenFailedToUpdateOrder(e.toString()),
-          ),
-        ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        context.flipperL10n.kitchenFailedToUpdateOrder(e.toString()),
+        tone: FlipperMessageTone.error,
       );
     }
   }
@@ -245,12 +241,9 @@ class _KitchenDisplayScreenState extends ConsumerState<KitchenDisplayScreen> {
     } catch (e, s) {
       talker.error('Kitchen Display: set due date failed: $e', s);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.flipperL10n.kitchenFailedToSetDueDate(e.toString()),
-          ),
-        ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        context.flipperL10n.kitchenFailedToSetDueDate(e.toString()),
+        tone: FlipperMessageTone.error,
       );
     }
   }

@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'dart:async';
 
 import 'package:flipper_dashboard/features/branch_location/branch_services.dart';
@@ -774,9 +776,9 @@ class _RequestStockReviewPageState
   }
 
   void _showFailed(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(backgroundColor: PosTokens.lossInk, content: Text(message)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showFlipperMessage(message, tone: FlipperMessageTone.error);
   }
 
   @override

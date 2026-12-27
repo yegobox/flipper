@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessenger;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -149,8 +151,9 @@ class _BarFloorPlanEditorState extends ConsumerState<BarFloorPlanEditor> {
     // upsert below silently overwrites that table (e.g. B6 renamed to
     // "Patio" would be reset to "B6" by the next Add table).
     final takenIds = allTables.map((t) => t.id).toSet();
-    final takenNames =
-        zone.tables.map((t) => t.name.trim().toLowerCase()).toSet();
+    final takenNames = zone.tables
+        .map((t) => t.name.trim().toLowerCase())
+        .toSet();
     var num = _nextTableNumber(zone, prefix);
     String idFor(int n) => '${branchId}_${zone.zoneId}_$prefix$n';
     while (takenIds.contains(idFor(num)) ||
@@ -264,9 +267,7 @@ class _BarFloorPlanEditorState extends ConsumerState<BarFloorPlanEditor> {
 
   void _snack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).showFlipperMessage(message);
   }
 
   @override

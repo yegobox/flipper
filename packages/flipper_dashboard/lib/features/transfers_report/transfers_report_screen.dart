@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'dart:developer';
 
 import 'package:flipper_dashboard/features/incoming_orders/om_tokens.dart';
@@ -76,12 +78,9 @@ class _TransfersReportScreenState extends ConsumerState<TransfersReportScreen> {
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              context.flipperL10n.transfersReportPdfExportFailed(e.toString()),
-            ),
-          ),
+        ScaffoldMessenger.of(context).showFlipperMessage(
+          context.flipperL10n.transfersReportPdfExportFailed(e.toString()),
+          tone: FlipperMessageTone.error,
         );
       }
     } finally {
@@ -104,12 +103,9 @@ class _TransfersReportScreenState extends ConsumerState<TransfersReportScreen> {
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              context.flipperL10n.transfersReportPdfExportFailed(e.toString()),
-            ),
-          ),
+        ScaffoldMessenger.of(context).showFlipperMessage(
+          context.flipperL10n.transfersReportPdfExportFailed(e.toString()),
+          tone: FlipperMessageTone.error,
         );
       }
     } finally {

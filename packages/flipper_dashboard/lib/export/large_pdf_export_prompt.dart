@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 
@@ -64,7 +66,8 @@ Future<LargePdfExportChoice> showLargePdfExportPrompt(
 /// Tells the user an export stopped because the report changed while the
 /// prompt was open (see [gridSourceReplaced]), so they export again.
 void showReportExportChangedNotice(BuildContext context) {
-  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-    SnackBar(content: Text(context.flipperL10n.reportExportChanged)),
+  ScaffoldMessenger.maybeOf(context)?.showFlipperMessage(
+    context.flipperL10n.reportExportChanged,
+    tone: FlipperMessageTone.warning,
   );
 }

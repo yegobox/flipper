@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone;
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_services/proxy.dart';
@@ -85,6 +87,7 @@ class _StockRecountListScreenState extends State<StockRecountListScreen> {
         showStockRecountToast(
           context,
           context.flipperL10n.stockRecountStartFailed(e.toString()),
+          tone: FlipperMessageTone.error,
         );
       }
     }
@@ -123,6 +126,7 @@ class _StockRecountListScreenState extends State<StockRecountListScreen> {
         showStockRecountToast(
           context,
           context.flipperL10n.stockRecountDeleteFailed(e.toString()),
+          tone: FlipperMessageTone.error,
         );
       }
     }
@@ -152,6 +156,7 @@ class _StockRecountListScreenState extends State<StockRecountListScreen> {
         showStockRecountToast(
           context,
           context.flipperL10n.stockRecountExportFailed(e.toString()),
+          tone: FlipperMessageTone.error,
         );
       }
     } finally {

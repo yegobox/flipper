@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -319,23 +321,10 @@ class PdfPresentationService {
 
   void showProgress(BuildContext context, String message) {
     if (!context.mounted) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            const SizedBox(width: 12),
-            Expanded(child: Text(message)),
-          ],
-        ),
-        duration: const Duration(minutes: 1),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
+    ScaffoldMessenger.maybeOf(context)?.showFlipperMessage(
+      message,
+      duration: const Duration(minutes: 1),
+      busy: true,
     );
   }
 
@@ -345,14 +334,10 @@ class PdfPresentationService {
   }
 
   void showSnack(BuildContext context, String message, {bool isError = false}) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: Duration(seconds: isError ? 4 : 2),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: isError ? const Color(0xFFB42318) : null,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
+    ScaffoldMessenger.maybeOf(context)?.showFlipperMessage(
+      message,
+      duration: Duration(seconds: isError ? 4 : 2),
+      tone: isError ? FlipperMessageTone.error : FlipperMessageTone.info,
     );
   }
 }

@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_dashboard/features/bar_mode/providers/bar_mode_providers.dart';
 import 'package:flipper_dashboard/features/hotel_mode/providers/hotel_mode_providers.dart';
 import 'package:flipper_dashboard/features/hotel_mode/widgets/hotel_stay_picker.dart';
@@ -69,8 +71,9 @@ abstract final class BarRoomCharge {
           );
 
       if (moved == 0) {
-        messenger.showSnackBar(
-          SnackBar(content: Text(l10n.barRoomChargeEmptyTab)),
+        messenger.showFlipperMessage(
+          l10n.barRoomChargeEmptyTab,
+          tone: FlipperMessageTone.warning,
         );
         return false;
       }
@@ -88,8 +91,9 @@ abstract final class BarRoomCharge {
           );
       return true;
     } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      messenger.showFlipperMessage(
+        e.toString().replaceFirst('Exception: ', ''),
+        tone: FlipperMessageTone.error,
       );
       return false;
     }

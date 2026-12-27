@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flipper_design_system/flipper_design_system.dart'
-    show CustomAppBar;
+    show CustomAppBar, FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -633,9 +633,9 @@ class _AiScreenState extends ConsumerState<AiScreen>
           replyTo: lastMessage.whatsappMessageId,
         );
         if (queued && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.flipperL10n.waReplyQueued)),
-          );
+          ScaffoldMessenger.of(context).showFlipperMessage(
+              context.flipperL10n.waReplyQueued,
+              tone: FlipperMessageTone.success);
         }
       } finally {
         client.close();

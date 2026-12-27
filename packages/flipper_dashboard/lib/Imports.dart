@@ -1,3 +1,5 @@
+import 'package:flipper_design_system/flipper_design_system.dart'
+    show FlipperMessageTone, FlipperMessenger;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_services/proxy.dart';
@@ -171,11 +173,9 @@ class ImportsState extends ConsumerState<Imports> {
     try {
       await widget.onApprove(item, widget.variantMap);
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.flipperL10n.importsApproveError('$e')),
-          backgroundColor: Colors.red,
-        ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        context.flipperL10n.importsApproveError('$e'),
+        tone: FlipperMessageTone.error,
       );
     } finally {
       // Important: Always update the state when the operation completes
@@ -191,11 +191,9 @@ class ImportsState extends ConsumerState<Imports> {
     try {
       await widget.onReject(item, widget.variantMap);
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.flipperL10n.importsRejectError('$e')),
-          backgroundColor: Colors.red,
-        ),
+      ScaffoldMessenger.of(context).showFlipperMessage(
+        context.flipperL10n.importsRejectError('$e'),
+        tone: FlipperMessageTone.error,
       );
     } finally {
       // Important: Always update the state when the operation completes

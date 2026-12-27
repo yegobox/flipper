@@ -64,6 +64,7 @@ dependencies:
   synchronized: ^3.3.0+3
   email_validator: ^2.1.17
   faker: ^2.2.0
+  flipper_design_system: any
   flipper_personal: any
   flipper_web: any
   excel_plus: ^0.0.3
