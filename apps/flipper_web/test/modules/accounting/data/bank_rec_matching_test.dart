@@ -94,28 +94,26 @@ void main() {
         JournalLine(ac: '1020', cr: 5000),
       ],
     );
-    bool offered(String date, String desc, {String otherDate = 'May 7'}) =>
-        findBankMatchCandidates(
-          journal: [entry],
-          line: BankLine(date: date, desc: desc, amt: -5000, matched: false),
-          otherLines: [
-            BankLine(
-              date: otherDate,
-              desc: 'TRANSFER JANE',
-              amt: -5000,
-              matched: true,
-              je: 'JE-1',
-            ),
-          ],
-        ).isNotEmpty;
+    bool offered(String date, String desc) => findBankMatchCandidates(
+      journal: [entry],
+      line: BankLine(date: date, desc: desc, amt: -5000, matched: false),
+      otherLines: const [
+        BankLine(
+          date: 'May 7',
+          desc: 'TRANSFER JANE',
+          amt: -5000,
+          matched: true,
+          je: 'JE-1',
+        ),
+      ],
+    ).isNotEmpty;
 
     expect(offered('May 7', 'Transfer Jane'), isTrue);
-    expect(offered('May 8', 'Transfer Jane'), isTrue);
-    expect(offered('Jan 1', 'Transfer Jane', otherDate: 'Dec 31'), isTrue);
-    expect(offered('?', 'Transfer Jane'), isTrue);
-    // The same words, or days apart: another payment of the same amount.
+    // A bank can date the money days after its SMS.
+    expect(offered('May 10', 'Transfer Jane'), isTrue);
+    // The same words are another payment of the same amount.
     expect(offered('May 7', 'TRANSFER JANE'), isFalse);
-    expect(offered('May 10', 'Transfer Jane'), isFalse);
+    expect(offered('Jun 7', 'TRANSFER JANE'), isFalse);
   });
 
   test('an entry another line is matched to is not offered again', () {
