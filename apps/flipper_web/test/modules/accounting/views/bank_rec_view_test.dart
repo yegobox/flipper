@@ -228,6 +228,26 @@ class _StoringLedger extends _Ledger {
   }
 }
 
+/// A ledger that sends the page its bank lines, then nothing more.
+class _SilentLedger extends _Ledger {
+  _SilentLedger(super.linesByAccount, {super.entries});
+
+  var _asked = false;
+
+  @override
+  Stream<List<BankLine>> watchBankLines({
+    required String businessId,
+    String bankAccountCode = '1020',
+  }) {
+    if (_asked) return StreamController<List<BankLine>>().stream;
+    _asked = true;
+    return super.watchBankLines(
+      businessId: businessId,
+      bankAccountCode: bankAccountCode,
+    );
+  }
+}
+
 const _bankSms = BankLine(
   date: 'Oct 14',
   desc: 'BK · to Jane',
@@ -410,6 +430,65 @@ void main() {
     await tester.tap(find.text('Import statement'));
     await _settle(tester);
     expect([for (final u in ledger.upserts) u.id], ids);
+  });
+
+  testWidgets('a match goes on when the stored lines do not come', (
+    tester,
+  ) async {
+    const entry = JournalEntry(
+      id: 'JE-9',
+      date: 'Oct 14',
+      memo: 'Fee',
+      ref: 'JE-9',
+      status: JournalStatus.posted,
+      src: 'Manual',
+      lines: [
+        JournalLine(ac: '6000', dr: 300),
+        JournalLine(ac: '1020', cr: 300),
+      ],
+      uuid: 'je-uuid-9',
+    );
+    BankLine fee(String id, {bool matched = false}) => BankLine(
+      date: 'Oct 14',
+      desc: 'Fee',
+      amt: -300,
+      matched: matched,
+      je: matched ? 'JE-9' : null,
+      id: id,
+    );
+    final ledger = _SilentLedger(
+      {
+        '1020': [fee('a', matched: true), fee('b')],
+      },
+      entries: [entry],
+    );
+    await _pump(tester, ledger);
+    await tester.tap(find.text('Match'));
+    await tester.pump(const Duration(seconds: 5));
+    await _settle(tester);
+
+    // The lines on screen say the entry is taken, so a new one is offered.
+    expect(ledger.upserts, isEmpty);
+    expect(find.text('Bank fee / charge'), findsOneWidget);
+  });
+
+  testWidgets('without a business, a match reads no stored lines', (
+    tester,
+  ) async {
+    final ledger = _Ledger({
+      '1020': const [
+        BankLine(date: 'Oct 14', desc: 'Fee', amt: -300, matched: false),
+      ],
+    });
+    await _pump(tester, ledger);
+    final lines = _container(tester).read(accountingBankLinesProvider);
+    _container(tester).read(_openBusiness.notifier).state = '';
+    await tester.pump();
+    _container(tester).read(bankRecLocalLinesProvider.notifier).state = lines;
+    await _settle(tester);
+    await tester.tap(find.text('Match'));
+    await _settle(tester);
+    expect(find.text('Bank fee / charge'), findsOneWidget);
   });
 
   testWidgets('matching an SMS line keeps its stored id and account', (

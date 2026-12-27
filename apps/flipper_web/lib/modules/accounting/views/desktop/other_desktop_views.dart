@@ -537,6 +537,30 @@ Future<List<JournalEntry>> _journalEntriesForBankRec(WidgetRef ref) async {
   ];
 }
 
+/// The account's lines as stored: a fresh import shows its lines unmatched.
+/// Falls back to the lines on screen when they cannot be read in time, so the
+/// match goes on without them. Never fails.
+Future<List<BankLine>> _storedBankLines(
+  WidgetRef ref, {
+  required String businessId,
+  required String bankAccountCode,
+}) async {
+  final onScreen = ref.read(accountingBankLinesProvider);
+  if (businessId.isEmpty) return onScreen;
+  try {
+    return await ref
+        .read(accountingLedgerRepositoryProvider)
+        .watchBankLines(
+          businessId: businessId,
+          bankAccountCode: bankAccountCode,
+        )
+        .first
+        .timeout(const Duration(seconds: 5));
+  } catch (_) {
+    return onScreen;
+  }
+}
+
 Future<void> _matchBankLine(
   BuildContext context,
   WidgetRef ref,
@@ -547,17 +571,13 @@ Future<void> _matchBankLine(
   final bankAccountCode = ref.read(bankRecAccountCodeProvider);
   final businessId = ref.read(accountingBusinessIdProvider);
   final lineId = _bankLineDocId(businessId, line);
-  final (journal, storedLines) = await (
-    _journalEntriesForBankRec(ref),
-    // As stored: a fresh import shows its lines unmatched.
-    ref
-        .read(accountingLedgerRepositoryProvider)
-        .watchBankLines(
-          businessId: businessId,
-          bankAccountCode: bankAccountCode,
-        )
-        .first,
-  ).wait;
+  final stored = _storedBankLines(
+    ref,
+    businessId: businessId,
+    bankAccountCode: bankAccountCode,
+  );
+  final journal = await _journalEntriesForBankRec(ref);
+  final storedLines = await stored;
   final matchCandidates = findBankMatchCandidates(
     journal: journal,
     line: line,
