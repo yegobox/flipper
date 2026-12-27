@@ -1702,7 +1702,7 @@ class AccountingFinancialStatementsView extends ConsumerWidget {
     final pl = incomeStatement(accounts);
     final bs = balanceSheet(accounts);
     final liquidBalances = ref.watch(accountingLiquidBalancesProvider);
-    final cf = cashFlowFromJournal(journal);
+    final cf = cashFlowFromJournal(journal, accounts);
     final entityName = ref.watch(selectedBusinessProvider)?.name ?? '';
     final period = ref.watch(accountingPeriodLabelProvider);
 

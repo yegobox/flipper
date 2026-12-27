@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flipper_accounting/liquid_accounts.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 
 /// Applies posted journal lines to COA templates and returns accounts with balances.
@@ -130,37 +131,48 @@ Map<String, int> openingBalances(
   return opening;
 }
 
-/// Cash-flow buckets from posted journal lines on liquid accounts.
+/// The cash flow statement for posted [entries]: how much the money accounts
+/// (cash, banks and wallets, see [isLiquidAccount]) changed, and why.
+///
+/// Every entry balances, so what moved the money is on its other lines: a
+/// credit there brought money in, a debit took it out. Fixed assets are
+/// investing; equity and long-term loans are financing, grouped by the same
+/// [accounts] fields as the balance sheet. The rest is operating.
+///
+/// An entry that touches no money account (a credit sale, depreciation)
+/// changes nothing here, and a transfer between two of them nets to zero.
+/// Net change is read from the money accounts, so it always equals the
+/// difference between their opening and closing balances.
 ({int operating, int investing, int financing, int netChange})
-cashFlowFromJournal(
-  List<JournalEntry> entries, {
-  Set<String> liquidCodes = const {'1010', '1020', '1030'},
-  Set<String> fixedAssetCodes = const {'1500', '1510'},
-  Set<String> financingCodes = const {'2200', '3010'},
-}) {
-  var operating = 0;
+cashFlowFromJournal(List<JournalEntry> entries, List<Account> accounts) {
+  final byCode = {for (final a in accounts) a.code: a};
+  var netChange = 0;
   var investing = 0;
   var financing = 0;
 
-  for (final entry in entries.where((e) => e.status == JournalStatus.posted)) {
+  for (final entry in entries) {
+    if (entry.status != JournalStatus.posted) continue;
+    if (!entry.lines.any((l) => isLiquidAccount(l.ac))) continue;
     for (final line in entry.lines) {
-      final net = line.dr - line.cr;
-      if (liquidCodes.contains(line.ac)) {
-        operating += net;
-      } else if (fixedAssetCodes.contains(line.ac)) {
-        investing += net;
-      } else if (financingCodes.contains(line.ac)) {
-        financing += net;
-      } else {
-        operating += net;
+      if (isLiquidAccount(line.ac)) {
+        netChange += line.dr - line.cr;
+        continue;
+      }
+      final account = byCode[line.ac];
+      if (account == null) continue;
+      if (account.type == AccountType.equity ||
+          account.sub == 'Long-term liabilities') {
+        financing += line.cr - line.dr;
+      } else if (account.sub == 'Fixed assets') {
+        investing += line.cr - line.dr;
       }
     }
   }
 
   return (
-    operating: operating,
+    operating: netChange - investing - financing,
     investing: investing,
     financing: financing,
-    netChange: operating + investing + financing,
+    netChange: netChange,
   );
 }
