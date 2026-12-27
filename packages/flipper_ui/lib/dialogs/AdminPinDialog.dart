@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flipper_design_system/pos_tokens.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_routing/app.locator.dart';
 import 'package:flipper_services/proxy.dart';
@@ -13,22 +14,6 @@ enum AdminPinMode { set, verify }
 const int _kPinLength = 4;
 const int _kMaxFailedAttempts = 5;
 const Duration _kLockoutDuration = Duration(seconds: 30);
-
-// The POS palette (`PosTokens` in flipper_dashboard, which this package cannot
-// import).
-const Color _kSurface = Color(0xFFFFFFFF);
-const Color _kSurface2 = Color(0xFFF7F9FE);
-const Color _kInk1 = Color(0xFF0B1220);
-const Color _kInk2 = Color(0xFF4A5567);
-const Color _kInk3 = Color(0xFF7E8AA0);
-const Color _kLine = Color(0xFFE6ECF5);
-const Color _kLineStrong = Color(0xFFD6DEEA);
-const Color _kBlue = Color(0xFF2563EB);
-const Color _kBlueTint = Color(0xFFEAF1FE);
-const Color _kGreen = Color(0xFF15803D);
-const Color _kRed = Color(0xFFB42318);
-const Color _kRedTint = Color(0xFFFEE4E2);
-const double _kRadius = 8;
 
 /// Shows the administrator PIN dialog.
 ///
@@ -306,12 +291,12 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      backgroundColor: _kSurface,
+      backgroundColor: PosTokens.surface,
       surfaceTintColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: _kLine),
+        side: const BorderSide(color: PosTokens.line),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 360),
@@ -359,7 +344,7 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
                   height: 1.2,
-                  color: _kInk1,
+                  color: PosTokens.ink1,
                 ),
               ),
               const SizedBox(height: 4),
@@ -368,7 +353,7 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
                 style: const TextStyle(
                   fontSize: 13,
                   height: 1.3,
-                  color: _kInk2,
+                  color: PosTokens.ink2,
                 ),
               ),
               if (_isSetMode && _phase != _Phase.success) ...[
@@ -383,7 +368,7 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
           onPressed: _phase == _Phase.saving ? null : _cancel,
           icon: const Icon(Icons.close_rounded, size: 20),
           tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-          color: _kInk3,
+          color: PosTokens.ink3,
           visualDensity: VisualDensity.compact,
         ),
       ],
@@ -392,16 +377,16 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
 
   Widget _buildBadge() {
     final (icon, color) = _phase == _Phase.success
-        ? (Icons.check_rounded, _kGreen)
+        ? (Icons.check_rounded, PosTokens.gainInk)
         : _isLockedOut
-            ? (Icons.lock_clock_outlined, _kRed)
-            : (Icons.shield_outlined, _kBlue);
+            ? (Icons.lock_clock_outlined, PosTokens.lossInk)
+            : (Icons.shield_outlined, PosTokens.blue);
     return Container(
       width: 32,
       height: 32,
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(_kRadius),
+        borderRadius: BorderRadius.circular(PosTokens.radiusMd),
       ),
       child: Icon(icon, color: color, size: 18),
     );
@@ -411,7 +396,7 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: _kBlueTint,
+        color: PosTokens.blueTint,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
@@ -419,7 +404,7 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
         style: const TextStyle(
           fontSize: 11.5,
           fontWeight: FontWeight.w600,
-          color: _kBlue,
+          color: PosTokens.blue,
         ),
       ),
     );
@@ -433,7 +418,8 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
           child: SizedBox(
             width: 28,
             height: 28,
-            child: CircularProgressIndicator(strokeWidth: 2.5, color: _kBlue),
+            child: CircularProgressIndicator(
+                strokeWidth: 2.5, color: PosTokens.blue),
           ),
         ),
       );
@@ -447,13 +433,13 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
         final active = _inputEnabled && index == _pin.length;
         final Color border;
         if (_phase == _Phase.success) {
-          border = _kGreen;
+          border = PosTokens.gainInk;
         } else if (hasError) {
-          border = _kRed;
+          border = PosTokens.lossInk;
         } else if (active) {
-          border = _kBlue;
+          border = PosTokens.blue;
         } else {
-          border = _kLineStrong;
+          border = PosTokens.lineStrong;
         }
         return AnimatedContainer(
           key: ValueKey('admin_pin_cell_$index'),
@@ -462,8 +448,8 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
           width: 48,
           height: 52,
           decoration: BoxDecoration(
-            color: _isLockedOut ? _kSurface2 : _kSurface,
-            borderRadius: BorderRadius.circular(_kRadius),
+            color: _isLockedOut ? PosTokens.surface2 : PosTokens.surface,
+            borderRadius: BorderRadius.circular(PosTokens.radiusMd),
             border: Border.all(color: border, width: active ? 2 : 1),
           ),
           alignment: Alignment.center,
@@ -474,7 +460,9 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
               width: 10,
               height: 10,
               decoration: BoxDecoration(
-                color: _phase == _Phase.success ? _kGreen : _kInk1,
+                color: _phase == _Phase.success
+                    ? PosTokens.gainInk
+                    : PosTokens.ink1,
                 shape: BoxShape.circle,
               ),
             ),
@@ -506,12 +494,13 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: _kRedTint,
-          borderRadius: BorderRadius.circular(_kRadius),
+          color: PosTokens.lossTint,
+          borderRadius: BorderRadius.circular(PosTokens.radiusMd),
         ),
         child: Row(
           children: [
-            const Icon(Icons.timer_outlined, size: 18, color: _kRed),
+            const Icon(Icons.timer_outlined,
+                size: 18, color: PosTokens.lossInk),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -519,7 +508,7 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
-                  color: _kRed,
+                  color: PosTokens.lossInk,
                 ),
               ),
             ),
@@ -538,7 +527,7 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
           style: const TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w500,
-            color: _kRed,
+            color: PosTokens.lossInk,
           ),
         ),
       ),
@@ -583,7 +572,7 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
                   child: const Icon(
                     Icons.backspace_outlined,
                     size: 20,
-                    color: _kInk2,
+                    color: PosTokens.ink2,
                   ),
                 ),
               ),
@@ -604,7 +593,7 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
         style: const TextStyle(
           fontSize: 18,
           fontWeight: FontWeight.w600,
-          color: _kInk1,
+          color: PosTokens.ink1,
         ),
       ),
     );
@@ -616,9 +605,9 @@ class _AdminPinDialogState extends State<_AdminPinDialog>
       child: TextButton(
         onPressed: _startOver,
         style: TextButton.styleFrom(
-          foregroundColor: _kInk2,
+          foregroundColor: PosTokens.ink2,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(_kRadius),
+            borderRadius: BorderRadius.circular(PosTokens.radiusMd),
           ),
         ),
         child: Text(
@@ -648,17 +637,17 @@ class _KeypadKey extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(_kRadius);
+    final radius = BorderRadius.circular(PosTokens.radiusMd);
     return Semantics(
       button: true,
       label: semanticsLabel,
       excludeSemantics: true,
       child: Material(
-        color: _kSurface,
+        color: PosTokens.surface,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
           side: outlined
-              ? const BorderSide(color: _kLineStrong)
+              ? const BorderSide(color: PosTokens.lineStrong)
               : BorderSide.none,
         ),
         child: InkWell(
@@ -666,7 +655,7 @@ class _KeypadKey extends StatelessWidget {
           onLongPress: onLongPress,
           borderRadius: radius,
           canRequestFocus: false,
-          hoverColor: _kBlueTint,
+          hoverColor: PosTokens.blueTint,
           child: SizedBox(height: 48, child: Center(child: child)),
         ),
       ),
