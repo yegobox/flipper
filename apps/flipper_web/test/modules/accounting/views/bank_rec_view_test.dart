@@ -405,6 +405,72 @@ void main() {
     // A line without a stored id is keyed the way the import keys it.
     expect(upsert.id, isNotNull);
     expect(upsert.matchedEntry, entry.uuid);
+    expectMessage(
+      tester,
+      booksEn.booksEntryCreatedMatched,
+      detail: 'Bank fee / charge — 300 on Mobile money (${entry.ref})',
+    );
+  });
+
+  testWidgets('the header names the picked account', (tester) async {
+    final ledger = _Ledger({'1030': const []});
+    await _pump(tester, ledger);
+    expect(find.text('Bank · statement Oct 2026 · RWF'), findsOneWidget);
+    await _pickMomo(tester);
+    await _settle(tester);
+    expect(
+      find.text('Mobile Money (MoMo) · statement Oct 2026 · RWF'),
+      findsOneWidget,
+    );
+
+    // A chart without the account.
+    await tester.pumpWidget(const SizedBox());
+    await _pump(tester, ledger, chart: const []);
+    await _pickMomo(tester);
+    await _settle(tester);
+    expect(
+      find.text('Mobile money · statement Oct 2026 · RWF'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a match on another account names both accounts', (tester) async {
+    final ledger = _Ledger(
+      {
+        '1030': [_momoSms],
+      },
+      entries: const [
+        JournalEntry(
+          id: 'JE-8',
+          date: 'Oct 14',
+          memo: 'Bank sale',
+          ref: 'JE-8',
+          status: JournalStatus.posted,
+          src: 'POS',
+          lines: [
+            JournalLine(ac: '1020', dr: 5000),
+            JournalLine(ac: '4010', cr: 5000),
+          ],
+          uuid: 'je-uuid-8',
+        ),
+      ],
+    );
+    await _pump(tester, ledger);
+    await _pickMomo(tester);
+    await _settle(tester);
+    await tester.tap(find.text('Match'));
+    await _settle(tester);
+
+    expect(
+      find.text(
+        'This journal entry moves 5,000 on Bank (1020), '
+        'not Mobile money (1030). Match anyway?',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel'));
+    await _settle(tester);
+    expect(ledger.upserts, isEmpty);
   });
 
   group('bank SMS balance check', () {
@@ -473,7 +539,11 @@ void main() {
       );
       expect(entry.uuid, startsWith('je_bankrec_bal_1020_'));
       expect(entry.memo, 'Owner added money · Balance per bank SMS');
-      expect(find.text('Entry created & matched'), findsOneWidget);
+      expectMessage(
+        tester,
+        'Entry created & matched',
+        detail: 'Owner added money — 12,000 on Bank (${entry.ref})',
+      );
     });
 
     testWidgets('a statement without a closing balance credits the SMS', (
@@ -592,12 +662,13 @@ void main() {
         ...defaultChartOfAccountsSeed,
         providerChartAccount(providerAccountFor('1021')!),
       ];
+      final ledger = _Ledger({
+        '1020': const [],
+        '1021': const [_bankSms],
+      });
       await _pump(
         tester,
-        _Ledger({
-          '1020': const [],
-          '1021': const [_bankSms],
-        }),
+        ledger,
         balances: _FakeBalances(owner(twoAccounts: true)),
         chart: chart,
       );
@@ -625,6 +696,22 @@ void main() {
       expect(find.textContaining('10,000'), findsNothing);
       expect(find.text('Equity'), findsNothing);
       expect(find.byKey(const Key('sms-balance-alert-field')), findsNothing);
+
+      // Closing the gap posts on BK's own account, and says so.
+      await tester.tap(find.byKey(const Key('sms-balance-adjust')));
+      await _settle(tester);
+      await tester.tap(find.text('Owner added money'));
+      await _settle(tester);
+      final entry = ledger.entries.single;
+      expect(
+        [for (final l in entry.lines) (l.ac, l.dr, l.cr)],
+        [('1021', 8000, 0), ('3010', 0, 8000)],
+      );
+      expectMessage(
+        tester,
+        'Entry created & matched',
+        detail: 'Owner added money — 8,000 on BK (${entry.ref})',
+      );
     });
 
     testWidgets('a user who may not see balances gets no check', (

@@ -1,3 +1,5 @@
+import 'package:flipper_accounting/liquid_accounts.dart'
+    show providerAccountFor;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/services/bank_statement_service.dart';
@@ -113,9 +115,11 @@ String bankRecJournalRangeLabel(DateTime start, DateTime end) {
   return '${fmt(start)} – ${fmt(end)}';
 }
 
+/// What a money account is called in the app: a bank or wallet with its own
+/// account goes by its own name.
 String liquidAccountLabel(String code) => switch (code) {
   '1020' => FlipperL10n.current.booksBank,
   '1030' => FlipperL10n.current.paymentMobileMoney,
   '1010' => FlipperL10n.current.cash,
-  _ => code,
+  _ => providerAccountFor(code)?.providerLabel ?? code,
 };

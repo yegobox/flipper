@@ -541,10 +541,11 @@ Future<void> _matchBankLine(
         title: Text(context.flipperL10n.booksMatchDifferentAccountTitle),
         content: Text(
           context.flipperL10n.booksMatchDifferentAccountBody(
-            liquidAccountLabel(chosen.accountCode),
             money(line.amt.abs()),
-            bankAccountCode,
+            liquidAccountLabel(chosen.accountCode),
             chosen.accountCode,
+            liquidAccountLabel(bankAccountCode),
+            bankAccountCode,
           ),
         ),
         actions: [
@@ -788,6 +789,7 @@ Future<void> _categorizeBankLine(
   final deterministicEntryId = 'je_bankrec_$bankLineId';
   final refText =
       'ADJ-${bankLineId.replaceAll('-', '').substring(0, 10).toUpperCase()}';
+  final bank = ref.read(bankRecAccountCodeProvider);
   final entry = JournalEntry(
     id: refText,
     date: line.date,
@@ -795,11 +797,7 @@ Future<void> _categorizeBankLine(
     ref: refText,
     status: JournalStatus.posted,
     src: 'Bank rec',
-    lines: _bankAdjustmentLines(
-      line,
-      category.accountCode,
-      bank: ref.read(bankRecAccountCodeProvider),
-    ),
+    lines: _bankAdjustmentLines(line, category.accountCode, bank: bank),
   );
 
   try {
@@ -838,8 +836,9 @@ Future<void> _categorizeBankLine(
       context,
       context.flipperL10n.booksEntryCreatedMatched,
       detail: context.flipperL10n.booksEntryCreatedMatchedDetail(
-        money(line.amt.abs()),
         category.label,
+        money(line.amt.abs()),
+        liquidAccountLabel(bank),
         refText,
       ),
       tone: FlipperMessageTone.success,
@@ -920,8 +919,9 @@ Future<void> _postSmsBalanceAdjustment(
       context,
       context.flipperL10n.booksEntryCreatedMatched,
       detail: context.flipperL10n.booksEntryCreatedMatchedDetail(
-        money(amount.abs()),
         category.label,
+        money(amount.abs()),
+        liquidAccountLabel(bank),
         refText,
       ),
       tone: FlipperMessageTone.success,
@@ -1152,15 +1152,17 @@ class AccountingBankRecView extends ConsumerWidget {
     // The footnote below keys off the same value, so it names the real source.
     final importedClosing = meta?.closingBalance?.round();
     final statementBalance = importedClosing ?? smsTotal?.balance ?? bankBal;
-    // Fall back to the chart-of-accounts name for the bank account (1020),
-    // then a neutral label — never a hardcoded bank brand.
+    // Fall back to the picked account's name in the chart of accounts, then to
+    // what the app calls it.
     final bankAccounts = accounts.where((a) => a.code == accountCode);
     final bankAccountName = bankAccounts.isNotEmpty
         ? bankAccounts.first.name
         : '';
     final bankName =
         meta?.bankName ??
-        (bankAccountName.isNotEmpty ? bankAccountName : l10n.booksBank);
+        (bankAccountName.isNotEmpty
+            ? bankAccountName
+            : liquidAccountLabel(accountCode));
     final matched = lines.where((l) => l.matched).length;
     final unmatched = lines.length - matched;
     final diff = lines

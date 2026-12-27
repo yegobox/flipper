@@ -3985,7 +3985,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String perfWindowLastDays(int count) {
-    return 'the last $count days';
+    return 'in the last $count days';
   }
 
   @override
@@ -4007,8 +4007,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count completed sales in $period',
-      one: '1 completed sale in $period',
+      other: '$count completed sales $period',
+      one: '1 completed sale $period',
     );
     return '$_temp0';
   }
@@ -4089,7 +4089,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String perfEveryItemSold(String period) {
-    return 'Every item sold at least once in $period';
+    return 'Every item in stock sold at least once $period';
   }
 
   @override
@@ -4097,8 +4097,8 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count items with stock and no sales in $period',
-      one: '1 item with stock and no sales in $period',
+      other: '$count items with stock and no sales $period',
+      one: '1 item with stock and no sales $period',
     );
     return '$_temp0';
   }
@@ -4226,7 +4226,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String perfMovementMeasuredOver(String period) {
-    return 'Movement measured over $period';
+    return 'Movement measured $period';
   }
 
   @override
@@ -23810,12 +23810,13 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String booksMatchDifferentAccountBody(
-    String account,
     String amount,
-    String bankCode,
+    String account,
     String code,
+    String bank,
+    String bankCode,
   ) {
-    return 'This journal entry moves $amount on $account ($code), not Bank ($bankCode). Match anyway?';
+    return 'This journal entry moves $amount on $account ($code), not $bank ($bankCode). Match anyway?';
   }
 
   @override
@@ -23943,11 +23944,12 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String booksEntryCreatedMatchedDetail(
-    String amount,
     String category,
+    String amount,
+    String account,
     String ref,
   ) {
-    return '$category — $amount on Bank ($ref)';
+    return '$category — $amount on $account ($ref)';
   }
 
   @override
@@ -23971,7 +23973,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String booksBankRecSubtitle(String bank, String currency, String period) {
-    return 'Bank · $bank · statement $period · $currency';
+    return '$bank · statement $period · $currency';
   }
 
   @override
