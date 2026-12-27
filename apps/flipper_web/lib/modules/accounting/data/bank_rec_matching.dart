@@ -2,7 +2,6 @@ import 'package:flipper_accounting/liquid_accounts.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/services/bank_statement_service.dart';
-import 'package:intl/intl.dart';
 
 /// Liquid accounts POS sales/expenses can post to (see [accountingLiquidAccountCode]).
 const bankLiquidAccountCodes = ['1020', '1030', '1010'];
@@ -77,7 +76,8 @@ class BankMatchCandidate {
 ///
 /// [otherLines] are the account's other statement lines. An entry one of them
 /// is matched to is not offered again: two equal fees are two movements.
-/// It still is when that line may be this one, imported again.
+/// It still is when that line has other words: it may be this movement, read
+/// from an SMS or from another import.
 List<BankMatchCandidate> findBankMatchCandidates({
   required Iterable<JournalEntry> journal,
   required BankLine line,
@@ -90,7 +90,7 @@ List<BankMatchCandidate> findBankMatchCandidates({
     if (other.matched &&
         other.je != null &&
         other.amt == line.amt &&
-        !_mayBeSameMovement(other, line)) {
+        other.desc == line.desc) {
       taken.update(other.je!, (n) => n + 1, ifAbsent: () => 1);
     }
   }
@@ -118,20 +118,6 @@ List<BankMatchCandidate> findBankMatchCandidates({
   }
   _sortByDateProximity(fallback, line);
   return fallback;
-}
-
-/// Whether two lines of one amount may be one movement read twice: a statement
-/// imported again can word a line differently, and an SMS can be dated a day
-/// off. Lines with the same text have their own ids, so they are two movements.
-bool _mayBeSameMovement(BankLine a, BankLine b) {
-  if (a.desc == b.desc) return false;
-  // Labels have no year, so 31 Dec and 1 Jan are 364 days apart here.
-  final format = DateFormat('MMM d', 'en_US');
-  final dayA = format.tryParse(a.date);
-  final dayB = format.tryParse(b.date);
-  if (dayA == null || dayB == null) return true;
-  final apart = (dayA.difference(dayB).inHours / 24).round().abs();
-  return apart <= 1 || apart >= 364;
 }
 
 List<BankMatchCandidate> _matchesOnAccount(

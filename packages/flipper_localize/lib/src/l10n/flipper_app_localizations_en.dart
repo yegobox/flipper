@@ -1292,7 +1292,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get onlineOrderTicketPaidNote =>
-      'Paid by mobile money – complete with the Mobile money tender';
+      'Paid by mobile money – complete with the Mobile money (MoMo) tender';
 
   @override
   String onlineOrderAccepted(String ticket) {
