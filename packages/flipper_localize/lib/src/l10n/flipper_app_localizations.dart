@@ -2428,7 +2428,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @onlineOrderTicketPaidNote.
   ///
   /// In en, this message translates to:
-  /// **'Paid by MoMo – complete with MoMo tender'**
+  /// **'Paid by mobile money – complete with the Mobile money tender'**
   String get onlineOrderTicketPaidNote;
 
   /// No description provided for @onlineOrderAccepted.
@@ -5720,7 +5720,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @smsReviewCharge.
   ///
   /// In en, this message translates to:
-  /// **'Bank charge'**
+  /// **'Transaction fee'**
   String get smsReviewCharge;
 
   /// No description provided for @smsReviewLowConfidence.
@@ -16636,8 +16636,8 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @hotelRoomChargeMissing.
   ///
   /// In en, this message translates to:
-  /// **'Product {id} is no longer on this branch. Pick another.'**
-  String hotelRoomChargeMissing(String id);
+  /// **'The room charge product is no longer on this branch. Pick another.'**
+  String get hotelRoomChargeMissing;
 
   /// No description provided for @hotelNotifyEmailTitle.
   ///
@@ -34353,7 +34353,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @cashbookListNothingMatches.
   ///
   /// In en, this message translates to:
-  /// **'Nothing matches this filter for {period}.'**
+  /// **'Nothing matches this filter ({period}).'**
   String cashbookListNothingMatches(String period);
 
   /// No description provided for @cashbookViewAll.

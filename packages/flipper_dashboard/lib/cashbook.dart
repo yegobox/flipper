@@ -28,7 +28,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:stacked/stacked.dart';
 import 'package:flipper_models/cache/utility_cash_variant_cache.dart';
 import 'package:flipper_models/db_model_export.dart';
-import 'package:intl/intl.dart';
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/providers/transaction_items_provider.dart';
 import 'package:flipper_models/view_models/mixins/riverpod_states.dart';
@@ -423,12 +422,14 @@ class CashbookState extends ConsumerState<Cashbook> with DateCoreWidget {
     final endDay = DateTime(end.year, end.month, end.day);
     final days = endDay.difference(startDay).inDays;
     if (days >= 26 && days <= 31) {
-      return 'Last 30 days';
+      return context.flipperL10n.gaugeLast30Days;
     }
+    // In Kinyarwanda the dates stay English: intl has no names for it.
+    final dates = MaterialLocalizations.of(context);
     if (startDay == endDay) {
-      return DateFormat('MMM d, yyyy').format(startDay);
+      return dates.formatShortDate(startDay);
     }
-    return '${DateFormat('MMM d').format(startDay)} – ${DateFormat('MMM d, yyyy').format(endDay)}';
+    return '${dates.formatShortMonthDay(startDay)} – ${dates.formatShortDate(endDay)}';
   }
 
   bool _isMomoTransaction(ITransaction t) {

@@ -98,6 +98,12 @@ extension StockTransferDocFields on InventoryRequest {
   }
 }
 
+/// The short name staff use for a request: the first 5 characters of its id,
+/// in capitals. Texts add their own #.
+String shortRequestReference(String requestId) =>
+    (requestId.length > 5 ? requestId.substring(0, 5) : requestId)
+        .toUpperCase();
+
 /// The status to show for [request]: [RequestStatus.inTransit] while any line
 /// is on the road, otherwise the stored status (pending when unset).
 String transferDisplayStatus(InventoryRequest request) =>

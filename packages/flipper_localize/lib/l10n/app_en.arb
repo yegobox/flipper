@@ -1471,7 +1471,7 @@
     "onlineOrderCreateTicket": "Create ticket",
     "onlineOrderRejectConfirm": "Reject this order? The customer will see that it was rejected.",
     "onlineOrderMarkPaidConfirm": "Mark this order as paid? Only do this once you have the money.",
-    "onlineOrderTicketPaidNote": "Paid by MoMo – complete with MoMo tender",
+    "onlineOrderTicketPaidNote": "Paid by mobile money – complete with the Mobile money tender",
     "onlineOrderAccepted": "Accepted. {ticket} is in Tickets.",
     "@onlineOrderAccepted": {"placeholders": {"ticket": {"type": "String"}}},
     "onlineOrderActionFailed": "Could not update the order: {error}",
@@ -2982,7 +2982,7 @@
     "smsReviewSubtitle": "Confirm each one to add it to the Cash Book. Books matches it to the bank line automatically.",
     "smsReviewMoneyIn": "Money in",
     "smsReviewMoneyOut": "Money out",
-    "smsReviewCharge": "Bank charge",
+    "smsReviewCharge": "Transaction fee",
     "smsReviewLowConfidence": "Check the amount: this message was read loosely.",
     "smsReviewCategory": "Category (optional)",
     "smsReviewConfirm": "Add to Cash Book",
@@ -8724,14 +8724,7 @@
     "hotelOpenFrontDesk": "Open the front desk",
     "hotelLoading": "Loading…",
     "hotelRoomChargeNotSet": "Not set — room charges cannot be posted until you pick a registered product.",
-    "hotelRoomChargeMissing": "Product {id} is no longer on this branch. Pick another.",
-    "@hotelRoomChargeMissing": {
-        "placeholders": {
-            "id": {
-                "type": "String"
-            }
-        }
-    },
+    "hotelRoomChargeMissing": "The room charge product is no longer on this branch. Pick another.",
     "hotelNotifyEmailTitle": "Email the guest a confirmation",
     "hotelNotifyEmailSubtitle": "Free. Sent whenever the guest gave an email address.",
     "hotelNotifySmsTitle": "Text the guest a confirmation",
@@ -16789,7 +16782,7 @@
         }
     },
     "cashbookListEmptyHint": "Record money coming in or going out with the buttons below.",
-    "cashbookListNothingMatches": "Nothing matches this filter for {period}.",
+    "cashbookListNothingMatches": "Nothing matches this filter ({period}).",
     "@cashbookListNothingMatches": {
         "placeholders": {
             "period": {

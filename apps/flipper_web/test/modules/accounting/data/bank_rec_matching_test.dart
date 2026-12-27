@@ -5,13 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('bankRecJournalDateRange uses statement period with buffer', () {
-    const meta = ParsedStatement(
-      periodStart: '2026-05-01',
-      periodEnd: '2026-06-10',
+    // This year: a statement older than last year is read as this year's.
+    final year = DateTime.now().year;
+    final meta = ParsedStatement(
+      periodStart: '$year-05-01',
+      periodEnd: '$year-06-10',
     );
     final (start, end) = bankRecJournalDateRange(meta);
-    expect(start, DateTime(2026, 4, 1));
-    expect(end, DateTime(2026, 7, 10));
+    expect(start, DateTime(year, 4, 1));
+    expect(end, DateTime(year, 7, 10));
   });
 
   test('correctStatementYear fixes AI year drift', () {

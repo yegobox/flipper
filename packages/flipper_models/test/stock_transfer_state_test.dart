@@ -29,6 +29,14 @@ InventoryRequest _request({
 );
 
 void main() {
+  test('shortRequestReference is the first 5 characters, in capitals', () {
+    expect(
+      shortRequestReference('8f4c2a1b-7d3e-4c55-9a10-2b6f0c9d1e77'),
+      '8F4C2',
+    );
+    expect(shortRequestReference('r-1'), 'R-1');
+  });
+
   group('transferOutstanding', () {
     test('sent minus received minus lost', () {
       final r = _request(

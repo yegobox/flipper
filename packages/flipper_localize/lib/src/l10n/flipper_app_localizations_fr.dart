@@ -1320,7 +1320,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get onlineOrderTicketPaidNote =>
-      'Payée par MoMo – encaisser avec MoMo';
+      'Payée par argent mobile – finalisez avec « Argent mobile »';
 
   @override
   String onlineOrderAccepted(String ticket) {
@@ -3215,7 +3215,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get smsReviewMoneyOut => 'Sortie d\'argent';
 
   @override
-  String get smsReviewCharge => 'Frais bancaires';
+  String get smsReviewCharge => 'Frais de transaction';
 
   @override
   String get smsReviewLowConfidence =>
@@ -10055,9 +10055,8 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       'Non défini — les frais de chambre ne peuvent pas être facturés tant qu\'aucun produit enregistré n\'est choisi.';
 
   @override
-  String hotelRoomChargeMissing(String id) {
-    return 'Le produit $id n\'existe plus dans cette succursale. Choisissez-en un autre.';
-  }
+  String get hotelRoomChargeMissing =>
+      'Le produit des frais de chambre n\'existe plus dans cette succursale. Choisissez-en un autre.';
 
   @override
   String get hotelNotifyEmailTitle =>
@@ -21052,7 +21051,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String cashbookListNothingMatches(String period) {
-    return 'Rien ne correspond à ce filtre pour $period.';
+    return 'Rien ne correspond à ce filtre ($period).';
   }
 
   @override

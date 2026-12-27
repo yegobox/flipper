@@ -322,12 +322,11 @@ class _HotelModeAdminSectionState extends State<HotelModeAdminSection> {
   String _roomChargeSubtitle(FlipperAppLocalizations l10n) {
     if (_loadingVariant) return l10n.hotelLoading;
     final variant = _roomChargeVariant;
-    final variantId = _roomChargeVariantId;
-    if (variantId == null) {
+    if (_roomChargeVariantId == null) {
       return l10n.hotelRoomChargeNotSet;
     }
     if (variant == null) {
-      return l10n.hotelRoomChargeMissing(variantId);
+      return l10n.hotelRoomChargeMissing;
     }
     return '${variant.name} · RWF '
         '${NumberFormat('#,###').format(variant.retailPrice ?? 0)}';
