@@ -1,3 +1,4 @@
+import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_payments/flipper_payments.dart';
 import 'package:flipper_web/features/custom_payment/application/custom_payment_providers.dart';
@@ -5,10 +6,12 @@ import 'package:flipper_web/features/custom_payment/data/custom_payment_api.dart
 import 'package:flipper_web/features/custom_payment/presentation/custom_payment_page.dart';
 import 'package:flipper_web/features/login/auth_providers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import '../helpers/books_message.dart';
 import '../helpers/fake_custom_payment.dart';
 
 Future<ProviderContainer> _pump(
@@ -49,6 +52,17 @@ Future<ProviderContainer> _pump(
       ),
       GoRoute(path: '/accounting', builder: (_, __) => const Text('BOOKS')),
     ],
+  );
+
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    SystemChannels.platform,
+    (call) async => null,
+  );
+  addTearDown(
+    () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      null,
+    ),
   );
 
   tester.view.physicalSize = const Size(1200, 2200);
@@ -130,6 +144,10 @@ void main() {
         find.byKey(const Key('custom-payment-copy-receipt')),
         findsOneWidget,
       );
+
+      await tester.tap(find.byKey(const Key('custom-payment-copy-receipt')));
+      await tester.pumpAndSettle();
+      expectMessage(tester, booksEn.webPayCopied);
     });
 
     Future<CustomPaymentDraft> chargeWithPricePerMonth(
@@ -241,6 +259,15 @@ void main() {
       expect(find.byKey(const Key('custom-payment-copy-link')), findsOneWidget);
       expect(api.created.single.rail, CustomPaymentRail.card);
       expect(api.created.single.email, 'owner@kigalimart.rw');
+
+      await tester.tap(find.byKey(const Key('custom-payment-copy-link')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      expectMessage(
+        tester,
+        booksEn.webPayLinkCopied,
+        tone: FlipperMessageTone.info,
+      );
 
       await tester.pumpAndSettle(const Duration(milliseconds: 400));
       expect(
