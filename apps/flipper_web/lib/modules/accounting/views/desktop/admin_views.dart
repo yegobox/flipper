@@ -370,7 +370,9 @@ class AccountingPeriodCloseView extends ConsumerWidget {
     final period = ref.watch(accountingPeriodLabelProvider);
     final currency = ref.watch(accountingCurrencyProvider);
     final done = tasks.where((t) => t.done).length;
-    final ready = done == tasks.length;
+    // Today's sales still land in a month that is not over.
+    final over = ref.watch(periodIsOverProvider);
+    final ready = over && done == tasks.length;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(28, 24, 28, 40),
@@ -524,7 +526,10 @@ class AccountingPeriodCloseView extends ConsumerWidget {
                   }
                 },
               );
-              final notes = _CloseNotes(ready: ready);
+              final notes = _CloseNotes(
+                ready: ready,
+                waitingFor: over ? null : period,
+              );
               if (stack) {
                 return Column(
                   children: [checklist, const SizedBox(height: 16), notes],
@@ -680,13 +685,17 @@ class _CloseTaskRow extends StatelessWidget {
 }
 
 class _CloseNotes extends StatelessWidget {
-  const _CloseNotes({required this.ready});
+  const _CloseNotes({required this.ready, this.waitingFor});
 
   final bool ready;
+
+  /// The month being closed, while it is not over yet.
+  final String? waitingFor;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.flipperL10n;
+    final waitingFor = this.waitingFor;
     return AccountingCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -727,7 +736,9 @@ class _CloseNotes extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    ready
+                    waitingFor != null
+                        ? l10n.booksCloseWhenMonthIsOver(waitingFor)
+                        : ready
                         ? l10n.booksAllChecksPassed
                         : l10n.booksFinishChecklist,
                     style: AccountingTokens.sans(

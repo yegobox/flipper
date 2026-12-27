@@ -24873,7 +24873,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
 
   @override
   String get booksCloseNoteLocks =>
-      'Verrouille la période. Les écritures comptabilisées passent en lecture seule — aucune modification sans réouverture.';
+      'Verrouille le mois. Ses écritures ne peuvent être ni modifiées ni approuvées avant réouverture. Les ventes arrivées en retard sont inscrites au premier jour du prochain mois ouvert, avec leur propre date dans le libellé.';
 
   @override
   String get booksCloseNoteRollsForward =>
@@ -24890,6 +24890,16 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   @override
   String get booksFinishChecklist =>
       'Terminez chaque étape de la liste pour activer la clôture.';
+
+  @override
+  String booksCloseWhenMonthIsOver(String period) {
+    return '$period pourra être clôturé une fois le mois terminé. Pour clôturer un mois précédent, choisissez-le en haut.';
+  }
+
+  @override
+  String booksMonthIsClosed(String month) {
+    return '$month est clôturé. Rouvrez-le dans Clôture de période pour modifier ses écritures.';
+  }
 
   @override
   String get booksAuditSubtitle =>

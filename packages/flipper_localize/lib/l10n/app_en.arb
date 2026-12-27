@@ -19015,11 +19015,27 @@
     },
     "booksReview": "Review",
     "booksWhatClosingDoes": "What closing does",
-    "booksCloseNoteLocks": "Locks the period. Posted entries become read-only — no edits without re-opening.",
+    "booksCloseNoteLocks": "Locks the month. Its entries can't be changed or approved until you reopen it. Sales that arrive late go on the first day of the next open month, with their own date in the memo.",
     "booksCloseNoteRollsForward": "Rolls forward. Net income is moved into retained earnings and balances carry into the next month.",
     "booksCloseNoteAuditPoint": "Creates an audit point. A snapshot is logged in the audit trail with your name and time.",
     "booksAllChecksPassed": "All checks passed — ready to close.",
     "booksFinishChecklist": "Finish every checklist step to enable closing.",
+    "booksCloseWhenMonthIsOver": "{period} can be closed once the month is over. To close an earlier month, pick it at the top.",
+    "@booksCloseWhenMonthIsOver": {
+        "placeholders": {
+            "period": {
+                "type": "String"
+            }
+        }
+    },
+    "booksMonthIsClosed": "{month} is closed. Reopen it under Period close to change its entries.",
+    "@booksMonthIsClosed": {
+        "placeholders": {
+            "month": {
+                "type": "String"
+            }
+        }
+    },
     "booksAuditSubtitle": "Every change, who made it, and when · immutable",
     "booksAllUsers": "All users",
     "booksExport": "Export",

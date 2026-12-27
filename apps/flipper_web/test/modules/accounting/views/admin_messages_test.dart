@@ -196,6 +196,7 @@ void main() {
       WidgetTester tester, {
       required bool locked,
       bool fail = false,
+      DateTime? month,
     }) async {
       final periods = _Periods(fail: fail);
       await pumpBooks(
@@ -203,7 +204,12 @@ void main() {
         const AccountingPeriodCloseView(),
         overrides: <Override>[
           accountingPeriodsRepositoryProvider.overrideWithValue(periods),
-          periodCloseLockedProvider.overrideWithValue(locked),
+          if (month == null)
+            periodCloseLockedProvider.overrideWithValue(locked),
+          accountingDateRangeProvider.overrideWith((ref) {
+            final day = month ?? DateTime(2026, 10);
+            return (day, DateTime(day.year, day.month + 1, 0));
+          }),
           periodCloseTasksProvider.overrideWithValue(const []),
         ],
       );
@@ -215,6 +221,24 @@ void main() {
       await tapAndSettle(tester, find.text(booksEn.booksClosePeriod));
       expect(periods.saved.single.isClosed, isTrue);
       expectMessage(tester, booksEn.booksPeriodClosed, detail: 'Oct 2026');
+    });
+
+    testWidgets('a month that is not over cannot be closed yet', (
+      tester,
+    ) async {
+      final now = DateTime.now();
+      final periods = await pump(
+        tester,
+        locked: false,
+        month: DateTime(now.year, now.month),
+      );
+      await tapAndSettle(tester, find.text(booksEn.booksClosePeriod));
+      expect(periods.saved, isEmpty);
+      expect(
+        find.text(booksEn.booksCloseWhenMonthIsOver('Oct 2026')),
+        findsOneWidget,
+      );
+      expect(find.text(booksEn.booksReopenPeriod), findsNothing);
     });
 
     testWidgets('a close that is not stored never claims to be', (

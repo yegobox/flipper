@@ -24612,7 +24612,7 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
 
   @override
   String get booksCloseNoteLocks =>
-      'Hufunga kipindi. Maingizo yaliyoingizwa yanakuwa ya kusoma tu — hakuna kuhariri bila kufungua tena.';
+      'Hufunga mwezi. Maingizo yake hayawezi kubadilishwa wala kuidhinishwa hadi uufungue tena. Mauzo yanayochelewa kufika huingizwa siku ya kwanza ya mwezi unaofuata ulio wazi, tarehe yake ikiwa kwenye maelezo.';
 
   @override
   String get booksCloseNoteRollsForward =>
@@ -24628,6 +24628,16 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   @override
   String get booksFinishChecklist =>
       'Maliza kila hatua ya orodha ili kuwezesha kufunga.';
+
+  @override
+  String booksCloseWhenMonthIsOver(String period) {
+    return '$period inaweza kufungwa mwezi ukiisha. Kufunga mwezi uliopita, uchague hapo juu.';
+  }
+
+  @override
+  String booksMonthIsClosed(String month) {
+    return '$month imefungwa. Ifungue tena kwenye Kufunga kipindi ili kubadilisha maingizo yake.';
+  }
 
   @override
   String get booksAuditSubtitle =>

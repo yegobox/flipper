@@ -209,6 +209,17 @@ void main() {
       }
     });
 
+    test('the months closed on another computer reach this one', () {
+      final closed = accountingCloudSubscriptionSpecs(
+        businessId: _biz,
+      ).singleWhere((s) => s.key == 'fiscal_periods|$_biz');
+      expect(
+        closed.sql,
+        'SELECT * FROM fiscal_periods WHERE businessId = :businessId',
+      );
+      expect(closed.args, {'businessId': _biz});
+    });
+
     test('branch collections are added only with a branch', () {
       final keys = accountingCloudSubscriptionSpecs(
         businessId: _biz,

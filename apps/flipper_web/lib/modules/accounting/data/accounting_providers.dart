@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flipper_accounting/accounting_settings.dart';
+import 'package:flipper_accounting/closed_periods.dart';
 
 import 'package:flipper_web/core/analytics/analytics_provider.dart';
 import 'package:flipper_web/core/ditto/accounting_cloud_sync.dart';
@@ -250,7 +251,10 @@ final accountingLedgerRepositoryProvider = Provider<AccountingLedgerRepository>(
     final strategy = ref.watch(accountingBackendStrategyProvider);
     if (strategy == AccountingBackendStrategy.ditto) {
       debugPrint('[Accounting] ledger repository → ditto');
-      return DittoAccountingLedgerRepository(ref.watch(dittoServiceProvider));
+      return DittoAccountingLedgerRepository(
+        ref.watch(dittoServiceProvider),
+        closedPeriodRule: ClosedPeriodRule.refuse,
+      );
     }
     debugPrint('[Accounting] ledger repository → supabase');
     return SupabaseAccountingLedgerRepository(ref.watch(supabaseProvider));

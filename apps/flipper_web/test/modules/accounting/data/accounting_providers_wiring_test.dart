@@ -1,3 +1,4 @@
+import 'package:flipper_accounting/closed_periods.dart';
 import 'package:flipper_web/core/analytics/analytics_provider.dart';
 import 'package:flipper_web/core/supabase_provider.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_backend_config.dart';
@@ -80,7 +81,11 @@ void main() {
     ]);
     expect(
       ditto.read(accountingLedgerRepositoryProvider),
-      isA<DittoAccountingLedgerRepository>(),
+      isA<DittoAccountingLedgerRepository>().having(
+        (r) => r.closedPeriodRule,
+        'closedPeriodRule',
+        ClosedPeriodRule.refuse,
+      ),
     );
 
     final supabase = _container([

@@ -3,6 +3,7 @@ import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:flipper_accounting/accounting_models.dart';
+import 'package:flipper_accounting/closed_periods.dart';
 import 'package:flipper_accounting/default_chart_of_accounts_seed.dart';
 import 'package:flipper_accounting/ledger_row_mapper.dart';
 import 'package:flipper_accounting/accounting_ledger_repository.dart';
@@ -13,9 +14,58 @@ import 'package:flipper_models/perf/perf_track.dart';
 import 'package:intl/intl.dart';
 
 class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
-  DittoAccountingLedgerRepository(this._ditto);
+  DittoAccountingLedgerRepository(
+    this._ditto, {
+    this.closedPeriodRule = ClosedPeriodRule.postLater,
+  });
 
   final AccountingDittoStore _ditto;
+
+  /// What [createJournalEntry] does with an entry dated in a closed month.
+  /// Changing or approving one that is already there is always refused.
+  final ClosedPeriodRule closedPeriodRule;
+
+  Future<ClosedPeriods> _closedPeriods(String businessId) =>
+      ClosedPeriods.read(_ditto, businessId);
+
+  /// [entry], or a copy on the first open day when its month is closed.
+  Future<JournalEntry> _inOpenPeriod(
+    String businessId,
+    JournalEntry entry,
+  ) async {
+    final day = LedgerRowMapper.entryDay(entry);
+    final periods = await _closedPeriods(businessId);
+    if (closedPeriodRule == ClosedPeriodRule.refuse) periods.check(day);
+    final open = periods.firstOpenAfter(day);
+    if (open == null) return entry;
+    final format = DateFormat('d MMM y');
+    return JournalEntry(
+      id: entry.id,
+      uuid: entry.uuid,
+      date: format.format(open),
+      memo: '${entry.memo} · dated ${format.format(day)}',
+      ref: entry.ref,
+      status: entry.status,
+      src: entry.src,
+      lines: entry.lines,
+    );
+  }
+
+  /// Throws when the stored entry [entryId] is in a closed month.
+  Future<void> _checkStoredEntryIsOpen(
+    String businessId,
+    String entryId,
+  ) async {
+    final rows = await _ditto.queryCollection(
+      'journal_entries',
+      'SELECT * FROM journal_entries WHERE _id = :entryId',
+      {'entryId': entryId},
+    );
+    if (rows.isEmpty) return;
+    final row = rows.first;
+    (await _closedPeriods(businessId))
+        .check(_parseEntryRowDate(row['entry_date'] ?? row['entryDate']));
+  }
 
   @override
   Future<void> ensureSeeded({required String businessId}) async {
@@ -431,7 +481,7 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
     );
     final header = LedgerRowMapper.entryToRow(
       businessId: businessId,
-      entry: entry,
+      entry: await _inOpenPeriod(businessId, entry),
       id: entryId,
       transactionId: transactionId,
     );
@@ -455,6 +505,7 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
     required String entryId,
     required JournalEntry entry,
   }) async {
+    await _checkStoredEntryIsOpen(businessId, entryId);
     final header = LedgerRowMapper.entryToRow(
       businessId: businessId,
       entry: entry,
@@ -493,6 +544,7 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
     bool onlyIfPending = false,
   }) async {
     if (onlyIfPending) {
+      await _checkStoredEntryIsOpen(businessId, entryId);
       return _ditto.executeUpdateWhere(
         'journal_entries',
         entryId,

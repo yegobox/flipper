@@ -3,6 +3,7 @@ import 'package:flipper_design_system/flipper_design_system.dart'
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flipper_accounting/closed_periods.dart';
 import 'package:flipper_accounting/liquid_accounts.dart'
     show
         kBankAccountCode,
@@ -946,12 +947,7 @@ Future<void> _categorizeBankLine(
     );
   } catch (e) {
     if (!context.mounted) return;
-    showFlipperMessage(
-      context,
-      context.flipperL10n.booksCouldNotCreateEntry,
-      detail: '$e',
-      tone: FlipperMessageTone.error,
-    );
+    _showEntryNotCreated(context, e);
   }
 }
 
@@ -1031,13 +1027,20 @@ Future<void> _postSmsBalanceAdjustment(
     );
   } catch (e) {
     if (!context.mounted) return;
-    showFlipperMessage(
-      context,
-      context.flipperL10n.booksCouldNotCreateEntry,
-      detail: '$e',
-      tone: FlipperMessageTone.error,
-    );
+    _showEntryNotCreated(context, e);
   }
+}
+
+void _showEntryNotCreated(BuildContext context, Object error) {
+  final l10n = context.flipperL10n;
+  showFlipperMessage(
+    context,
+    l10n.booksCouldNotCreateEntry,
+    detail: error is ClosedPeriodException
+        ? l10n.booksMonthIsClosed(error.month)
+        : '$error',
+    tone: FlipperMessageTone.error,
+  );
 }
 
 Future<void> _saveSmsBalanceAlert(
