@@ -11,6 +11,7 @@ import 'package:flipper_dashboard/features/bar_mode/theme/bar_tokens.dart';
 import 'package:flipper_dashboard/features/bar_mode/widgets/bar_manager_pin_modal.dart';
 import 'package:flipper_dashboard/features/bar_mode/widgets/bar_toast.dart';
 import 'package:flipper_dashboard/features/service_mode_access_gate.dart';
+import 'package:flipper_dashboard/features/service_mode_canvas.dart';
 import 'package:flipper_dashboard/features/service_mode_hotkey.dart';
 import 'package:flipper_dashboard/features/service_mode_shell.dart';
 import 'package:flipper_dashboard/features/service_mode_switch.dart';
@@ -91,6 +92,14 @@ class _BarModeHostState extends ConsumerState<BarModeHost> {
         screen = const BarCreditScreen();
     }
 
+    final message = bar.toastMessage;
+    final toast = message == null
+        ? null
+        : BarToast(
+            message: message,
+            onDone: () => ref.read(barModeProvider.notifier).clearToast(),
+          );
+
     final stage = Scaffold(
       backgroundColor: BarTokens.stageBg,
       body: LayoutBuilder(
@@ -99,68 +108,23 @@ class _BarModeHostState extends ConsumerState<BarModeHost> {
             constraints.maxWidth,
           );
 
-          if (isMobile) {
-            return SafeArea(
-              child: Stack(
-                children: [
-                  AnimatedSwitcher(
-                    duration: BarTokens.fadeIn,
-                    child: KeyedSubtree(
-                      key: ValueKey(bar.screen),
-                      child: screen,
-                    ),
-                  ),
-                  if (bar.showManagerModal) const BarManagerPinModal(),
-                  if (bar.toastMessage != null)
-                    BarToast(
-                      message: bar.toastMessage!,
-                      onDone: () =>
-                          ref.read(barModeProvider.notifier).clearToast(),
-                    ),
-                ],
+          final content = Stack(
+            children: [
+              AnimatedSwitcher(
+                duration: BarTokens.fadeIn,
+                child: KeyedSubtree(key: ValueKey(bar.screen), child: screen),
               ),
-            );
-          }
+              if (bar.showManagerModal) const BarManagerPinModal(),
+              if (isMobile) ?toast,
+            ],
+          );
 
-          // Uniform scale from the 1440x912 design canvas, but extend the
-          // canvas to the window's aspect ratio so the UI fills the whole
-          // screen instead of letterboxing on the stage background. The
-          // extra space is absorbed by the flexible layouts inside screens.
-          final s = [
-            constraints.maxWidth / BarTokens.canvasWidth,
-            constraints.maxHeight / BarTokens.canvasHeight,
-          ].reduce((a, b) => a < b ? a : b);
-          if (!s.isFinite || s <= 0) return const SizedBox.shrink();
+          if (isMobile) return SafeArea(child: content);
 
-          final canvasWidth = constraints.maxWidth / s;
-          final canvasHeight = constraints.maxHeight / s;
-
-          return SizedBox.expand(
-            child: FittedBox(
-              fit: BoxFit.fill,
-              child: SizedBox(
-                width: canvasWidth,
-                height: canvasHeight,
-                child: Stack(
-                  children: [
-                    AnimatedSwitcher(
-                      duration: BarTokens.fadeIn,
-                      child: KeyedSubtree(
-                        key: ValueKey(bar.screen),
-                        child: screen,
-                      ),
-                    ),
-                    if (bar.showManagerModal) const BarManagerPinModal(),
-                    if (bar.toastMessage != null)
-                      BarToast(
-                        message: bar.toastMessage!,
-                        onDone: () =>
-                            ref.read(barModeProvider.notifier).clearToast(),
-                      ),
-                  ],
-                ),
-              ),
-            ),
+          return ServiceModeCanvas(
+            design: const Size(BarTokens.canvasWidth, BarTokens.canvasHeight),
+            toast: toast,
+            child: content,
           );
         },
       ),

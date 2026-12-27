@@ -44,48 +44,74 @@ abstract final class FlipperMessageLayout {
 
   static bool isPhone(double width) => width < _phoneBelow;
 
-  /// Margin that leaves a card of at most [maxWidth] in [available] pixels.
-  /// [reservedHeight] comes on top: a SnackBar's margin cannot change while it
-  /// shows, so the card inside keeps that distance itself.
-  static EdgeInsets snackBarMargin(double available) {
-    if (isPhone(available)) {
-      return const EdgeInsets.fromLTRB(sideGap, _shadowRoom, sideGap, 12);
-    }
-    return EdgeInsets.fromLTRB(
-      sideGap,
-      _shadowRoom,
-      math.max(sideGap, available - sideGap - maxWidth),
-      20,
+  /// Width of the card when [inside] pixels are left between the side gaps.
+  static double _cardWidth(double inside) =>
+      _isPhoneInside(inside) ? inside : math.min(inside, maxWidth);
+
+  static bool _isPhoneInside(double inside) => isPhone(inside + 2 * sideGap);
+}
+
+/// Limits the SnackBar, which spans its Scaffold, to the card at its left:
+/// taps beside the card then reach the page.
+class _CardArea extends RoundedRectangleBorder {
+  const _CardArea();
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) => Path()
+    ..addRect(
+      rect.topLeft &
+          Size(FlipperMessageLayout._cardWidth(rect.width), rect.height),
     );
-  }
+}
 
-  /// Width of the Scaffold that will show a snackbar of [host]: its outermost
-  /// one, which can be narrower than the window. Looks up from [context], or
-  /// down from [host] when the asking page is not known.
-  static double _widthFor(BuildContext? context, ScaffoldMessengerState host) {
-    ScaffoldState? shownIn;
-    var next = context?.findAncestorStateOfType<ScaffoldState>();
-    while (next != null &&
-        identical(ScaffoldMessenger.maybeOf(next.context), host)) {
-      shownIn = next;
-      next = next.context.findAncestorStateOfType<ScaffoldState>();
-    }
-    if (context == null) {
-      void visit(Element element) {
-        if (shownIn != null) return;
-        if (element is StatefulElement && element.state is ScaffoldState) {
-          shownIn = element.state as ScaffoldState;
-        } else {
-          element.visitChildren(visit);
-        }
-      }
+/// Sizes and places a SnackBar's card from the room there is now, so it
+/// follows a window being resized and [FlipperMessageLayout.reservedHeight].
+class _SnackBarCard extends StatelessWidget {
+  const _SnackBarCard({
+    required this.swipeKey,
+    required this.onSwiped,
+    required this.child,
+  });
 
-      host.context.visitChildElements(visit);
-    }
-    final box = shownIn?.context.findRenderObject();
-    if (box is RenderBox && box.hasSize) return box.size.width;
-    return MediaQuery.sizeOf(host.context).width;
-  }
+  /// How much higher a message sits on a computer than on a phone.
+  static const double _computerRaise = 8;
+
+  final Key swipeKey;
+  final VoidCallback onSwiped;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final inside = constraints.maxWidth;
+      return ValueListenableBuilder(
+        valueListenable: FlipperMessageLayout.reservedHeight,
+        builder: (_, taken, child) => Padding(
+          padding: EdgeInsets.only(
+            bottom: FlipperMessageLayout._isPhoneInside(inside)
+                ? 0
+                : _computerRaise + taken,
+          ),
+          child: child,
+        ),
+        child: Align(
+          alignment: Alignment.bottomLeft,
+          heightFactor: 1,
+          child: SizedBox(
+            width: FlipperMessageLayout._cardWidth(inside),
+            // Not the SnackBar's own swipe: that one is measured against the
+            // whole Scaffold, so a wide window would need a very long drag.
+            child: Dismissible(
+              key: swipeKey,
+              resizeDuration: null,
+              onDismissed: (_) => onSwiped(),
+              child: child,
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class _Palette {
@@ -480,30 +506,31 @@ extension FlipperMessenger on ScaffoldMessengerState {
           ),
       ],
     );
-    final width = FlipperMessageLayout._widthFor(from, this);
-    hideCurrentSnackBar();
+    // Not only the one on screen: others may still wait behind one that is
+    // closing, and would show after this newer message.
+    clearSnackBars();
     return showSnackBar(
       SnackBar(
         key: key,
         behavior: SnackBarBehavior.floating,
-        // The card inside draws itself, so it can move up while it shows.
+        // The card inside draws itself, so it can move while it shows.
         backgroundColor: Colors.transparent,
         elevation: 0,
         clipBehavior: Clip.none,
-        margin:
-            FlipperMessageLayout.snackBarMargin(width) +
-            EdgeInsets.only(bottom: lift),
+        shape: const _CardArea(),
+        margin: EdgeInsets.fromLTRB(
+          FlipperMessageLayout.sideGap,
+          FlipperMessageLayout._shadowRoom,
+          FlipperMessageLayout.sideGap,
+          12 + lift,
+        ),
         padding: EdgeInsets.zero,
         duration: duration,
-        dismissDirection: DismissDirection.horizontal,
-        content: ValueListenableBuilder(
-          valueListenable: FlipperMessageLayout.reservedHeight,
-          builder: (_, taken, child) => Padding(
-            padding: EdgeInsets.only(
-              bottom: FlipperMessageLayout.isPhone(width) ? 0 : taken,
-            ),
-            child: child,
-          ),
+        dismissDirection: DismissDirection.none,
+        content: _SnackBarCard(
+          swipeKey: UniqueKey(),
+          onSwiped: () =>
+              removeCurrentSnackBar(reason: SnackBarClosedReason.swipe),
           child: _Surface(
             palette: palette,
             child: _Body(card: card, palette: palette),

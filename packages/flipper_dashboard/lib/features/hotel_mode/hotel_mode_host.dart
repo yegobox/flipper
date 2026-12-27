@@ -18,6 +18,7 @@ import 'package:flipper_dashboard/features/hotel_mode/theme/hotel_tokens.dart';
 import 'package:flipper_dashboard/features/hotel_mode/widgets/hotel_manager_pin_modal.dart';
 import 'package:flipper_dashboard/features/hotel_mode/widgets/hotel_shared_widgets.dart';
 import 'package:flipper_dashboard/features/service_mode_access_gate.dart';
+import 'package:flipper_dashboard/features/service_mode_canvas.dart';
 import 'package:flipper_dashboard/features/service_mode_hotkey.dart';
 import 'package:flipper_dashboard/features/service_mode_shell.dart';
 import 'package:flipper_dashboard/features/service_mode_switch.dart';
@@ -170,6 +171,15 @@ class _HotelModeHostState extends ConsumerState<HotelModeHost> {
       signOut: ref.read(hotelModeProvider.notifier).logout,
     );
 
+    final message = hotel.toastMessage;
+    final toast = message == null
+        ? null
+        : HotelToast(
+            message: message,
+            tone: hotel.toastTone,
+            onDone: () => ref.read(hotelModeProvider.notifier).clearToast(),
+          );
+
     final desk = Scaffold(
       backgroundColor: HotelTokens.stageBg,
       body: LayoutBuilder(
@@ -202,37 +212,20 @@ class _HotelModeHostState extends ConsumerState<HotelModeHost> {
                   child: KeyedSubtree(key: ValueKey(shown), child: screen),
                 ),
                 if (hotel.showManagerModal) const HotelManagerPinModal(),
-                if (hotel.toastMessage != null)
-                  HotelToast(
-                    message: hotel.toastMessage!,
-                    tone: hotel.toastTone,
-                    onDone: () =>
-                        ref.read(hotelModeProvider.notifier).clearToast(),
-                  ),
+                if (isMobile) ?toast,
               ],
             ),
           );
 
           if (isMobile) return SafeArea(child: stack);
 
-          // Uniform scale from the design canvas, extended to the window's
-          // aspect ratio so the desk fills the screen instead of letterboxing
-          // on the stage background — same trick as [BarModeHost].
-          final s = [
-            constraints.maxWidth / HotelTokens.canvasWidth,
-            constraints.maxHeight / HotelTokens.canvasHeight,
-          ].reduce((a, b) => a < b ? a : b);
-          if (!s.isFinite || s <= 0) return const SizedBox.shrink();
-
-          return SizedBox.expand(
-            child: FittedBox(
-              fit: BoxFit.fill,
-              child: SizedBox(
-                width: constraints.maxWidth / s,
-                height: constraints.maxHeight / s,
-                child: stack,
-              ),
+          return ServiceModeCanvas(
+            design: const Size(
+              HotelTokens.canvasWidth,
+              HotelTokens.canvasHeight,
             ),
+            toast: toast,
+            child: stack,
           );
         },
       ),
