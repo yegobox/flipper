@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flipper_accounting/accounting_ledger_repository.dart'
+    show EntryNotSyncedException;
 import 'package:flipper_accounting/bill_payments.dart' show BillBalance;
 import 'package:flipper_web/modules/accounting/data/accounting_balances.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
@@ -883,6 +885,79 @@ void main() {
       expect(
         server.calls.indexOf(insert),
         lessThan(server.calls.indexOf(delete)),
+      );
+    });
+
+    test('a cancelled entry loses its lines and frees its key', () async {
+      server.on(
+        'GET',
+        'journal_entries',
+        (_) => [
+          {'id': 'je-7', 'memo': 'Invoice INV-7'},
+        ],
+      );
+      await repo.cancelJournalEntries(
+        businessId: 'biz',
+        transactionId: 'INV-7',
+        source: 'Invoice',
+      );
+      final find = server.callsTo('GET', 'journal_entries').single;
+      expect(find.param('transaction_id'), 'eq.INV-7');
+      expect(find.param('source'), 'eq.Invoice');
+      expect(
+        server
+            .callsTo('DELETE', 'journal_lines')
+            .single
+            .param('journal_entry_id'),
+        'eq.je-7',
+      );
+      expect(server.callsTo('PATCH', 'journal_entries').single.body, {
+        'memo': 'Deleted · Invoice INV-7',
+        'transaction_id': 'INV-7-deleted-je-7',
+      });
+    });
+
+    test('an entry that is not there is refused, unless taken out', () async {
+      Future<void> cancel({bool mustExist = true}) => repo.cancelJournalEntries(
+        businessId: 'biz',
+        transactionId: 'INV-7',
+        source: 'Invoice',
+        mustExist: mustExist,
+      );
+      server.on('GET', 'journal_entries', (_) => const []);
+      await cancel(mustExist: false);
+      await expectLater(cancel(), throwsA(isA<EntryNotSyncedException>()));
+
+      server.on(
+        'GET',
+        'journal_entries',
+        (call) => [
+          if (call.param('reference') != null)
+            {'transaction_id': 'INV-7-deleted-je-7'},
+        ],
+      );
+      await cancel();
+      expect(server.calls.where((c) => c.method != 'GET'), isEmpty);
+    });
+
+    test('entries are found by their reference', () async {
+      server.on(
+        'GET',
+        'journal_entries',
+        (_) => [
+          {'transaction_id': 'INV-7-pay-1'},
+        ],
+      );
+      expect(
+        await repo.transactionIdsByReference(
+          businessId: 'biz',
+          reference: 'RCT-INV-7',
+        ),
+        ['INV-7-pay-1'],
+      );
+      expect(
+        server.callsTo('GET', 'journal_entries').single.param('reference'),
+        'eq.RCT-INV-7',
       );
     });
 

@@ -80,9 +80,7 @@ mixin AccountingMixin on DittoCore {
   }
 
   Future<void> deleteAccountingDocument(String docId) async {
-    if (dittoInstance == null)
-      return handleNotInitialized('deleteAccountingDocument');
-    await executeRemove('accounting_documents', docId);
+    await executeDelete('accounting_documents', docId);
   }
 
   Future<void> upsertRecurringSchedule(

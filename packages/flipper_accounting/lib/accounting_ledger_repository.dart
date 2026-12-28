@@ -63,6 +63,27 @@ abstract class AccountingLedgerRepository {
     bool totalOnly = false,
   });
 
+  /// Takes the entries [source] posted under [transactionId] out of the books,
+  /// because the document behind them is being deleted. They stay in the
+  /// journal without amounts and give up their key, so a new document with the
+  /// same number gets an entry of its own.
+  ///
+  /// With [mustExist] an entry that is not here, or not all of it, is an
+  /// [EntryNotSyncedException]: it would come in later with its amounts. One
+  /// already taken out is fine.
+  Future<void> cancelJournalEntries({
+    required String businessId,
+    required String transactionId,
+    required String source,
+    bool mustExist = false,
+  });
+
+  /// Transaction ids of the entries that carry [reference].
+  Future<List<String>> transactionIdsByReference({
+    required String businessId,
+    required String reference,
+  });
+
   /// Runs a save's [writes] (create, post, audit…) as one unit for anything
   /// watching the ledger: on Ditto the journal is read again once, after the
   /// last write, instead of after each one. [perfLabel] names the save in the
@@ -109,3 +130,26 @@ abstract class AccountingLedgerRepository {
   /// Sum of inventory value (supply_price × current_stock) for a branch.
   Future<int> fetchInventoryValue({required String branchId});
 }
+
+/// The entry of a document has not reached this device yet.
+class EntryNotSyncedException implements Exception {
+  const EntryNotSyncedException();
+}
+
+/// Starts the memo of an entry that was taken out of the books.
+const cancelledMemoMark = 'Deleted · ';
+
+/// Memo and key of an entry taken out by
+/// [AccountingLedgerRepository.cancelJournalEntries].
+({String memo, String transactionId}) cancelledEntry({
+  required String entryId,
+  required String memo,
+  required String transactionId,
+}) => (
+  memo: '$cancelledMemoMark$memo',
+  transactionId: '$transactionId-deleted-$entryId',
+);
+
+/// Whether [key] is what [cancelledEntry] made of [transactionId].
+bool isCancelledKey(String key, {required String transactionId}) =>
+    key.startsWith('$transactionId-deleted-');

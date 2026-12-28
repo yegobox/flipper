@@ -185,6 +185,10 @@ class InMemoryAccountingStore implements AccountingDittoStore {
   });
 
   @override
+  Future<void> deleteAccountingDocument(String docId) async =>
+      _col('accounting_documents').remove(docId);
+
+  @override
   Future<void> upsertAccountingContact(
     String businessId,
     Map<String, dynamic> data,

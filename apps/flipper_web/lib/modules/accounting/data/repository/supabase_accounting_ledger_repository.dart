@@ -422,6 +422,60 @@ class SupabaseAccountingLedgerRepository implements AccountingLedgerRepository {
         .eq('business_id', businessId);
   }
 
+  @override
+  Future<void> cancelJournalEntries({
+    required String businessId,
+    required String transactionId,
+    required String source,
+    bool mustExist = false,
+  }) async {
+    final headers = await _client
+        .from(_entriesTable)
+        .select('id, memo')
+        .eq('business_id', businessId)
+        .eq('transaction_id', transactionId)
+        .eq('source', source);
+    if (headers.isEmpty && mustExist) {
+      final keys = await transactionIdsByReference(
+        businessId: businessId,
+        reference: transactionId,
+      );
+      if (!keys.any((k) => isCancelledKey(k, transactionId: transactionId))) {
+        throw const EntryNotSyncedException();
+      }
+    }
+    for (final row in headers) {
+      final entryId = '${row['id']}';
+      final cancelled = cancelledEntry(
+        entryId: entryId,
+        memo: '${row['memo']}',
+        transactionId: transactionId,
+      );
+      await _client.from(_linesTable).delete().eq('journal_entry_id', entryId);
+      await _client
+          .from(_entriesTable)
+          .update({
+            'memo': cancelled.memo,
+            'transaction_id': cancelled.transactionId,
+          })
+          .eq('id', entryId)
+          .eq('business_id', businessId);
+    }
+  }
+
+  @override
+  Future<List<String>> transactionIdsByReference({
+    required String businessId,
+    required String reference,
+  }) async {
+    final rows = await _client
+        .from(_entriesTable)
+        .select('transaction_id')
+        .eq('business_id', businessId)
+        .eq('reference', reference);
+    return [for (final row in rows) '${row['transaction_id']}'];
+  }
+
   /// Supabase pushes no per-write reload, so there is nothing to hold.
   @override
   Future<T> batchWrites<T>({

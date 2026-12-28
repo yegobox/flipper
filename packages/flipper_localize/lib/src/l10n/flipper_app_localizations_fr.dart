@@ -25532,6 +25532,27 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get booksNoPhoneOnFile => 'Aucun numéro enregistré';
 
   @override
+  String booksDocNotDeleted(String id) {
+    return '$id n\'a pas pu être supprimé';
+  }
+
+  @override
+  String get booksDocHasPayments =>
+      'Des paiements y sont enregistrés : suppression impossible.';
+
+  @override
+  String get booksBillFromPurchase =>
+      'Cette facture vient d\'un achat : elle ne peut pas être supprimée dans Books.';
+
+  @override
+  String get booksEntryNotSynced =>
+      'Son écriture comptable n\'est pas encore arrivée sur cet ordinateur. Réessayez dans un instant.';
+
+  @override
+  String get booksDeletePostedDocBody =>
+      'Son montant est retiré du grand livre. Cette action est irréversible.';
+
+  @override
   String booksDeleteNamed(String name) {
     return 'Supprimer $name ?';
   }

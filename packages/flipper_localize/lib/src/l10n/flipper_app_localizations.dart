@@ -41837,6 +41837,36 @@ abstract class FlipperAppLocalizations {
   /// **'No phone on file'**
   String get booksNoPhoneOnFile;
 
+  /// No description provided for @booksDocNotDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'{id} was not deleted'**
+  String booksDocNotDeleted(String id);
+
+  /// No description provided for @booksDocHasPayments.
+  ///
+  /// In en, this message translates to:
+  /// **'Payments are recorded on it, so it cannot be deleted.'**
+  String get booksDocHasPayments;
+
+  /// No description provided for @booksBillFromPurchase.
+  ///
+  /// In en, this message translates to:
+  /// **'It comes from a purchase, so it cannot be deleted in Books.'**
+  String get booksBillFromPurchase;
+
+  /// No description provided for @booksEntryNotSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Its ledger entry has not reached this computer yet. Try again in a moment.'**
+  String get booksEntryNotSynced;
+
+  /// No description provided for @booksDeletePostedDocBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Its amount is taken out of the ledger. This cannot be undone.'**
+  String get booksDeletePostedDocBody;
+
   /// No description provided for @booksDeleteNamed.
   ///
   /// In en, this message translates to:

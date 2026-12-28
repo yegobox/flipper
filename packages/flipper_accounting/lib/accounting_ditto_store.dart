@@ -94,6 +94,9 @@ abstract class AccountingDittoStore {
     String docId,
   );
 
+  /// Deletes an invoice or bill on every device.
+  Future<void> deleteAccountingDocument(String docId);
+
   Future<void> upsertAccountingContact(
     String businessId,
     Map<String, dynamic> data,

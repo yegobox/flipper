@@ -168,6 +168,22 @@ class _FakeFeedStore extends DittoCore with AccountingMixin {
   SharedChangeFeeds get changeFeeds => _feeds;
 }
 
+/// Deletes through a stand-in for Ditto.
+class _DeletingStore extends DittoCore with AccountingMixin {
+  _DeletingStore(this.fake);
+  final _FakeDitto fake;
+  @override
+  dynamic get deleteTarget => fake;
+}
+
+/// Deletes from a real store that has no cloud to sign in to.
+class _RealDeletes extends DittoCore with AccountingMixin {
+  _RealDeletes(this.real);
+  final Ditto real;
+  @override
+  dynamic get deleteTarget => (store: real.store);
+}
+
 const _biz = '89ed8709-172d-4524-bab8-5f9d31f98657';
 const _other = '0b9c6c8e-1111-4222-8333-944455556666';
 
@@ -680,6 +696,28 @@ void main() {
     });
   });
 
+  group('deleting an invoice or bill', () {
+    test('deletes it for every device, not only this one', () async {
+      final ditto = _FakeDitto();
+      await _DeletingStore(ditto).deleteAccountingDocument('bill-1');
+      final (dql, arguments) = ditto.store.executed.single;
+      expect(dql, 'DELETE FROM accounting_documents WHERE _id = :id');
+      expect(arguments, {'id': 'bill-1'});
+    });
+
+    test('a failure is not swallowed', () async {
+      final ditto = _FakeDitto()..store.executeError = StateError('closed');
+      await expectLater(
+        _DeletingStore(ditto).deleteAccountingDocument('bill-1'),
+        throwsStateError,
+      );
+      await expectLater(
+        _AccountingStore().deleteAccountingDocument('bill-1'),
+        throwsStateError,
+      );
+    });
+  });
+
   group('on a strict-mode store', () {
     late Directory dir;
     late Ditto ditto;
@@ -826,6 +864,35 @@ void main() {
           userId: _user,
         );
         expect(await lineIds(), contains('theirs_late'));
+      },
+      skip: skip,
+    );
+
+    test(
+      'a document deleted and made again keeps nothing of the old',
+      () async {
+        await insert('accounting_documents', {
+          '_id': 'inv-7',
+          'businessId': _biz,
+          'amount_paid': 5000,
+        });
+        await _RealDeletes(ditto).deleteAccountingDocument('inv-7');
+        Future<List<Map<String, dynamic>>> docs() async => [
+          for (final i in (await ditto.store.execute(
+            'SELECT * FROM accounting_documents',
+          )).items)
+            i.value,
+        ];
+        expect(await docs(), isEmpty);
+
+        await insert('accounting_documents', {
+          '_id': 'inv-7',
+          'businessId': _biz,
+          'status': 'sent',
+        });
+        expect(await docs(), [
+          {'_id': 'inv-7', 'businessId': _biz, 'status': 'sent'},
+        ]);
       },
       skip: skip,
     );

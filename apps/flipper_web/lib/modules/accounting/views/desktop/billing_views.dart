@@ -47,6 +47,16 @@ class AccountingBillingPanelHost extends ConsumerWidget {
     final docs = ref.watch(docsProvider);
     final repo = ref.read(accountingDocumentsRepositoryProvider);
 
+    // Deleted meanwhile, maybe on another computer: it must not be paid.
+    ref.listen(docsProvider, (before, now) {
+      final id = (ui.preview ?? ui.paying)?.uuid;
+      bool has(List<AccountingDocument>? docs) =>
+          docs?.any((d) => d.uuid == id) ?? false;
+      if (id != null && has(before) && !has(now)) {
+        ref.read(billingUiProvider.notifier).state = null;
+      }
+    });
+
     // A panel is opened with the row as it was then; a payment since may have
     // changed what is left to pay.
     AccountingDocument latest(AccountingDocument doc) =>
@@ -726,18 +736,102 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
   Future<void> _deleteDoc(AccountingDocument doc) async {
     final businessId = ref.read(accountingBusinessIdProvider);
     if (businessId.isEmpty) return;
-    await _repo.deleteDocument(
-      businessId: businessId,
-      kind: widget.kind,
-      docNumber: doc.id,
-      docId: doc.uuid,
+    final l10n = context.flipperL10n;
+    // Its entry and its stock belong to the purchase.
+    if (doc.source != null || doc.purchaseId != null) {
+      showFlipperMessage(
+        context,
+        l10n.booksDocNotDeleted(doc.id),
+        detail: l10n.booksBillFromPurchase,
+        tone: FlipperMessageTone.warning,
+      );
+      return;
+    }
+    if (docHasPayments(doc)) {
+      showDocNotDeleted(context, doc.id, const DocumentHasPaymentsException());
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.booksDeleteNamed(doc.id)),
+        content: Text(
+          doc.status == DocStatus.draft
+              ? l10n.actionCannotBeUndone
+              : l10n.booksDeletePostedDocBody,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(l10n.delete),
+          ),
+        ],
+      ),
     );
+    if (confirmed != true || !mounted) return;
+
+    // Read now: leaving the page must not stop a delete half way.
+    final repo = _repo;
+    try {
+      // The ledger first: when it refuses (a closed month), the document
+      // stays. As it is now: it may have been paid while the question was up.
+      await DocumentJournalPoster(
+        ref.read(accountingLedgerRepositoryProvider),
+        ref.read(accountingAccountsProvider),
+      ).cancelDocument(
+        businessId: businessId,
+        kind: widget.kind,
+        doc: _current(doc),
+      );
+      await repo.deleteDocument(
+        businessId: businessId,
+        kind: widget.kind,
+        docNumber: doc.id,
+        docId: doc.uuid,
+      );
+    } catch (e) {
+      if (mounted) showDocNotDeleted(context, doc.id, e);
+      return;
+    }
     if (!mounted) return;
+    final open = ref.read(billingUiProvider);
+    if ([
+      open?.editing,
+      open?.preview,
+      open?.paying,
+    ].any((d) => d != null && d.uuid == doc.uuid)) {
+      ref.read(billingUiProvider.notifier).state = null;
+    }
+    appendAuditLog(
+      ref,
+      action: 'deleted',
+      target: doc.id,
+      detail:
+          '${_isInvoice ? 'Invoice to' : 'Bill from'} ${doc.who} '
+          '(${ref.read(accountingCurrencyProvider)} '
+          '${money(docGrandTotal(doc))})',
+      iconName: 'Receipt',
+      tone: AuditTone.amber,
+    );
     showFlipperMessage(
       context,
-      context.flipperL10n.booksDeleted,
+      l10n.booksDeleted,
       detail: doc.id,
       tone: FlipperMessageTone.success,
     );
   }
+
+  AccountingDocument _current(AccountingDocument doc) =>
+      ref
+          .read(
+            _isInvoice ? accountingInvoicesProvider : accountingBillsProvider,
+          )
+          .where((d) => d.uuid != null && d.uuid == doc.uuid)
+          .firstOrNull ??
+      doc;
 }

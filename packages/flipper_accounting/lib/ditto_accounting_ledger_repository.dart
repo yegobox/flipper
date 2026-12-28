@@ -617,6 +617,106 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
   }
 
   @override
+  Future<void> cancelJournalEntries({
+    required String businessId,
+    required String transactionId,
+    required String source,
+    bool mustExist = false,
+  }) async {
+    final headers = await _ditto.queryCollection(
+      'journal_entries',
+      'SELECT * FROM journal_entries WHERE businessId = :businessId '
+          'AND transactionId = :transactionId AND source = :source',
+      {
+        'businessId': businessId,
+        'transactionId': transactionId,
+        'source': source,
+      },
+    );
+    if (headers.isEmpty) {
+      if (!mustExist) return;
+      final keys = await transactionIdsByReference(
+        businessId: businessId,
+        reference: transactionId,
+      );
+      if (keys.any((k) => isCancelledKey(k, transactionId: transactionId))) {
+        return;
+      }
+      throw const EntryNotSyncedException();
+    }
+
+    final periods = await _closedPeriods(businessId);
+    final entries = <({String id, String memo, List<String> lineIds})>[];
+    for (final row in headers) {
+      periods.check(_parseEntryRowDate(row['entry_date'] ?? row['entryDate']));
+      final id = (row['id'] ?? row['_id']).toString();
+      final memo = '${row['memo']}';
+      final lines = await _ditto.queryCollection(
+        'journal_lines',
+        'SELECT * FROM journal_lines WHERE journalEntryId = :entryId',
+        {'entryId': id},
+      );
+      // Headers and lines sync apart. A first try that stopped half way left
+      // the amounts uneven too, but it marked the memo.
+      final started = memo.startsWith(cancelledMemoMark);
+      var net = 0;
+      for (final line in lines.map(LedgerRowMapper.lineFromRow)) {
+        net += line.dr - line.cr;
+      }
+      if (!started && (lines.isEmpty || net != 0)) {
+        throw const EntryNotSyncedException();
+      }
+      entries.add((
+        id: id,
+        memo: started ? memo.substring(cancelledMemoMark.length) : memo,
+        lineIds: [for (final l in lines) (l['id'] ?? l['_id']).toString()],
+      ));
+    }
+
+    await batchWrites(
+      businessId: businessId,
+      perfLabel: 'books.write_entry',
+      writes: () async {
+        for (final entry in entries) {
+          final cancelled = cancelledEntry(
+            entryId: entry.id,
+            memo: entry.memo,
+            transactionId: transactionId,
+          );
+          await _ditto.executeUpdate('journal_entries', entry.id, {
+            'memo': cancelled.memo,
+          });
+          for (final id in entry.lineIds) {
+            await _ditto.executeUpdate('journal_lines', id, {
+              'debit': 0,
+              'credit': 0,
+            });
+          }
+          // The key last: trying again after a failure still finds the entry.
+          await _ditto.executeUpdate('journal_entries', entry.id, {
+            'transactionId': cancelled.transactionId,
+            'transaction_id': cancelled.transactionId,
+          });
+        }
+      },
+    );
+  }
+
+  @override
+  Future<List<String>> transactionIdsByReference({
+    required String businessId,
+    required String reference,
+  }) async {
+    final rows = await _ditto.queryCollection(
+      'journal_entries',
+      'SELECT * FROM journal_entries WHERE businessId = :businessId '
+          'AND reference = :reference',
+      {'businessId': businessId, 'reference': reference},
+    );
+    return [for (final row in rows) '${row['transactionId']}'];
+  }
+
+  @override
   Future<bool> postJournalEntry({
     required String businessId,
     required String entryId,

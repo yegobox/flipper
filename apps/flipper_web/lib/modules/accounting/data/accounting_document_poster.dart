@@ -6,6 +6,11 @@ import 'package:flipper_web/modules/accounting/data/chart_account_resolver.dart'
 import 'package:flipper_web/modules/accounting/data/repository/accounting_ledger_repository.dart';
 import 'package:intl/intl.dart';
 
+/// A document was not deleted because payments are recorded on it.
+class DocumentHasPaymentsException implements Exception {
+  const DocumentHasPaymentsException();
+}
+
 /// Auto-posts balanced journal entries for invoices, bills, and payments.
 ///
 /// A document has one entry, found by its number. Posting an edited document
@@ -130,6 +135,38 @@ class DocumentJournalPoster {
       journalCode: 'misc',
       transactionId: _paymentKey(doc, amount),
       entryId: _paymentEntryId(businessId, doc, amount),
+    );
+  }
+
+  /// Takes the entry of [doc] out of the books before it is deleted.
+  ///
+  /// Throws a [DocumentHasPaymentsException] when money was recorded on it,
+  /// which includes payments the document itself does not know of: until
+  /// 28 Dec 2026 a part payment was only written to the ledger.
+  Future<void> cancelDocument({
+    required String businessId,
+    required DocKind kind,
+    required AccountingDocument doc,
+  }) async {
+    final isInvoice = kind == DocKind.invoice;
+    final onLedger = await _ledger.transactionIdsByReference(
+      businessId: businessId,
+      reference: '${isInvoice ? 'RCT' : 'PAY'}-${doc.id}',
+    );
+    if (docHasPayments(doc) ||
+        onLedger.any(
+          (id) =>
+              id.startsWith('${doc.id}-pay-') ||
+              id.startsWith('${doc.uuid}-pay-'),
+        )) {
+      throw const DocumentHasPaymentsException();
+    }
+    await _ledger.cancelJournalEntries(
+      businessId: businessId,
+      transactionId: doc.id,
+      source: isInvoice ? 'Invoice' : 'Bill',
+      // A draft has no entry.
+      mustExist: doc.status != DocStatus.draft,
     );
   }
 
