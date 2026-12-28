@@ -1,9 +1,11 @@
+import 'package:flipper_accounting/bill_payments.dart' show BillBalance;
 import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 import 'package:flipper_web/modules/accounting/data/mapper/document_row_mapper.dart';
 import 'package:flipper_web/modules/accounting/data/repository/accounting_documents_repository.dart';
 import 'package:flipper_web/services/ditto_service.dart';
 
-class DittoAccountingDocumentsRepository implements AccountingDocumentsRepository {
+class DittoAccountingDocumentsRepository
+    implements AccountingDocumentsRepository {
   DittoAccountingDocumentsRepository(this._ditto);
 
   final DittoService _ditto;
@@ -20,8 +22,11 @@ class DittoAccountingDocumentsRepository implements AccountingDocumentsRepositor
           'SELECT * FROM accounting_documents WHERE businessId = :businessId AND docKind = :kind',
           {'businessId': businessId, 'kind': kindDb},
         )
-        .map((rows) => rows.map(DocumentRowMapper.documentFromRow).toList()
-          ..sort((a, b) => b.id.compareTo(a.id)));
+        .map(
+          (rows) =>
+              rows.map(DocumentRowMapper.documentFromRow).toList()
+                ..sort((a, b) => b.id.compareTo(a.id)),
+        );
   }
 
   @override
@@ -29,14 +34,17 @@ class DittoAccountingDocumentsRepository implements AccountingDocumentsRepositor
     required String businessId,
     required DocKind kind,
     required AccountingDocument doc,
+    BillBalance? paid,
   }) async {
-    final docId = doc.uuid ??
+    final docId =
+        doc.uuid ??
         '${businessId}_${DocumentRowMapper.kindToDb(kind)}_${doc.id}';
     final row = DocumentRowMapper.documentToRow(
       businessId: businessId,
       kind: kind,
       doc: doc,
       id: docId,
+      paid: paid,
     );
     await _ditto.upsertAccountingDocument(businessId, row, docId);
   }
@@ -65,8 +73,11 @@ class DittoAccountingDocumentsRepository implements AccountingDocumentsRepositor
           'SELECT * FROM accounting_contacts WHERE businessId = :businessId AND contactKind = :kind',
           {'businessId': businessId, 'kind': kindDb},
         )
-        .map((rows) => rows.map(DocumentRowMapper.contactFromRow).toList()
-          ..sort((a, b) => a.name.compareTo(b.name)));
+        .map(
+          (rows) =>
+              rows.map(DocumentRowMapper.contactFromRow).toList()
+                ..sort((a, b) => a.name.compareTo(b.name)),
+        );
   }
 
   @override
@@ -75,7 +86,8 @@ class DittoAccountingDocumentsRepository implements AccountingDocumentsRepositor
     required bool isCustomer,
     required AccountingContact contact,
   }) async {
-    final docId = contact.uuid ??
+    final docId =
+        contact.uuid ??
         '${businessId}_${isCustomer ? 'customer' : 'supplier'}_${contact.id}';
     final row = DocumentRowMapper.contactToRow(
       businessId: businessId,

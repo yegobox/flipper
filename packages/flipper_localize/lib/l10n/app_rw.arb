@@ -8629,6 +8629,7 @@
   "booksSaveSchedule": "Bika gahunda",
   "booksPaymentFailed": "Ubwishyu bwanze",
   "booksInvoicePaidMessage": "{who} yishyuye {amount}. Fagitire yashyizweho ko yishyuwe.",
+  "booksInvoicePartPaidMessage": "{who} yishyuye {amount}. Hasigaye {balance}.",
   "booksBillPartPaidMessage": "Wishyuye {amount} {who}. Hasigaye {balance}.",
   "booksBillSettledMessage": "Wishyuye {amount} {who}. Fagitire yarishyuwe yose.",
   "booksPayBill": "Ishyura fagitire",

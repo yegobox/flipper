@@ -1,3 +1,4 @@
+import 'package:flipper_accounting/bill_payments.dart' show BillBalance;
 import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 
 abstract class AccountingDocumentsRepository {
@@ -6,10 +7,13 @@ abstract class AccountingDocumentsRepository {
     required DocKind kind,
   });
 
+  /// Saves [doc]. With [paid], also what is paid on it and the status that
+  /// follows from that; without, what was recorded as paid stays.
   Future<void> upsertDocument({
     required String businessId,
     required DocKind kind,
     required AccountingDocument doc,
+    BillBalance? paid,
   });
 
   /// Deletes by [docId] (the loaded document's id) when given: numbers are

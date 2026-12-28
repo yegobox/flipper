@@ -115,6 +115,12 @@ class _DocEditorPanelState extends ConsumerState<DocEditorPanel> {
   bool get _postedElsewhere =>
       widget.doc?.source != null || widget.doc?.purchaseId != null;
 
+  /// Already in the ledger: it can be corrected, not made a draft again.
+  bool get _posted =>
+      !_postedElsewhere &&
+      widget.doc != null &&
+      widget.doc!.status != DocStatus.draft;
+
   /// A waiting purchase's bill: it is recorded by approving the purchase.
   bool get _waitingPurchaseDraft =>
       _postedElsewhere && widget.doc?.status == DocStatus.draft;
@@ -353,13 +359,14 @@ class _DocEditorPanelState extends ConsumerState<DocEditorPanel> {
           ),
           _PanelFooter(
             children: [
-              AccountingButton(
-                label: l10n.booksSaveDraft,
-                enabled: _who.isNotEmpty && !_saving,
-                onPressed: _who.isEmpty || _saving
-                    ? null
-                    : () => _save(_build(DocStatus.draft), 'draft'),
-              ),
+              if (!_posted)
+                AccountingButton(
+                  label: l10n.booksSaveDraft,
+                  enabled: _who.isNotEmpty && !_saving,
+                  onPressed: _who.isEmpty || _saving
+                      ? null
+                      : () => _save(_build(DocStatus.draft), 'draft'),
+                ),
               if (_isInvoice)
                 AccountingButton(
                   label: l10n.booksSaveAndPost,
@@ -652,20 +659,24 @@ class _PaymentModalPanelState extends ConsumerState<PaymentModalPanel> {
   bool _done = false;
   bool _saving = false;
 
-  /// Bill balance after this payment; null until a bill payment is recorded.
+  /// The ledger has the payment, but the document may not have it yet. Trying
+  /// again must finish the same payment, so its amount is fixed.
+  bool _entryPosted = false;
+
+  /// What is paid and owed after this payment; null until it is recorded.
   BillBalance? _after;
 
   @override
   void initState() {
     super.initState();
     _method = '1020';
-    _amount = _isInvoice ? docGrandTotal(widget.doc) : docBalance(widget.doc);
+    _amount = docBalance(widget.doc);
   }
 
   bool get _isInvoice => widget.kind == DocKind.invoice;
 
-  /// Bills in Ditto get real part payments (one `bill_payments` row each).
-  /// Invoices, and bills on the Supabase backend, keep the old one-shot post.
+  /// Bills in Ditto get one `bill_payments` row per payment. Invoices, and
+  /// bills on the Supabase backend, keep the amount paid on the document.
   bool get _tracksPayments =>
       !_isInvoice &&
       widget.doc.uuid != null &&
@@ -710,6 +721,23 @@ class _PaymentModalPanelState extends ConsumerState<PaymentModalPanel> {
             amount: _amount,
           );
         }
+        _entryPosted = true;
+        // With the entry, not with the "Done" button: a document left unpaid
+        // here could be paid a second time.
+        final after = docPaid(
+          widget.doc,
+          total: docGrandTotal(widget.doc),
+          received: _amount,
+        );
+        await ref
+            .read(accountingDocumentsRepositoryProvider)
+            .upsertDocument(
+              businessId: businessId,
+              kind: widget.kind,
+              doc: widget.doc,
+              paid: after,
+            );
+        _after = after;
       }
       appendAuditLog(
         ref,
@@ -738,18 +766,16 @@ class _PaymentModalPanelState extends ConsumerState<PaymentModalPanel> {
   String _doneMessage(String currency) {
     final l10n = context.flipperL10n;
     final paid = '$currency ${money(_amount)}';
-    if (_isInvoice) {
-      return l10n.booksInvoicePaidMessage(paid, widget.doc.who);
-    }
     final after = _after;
     if (after != null && !after.isSettled) {
-      return l10n.booksBillPartPaidMessage(
-        paid,
-        '$currency ${money(after.balance)}',
-        widget.doc.who,
-      );
+      final left = '$currency ${money(after.balance)}';
+      return _isInvoice
+          ? l10n.booksInvoicePartPaidMessage(widget.doc.who, paid, left)
+          : l10n.booksBillPartPaidMessage(paid, left, widget.doc.who);
     }
-    return l10n.booksBillSettledMessage(paid, widget.doc.who);
+    return _isInvoice
+        ? l10n.booksInvoicePaidMessage(paid, widget.doc.who)
+        : l10n.booksBillSettledMessage(paid, widget.doc.who);
   }
 
   @override
@@ -757,9 +783,9 @@ class _PaymentModalPanelState extends ConsumerState<PaymentModalPanel> {
     final accounts = ref.watch(accountingAccountsProvider);
     final accountMap = {for (final a in accounts) a.code: a};
     final currency = ref.watch(accountingCurrencyProvider);
-    final total = _isInvoice
-        ? docGrandTotal(widget.doc)
-        : docBalance(widget.doc);
+    final total = docBalance(widget.doc);
+    // Paid meanwhile, here or on another computer: nothing is left to pay.
+    final canPay = _amount > 0 && total > 0 && !_saving;
 
     final l10n = context.flipperL10n;
     final postLines = _isInvoice
@@ -875,6 +901,7 @@ class _PaymentModalPanelState extends ConsumerState<PaymentModalPanel> {
                     label: l10n.booksAmountReceived,
                     child: TextFormField(
                       initialValue: money(_amount),
+                      enabled: !_saving && !_entryPosted,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: _inputDecoration(prefix: currency),
@@ -909,10 +936,8 @@ class _PaymentModalPanelState extends ConsumerState<PaymentModalPanel> {
                 label: _isInvoice ? l10n.booksRecordPayment : l10n.booksPayBill,
                 icon: Icons.check,
                 primary: true,
-                enabled: _amount > 0 && !_saving,
-                onPressed: _amount > 0 && !_saving
-                    ? () => _pay(accounts, currency)
-                    : null,
+                enabled: canPay,
+                onPressed: canPay ? () => _pay(accounts, currency) : null,
               ),
             ],
           ),
@@ -1151,7 +1176,7 @@ class DocPreviewPanel extends ConsumerWidget {
                 icon: Icons.receipt_long_outlined,
                 onPressed: onEdit,
               ),
-              if (isInv ? doc.status != DocStatus.paid : billCanBePaid(doc))
+              if (docCanBePaid(doc))
                 AccountingButton(
                   label: isInv ? l10n.booksRecordPayment : l10n.booksPayBill,
                   icon: Icons.account_balance_wallet_outlined,

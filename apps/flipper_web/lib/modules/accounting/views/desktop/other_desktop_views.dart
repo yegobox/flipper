@@ -3,7 +3,6 @@ import 'package:flipper_design_system/flipper_design_system.dart'
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flipper_accounting/closed_periods.dart';
 import 'package:flipper_accounting/liquid_accounts.dart'
     show
         kBankAccountCode,
@@ -22,6 +21,7 @@ import 'package:flipper_web/modules/accounting/data/accounting_search_providers.
 import 'package:flipper_web/modules/accounting/data/services/bank_balance_service.dart';
 import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
 import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
+import 'package:flipper_web/modules/accounting/widgets/entry_not_saved_message.dart';
 import 'package:flipper_web/modules/accounting/widgets/account_type_pill.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_icon.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_kpi_card.dart';
@@ -949,7 +949,7 @@ Future<void> _categorizeBankLine(
     );
   } catch (e) {
     if (!context.mounted) return;
-    _showEntryNotCreated(context, e);
+    showEntryNotCreated(context, e);
   }
 }
 
@@ -1029,20 +1029,8 @@ Future<void> _postSmsBalanceAdjustment(
     );
   } catch (e) {
     if (!context.mounted) return;
-    _showEntryNotCreated(context, e);
+    showEntryNotCreated(context, e);
   }
-}
-
-void _showEntryNotCreated(BuildContext context, Object error) {
-  final l10n = context.flipperL10n;
-  showFlipperMessage(
-    context,
-    l10n.booksCouldNotCreateEntry,
-    detail: error is ClosedPeriodException
-        ? l10n.booksMonthIsClosed(error.month)
-        : '$error',
-    tone: FlipperMessageTone.error,
-  );
 }
 
 Future<void> _saveSmsBalanceAlert(

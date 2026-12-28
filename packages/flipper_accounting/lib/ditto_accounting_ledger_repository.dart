@@ -570,6 +570,53 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
   }
 
   @override
+  Future<void> reviseJournalEntry({
+    required String businessId,
+    required String entryId,
+    required String memo,
+    required List<JournalLine> lines,
+    bool totalOnly = false,
+  }) async {
+    final headers = await _ditto.queryCollection(
+      'journal_entries',
+      'SELECT * FROM journal_entries WHERE _id = :entryId',
+      {'entryId': entryId},
+    );
+    final stored = await _ditto.queryCollection(
+      'journal_lines',
+      'SELECT * FROM journal_lines WHERE journalEntryId = :entryId',
+      {'entryId': entryId},
+    );
+    if (headers.firstOrNull?['memo'] == memo &&
+        sameAmounts(
+          stored.map(LedgerRowMapper.lineFromRow),
+          lines,
+          totalOnly: totalOnly,
+        )) {
+      return;
+    }
+    await _checkStoredEntryIsOpen(businessId, entryId);
+    await batchWrites(
+      businessId: businessId,
+      perfLabel: 'books.write_entry',
+      writes: () async {
+        await _ditto.executeUpdate('journal_entries', entryId, {'memo': memo});
+        // Every stored line first, whatever its id, so none is left behind.
+        for (final row in stored) {
+          await _ditto.executeUpdate(
+            'journal_lines',
+            (row['id'] ?? row['_id']).toString(),
+            {'debit': 0, 'credit': 0},
+          );
+        }
+        for (final line in lines) {
+          await _ditto.upsertJournalLine(businessId, entryId, line);
+        }
+      },
+    );
+  }
+
+  @override
   Future<bool> postJournalEntry({
     required String businessId,
     required String entryId,

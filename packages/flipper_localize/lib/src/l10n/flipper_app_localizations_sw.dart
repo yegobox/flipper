@@ -25482,6 +25482,15 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   }
 
   @override
+  String booksInvoicePartPaidMessage(
+    String who,
+    String amount,
+    String balance,
+  ) {
+    return '$who amelipa $amount. Bado anadaiwa $balance.';
+  }
+
+  @override
   String booksBillPartPaidMessage(String amount, String balance, String who) {
     return 'Umelipa $amount kwa $who. Bado unadaiwa $balance.';
   }

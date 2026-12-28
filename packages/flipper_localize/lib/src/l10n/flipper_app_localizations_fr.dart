@@ -25746,6 +25746,15 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   }
 
   @override
+  String booksInvoicePartPaidMessage(
+    String who,
+    String amount,
+    String balance,
+  ) {
+    return '$who a payé $amount. Il reste $balance à payer.';
+  }
+
+  @override
   String booksBillPartPaidMessage(String amount, String balance, String who) {
     return '$amount payé à $who. Il reste $balance à payer.';
   }

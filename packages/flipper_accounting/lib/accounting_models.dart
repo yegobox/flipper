@@ -38,6 +38,34 @@ class JournalLine {
   final int cr;
 }
 
+/// Whether [a] and [b] book the same amounts to the same accounts, or with
+/// [totalOnly] just the same total on both sides (a half-written entry does
+/// not).
+bool sameAmounts(
+  Iterable<JournalLine> a,
+  Iterable<JournalLine> b, {
+  required bool totalOnly,
+}) {
+  if (totalOnly) {
+    (int, int) totals(Iterable<JournalLine> lines) =>
+        lines.fold((0, 0), (sum, line) => (sum.$1 + line.dr, sum.$2 + line.cr));
+    return totals(a) == totals(b);
+  }
+  final difference = <String, int>{};
+  void add(JournalLine line, int sign) => difference.update(
+    line.ac,
+    (sum) => sum + sign * (line.dr - line.cr),
+    ifAbsent: () => sign * (line.dr - line.cr),
+  );
+  for (final line in a) {
+    add(line, 1);
+  }
+  for (final line in b) {
+    add(line, -1);
+  }
+  return difference.values.every((amount) => amount == 0);
+}
+
 class JournalEntry {
   const JournalEntry({
     required this.id,

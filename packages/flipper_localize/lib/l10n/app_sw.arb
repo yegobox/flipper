@@ -8637,6 +8637,7 @@
   "booksSaveSchedule": "Hifadhi ratiba",
   "booksPaymentFailed": "Malipo yameshindwa",
   "booksInvoicePaidMessage": "{who} amelipa {amount}. Ankara imewekwa kama imelipwa.",
+  "booksInvoicePartPaidMessage": "{who} amelipa {amount}. Bado anadaiwa {balance}.",
   "booksBillPartPaidMessage": "Umelipa {amount} kwa {who}. Bado unadaiwa {balance}.",
   "booksBillSettledMessage": "Umelipa {amount} kwa {who}. Bili imelipwa kikamilifu.",
   "booksPayBill": "Lipa bili",

@@ -1,3 +1,4 @@
+import 'package:flipper_accounting/bill_payments.dart' show BillBalance;
 import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 import 'package:flipper_web/modules/accounting/data/mapper/document_row_mapper.dart';
 import 'package:flipper_web/modules/accounting/data/repository/accounting_documents_repository.dart';
@@ -28,6 +29,9 @@ class SupabaseAccountingDocumentsRepository
     'total',
     'source',
     'supplier_id',
+    'paid_upfront',
+    'amount_paid',
+    'balance',
   };
 
   static Map<String, dynamic> _forPostgrest(Map<String, dynamic> row) {
@@ -48,11 +52,14 @@ class SupabaseAccountingDocumentsRepository
         .from(_docsTable)
         .stream(primaryKey: ['id'])
         .eq('business_id', businessId)
-        .map((rows) => rows
-            .where((r) => r['doc_kind'] == kindDb)
-            .map(DocumentRowMapper.documentFromRow)
-            .toList()
-          ..sort((a, b) => b.id.compareTo(a.id)));
+        .map(
+          (rows) =>
+              rows
+                  .where((r) => r['doc_kind'] == kindDb)
+                  .map(DocumentRowMapper.documentFromRow)
+                  .toList()
+                ..sort((a, b) => b.id.compareTo(a.id)),
+        );
   }
 
   @override
@@ -60,6 +67,7 @@ class SupabaseAccountingDocumentsRepository
     required String businessId,
     required DocKind kind,
     required AccountingDocument doc,
+    BillBalance? paid,
   }) async {
     final row = _forPostgrest(
       DocumentRowMapper.documentToRow(
@@ -67,12 +75,12 @@ class SupabaseAccountingDocumentsRepository
         kind: kind,
         doc: doc,
         id: doc.uuid,
+        paid: paid,
       ),
     );
-    await _client.from(_docsTable).upsert(
-      row,
-      onConflict: 'business_id,doc_kind,doc_number',
-    );
+    await _client
+        .from(_docsTable)
+        .upsert(row, onConflict: 'business_id,doc_kind,doc_number');
   }
 
   @override
@@ -104,11 +112,14 @@ class SupabaseAccountingDocumentsRepository
         .from(_contactsTable)
         .stream(primaryKey: ['id'])
         .eq('business_id', businessId)
-        .map((rows) => rows
-            .where((r) => r['contact_kind'] == kindDb)
-            .map(DocumentRowMapper.contactFromRow)
-            .toList()
-          ..sort((a, b) => a.name.compareTo(b.name)));
+        .map(
+          (rows) =>
+              rows
+                  .where((r) => r['contact_kind'] == kindDb)
+                  .map(DocumentRowMapper.contactFromRow)
+                  .toList()
+                ..sort((a, b) => a.name.compareTo(b.name)),
+        );
   }
 
   @override
@@ -125,10 +136,9 @@ class SupabaseAccountingDocumentsRepository
         id: contact.uuid,
       ),
     );
-    await _client.from(_contactsTable).upsert(
-      row,
-      onConflict: 'business_id,contact_kind,local_id',
-    );
+    await _client
+        .from(_contactsTable)
+        .upsert(row, onConflict: 'business_id,contact_kind,local_id');
   }
 
   @override

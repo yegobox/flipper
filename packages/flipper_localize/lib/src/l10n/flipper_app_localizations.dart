@@ -42197,6 +42197,12 @@ abstract class FlipperAppLocalizations {
   /// **'{who} paid {amount}. The invoice is marked paid.'**
   String booksInvoicePaidMessage(String amount, String who);
 
+  /// No description provided for @booksInvoicePartPaidMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} paid {amount}. {balance} is still owed.'**
+  String booksInvoicePartPaidMessage(String who, String amount, String balance);
+
   /// No description provided for @booksBillPartPaidMessage.
   ///
   /// In en, this message translates to:

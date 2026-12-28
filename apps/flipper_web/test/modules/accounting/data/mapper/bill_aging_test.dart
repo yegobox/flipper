@@ -1,3 +1,4 @@
+import 'package:flipper_accounting/bill_payments.dart' show BillBalance;
 import 'package:flipper_web/modules/accounting/data/accounting_document_math.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 import 'package:flipper_web/modules/accounting/data/mapper/document_row_mapper.dart';
@@ -99,6 +100,18 @@ void main() {
       expect(doc.supplierId, 'sup-9');
     });
 
+    test('writes what is paid only when it is given', () {
+      final row = DocumentRowMapper.documentToRow(
+        businessId: 'biz',
+        kind: DocKind.invoice,
+        doc: _bill('INV-8', due: ''),
+        paid: const BillBalance(total: 100000, paidLater: 100000),
+      );
+      expect(row['amount_paid'], 100000);
+      expect(row['balance'], 0);
+      expect(row['status'], 'paid');
+    });
+
     test('never writes amount_paid, and stores part paid as sent', () {
       final row = DocumentRowMapper.documentToRow(
         businessId: 'biz',
@@ -162,15 +175,15 @@ void main() {
 
     test('drafts and settled bills cannot be paid', () {
       expect(
-        billCanBePaid(_bill('B', due: '', status: DocStatus.draft)),
+        docCanBePaid(_bill('B', due: '', status: DocStatus.draft)),
         isFalse,
       );
       expect(
-        billCanBePaid(_bill('B', due: '', status: DocStatus.paid)),
+        docCanBePaid(_bill('B', due: '', status: DocStatus.paid)),
         isFalse,
       );
       expect(
-        billCanBePaid(_bill('B', due: '', status: DocStatus.overdue)),
+        docCanBePaid(_bill('B', due: '', status: DocStatus.overdue)),
         isTrue,
       );
     });

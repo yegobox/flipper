@@ -49,6 +49,20 @@ abstract class AccountingLedgerRepository {
     required JournalEntry entry,
   });
 
+  /// Makes the stored entry [entryId] say [memo] and [lines], and keeps its
+  /// date, number and status. Used when the document behind it was edited.
+  ///
+  /// An entry that already says this is left alone. With [totalOnly] the same
+  /// memo and total are enough: changing only a document's due date then never
+  /// touches the ledger or a closed month, nor splits the VAT by today's rule.
+  Future<void> reviseJournalEntry({
+    required String businessId,
+    required String entryId,
+    required String memo,
+    required List<JournalLine> lines,
+    bool totalOnly = false,
+  });
+
   /// Runs a save's [writes] (create, post, audit…) as one unit for anything
   /// watching the ledger: on Ditto the journal is read again once, after the
   /// last write, instead of after each one. [perfLabel] names the save in the

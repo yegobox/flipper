@@ -1,3 +1,4 @@
+import 'package:flipper_accounting/bill_payments.dart' show BillBalance;
 import 'package:flipper_web/modules/accounting/data/accounting_document_math.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 
@@ -72,6 +73,7 @@ class DocumentRowMapper {
     required DocKind kind,
     required AccountingDocument doc,
     String? id,
+    BillBalance? paid,
   }) {
     return {
       if (id != null) 'id': id,
@@ -89,13 +91,14 @@ class DocumentRowMapper {
       'dueDate': doc.due,
       'status': statusToDb(doc.status),
       'lines': linesToJson(doc.lines),
-      // amount_paid / balance are owned by BillPaymentPoster and never
-      // written here, so editing a bill cannot wipe out recorded payments.
+      // amount_paid / balance are written only with [paid]: saving a document
+      // without it cannot wipe out recorded payments.
       // A legacy purchase bill stays without a total, so it stays out of
       // what is owed (see isLegacyPurchaseBill).
       if (!doc.isLegacyPurchaseBill) 'total': doc.total ?? docGrandTotal(doc),
       if (doc.source != null) 'source': doc.source,
       if (doc.supplierId != null) 'supplier_id': doc.supplierId,
+      ...?paid?.toBillFields(),
     };
   }
 

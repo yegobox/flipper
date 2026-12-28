@@ -1,9 +1,12 @@
 import 'dart:convert';
 
+import 'package:flipper_accounting/bill_payments.dart' show BillBalance;
 import 'package:flipper_web/modules/accounting/data/accounting_balances.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
+import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 import 'package:flipper_web/modules/accounting/data/default_chart_of_accounts_seed.dart';
+import 'package:flipper_web/modules/accounting/data/repository/supabase_accounting_documents_repository.dart';
 import 'package:flipper_web/modules/accounting/data/repository/supabase_accounting_ledger_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -167,6 +170,84 @@ void main() {
       expect(server.calls, isEmpty);
     },
   );
+
+  group('documents and contacts', () {
+    late SupabaseAccountingDocumentsRepository documents;
+    setUp(() => documents = SupabaseAccountingDocumentsRepository(client));
+
+    test('a paid document keeps its status: there are no columns for the '
+        'amounts', () async {
+      await documents.upsertDocument(
+        businessId: 'biz',
+        kind: DocKind.invoice,
+        doc: const AccountingDocument(
+          id: 'INV-7',
+          who: 'Globex',
+          date: '1 Oct 2026',
+          due: '31 Oct 2026',
+          status: DocStatus.sent,
+          lines: [DocLine(desc: 'Rice', qty: 1, price: 10000)],
+        ),
+        paid: const BillBalance(total: 11800, paidLater: 11800),
+      );
+      final call = server.callsTo('POST', 'accounting_documents').single;
+      expect(call.param('on_conflict'), 'business_id,doc_kind,doc_number');
+      final body = call.body;
+      final row = (body is List ? body.single : body) as Map;
+      expect(row['status'], 'paid');
+      expect(row.keys, isNot(contains('amount_paid')));
+      expect(row.keys, isNot(contains('balance')));
+    });
+
+    test('are listed by kind, newest document and first name on top', () async {
+      server.on(
+        'GET',
+        'accounting_documents',
+        (_) => [
+          {'id': '1', 'doc_kind': 'invoice', 'doc_number': 'INV-7'},
+          {'id': '2', 'doc_kind': 'bill', 'doc_number': 'BILL-1'},
+          {'id': '3', 'doc_kind': 'invoice', 'doc_number': 'INV-8'},
+        ],
+      );
+      server.on(
+        'GET',
+        'accounting_contacts',
+        (_) => [
+          {'id': '1', 'contact_kind': 'customer', 'name': 'Hooli'},
+          {'id': '2', 'contact_kind': 'supplier', 'name': 'Initech'},
+          {'id': '3', 'contact_kind': 'customer', 'name': 'Globex'},
+        ],
+      );
+      final invoices = await documents
+          .watchDocuments(businessId: 'biz', kind: DocKind.invoice)
+          .first;
+      expect(invoices.map((d) => d.id), ['INV-8', 'INV-7']);
+      final customers = await documents
+          .watchContacts(businessId: 'biz', isCustomer: true)
+          .first;
+      expect(customers.map((c) => c.name), ['Globex', 'Hooli']);
+    });
+
+    test('a contact is saved under its number', () async {
+      await documents.upsertContact(
+        businessId: 'biz',
+        isCustomer: true,
+        contact: const AccountingContact(
+          id: 'c1',
+          name: 'Globex',
+          contact: '',
+          phone: '',
+          email: '',
+          tin: '',
+          since: '',
+          terms: '',
+          balance: 0,
+        ),
+      );
+      final call = server.callsTo('POST', 'accounting_contacts').single;
+      expect(call.param('on_conflict'), 'business_id,contact_kind,local_id');
+    });
+  });
 
   group('chart of accounts', () {
     test('seeding calls the seed RPC for the business', () async {
@@ -761,6 +842,48 @@ void main() {
 
       expect(server.callsTo('DELETE', 'journal_lines'), hasLength(1));
       expect(server.callsTo('POST', 'journal_lines'), isEmpty);
+    });
+
+    test('a revised entry takes the new memo and lines, once', () async {
+      const lines = [
+        JournalLine(ac: '1100', dr: 700),
+        JournalLine(ac: '4010', cr: 700),
+      ];
+      server.on('GET', 'journal_entries', (_) => {'memo': 'Invoice'});
+      server.on(
+        'GET',
+        'journal_lines',
+        (_) => [
+          {..._lineRow('je-7', '1100', dr: 500), 'id': 'l1'},
+          {..._lineRow('je-7', '4010', cr: 500), 'id': 'l2'},
+        ],
+      );
+      Future<void> revise(List<JournalLine> to) => repo.reviseJournalEntry(
+        businessId: 'biz',
+        entryId: 'je-7',
+        memo: 'Invoice',
+        lines: to,
+      );
+
+      await revise(const [
+        JournalLine(ac: '1100', dr: 500),
+        JournalLine(ac: '4010', cr: 500),
+      ]);
+      expect(server.calls.where((c) => c.method != 'GET'), isEmpty);
+
+      await revise(lines);
+      expect(server.callsTo('PATCH', 'journal_entries').single.body, {
+        'memo': 'Invoice',
+      });
+      final insert = server.callsTo('POST', 'journal_lines').single;
+      expect(insert.body, hasLength(2));
+      final delete = server.callsTo('DELETE', 'journal_lines').single;
+      expect(_inIds(delete.param('id')), ['l1', 'l2']);
+      // Insert before delete, or a failure would leave the entry empty.
+      expect(
+        server.calls.indexOf(insert),
+        lessThan(server.calls.indexOf(delete)),
+      );
     });
 
     test('posting reports whether a row changed', () async {
