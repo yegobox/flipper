@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:ditto_live/ditto_live.dart' show Ditto;
+import 'package:flipper_web/core/ditto/ditto_cloud_write.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/mapper/ledger_row_mapper.dart';
 import 'package:flipper_web/modules/accounting/data/repository/coalesced_rows.dart';
@@ -79,8 +81,21 @@ mixin AccountingMixin on DittoCore {
     });
   }
 
+  /// What [deleteAccountingDocument] writes to; a test puts a fake here,
+  /// because [Ditto] is final.
+  @visibleForTesting
+  dynamic get deleteTarget => dittoInstance;
+
+  /// Deletes an invoice or bill on every device. [executeRemove] would only
+  /// evict it from this one, and sync would bring it back.
   Future<void> deleteAccountingDocument(String docId) async {
-    await executeDelete('accounting_documents', docId);
+    final target = deleteTarget;
+    if (target == null) throw StateError('Ditto not initialized');
+    if (target is Ditto) await ensureDittoCloudWriteReady(target);
+    await target.store.execute(
+      'DELETE FROM accounting_documents WHERE _id = :id',
+      arguments: {'id': docId},
+    );
   }
 
   Future<void> upsertRecurringSchedule(

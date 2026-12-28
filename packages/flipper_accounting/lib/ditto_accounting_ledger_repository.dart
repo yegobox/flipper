@@ -648,7 +648,6 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
     final periods = await _closedPeriods(businessId);
     final entries = <({String id, String memo, List<String> lineIds})>[];
     for (final row in headers) {
-      periods.check(_parseEntryRowDate(row['entry_date'] ?? row['entryDate']));
       final id = (row['id'] ?? row['_id']).toString();
       final memo = '${row['memo']}';
       final lines = await _ditto.queryCollection(
@@ -660,8 +659,16 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
       // the amounts uneven too, but it marked the memo.
       final started = memo.startsWith(cancelledMemoMark);
       var net = 0;
+      var hasAmounts = false;
       for (final line in lines.map(LedgerRowMapper.lineFromRow)) {
         net += line.dr - line.cr;
+        hasAmounts = hasAmounts || line.dr != 0 || line.cr != 0;
+      }
+      // One already at zero changes no closed month.
+      if (!started || hasAmounts) {
+        periods.check(
+          _parseEntryRowDate(row['entry_date'] ?? row['entryDate']),
+        );
       }
       if (!started && (lines.isEmpty || net != 0)) {
         throw const EntryNotSyncedException();

@@ -281,6 +281,47 @@ void main() {
       });
     }
 
+    testWidgets('stays while the list loads again, or fails to', (
+      tester,
+    ) async {
+      final streams = <StreamController<List<AccountingDocument>>>[];
+      final container = await pumpBooks(
+        tester,
+        const AccountingBillingPanelHost(),
+        overrides: [
+          invoicesStreamProvider.overrideWith((ref) {
+            final next = StreamController<List<AccountingDocument>>();
+            addTearDown(next.close);
+            streams.add(next);
+            return next.stream;
+          }),
+          accountingCustomersProvider.overrideWithValue(const []),
+          accountingDocumentsRepositoryProvider.overrideWithValue(
+            FakeAccountingDocumentsRepository(),
+          ),
+          billingUiProvider.overrideWith(
+            (ref) => const BillingUiState(kind: DocKind.invoice, paying: _doc),
+          ),
+        ],
+      );
+      streams.last.add([_doc]);
+      await tester.pumpAndSettle();
+      expect(container.read(accountingInvoicesProvider), hasLength(1));
+
+      container.invalidate(invoicesStreamProvider);
+      await tester.pump();
+      expect(streams, hasLength(2));
+      expect(container.read(billingUiProvider), isNotNull);
+
+      streams.last.addError(StateError('store closed'));
+      await tester.pump();
+      expect(container.read(billingUiProvider), isNotNull);
+
+      streams.last.add([]);
+      await tester.pumpAndSettle();
+      expect(container.read(billingUiProvider), isNull);
+    });
+
     testWidgets('closes when another computer deleted it, except the editor', (
       tester,
     ) async {

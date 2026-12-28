@@ -102,20 +102,39 @@ void main() {
     expect(store.creditBalance('4010'), 10000);
   });
 
+  void closeOctober() => store.collections['fiscal_periods'] = {
+    'p': {
+      '_id': 'p',
+      'id': 'p',
+      'businessId': _biz,
+      'startsOn': '2025-10-01',
+      'endsOn': '2025-10-31',
+      'status': 'closed',
+    },
+  };
+
   test('a closed month refuses, and nothing changes', () async {
-    store.collections['fiscal_periods'] = {
-      'p': {
-        '_id': 'p',
-        'id': 'p',
-        'businessId': _biz,
-        'startsOn': '2025-10-01',
-        'endsOn': '2025-10-31',
-        'status': 'closed',
-      },
-    };
+    closeOctober();
     await expectLater(cancel(), throwsA(isA<ClosedPeriodException>()));
     expect(await found(), 'e1');
     expect(store.creditBalance('4010'), 10000);
+  });
+
+  test('a month closed after a first try stopped refuses only while there are '
+      'amounts left', () async {
+    store.updates = 2; // the memo and one line
+    await expectLater(cancel(), throwsStateError);
+    closeOctober();
+    store.updates = null;
+    await expectLater(cancel(), throwsA(isA<ClosedPeriodException>()));
+
+    store.collections.remove('fiscal_periods');
+    store.updates = 4; // all but the key
+    await expectLater(cancel(), throwsStateError);
+    closeOctober();
+    store.updates = null;
+    await cancel();
+    expect(await found(), isNull);
   });
 
   // Memo, three lines, key.

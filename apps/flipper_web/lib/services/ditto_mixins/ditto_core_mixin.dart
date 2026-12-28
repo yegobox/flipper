@@ -72,11 +72,9 @@ class DittoCore {
         },
       );
     } catch (e, st) {
-      // dart format off
       debugPrint(
         'Error executing local upsert ($collection/$docId): $e\n$st',
       );
-      // dart format on
       rethrow;
     }
 
@@ -140,24 +138,7 @@ class DittoCore {
     }
   }
 
-  /// What [executeDelete] writes to; a test puts a fake here, because [Ditto]
-  /// is final.
-  @visibleForTesting
-  dynamic get deleteTarget => dittoInstance;
-
-  /// Deletes a document on every device.
-  Future<void> executeDelete(String collection, String docId) async {
-    final target = deleteTarget;
-    if (target == null) throw StateError('Ditto not initialized');
-    if (target is Ditto) await ensureDittoCloudWriteReady(target);
-    await target.store.execute(
-      'DELETE FROM $collection WHERE _id = :id',
-      arguments: {'id': docId},
-    );
-  }
-
-  /// Removes a document from this device only: while the collection is synced,
-  /// it comes back. To delete it for good, use [executeDelete].
+  /// Removes a document from a Ditto collection.
   Future<void> executeRemove(String collection, String docId) async {
     if (dittoInstance == null) return handleNotInitialized('executeRemove');
     try {
