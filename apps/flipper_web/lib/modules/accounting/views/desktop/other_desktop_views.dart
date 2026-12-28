@@ -1708,6 +1708,8 @@ class AccountingFinancialStatementsView extends ConsumerWidget {
     final bs = balanceSheet(accounts);
     final liquidBalances = ref.watch(accountingLiquidBalancesProvider);
     final cf = cashFlowFromJournal(journal, accounts);
+    // Without the chart every movement would count as operating.
+    final cfSplit = accounts.isEmpty ? null : cf;
     final entityName = ref.watch(selectedBusinessProvider)?.name ?? '';
     final period = ref.watch(accountingPeriodLabelProvider);
 
@@ -1779,9 +1781,9 @@ class AccountingFinancialStatementsView extends ConsumerWidget {
               StatementsTab.cashFlow => _StmtBody(
                 entityName: entityName,
                 rows: [
-                  _StmtRow(l10n.booksOperatingActivities, cf.operating),
-                  _StmtRow(l10n.booksInvestingActivities, cf.investing),
-                  _StmtRow(l10n.booksFinancingActivities, cf.financing),
+                  _StmtRow(l10n.booksOperatingActivities, cfSplit?.operating),
+                  _StmtRow(l10n.booksInvestingActivities, cfSplit?.investing),
+                  _StmtRow(l10n.booksFinancingActivities, cfSplit?.financing),
                   _StmtRow(
                     l10n.booksNetChangeInCash,
                     cf.netChange,
@@ -1806,8 +1808,13 @@ class _StmtRow {
   });
 
   final String label;
-  final int value;
+
+  /// Null while it cannot be worked out yet.
+  final int? value;
   final bool total;
+
+  String get amount => value == null ? '…' : money(value!);
+  bool get isNegative => (value ?? 0) < 0;
 
   /// A part of the row above it (e.g. Cash under Total assets): inset and
   /// quieter.
@@ -1857,11 +1864,11 @@ class _StmtBody extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        money(r.value),
+                        r.amount,
                         style: AccountingTokens.mono(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
-                          color: r.value < 0
+                          color: r.isNegative
                               ? AccountingTokens.lossInk
                               : AccountingTokens.ink2,
                         ),
@@ -1870,7 +1877,7 @@ class _StmtBody extends StatelessWidget {
                   ),
                 );
               }
-              final loss = r.total && r.value < 0;
+              final loss = r.total && r.isNegative;
               final emphasis = loss
                   ? AccountingTokens.lossInk
                   : AccountingTokens.ink1;
@@ -1888,7 +1895,7 @@ class _StmtBody extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      money(r.value),
+                      r.amount,
                       style: AccountingTokens.mono(
                         fontSize: r.total ? 19 : 14,
                         fontWeight: r.total ? FontWeight.w800 : FontWeight.w600,

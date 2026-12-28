@@ -4,20 +4,25 @@ import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flutter/material.dart';
 
 class DocStatusPill extends StatelessWidget {
-  const DocStatusPill({super.key, required this.status});
+  const DocStatusPill({super.key, required this.doc});
 
-  final DocStatus status;
+  final AccountingDocument doc;
 
   @override
   Widget build(BuildContext context) {
-    final (bg, fg) = switch (status) {
-      DocStatus.draft => (AccountingTokens.surface2, AccountingTokens.ink3),
+    const neutral = (AccountingTokens.surface2, AccountingTokens.ink3);
+    final (bg, fg) = switch (doc.status) {
+      DocStatus.draft => neutral,
+      DocStatus.sent when docPaymentUnknown(doc) => neutral,
       DocStatus.sent || DocStatus.partiallyPaid => (
         AccountingTokens.accentTint,
         AccountingTokens.accent,
       ),
       DocStatus.paid => (AccountingTokens.gainTint, AccountingTokens.gainInk),
-      DocStatus.overdue => (AccountingTokens.lossTint, AccountingTokens.lossInk),
+      DocStatus.overdue => (
+        AccountingTokens.lossTint,
+        AccountingTokens.lossInk,
+      ),
     };
 
     return Container(
@@ -38,7 +43,7 @@ class DocStatusPill extends StatelessWidget {
             ),
             const SizedBox(width: 6),
             Text(
-              docStatusLabel(status),
+              docStatusLabel(doc),
               style: AccountingTokens.sans(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,

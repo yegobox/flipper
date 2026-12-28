@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flipper_accounting/liquid_accounts.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
@@ -139,6 +141,10 @@ Map<String, int> openingBalances(
 /// investing; equity and long-term loans are financing, grouped by the same
 /// [accounts] fields as the balance sheet. The rest is operating.
 ///
+/// Only the money counts. Equipment for 100, of which 80 is still owed to the
+/// supplier, is 20 of investing: what came in is spread over the credits and
+/// what went out over the debits, never more than the money itself.
+///
 /// An entry that touches no money account (a credit sale, depreciation)
 /// changes nothing here, and a transfer between two of them nets to zero.
 /// Net change is read from the money accounts, so it always equals the
@@ -152,20 +158,40 @@ cashFlowFromJournal(List<JournalEntry> entries, List<Account> accounts) {
 
   for (final entry in entries) {
     if (entry.status != JournalStatus.posted) continue;
-    if (!entry.lines.any((l) => isLiquidAccount(l.ac))) continue;
+    var moneyIn = 0;
+    var moneyOut = 0;
+    var invested = 0;
+    var financed = 0;
+    var other = 0;
     for (final line in entry.lines) {
       if (isLiquidAccount(line.ac)) {
-        netChange += line.dr - line.cr;
+        moneyIn += line.dr;
+        moneyOut += line.cr;
         continue;
       }
+      final amount = line.cr - line.dr;
       final account = byCode[line.ac];
-      if (account == null) continue;
-      if (account.type == AccountType.equity ||
-          account.sub == 'Long-term liabilities') {
-        financing += line.cr - line.dr;
-      } else if (account.sub == 'Fixed assets') {
-        investing += line.cr - line.dr;
+      if (account?.type == AccountType.equity ||
+          account?.sub == 'Long-term liabilities') {
+        financed += amount;
+      } else if (account?.sub == 'Fixed assets') {
+        invested += amount;
+      } else {
+        other += amount;
       }
+    }
+    netChange += moneyIn - moneyOut;
+    for (final (money, sign) in [(moneyIn, 1), (moneyOut, -1)]) {
+      final toInvesting = max(0, invested * sign);
+      final toFinancing = max(0, financed * sign);
+      final whole = toInvesting + toFinancing + max(0, other * sign);
+      if (whole == 0) continue;
+      final share = min(money, whole) / whole;
+      final investingPart = (toInvesting * share).round();
+      // Rounded together, so that no franc is left over as operating.
+      final bothParts = ((toInvesting + toFinancing) * share).round();
+      investing += sign * investingPart;
+      financing += sign * (bothParts - investingPart);
     }
   }
 
