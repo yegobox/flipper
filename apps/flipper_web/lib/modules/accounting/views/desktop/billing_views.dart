@@ -628,7 +628,7 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
                                   ),
                                 ),
                               ),
-                              DataCell(DocStatusPill(status: d.status)),
+                              DataCell(DocStatusPill(doc: d)),
                               DataCell(
                                 Text(
                                   money(docGrandTotal(d)),

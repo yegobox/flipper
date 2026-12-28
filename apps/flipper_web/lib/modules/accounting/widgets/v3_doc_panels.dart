@@ -961,7 +961,7 @@ class DocPreviewPanel extends ConsumerWidget {
               children: [
                 Text(doc.id, style: AccountingTokens.mono(fontSize: 15)),
                 const SizedBox(width: 10),
-                DocStatusPill(status: doc.status),
+                DocStatusPill(doc: doc),
                 const Spacer(),
                 IconButton(
                   onPressed: onClose,
