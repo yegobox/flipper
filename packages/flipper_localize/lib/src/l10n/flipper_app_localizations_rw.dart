@@ -24883,7 +24883,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       'Igabanuka ry\'agaciro riri ku gihe';
 
   @override
-  String get booksStatusSent => 'Yoherejwe';
+  String get booksStatusUnpaid => 'Ntiyishyuwe';
 
   @override
   String get booksStatusPartPaid => 'Yishyuwe igice';
@@ -25179,7 +25179,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get booksDraftSaved => 'Umushinga wabitswe';
 
   @override
-  String get booksInvoiceSentPosted => 'Fagitire yoherejwe kandi yanditswe';
+  String get booksInvoicePosted => 'Fagitire yanditswe mu bitabo';
 
   @override
   String get booksBillRecordedPosted =>
@@ -25511,10 +25511,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get booksSaveDraft => 'Bika umushinga';
 
   @override
-  String get booksSaveAndSend => 'Bika wohereze';
-
-  @override
-  String get booksDownloadPdfOnly => 'Kuramo PDF gusa';
+  String get booksSaveAndPost => 'Bika wandike mu bitabo';
 
   @override
   String get booksApproveInPurchases => 'Emeza muri Ibyaguzwe';

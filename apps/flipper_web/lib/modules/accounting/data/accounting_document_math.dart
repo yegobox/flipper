@@ -58,9 +58,16 @@ AccountingDocument withPaymentsApplied(
   return derived > doc.amountPaid ? doc.copyWith(amountPaid: derived) : doc;
 }
 
-String docStatusLabel(DocStatus status) => switch (status) {
+/// A posted bill nobody can call paid or unpaid
+/// (see [AccountingDocument.isLegacyPurchaseBill]).
+bool docPaymentUnknown(AccountingDocument doc) =>
+    doc.isLegacyPurchaseBill && doc.status == DocStatus.sent;
+
+String docStatusLabel(AccountingDocument doc) => switch (doc.status) {
   DocStatus.draft => FlipperL10n.current.booksDraft,
-  DocStatus.sent => FlipperL10n.current.booksStatusSent,
+  DocStatus.sent when docPaymentUnknown(doc) =>
+    FlipperL10n.current.importPurchaseRecorded,
+  DocStatus.sent => FlipperL10n.current.booksStatusUnpaid,
   DocStatus.partiallyPaid => FlipperL10n.current.booksStatusPartPaid,
   DocStatus.paid => FlipperL10n.current.booksStatusPaid,
   DocStatus.overdue => FlipperL10n.current.booksStatusOverdue,
@@ -136,7 +143,8 @@ bool docMatchesTab(AccountingDocument d, DocTabFilter tab) => switch (tab) {
   DocTabFilter.all => true,
   DocTabFilter.draft => d.status == DocStatus.draft,
   DocTabFilter.sent =>
-    d.status == DocStatus.sent || d.status == DocStatus.partiallyPaid,
+    d.status == DocStatus.partiallyPaid ||
+        (d.status == DocStatus.sent && !docPaymentUnknown(d)),
   DocTabFilter.overdue => d.status == DocStatus.overdue,
   DocTabFilter.paid => d.status == DocStatus.paid,
 };

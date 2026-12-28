@@ -143,7 +143,7 @@ class AccountingBillingPanelHost extends ConsumerWidget {
       } else if (isInvoice) {
         showFlipperMessage(
           context,
-          context.flipperL10n.booksInvoiceSentPosted,
+          context.flipperL10n.booksInvoicePosted,
           detail: '${doc.id} → ${doc.who} · $currency ${money(t)}',
           tone: FlipperMessageTone.success,
         );
@@ -628,7 +628,7 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
                                   ),
                                 ),
                               ),
-                              DataCell(DocStatusPill(status: d.status)),
+                              DataCell(DocStatusPill(doc: d)),
                               DataCell(
                                 Text(
                                   money(docGrandTotal(d)),
@@ -697,7 +697,7 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
   String _tabLabel(DocTabFilter f) => switch (f) {
     DocTabFilter.all => context.flipperL10n.booksFilterAll,
     DocTabFilter.draft => context.flipperL10n.booksDraft,
-    DocTabFilter.sent => context.flipperL10n.booksStatusSent,
+    DocTabFilter.sent => context.flipperL10n.booksStatusUnpaid,
     DocTabFilter.overdue => context.flipperL10n.booksStatusOverdue,
     DocTabFilter.paid => context.flipperL10n.booksStatusPaid,
   };

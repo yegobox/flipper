@@ -25042,7 +25042,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get booksTaskDepreciationUpToDate => 'Amortissements à jour';
 
   @override
-  String get booksStatusSent => 'Envoyée';
+  String get booksStatusUnpaid => 'À payer';
 
   @override
   String get booksStatusPartPaid => 'Partiellement payée';
@@ -25337,7 +25337,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get booksDraftSaved => 'Brouillon enregistré';
 
   @override
-  String get booksInvoiceSentPosted => 'Facture envoyée et comptabilisée';
+  String get booksInvoicePosted => 'Facture comptabilisée';
 
   @override
   String get booksBillRecordedPosted =>
@@ -25670,10 +25670,7 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
   String get booksSaveDraft => 'Enregistrer le brouillon';
 
   @override
-  String get booksSaveAndSend => 'Enregistrer et envoyer';
-
-  @override
-  String get booksDownloadPdfOnly => 'Télécharger le PDF uniquement';
+  String get booksSaveAndPost => 'Enregistrer et comptabiliser';
 
   @override
   String get booksApproveInPurchases => 'Approuver dans Achats';

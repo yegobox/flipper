@@ -24642,7 +24642,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get booksTaskDepreciationUpToDate => 'Depreciation up to date';
 
   @override
-  String get booksStatusSent => 'Sent';
+  String get booksStatusUnpaid => 'Unpaid';
 
   @override
   String get booksStatusPartPaid => 'Part paid';
@@ -24936,7 +24936,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get booksDraftSaved => 'Draft saved';
 
   @override
-  String get booksInvoiceSentPosted => 'Invoice sent & posted';
+  String get booksInvoicePosted => 'Invoice posted';
 
   @override
   String get booksBillRecordedPosted => 'Bill recorded & posted';
@@ -25265,10 +25265,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get booksSaveDraft => 'Save draft';
 
   @override
-  String get booksSaveAndSend => 'Save & send';
-
-  @override
-  String get booksDownloadPdfOnly => 'Download PDF only';
+  String get booksSaveAndPost => 'Save & post';
 
   @override
   String get booksApproveInPurchases => 'Approve in Purchases';
