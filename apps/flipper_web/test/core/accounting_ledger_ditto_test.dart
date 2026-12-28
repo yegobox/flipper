@@ -184,10 +184,12 @@ class _TransactionStore extends DittoCore with AccountingMixin {
 
 /// Writes to a real store that has no cloud to sign in to.
 class _RealTransactions extends DittoCore with AccountingMixin {
-  _RealTransactions(this.real);
+  _RealTransactions(this.real, {this.inMemory = false});
   final Ditto real;
   @override
-  dynamic get transactionTarget => (store: real.store);
+  final bool inMemory;
+  @override
+  dynamic get transactionTarget => real;
 }
 
 const _biz = '89ed8709-172d-4524-bab8-5f9d31f98657';
@@ -930,6 +932,20 @@ void main() {
       await delete('inv-7');
       expect(await rows('accounting_documents'), isEmpty);
       expect(await amounts(), [(0, 0), (0, 0)]);
+    }, skip: skip);
+
+    test('without the cloud, only a store in memory refuses', () async {
+      await insert('accounting_documents', {'_id': 'inv-7'});
+      const writes = [
+        (dql: 'DELETE FROM accounting_documents', args: <String, dynamic>{}),
+      ];
+      await expectLater(
+        _RealTransactions(ditto, inMemory: true).executeTogether(writes),
+        throwsA(anything),
+      );
+      expect(await rows('accounting_documents'), hasLength(1));
+      await _RealTransactions(ditto).executeTogether(writes);
+      expect(await rows('accounting_documents'), isEmpty);
     }, skip: skip);
 
     test(

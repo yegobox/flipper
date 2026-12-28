@@ -87,13 +87,16 @@ mixin AccountingMixin on DittoCore {
   @visibleForTesting
   dynamic get transactionTarget => dittoInstance;
 
+  /// The web store is in memory: what it could not send is gone on reload.
+  @visibleForTesting
+  bool get inMemory => kIsWeb;
+
   /// Runs [writes] as one transaction. A `DELETE` here is for every device;
   /// [executeRemove] only evicts from this one, and sync brings it back.
   Future<void> executeTogether(List<DittoWrite> writes) async {
     final target = transactionTarget;
     if (target == null) throw StateError('Ditto not initialized');
-    // Only the web store loses what it could not send.
-    if (kIsWeb && target is Ditto) await ensureDittoCloudWriteReady(target);
+    if (inMemory && target is Ditto) await ensureDittoCloudWriteReady(target);
     await target.store.transaction((dynamic txn) async {
       for (final write in writes) {
         await txn.execute(write.dql, arguments: write.args);
