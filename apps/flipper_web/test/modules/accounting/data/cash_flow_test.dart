@@ -66,6 +66,72 @@ void main() {
     ));
   });
 
+  test('only the paid part of a purchase counts', () {
+    final equipment = _flow([
+      _je(const [
+        JournalLine(ac: '1500', dr: 100),
+        JournalLine(ac: '1020', cr: 20),
+        JournalLine(ac: '2010', cr: 80),
+      ]),
+    ]);
+    expect(equipment, (
+      operating: 0,
+      investing: -20,
+      financing: 0,
+      netChange: -20,
+    ));
+
+    // A loan that paid the supplier for most of the equipment.
+    final onLoan = _flow([
+      _je(const [
+        JournalLine(ac: '1500', dr: 100),
+        JournalLine(ac: '1020', cr: 20),
+        JournalLine(ac: '2200', cr: 80),
+      ]),
+    ]);
+    expect(onLoan, (
+      operating: 0,
+      investing: -20,
+      financing: 0,
+      netChange: -20,
+    ));
+  });
+
+  test('a loan paid out less its fee brings in what was received', () {
+    final cf = _flow([
+      _je(const [
+        JournalLine(ac: '1020', dr: 990),
+        JournalLine(ac: '6000', dr: 10),
+        JournalLine(ac: '2200', cr: 1000),
+      ]),
+    ]);
+    expect(cf, (operating: 0, investing: 0, financing: 990, netChange: 990));
+  });
+
+  test('a part payment is shared out without losing a franc', () {
+    final cf = _flow([
+      _je(const [
+        JournalLine(ac: '1500', dr: 100),
+        JournalLine(ac: '2200', dr: 100),
+        JournalLine(ac: '1020', cr: 33),
+        JournalLine(ac: '2010', cr: 167),
+      ]),
+    ]);
+    expect(cf, (operating: 0, investing: -17, financing: -16, netChange: -33));
+  });
+
+  test('money in and money out of one entry are both shown in full', () {
+    final cf = _flow([
+      _je(const [
+        JournalLine(ac: '1010', dr: 50),
+        JournalLine(ac: '4010', cr: 50),
+        JournalLine(ac: '1500', dr: 100),
+        JournalLine(ac: '1020', cr: 100),
+      ]),
+    ]);
+    expect(cf, (operating: 50, investing: -100, financing: 0, netChange: -50));
+  });
+
   test('entries that move no money change nothing', () {
     final cf = _flow([
       // Credit sale, depreciation, equipment bought on credit.
