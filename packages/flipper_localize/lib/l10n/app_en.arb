@@ -19588,6 +19588,20 @@
             }
         }
     },
+    "booksInvoicePartPaidMessage": "{who} paid {amount}. {balance} is still owed.",
+    "@booksInvoicePartPaidMessage": {
+        "placeholders": {
+            "who": {
+                "type": "String"
+            },
+            "amount": {
+                "type": "String"
+            },
+            "balance": {
+                "type": "String"
+            }
+        }
+    },
     "booksBillPartPaidMessage": "Paid {amount} to {who}. {balance} is still owed.",
     "@booksBillPartPaidMessage": {
         "placeholders": {

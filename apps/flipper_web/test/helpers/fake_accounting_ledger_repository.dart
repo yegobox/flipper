@@ -103,6 +103,31 @@ class FakeAccountingLedgerRepository implements AccountingLedgerRepository {
     required JournalEntry entry,
   }) async {}
 
+  @override
+  Future<void> reviseJournalEntry({
+    required String businessId,
+    required String entryId,
+    required String memo,
+    required List<JournalLine> lines,
+  }) async {
+    final i = _entries.indexWhere((e) => e.uuid == entryId);
+    final stored = _entries[i];
+    if (stored.memo == memo &&
+        totalDebits(stored.lines) == totalDebits(lines)) {
+      return;
+    }
+    _entries[i] = JournalEntry(
+      id: stored.id,
+      date: stored.date,
+      memo: memo,
+      ref: stored.ref,
+      status: stored.status,
+      src: stored.src,
+      lines: lines,
+      uuid: stored.uuid,
+    );
+  }
+
   int batchWritesCalls = 0;
 
   @override

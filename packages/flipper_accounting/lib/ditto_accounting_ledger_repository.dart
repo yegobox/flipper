@@ -570,6 +570,50 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
   }
 
   @override
+  Future<void> reviseJournalEntry({
+    required String businessId,
+    required String entryId,
+    required String memo,
+    required List<JournalLine> lines,
+  }) async {
+    final headers = await _ditto.queryCollection(
+      'journal_entries',
+      'SELECT * FROM journal_entries WHERE _id = :entryId',
+      {'entryId': entryId},
+    );
+    final stored = await _ditto.queryCollection(
+      'journal_lines',
+      'SELECT * FROM journal_lines WHERE journalEntryId = :entryId',
+      {'entryId': entryId},
+    );
+    if (headers.firstOrNull?['memo'] == memo &&
+        totalDebits(stored.map(LedgerRowMapper.lineFromRow)) ==
+            totalDebits(lines)) {
+      return;
+    }
+    await _checkStoredEntryIsOpen(businessId, entryId);
+    final accounts = {for (final line in lines) line.ac};
+    await batchWrites(
+      businessId: businessId,
+      perfLabel: 'books.write_entry',
+      writes: () async {
+        await _ditto.executeUpdate('journal_entries', entryId, {'memo': memo});
+        for (final row in stored) {
+          if (accounts.contains(LedgerRowMapper.lineFromRow(row).ac)) continue;
+          await _ditto.executeUpdate(
+            'journal_lines',
+            (row['id'] ?? row['_id']).toString(),
+            {'debit': 0, 'credit': 0},
+          );
+        }
+        for (final line in lines) {
+          await _ditto.upsertJournalLine(businessId, entryId, line);
+        }
+      },
+    );
+  }
+
+  @override
   Future<bool> postJournalEntry({
     required String businessId,
     required String entryId,

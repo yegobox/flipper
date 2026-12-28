@@ -1,3 +1,6 @@
+import 'dart:math';
+
+import 'package:flipper_accounting/bill_payments.dart' show BillBalance;
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 
@@ -42,10 +45,30 @@ bool docIsOpen(AccountingDocument doc) =>
         doc.status == DocStatus.overdue) &&
     docBalance(doc) > 0;
 
-/// Whether a bill can take a payment. Drafts cannot: a purchase still waiting
-/// for approval owes nothing yet, and declining it deletes the bill.
-bool billCanBePaid(AccountingDocument doc) =>
+/// Whether a document can take a payment. Drafts cannot: nothing is owed yet
+/// (a declined purchase deletes its bill), and nothing is in the ledger.
+bool docCanBePaid(AccountingDocument doc) =>
     doc.status != DocStatus.paid && doc.status != DocStatus.draft;
+
+/// What is paid on [doc] (null: a new one) once its total is [total] and
+/// [received] more has come in. A document marked paid before the amount was
+/// kept counts as paid in full, so raising its total leaves only the rest.
+BillBalance docPaid(
+  AccountingDocument? doc, {
+  required int total,
+  int received = 0,
+}) {
+  if (doc == null) return BillBalance(total: total, paidLater: received);
+  final paid = doc.status == DocStatus.paid
+      ? max(doc.amountPaid, docGrandTotal(doc))
+      : doc.amountPaid;
+  final later = max(0, doc.amountPaid - doc.paidUpfront);
+  return BillBalance(
+    total: total,
+    paidUpfront: paid - later,
+    paidLater: later + received,
+  );
+}
 
 /// [doc] with [amountPaid] taken from its payment records: what was paid
 /// upfront plus every synced payment. The cached field on the document can

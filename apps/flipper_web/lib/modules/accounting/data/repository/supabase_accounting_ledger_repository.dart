@@ -379,6 +379,41 @@ class SupabaseAccountingLedgerRepository implements AccountingLedgerRepository {
     }
   }
 
+  @override
+  Future<void> reviseJournalEntry({
+    required String businessId,
+    required String entryId,
+    required String memo,
+    required List<JournalLine> lines,
+  }) async {
+    final header = await _client
+        .from(_entriesTable)
+        .select('memo')
+        .eq('id', entryId)
+        .maybeSingle();
+    final stored = await _client
+        .from(_linesTable)
+        .select()
+        .eq('journal_entry_id', entryId);
+    if (header?['memo'] == memo &&
+        totalDebits(stored.map(LedgerRowMapper.lineFromRow)) ==
+            totalDebits(lines)) {
+      return;
+    }
+    await _client
+        .from(_entriesTable)
+        .update({'memo': memo})
+        .eq('id', entryId)
+        .eq('business_id', businessId);
+    await _client.from(_linesTable).delete().eq('journal_entry_id', entryId);
+    await _client.from(_linesTable).insert([
+      for (final line in lines)
+        _forPostgrest(
+          LedgerRowMapper.lineToRow(journalEntryId: entryId, line: line),
+        ),
+    ]);
+  }
+
   /// Supabase pushes no per-write reload, so there is nothing to hold.
   @override
   Future<T> batchWrites<T>({

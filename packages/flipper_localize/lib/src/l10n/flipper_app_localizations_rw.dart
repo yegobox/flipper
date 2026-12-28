@@ -25587,6 +25587,15 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   }
 
   @override
+  String booksInvoicePartPaidMessage(
+    String who,
+    String amount,
+    String balance,
+  ) {
+    return '$who yishyuye $amount. Hasigaye $balance.';
+  }
+
+  @override
   String booksBillPartPaidMessage(String amount, String balance, String who) {
     return 'Wishyuye $amount $who. Hasigaye $balance.';
   }

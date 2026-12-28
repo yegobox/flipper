@@ -1,3 +1,4 @@
+import 'package:flipper_accounting/journal_entry_id.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_document_math.dart';
@@ -6,6 +7,9 @@ import 'package:flipper_web/modules/accounting/data/repository/accounting_ledger
 import 'package:intl/intl.dart';
 
 /// Auto-posts balanced journal entries for invoices, bills, and payments.
+///
+/// A document has one entry, found by its number. Posting an edited document
+/// again changes that entry; it keeps the day it was first posted.
 class DocumentJournalPoster {
   const DocumentJournalPoster(this._ledger, this._accounts);
 
@@ -97,7 +101,8 @@ class DocumentJournalPoster {
         ],
       ),
       journalCode: 'sales',
-      transactionId: '${doc.id}-pay-${DateTime.now().millisecondsSinceEpoch}',
+      transactionId: _paymentKey(doc, amount),
+      entryId: _paymentEntryId(businessId, doc, amount),
     );
   }
 
@@ -123,9 +128,23 @@ class DocumentJournalPoster {
         ],
       ),
       journalCode: 'misc',
-      transactionId: '${doc.id}-pay-${DateTime.now().millisecondsSinceEpoch}',
+      transactionId: _paymentKey(doc, amount),
+      entryId: _paymentEntryId(businessId, doc, amount),
     );
   }
+
+  /// Names a payment by what was already paid before it: recording the same
+  /// one again finds it, and the next instalment gets its own.
+  static String _paymentKey(AccountingDocument doc, int amount) =>
+      '${doc.id}-pay-${doc.amountPaid}-$amount';
+
+  static String _paymentEntryId(
+    String businessId,
+    AccountingDocument doc,
+    int amount,
+  ) =>
+      'je_${businessId}_${slugifyJournalIdPart(doc.id)}'
+      '_pay_${doc.amountPaid}_$amount';
 
   JournalEntry _entry({
     required AccountingDocument doc,
@@ -151,6 +170,7 @@ class DocumentJournalPoster {
     required JournalEntry entry,
     required String journalCode,
     required String transactionId,
+    String? entryId,
   }) async {
     await _ledger.ensureSeeded(businessId: businessId);
 
@@ -158,22 +178,28 @@ class DocumentJournalPoster {
       businessId: businessId,
       transactionId: transactionId,
     );
-    if (existing != null) return;
+    if (existing != null) {
+      await _ledger.reviseJournalEntry(
+        businessId: businessId,
+        entryId: existing,
+        memo: entry.memo,
+        lines: entry.lines,
+      );
+      return;
+    }
 
     await _ledger.batchWrites(
       businessId: businessId,
       perfLabel: 'books.save_doc',
       writes: () async {
-        final entryId = await _ledger.createJournalEntry(
+        final id = await _ledger.createJournalEntry(
           businessId: businessId,
           entry: entry,
           transactionId: transactionId,
           journalCode: journalCode,
-        );
-        await _ledger.postJournalEntry(
-          businessId: businessId,
           entryId: entryId,
         );
+        await _ledger.postJournalEntry(businessId: businessId, entryId: id);
       },
     );
   }

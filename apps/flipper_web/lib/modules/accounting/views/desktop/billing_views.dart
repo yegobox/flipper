@@ -7,7 +7,6 @@ import 'package:flipper_web/modules/accounting/widgets/accounting_inline_search.
 import 'package:flipper_web/modules/accounting/widgets/accounting_show_more.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_search.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_search_providers.dart';
-import 'package:flipper_web/modules/accounting/data/accounting_backend_config.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_derive.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_document_math.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_document_poster.dart';
@@ -21,6 +20,7 @@ import 'package:flipper_web/modules/accounting/widgets/accounting_icon.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_kpi_card.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_page_header.dart';
 import 'package:flipper_web/modules/accounting/widgets/doc_status_pill.dart';
+import 'package:flipper_web/modules/accounting/widgets/entry_not_saved_message.dart';
 import 'package:flipper_web/modules/accounting/widgets/v3_doc_panels.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,6 +45,12 @@ class AccountingBillingPanelHost extends ConsumerWidget {
         : ref.watch(accountingBillsProvider);
     final repo = ref.read(accountingDocumentsRepositoryProvider);
     final isInvoice = ui.kind == DocKind.invoice;
+
+    // A panel is opened with the row as it was then; a payment since may have
+    // changed what is left to pay.
+    AccountingDocument latest(AccountingDocument doc) =>
+        docs.where((d) => d.uuid != null && d.uuid == doc.uuid).firstOrNull ??
+        doc;
 
     void close() => ref.read(billingUiProvider.notifier).state = null;
 
@@ -80,37 +86,48 @@ class AccountingBillingPanelHost extends ConsumerWidget {
         source: existing?.source,
         purchaseId: existing?.purchaseId,
       );
-      await repo.upsertDocument(
-        businessId: businessId,
-        kind: ui.kind,
-        doc: toSave,
-      );
-
       final currency = ref.read(accountingCurrencyProvider);
       // Purchase and cashbook bills were posted by their own poster when they
       // were recorded; posting again here would book the debt twice.
       final postedElsewhere =
           toSave.source != null || toSave.purchaseId != null;
-      if (mode == 'send' && !postedElsewhere) {
+      final posting = mode == 'send' && !postedElsewhere;
+      // The ledger first: when it refuses (a closed month), the document must
+      // not show an amount the books do not have.
+      if (posting) {
         final accounts = ref.read(accountingAccountsProvider);
         final poster = DocumentJournalPoster(
           ref.read(accountingLedgerRepositoryProvider),
           accounts,
         );
-        if (isInvoice) {
-          await poster.postInvoiceSent(businessId: businessId, doc: doc);
-        } else {
-          // Unknown position keeps booking the VAT to 2100, as before.
-          final vat = await ref.read(booksVatPositionProvider.future);
-          await poster.postBillRecorded(
-            businessId: businessId,
-            doc: doc,
-            capitalizeVat: vat?.vatIsCost ?? false,
-          );
+        try {
+          if (isInvoice) {
+            await poster.postInvoiceSent(businessId: businessId, doc: doc);
+          } else {
+            // Unknown position keeps booking the VAT to 2100, as before.
+            final vat = await ref.read(booksVatPositionProvider.future);
+            await poster.postBillRecorded(
+              businessId: businessId,
+              doc: doc,
+              capitalizeVat: vat?.vatIsCost ?? false,
+            );
+          }
+        } catch (e) {
+          if (context.mounted) showEntryNotCreated(context, e);
+          return;
         }
+      }
+      await repo.upsertDocument(
+        businessId: businessId,
+        kind: ui.kind,
+        doc: toSave,
+        // Editing keeps what was paid, so only the rest can be paid again.
+        paid: posting ? docPaid(existing, total: docGrandTotal(toSave)) : null,
+      );
+      if (posting) {
         appendAuditLog(
           ref,
-          action: 'created',
+          action: existing == null ? 'created' : 'edited',
           target: doc.id,
           detail: isInvoice
               ? 'Invoice to ${doc.who} ($currency ${money(docTotals(doc.lines).total)})'
@@ -157,28 +174,10 @@ class AccountingBillingPanelHost extends ConsumerWidget {
       }
     }
 
-    Future<void> markPaid(AccountingDocument doc) async {
-      final businessId = ref.read(accountingBusinessIdProvider);
-      if (businessId.isEmpty) return;
-      // Ditto bills already updated their own paid/balance/status from the
-      // payment record; overwriting the status here would hide a balance
-      // still owed after a part payment.
-      final paymentTracked =
-          !isInvoice &&
-          doc.uuid != null &&
-          ref.read(accountingBackendStrategyProvider) ==
-              AccountingBackendStrategy.ditto;
-      if (paymentTracked) {
-        close();
-        return;
-      }
-      await repo.upsertDocument(
-        businessId: businessId,
-        kind: ui.kind,
-        doc: doc.copyWith(status: DocStatus.paid),
-      );
+    // The payment is already saved (see PaymentModalPanel).
+    void paymentDone(AccountingDocument doc) {
       close();
-      if (!context.mounted) return;
+      if (!isInvoice) return;
       showFlipperMessage(
         context,
         context.flipperL10n.booksPaymentRecorded,
@@ -211,9 +210,9 @@ class AccountingBillingPanelHost extends ConsumerWidget {
             bottom: 0,
             child: PaymentModalPanel(
               kind: ui.kind,
-              doc: ui.paying!,
+              doc: latest(ui.paying!),
               onClose: close,
-              onPaid: markPaid,
+              onPaid: paymentDone,
             ),
           ),
         if (ui.preview != null)
@@ -223,12 +222,14 @@ class AccountingBillingPanelHost extends ConsumerWidget {
             bottom: 0,
             child: DocPreviewPanel(
               kind: ui.kind,
-              doc: ui.preview!,
+              doc: latest(ui.preview!),
               onClose: close,
-              onEdit: () =>
-                  open(BillingUiState(kind: ui.kind, editing: ui.preview)),
-              onPay: () =>
-                  open(BillingUiState(kind: ui.kind, paying: ui.preview)),
+              onEdit: () => open(
+                BillingUiState(kind: ui.kind, editing: latest(ui.preview!)),
+              ),
+              onPay: () => open(
+                BillingUiState(kind: ui.kind, paying: latest(ui.preview!)),
+              ),
             ),
           ),
       ],
@@ -650,9 +651,7 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
                                       value: 'edit',
                                       child: Text(l10n.edit),
                                     ),
-                                    if (_isInvoice
-                                        ? d.status != DocStatus.paid
-                                        : billCanBePaid(d))
+                                    if (docCanBePaid(d))
                                       PopupMenuItem(
                                         value: 'pay',
                                         child: Text(

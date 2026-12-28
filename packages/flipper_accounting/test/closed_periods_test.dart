@@ -145,6 +145,64 @@ void main() {
     });
   });
 
+  group('the entry of a document that was edited', () {
+    const lines = [
+      JournalLine(ac: '1100', dr: 50),
+      JournalLine(ac: '4010', cr: 50),
+    ];
+
+    Future<InMemoryAccountingStore> revise({
+      List<String> closed = const [],
+      String memo = 'edited',
+      List<JournalLine> to = lines,
+    }) async {
+      final store = _storeWithClosed(const []);
+      await save(store, _entry('30 Oct 2025'));
+      for (final month in closed) {
+        _setMonth(store, month, FiscalPeriodStatus.closed);
+      }
+      await DittoAccountingLedgerRepository(
+        store,
+        closedPeriodRule: ClosedPeriodRule.refuse,
+      ).reviseJournalEntry(
+        businessId: _biz,
+        entryId: 'e1',
+        memo: memo,
+        lines: to,
+      );
+      return store;
+    }
+
+    test('takes the new amounts and keeps its day and status', () async {
+      final store = await revise();
+      final row = store.doc('journal_entries', 'e1')!;
+      expect(row['memo'], 'edited');
+      expect(row['entryDate'], startsWith('2025-10-30'));
+      expect(row['status'], 'posted');
+      expect(
+        store.linesOf('e1').where((l) => l.$2 != 0 || l.$3 != 0),
+        unorderedEquals([('1100', 50, 0), ('4010', 0, 50)]),
+      );
+    });
+
+    test('is refused in a closed month, and stays as it was', () async {
+      await expectLater(
+        revise(closed: ['2025-10']),
+        throwsA(isA<ClosedPeriodException>()),
+      );
+    });
+
+    test('is not touched when its memo and total are the same', () async {
+      final entry = _entry('30 Oct 2025');
+      final store = await revise(
+        closed: ['2025-10'],
+        memo: entry.memo,
+        to: entry.lines,
+      );
+      expect(store.doc('journal_entries', 'e1')!['memo'], entry.memo);
+    });
+  });
+
   group('a till posting many entries', () {
     Future<void> post(_PeriodReads store) async {
       final ledger = DittoAccountingLedgerRepository(store);

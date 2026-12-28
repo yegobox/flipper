@@ -92,7 +92,7 @@ void main() {
     await _pump(
       tester,
       kind: DocKind.bill,
-      doc: _doc().copyWithStatus(DocStatus.sent),
+      doc: _doc(),
       onSaved: (doc, mode) {
         saved.add((doc: doc, mode: mode));
         return done.future;
@@ -112,6 +112,17 @@ void main() {
     await tester.tap(find.text('Save draft'));
     await tester.pumpAndSettle();
     expect(saved.map((s) => s.mode), ['send', 'draft']);
+  });
+
+  testWidgets('a posted document cannot go back to a draft', (tester) async {
+    await _pump(
+      tester,
+      kind: DocKind.invoice,
+      doc: _doc().copyWithStatus(DocStatus.sent),
+      onSaved: (_, _) async {},
+    );
+    expect(find.text('Save & post'), findsOneWidget);
+    expect(find.text('Save draft'), findsNothing);
   });
 
   testWidgets('at 2x text in Kinyarwanda the cut date labels keep their full '

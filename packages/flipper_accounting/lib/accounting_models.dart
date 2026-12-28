@@ -38,6 +38,10 @@ class JournalLine {
   final int cr;
 }
 
+/// What [lines] debit together. In a balanced entry, its total.
+int totalDebits(Iterable<JournalLine> lines) =>
+    lines.fold(0, (sum, line) => sum + line.dr);
+
 class JournalEntry {
   const JournalEntry({
     required this.id,

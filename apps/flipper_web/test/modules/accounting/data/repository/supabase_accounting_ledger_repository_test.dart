@@ -763,6 +763,43 @@ void main() {
       expect(server.callsTo('POST', 'journal_lines'), isEmpty);
     });
 
+    test('a revised entry takes the new memo and lines, once', () async {
+      const lines = [
+        JournalLine(ac: '1100', dr: 700),
+        JournalLine(ac: '4010', cr: 700),
+      ];
+      server.on('GET', 'journal_entries', (_) => {'memo': 'Invoice'});
+      server.on(
+        'GET',
+        'journal_lines',
+        (_) => [
+          _lineRow('je-7', '1100', dr: 500),
+          _lineRow('je-7', '4010', cr: 500),
+        ],
+      );
+      Future<void> revise(List<JournalLine> to) => repo.reviseJournalEntry(
+        businessId: 'biz',
+        entryId: 'je-7',
+        memo: 'Invoice',
+        lines: to,
+      );
+
+      await revise(const [
+        JournalLine(ac: '1100', dr: 500),
+        JournalLine(ac: '4010', cr: 500),
+      ]);
+      expect(server.calls.where((c) => c.method != 'GET'), isEmpty);
+
+      await revise(lines);
+      expect(server.callsTo('PATCH', 'journal_entries').single.body, {
+        'memo': 'Invoice',
+      });
+      expect(server.callsTo('DELETE', 'journal_lines'), hasLength(1));
+      final written =
+          server.callsTo('POST', 'journal_lines').single.body! as List<dynamic>;
+      expect(written, hasLength(2));
+    });
+
     test('posting reports whether a row changed', () async {
       server.on(
         'PATCH',

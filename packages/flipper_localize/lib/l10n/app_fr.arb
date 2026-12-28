@@ -7044,6 +7044,7 @@
     "booksSaveSchedule": "Enregistrer la planification",
     "booksPaymentFailed": "Échec du paiement",
     "booksInvoicePaidMessage": "{who} a payé {amount}. La facture est marquée payée.",
+    "booksInvoicePartPaidMessage": "{who} a payé {amount}. Il reste {balance} à payer.",
     "booksBillPartPaidMessage": "{amount} payé à {who}. Il reste {balance} à payer.",
     "booksBillSettledMessage": "{amount} payé à {who}. La facture est soldée.",
     "booksPayBill": "Payer la facture",
