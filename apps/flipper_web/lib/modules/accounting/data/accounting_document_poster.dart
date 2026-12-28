@@ -184,6 +184,8 @@ class DocumentJournalPoster {
         entryId: existing,
         memo: entry.memo,
         lines: entry.lines,
+        // A payment has its own id; one tried again may use another account.
+        totalOnly: entryId == null,
       );
       return;
     }

@@ -155,9 +155,15 @@ void main() {
       List<String> closed = const [],
       String memo = 'edited',
       List<JournalLine> to = lines,
+      bool totalOnly = false,
     }) async {
       final store = _storeWithClosed(const []);
       await save(store, _entry('30 Oct 2025'));
+      // The same 500 on 6010 in two rows, one with an id of its own.
+      final rows = store.collections['journal_lines']!;
+      final rent = rows['e1_6010']!;
+      rows['other'] = {...rent, '_id': 'other', 'id': 'other', 'debit': 200};
+      rows['e1_6010'] = {...rent, 'debit': 300};
       for (final month in closed) {
         _setMonth(store, month, FiscalPeriodStatus.closed);
       }
@@ -169,6 +175,7 @@ void main() {
         entryId: 'e1',
         memo: memo,
         lines: to,
+        totalOnly: totalOnly,
       );
       return store;
     }
@@ -189,6 +196,27 @@ void main() {
       await expectLater(
         revise(closed: ['2025-10']),
         throwsA(isA<ClosedPeriodException>()),
+      );
+    });
+
+    test('moves an amount to another account, unless only the total '
+        'matters', () async {
+      final memo = _entry('30 Oct 2025').memo;
+      const moved = [
+        JournalLine(ac: '6010', dr: 500),
+        JournalLine(ac: '1020', cr: 500),
+      ];
+      List<(String, int, int)> amounts(InMemoryAccountingStore store) => [
+        for (final l in store.linesOf('e1'))
+          if (l.$2 != 0 || l.$3 != 0) l,
+      ];
+      expect(
+        amounts(await revise(memo: memo, to: moved)),
+        unorderedEquals([('6010', 500, 0), ('1020', 0, 500)]),
+      );
+      expect(
+        amounts(await revise(memo: memo, to: moved, totalOnly: true)),
+        unorderedEquals([('6010', 300, 0), ('6010', 200, 0), ('1010', 0, 500)]),
       );
     });
 

@@ -575,6 +575,7 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
     required String entryId,
     required String memo,
     required List<JournalLine> lines,
+    bool totalOnly = false,
   }) async {
     final headers = await _ditto.queryCollection(
       'journal_entries',
@@ -587,19 +588,21 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
       {'entryId': entryId},
     );
     if (headers.firstOrNull?['memo'] == memo &&
-        totalDebits(stored.map(LedgerRowMapper.lineFromRow)) ==
-            totalDebits(lines)) {
+        sameAmounts(
+          stored.map(LedgerRowMapper.lineFromRow),
+          lines,
+          totalOnly: totalOnly,
+        )) {
       return;
     }
     await _checkStoredEntryIsOpen(businessId, entryId);
-    final accounts = {for (final line in lines) line.ac};
     await batchWrites(
       businessId: businessId,
       perfLabel: 'books.write_entry',
       writes: () async {
         await _ditto.executeUpdate('journal_entries', entryId, {'memo': memo});
+        // Every stored line first, whatever its id, so none is left behind.
         for (final row in stored) {
-          if (accounts.contains(LedgerRowMapper.lineFromRow(row).ac)) continue;
           await _ditto.executeUpdate(
             'journal_lines',
             (row['id'] ?? row['_id']).toString(),

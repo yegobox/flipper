@@ -385,6 +385,7 @@ class SupabaseAccountingLedgerRepository implements AccountingLedgerRepository {
     required String entryId,
     required String memo,
     required List<JournalLine> lines,
+    bool totalOnly = false,
   }) async {
     final header = await _client
         .from(_entriesTable)
@@ -396,8 +397,11 @@ class SupabaseAccountingLedgerRepository implements AccountingLedgerRepository {
         .select()
         .eq('journal_entry_id', entryId);
     if (header?['memo'] == memo &&
-        totalDebits(stored.map(LedgerRowMapper.lineFromRow)) ==
-            totalDebits(lines)) {
+        sameAmounts(
+          stored.map(LedgerRowMapper.lineFromRow),
+          lines,
+          totalOnly: totalOnly,
+        )) {
       return;
     }
     await _client

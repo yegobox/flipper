@@ -1,3 +1,4 @@
+import 'package:flipper_accounting/bill_payments.dart' show BillBalance;
 import 'package:flipper_accounting/closed_periods.dart';
 import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
@@ -33,7 +34,29 @@ class _ClosedMonth extends FakeAccountingLedgerRepository {
     required String entryId,
     required String memo,
     required List<JournalLine> lines,
+    bool totalOnly = false,
   }) async => throw ClosedPeriodException(DateTime(2026, 10, 1));
+}
+
+/// Takes a new document, then fails [failures] saves.
+class _DocumentsDown extends FakeAccountingDocumentsRepository {
+  int failures = 0;
+
+  @override
+  Future<void> upsertDocument({
+    required String businessId,
+    required DocKind kind,
+    required AccountingDocument doc,
+    BillBalance? paid,
+  }) async {
+    if (failures-- > 0) throw StateError('store closed');
+    await super.upsertDocument(
+      businessId: businessId,
+      kind: kind,
+      doc: doc,
+      paid: paid,
+    );
+  }
 }
 
 /// Books' billing screens over one set of documents and one ledger, as they
@@ -48,7 +71,7 @@ class _Books {
   final WidgetTester tester;
   final DocKind kind;
   final FakeAccountingLedgerRepository ledger;
-  final documents = FakeAccountingDocumentsRepository();
+  final documents = _DocumentsDown();
 
   AccountingDocument get stored => documents.document('INV-7');
 
@@ -172,6 +195,31 @@ void main() {
     );
     await tapAndSettle(tester, find.text(booksEn.booksRecordPayment).last);
     expect(books.ledger.entries, hasLength(2));
+  });
+
+  testWidgets('a payment half saved keeps its amount, and takes the account it '
+      'is tried again with', (tester) async {
+    final books = _Books(tester);
+    await books.save(_doc());
+    books.documents.failures = 1;
+    await books.pay(amount: 5000);
+    expectMessage(
+      tester,
+      booksEn.booksPaymentFailed,
+      detail: 'store closed',
+      tone: FlipperMessageTone.error,
+    );
+    expect(
+      tester.widget<TextFormField>(find.byType(TextFormField)).enabled,
+      isFalse,
+    );
+
+    await tapAndSettle(tester, find.byType(ChoiceChip).last);
+    final account = books.ledger.entries.last.lines.first.ac;
+    await tapAndSettle(tester, find.text(booksEn.booksRecordPayment).last);
+    expect(books.ledger.entries, hasLength(2));
+    expect(books.ledger.entries.last.lines.first.ac, isNot(account));
+    expect(books.stored.amountPaid, 5000);
   });
 
   testWidgets('a part payment leaves the rest to pay', (tester) async {

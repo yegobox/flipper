@@ -659,6 +659,10 @@ class _PaymentModalPanelState extends ConsumerState<PaymentModalPanel> {
   bool _done = false;
   bool _saving = false;
 
+  /// The ledger has the payment, but the document may not have it yet. Trying
+  /// again must finish the same payment, so its amount is fixed.
+  bool _entryPosted = false;
+
   /// What is paid and owed after this payment; null until it is recorded.
   BillBalance? _after;
 
@@ -717,6 +721,7 @@ class _PaymentModalPanelState extends ConsumerState<PaymentModalPanel> {
             amount: _amount,
           );
         }
+        _entryPosted = true;
         // With the entry, not with the "Done" button: a document left unpaid
         // here could be paid a second time.
         final after = docPaid(
@@ -896,6 +901,7 @@ class _PaymentModalPanelState extends ConsumerState<PaymentModalPanel> {
                     label: l10n.booksAmountReceived,
                     child: TextFormField(
                       initialValue: money(_amount),
+                      enabled: !_entryPosted,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: _inputDecoration(prefix: currency),

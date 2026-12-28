@@ -109,11 +109,12 @@ class FakeAccountingLedgerRepository implements AccountingLedgerRepository {
     required String entryId,
     required String memo,
     required List<JournalLine> lines,
+    bool totalOnly = false,
   }) async {
     final i = _entries.indexWhere((e) => e.uuid == entryId);
     final stored = _entries[i];
     if (stored.memo == memo &&
-        totalDebits(stored.lines) == totalDebits(lines)) {
+        sameAmounts(stored.lines, lines, totalOnly: totalOnly)) {
       return;
     }
     _entries[i] = JournalEntry(
