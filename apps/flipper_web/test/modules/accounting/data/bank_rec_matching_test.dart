@@ -81,6 +81,28 @@ void main() {
     expect(momoOnly.single.accountCode, '1030');
   });
 
+  test('an entry made from a bank line is dated with its year', () {
+    String dated(String date, {String? iso, String? source, DateTime? now}) =>
+        bankLineEntryDate(
+          BankLine(
+            date: date,
+            desc: 'Fee',
+            amt: -300,
+            matched: false,
+            isoDate: iso,
+            source: source,
+          ),
+          now ?? DateTime(2026, 12, 27),
+        );
+    expect(dated('Nov 28', iso: '2025-11-28', source: 'sms'), '2025-11-28');
+    // A statement's year is misread, or not stored.
+    expect(dated('Nov 28', iso: '2024-11-28'), '2026-11-28');
+    expect(dated('Nov 28', iso: '1970-11-28'), '2026-11-28');
+    expect(dated('Dec 28'), '2026-12-28');
+    expect(dated('Dec 28', now: DateTime(2027, 1, 5)), '2026-12-28');
+    expect(dated('?'), '?');
+  });
+
   test('a line imported again with other words is offered its entry', () {
     const entry = JournalEntry(
       id: 'JE-1',

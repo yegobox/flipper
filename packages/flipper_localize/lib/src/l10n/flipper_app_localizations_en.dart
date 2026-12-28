@@ -24476,7 +24476,7 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
 
   @override
   String get booksCloseNoteLocks =>
-      'Locks the period. Posted entries become read-only — no edits without re-opening.';
+      'Locks the month. Its entries can\'t be changed or approved until you reopen it. Sales that arrive late go on the first day of the next open month, with their own date in the memo.';
 
   @override
   String get booksCloseNoteRollsForward =>
@@ -24492,6 +24492,16 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   @override
   String get booksFinishChecklist =>
       'Finish every checklist step to enable closing.';
+
+  @override
+  String booksCloseWhenMonthIsOver(String period) {
+    return '$period can be closed once the month is over. To close an earlier month, pick it at the top.';
+  }
+
+  @override
+  String booksMonthIsClosed(String month) {
+    return '$month is closed. Reopen it under Period close to change its entries.';
+  }
 
   @override
   String get booksAuditSubtitle =>

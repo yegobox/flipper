@@ -327,17 +327,10 @@ Future<void> ensureDailyReportFilesCloudSubscription({
 /// Ditto cloud/P2P pull for supplier purchases and what is owed on them.
 final Set<String> _purchaseSubscriptionKeys = {};
 
-/// Registers the purchase subscriptions once per branch/business:
-/// suppliers and recorded purchases (branch), and the bills and supplier
-/// payments they create (business). Without them a supplier, bill or payment
-/// written on one device never reaches the others.
-Future<void> ensurePurchaseCloudSubscriptions({
-  required Ditto ditto,
-  required String branchId,
-  String? businessId,
-}) async {
-  if (branchId.isEmpty) return;
-
+/// What [ensurePurchaseCloudSubscriptions] subscribes to.
+@visibleForTesting
+List<({String key, String sql, Map<String, dynamic> args})>
+purchaseCloudSubscriptionSpecs({required String branchId, String? businessId}) {
   final entries = <({String key, String sql, Map<String, dynamic> args})>[
     (
       key: 'suppliers|$branchId',
@@ -361,8 +354,34 @@ Future<void> ensurePurchaseCloudSubscriptions({
       sql: 'SELECT * FROM bill_payments WHERE businessId = :businessId',
       args: {'businessId': businessId},
     ));
+    // Purchases, payments and payroll dated in a month that was closed in
+    // Books are posted in the next open one.
+    entries.add((
+      key: 'fiscal_periods|$businessId',
+      sql: 'SELECT * FROM fiscal_periods WHERE businessId = :businessId',
+      args: {'businessId': businessId},
+    ));
   }
+  return entries;
+}
 
+/// Registers the purchase subscriptions once per branch/business:
+/// suppliers and recorded purchases (branch), and the bills and supplier
+/// payments they create and the months closed in Books (business). Without
+/// them a supplier, bill or payment written on one device never reaches the
+/// others.
+Future<void> ensurePurchaseCloudSubscriptions({
+  // Object, not Ditto: that class is final, and a test needs its own.
+  required Object ditto,
+  required String branchId,
+  String? businessId,
+}) async {
+  if (branchId.isEmpty) return;
+
+  final entries = purchaseCloudSubscriptionSpecs(
+    branchId: branchId,
+    businessId: businessId,
+  );
   for (final entry in entries) {
     if (!_purchaseSubscriptionKeys.add(entry.key)) continue;
     try {

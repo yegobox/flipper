@@ -24711,7 +24711,7 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
 
   @override
   String get booksCloseNoteLocks =>
-      'Bifunga igihe. Inyandiko zanditswe ntizishobora guhindurwa — keretse wongeye gufungura.';
+      'Bifunga ukwezi. Inyandiko zako ntizishobora guhindurwa cyangwa kwemezwa utarongera kugufungura. Ibyagurishijwe bije bitinze byandikwa ku munsi wa mbere w\'ukwezi gufunguye gukurikira, itariki yabyo ikandikwa mu bisobanuro.';
 
   @override
   String get booksCloseNoteRollsForward =>
@@ -24728,6 +24728,16 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   @override
   String get booksFinishChecklist =>
       'Rangiza buri ntambwe y\'urutonde ngo ubashe gufunga.';
+
+  @override
+  String booksCloseWhenMonthIsOver(String period) {
+    return '$period hashobora gufungwa ukwezi kurangiye. Niba ushaka gufunga ukwezi kwabanje, guhitemo hejuru.';
+  }
+
+  @override
+  String booksMonthIsClosed(String month) {
+    return '$month harafunzwe. Ongera uhafungure ahanditse Gufunga igihe cy\'ibaruramari kugira ngo uhindure inyandiko zaho.';
+  }
 
   @override
   String get booksAuditSubtitle =>

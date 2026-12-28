@@ -40808,7 +40808,7 @@ abstract class FlipperAppLocalizations {
   /// No description provided for @booksCloseNoteLocks.
   ///
   /// In en, this message translates to:
-  /// **'Locks the period. Posted entries become read-only — no edits without re-opening.'**
+  /// **'Locks the month. Its entries can\'t be changed or approved until you reopen it. Sales that arrive late go on the first day of the next open month, with their own date in the memo.'**
   String get booksCloseNoteLocks;
 
   /// No description provided for @booksCloseNoteRollsForward.
@@ -40834,6 +40834,18 @@ abstract class FlipperAppLocalizations {
   /// In en, this message translates to:
   /// **'Finish every checklist step to enable closing.'**
   String get booksFinishChecklist;
+
+  /// No description provided for @booksCloseWhenMonthIsOver.
+  ///
+  /// In en, this message translates to:
+  /// **'{period} can be closed once the month is over. To close an earlier month, pick it at the top.'**
+  String booksCloseWhenMonthIsOver(String period);
+
+  /// No description provided for @booksMonthIsClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'{month} is closed. Reopen it under Period close to change its entries.'**
+  String booksMonthIsClosed(String month);
 
   /// No description provided for @booksAuditSubtitle.
   ///

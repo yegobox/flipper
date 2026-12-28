@@ -10,6 +10,7 @@ export 'audit_trail_recorder.dart';
 export 'accounting_ledger_repository.dart';
 export 'accounting_models.dart';
 export 'accounting_transaction_semantics.dart';
+export 'closed_periods.dart';
 export 'default_chart_of_accounts_seed.dart';
 export 'ditto_accounting_ledger_repository.dart';
 export 'journal_entry_id.dart';

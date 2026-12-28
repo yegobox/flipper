@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flipper_accounting/closed_periods.dart';
 import 'package:flipper_accounting/liquid_accounts.dart'
     show providerAccountFor, providerChartAccount;
 import 'package:flipper_design_system/flipper_design_system.dart';
@@ -50,7 +51,9 @@ class _FakePicker extends FilePicker {
 
 /// A ledger whose writes fail.
 class _FailingLedger extends _Ledger {
-  _FailingLedger(super.linesByAccount);
+  _FailingLedger(super.linesByAccount, {this.error});
+
+  final Object? error;
 
   @override
   Future<String> createJournalEntry({
@@ -59,7 +62,7 @@ class _FailingLedger extends _Ledger {
     String? transactionId,
     String? journalCode,
     String? entryId,
-  }) async => throw StateError('ledger down');
+  }) async => throw error ?? StateError('ledger down');
 }
 
 class _FakeStatements extends BankStatementService {
@@ -600,6 +603,34 @@ void main() {
       tester,
       booksEn.booksCouldNotCreateEntry,
       detail: 'ledger down',
+      tone: FlipperMessageTone.error,
+    );
+  });
+
+  testWidgets('a bank line of a closed month says which month to reopen', (
+    tester,
+  ) async {
+    const charge = BankLine(
+      date: 'Oct 14',
+      desc: 'Withdrawal fee',
+      amt: -300,
+      matched: false,
+      isoDate: '2026-10-14',
+    );
+    await _pump(
+      tester,
+      _FailingLedger({
+        '1020': [charge],
+      }, error: ClosedPeriodException(DateTime(2026, 10, 14))),
+    );
+    await tester.tap(find.text('Match'));
+    await _settle(tester);
+    await tester.tap(find.byType(ListTile).first);
+    await _settle(tester);
+    expectMessage(
+      tester,
+      booksEn.booksCouldNotCreateEntry,
+      detail: booksEn.booksMonthIsClosed('Oct 2026'),
       tone: FlipperMessageTone.error,
     );
   });

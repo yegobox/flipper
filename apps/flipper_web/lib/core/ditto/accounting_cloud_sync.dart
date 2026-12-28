@@ -211,6 +211,13 @@ accountingCloudSubscriptionSpecs({
       sql: 'SELECT * FROM accounting_settings WHERE businessId = :businessId',
       args: {'businessId': businessId},
     ),
+    // The months closed in Books. Without a subscription of its own a close
+    // stayed on the computer it was made on.
+    (
+      key: 'fiscal_periods|$businessId',
+      sql: 'SELECT * FROM fiscal_periods WHERE businessId = :businessId',
+      args: {'businessId': businessId},
+    ),
     (
       key: 'accounting_audit_logs|$businessId',
       sql: 'SELECT * FROM accounting_audit_logs WHERE businessId = :businessId',

@@ -468,6 +468,25 @@ class _SearchResults extends ConsumerWidget {
   }
 }
 
+/// The months the period menu lists: the shown year's, then this year's when
+/// another one is shown, else the end of last year (up to twelve months back),
+/// so that December can be closed in January.
+///
+/// No further back: old bank entries have no year and show in any year picked.
+@visibleForTesting
+List<(int, List<DateTime>)> periodMenuMonths(DateTime shown, DateTime now) {
+  List<DateTime> months(int year, {int from = 1}) => [
+    for (var month = from; month <= 12; month++) DateTime(year, month),
+  ];
+  return [
+    (shown.year, months(shown.year)),
+    if (shown.year != now.year)
+      (now.year, months(now.year))
+    else if (now.month < 12)
+      (now.year - 1, months(now.year - 1, from: now.month + 1)),
+  ];
+}
+
 class _PeriodButton extends ConsumerWidget {
   const _PeriodButton({required this.label});
 
@@ -476,12 +495,17 @@ class _PeriodButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final (_, end) = ref.watch(accountingDateRangeProvider);
-    final fiscalYear = end.year;
-    final months = List.generate(12, (i) => DateTime(fiscalYear, i + 1, 1));
+    final years = periodMenuMonths(end, DateTime.now());
 
     return PopupMenuButton<DateTime>(
       tooltip: context.flipperL10n.booksFiscalPeriod,
       offset: const Offset(0, 44),
+      // One year fits; the rest scrolls. A taller menu would cover the button.
+      constraints: const BoxConstraints(
+        minWidth: 112,
+        maxWidth: 280,
+        maxHeight: 600,
+      ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       onSelected: (monthStart) {
         final monthEnd = DateTime(monthStart.year, monthStart.month + 1, 0);
@@ -497,24 +521,25 @@ class _PeriodButton extends ConsumerWidget {
         );
       },
       itemBuilder: (context) => [
-        PopupMenuItem<DateTime>(
-          enabled: false,
-          child: Text(
-            context.flipperL10n.booksFiscalPeriodYear('$fiscalYear'),
-            style: AccountingTokens.sans(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: AccountingTokens.ink3,
-              letterSpacing: 0.05 * 11,
+        for (final (year, months) in years) ...[
+          PopupMenuItem<DateTime>(
+            enabled: false,
+            child: Text(
+              context.flipperL10n.booksFiscalPeriodYear('$year'),
+              style: AccountingTokens.sans(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: AccountingTokens.ink3,
+                letterSpacing: 0.05 * 11,
+              ),
             ),
           ),
-        ),
-        ...months.map(
-          (m) => PopupMenuItem(
-            value: m,
-            child: Text(DateFormat('MMM yyyy').format(m)),
-          ),
-        ),
+          for (final month in months)
+            PopupMenuItem(
+              value: month,
+              child: Text(DateFormat('MMM yyyy').format(month)),
+            ),
+        ],
       ],
       child: Material(
         color: AccountingTokens.surface,

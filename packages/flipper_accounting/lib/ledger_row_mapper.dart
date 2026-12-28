@@ -128,6 +128,10 @@ class LedgerRowMapper {
     );
   }
 
+  /// The day [entry] counts on, read the way [entryToRow] stores it.
+  static DateTime entryDay(JournalEntry entry) =>
+      DateTime.parse(_parseEntryDateToIso(entry.date));
+
   static Map<String, dynamic> entryToRow({
     required String businessId,
     required JournalEntry entry,

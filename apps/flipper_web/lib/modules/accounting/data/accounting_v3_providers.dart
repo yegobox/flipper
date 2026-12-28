@@ -207,11 +207,9 @@ AuditEntry auditEntryFromRow(Map<String, dynamic> row) {
 final teamExtraProvider = StateProvider<List<TeamMember>>((ref) => []);
 
 /// Periods are read and written through Ditto whatever `ACCOUNTING_BACKEND`
-/// says. Ditto is the authoritative accounting store and data-connector mirrors
-/// it into Postgres; the `fiscal_periods` table deliberately grants
-/// `authenticated` SELECT only, so a client cannot write a period lock
-/// directly. Books closing a period therefore goes through Ditto, and the
-/// mirror carries it to Postgres as service_role.
+/// says: it is the authoritative accounting store, and where data-connector
+/// and the tills read which months are closed. The Postgres `fiscal_periods`
+/// table grants `authenticated` SELECT only, so a client cannot write there.
 final accountingPeriodsRepositoryProvider =
     Provider<AccountingPeriodsRepository>((ref) {
       return DittoAccountingPeriodsRepository(ref.watch(dittoServiceProvider));
@@ -243,12 +241,15 @@ final currentFiscalPeriodProvider = Provider<FiscalPeriod>((ref) {
   return FiscalPeriod.openMonth(end, name: label);
 });
 
-/// Whether the current period is closed.
-///
-/// Was a `StateProvider<bool>` that reset on reload, was shared with nobody and
-/// enforced nothing. It is now derived from the stored period.
+/// Whether the current period is closed, as the ledger sees it: a month that
+/// is not over yet still takes entries.
 final periodCloseLockedProvider = Provider<bool>((ref) {
-  return ref.watch(currentFiscalPeriodProvider).isClosed;
+  return ref.watch(currentFiscalPeriodProvider).blocksPostingOn(DateTime.now());
+});
+
+/// Whether the current period is over, so that it can be closed.
+final periodIsOverProvider = Provider<bool>((ref) {
+  return ref.watch(currentFiscalPeriodProvider).isOverOn(DateTime.now());
 });
 
 /// Closes the current period, or reopens it.

@@ -132,6 +132,7 @@ class PayrollPosting {
     required this.date,
     required this.memo,
     required this.lines,
+    this.recordedAt,
   });
 
   final String entryId;
@@ -141,6 +142,10 @@ class PayrollPosting {
   final DateTime date;
   final String memo;
   final List<JournalLine> lines;
+
+  /// When HR recorded it. Any device may post it, so one recorded before its
+  /// month was closed must get the same date from each of them.
+  final DateTime? recordedAt;
 }
 
 class PayrollJournalPoster {
@@ -229,8 +234,9 @@ class PayrollJournalPoster {
       DateTime date,
       String memo,
       List<JournalLine> lines,
-      DateTime? voidedAt,
-    ) {
+      DateTime? voidedAt, {
+      DateTime? recordedAt,
+    }) {
       if (lines.isEmpty) return;
       final short = slugifyJournalIdPart(recordId);
       final ref = 'PAY-${short.length > 8 ? short.substring(0, 8) : short}';
@@ -241,6 +247,7 @@ class PayrollJournalPoster {
           date: date,
           memo: memo,
           lines: lines,
+          recordedAt: recordedAt,
         ),
       );
       if (voidedAt != null) {
@@ -251,6 +258,7 @@ class PayrollJournalPoster {
             date: voidedAt,
             memo: 'Void: $memo',
             lines: reversed(lines),
+            recordedAt: voidedAt,
           ),
         );
       }
@@ -265,6 +273,7 @@ class PayrollJournalPoster {
         'Payroll ${billDateFormat.format(p.periodEnd)}',
         payslipLines(p),
         p.voidedAt,
+        recordedAt: p.createdAt,
       );
     }
     for (final p in payments) {
@@ -281,6 +290,7 @@ class PayrollJournalPoster {
         },
         paymentLines(p),
         p.voidedAt,
+        recordedAt: p.createdAt,
       );
     }
     for (final w in writeOffs) {
@@ -292,6 +302,7 @@ class PayrollJournalPoster {
         'Salary advance written off',
         writeOffLines(w),
         null,
+        recordedAt: w.writtenOffAt,
       );
     }
     return out;
@@ -383,6 +394,7 @@ class PayrollJournalPoster {
               ),
               journalCode: 'misc',
               entryId: p.entryId,
+              recordedAt: p.recordedAt,
             );
             await ledger.postJournalEntry(
               businessId: businessId,
