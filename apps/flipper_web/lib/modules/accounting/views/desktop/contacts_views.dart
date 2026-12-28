@@ -952,7 +952,7 @@ class _DrawerDocsTable extends StatelessWidget {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(0, 10, 8, 10),
-                child: DocStatusPill(status: d.status),
+                child: DocStatusPill(doc: d),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(0, 10, 0, 10),

@@ -140,6 +140,24 @@ void main() {
       expect(c[DocTabFilter.paid], 1);
     });
 
+    test('a bill nobody can call unpaid is only under All', () {
+      const old = AccountingDocument(
+        id: 'BILL-9',
+        who: 'Old Supplier',
+        date: '1 Jun 2026',
+        due: '1 Jul 2026',
+        status: DocStatus.sent,
+        lines: [],
+        purchaseId: 'p-old',
+      );
+      final c = docTabCounts([old, ...docs]);
+      expect(c[DocTabFilter.all], 6);
+      expect(c[DocTabFilter.sent], 2);
+      // Still waiting for approval: a draft like any other.
+      final waiting = docTabCounts([old.copyWith(status: DocStatus.draft)]);
+      expect(waiting[DocTabFilter.draft], 1);
+    });
+
     test('query matches number or party, any case', () {
       expect(docMatchesQuery(docs[0], 'acme'), isTrue);
       expect(docMatchesQuery(docs[0], 'inv-1'), isTrue);
