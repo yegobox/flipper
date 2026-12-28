@@ -50,18 +50,6 @@ class DittoAccountingDocumentsRepository
   }
 
   @override
-  Future<void> deleteDocument({
-    required String businessId,
-    required DocKind kind,
-    required String docNumber,
-    String? docId,
-  }) async {
-    final id =
-        docId ?? '${businessId}_${DocumentRowMapper.kindToDb(kind)}_$docNumber';
-    await _ditto.deleteAccountingDocument(id);
-  }
-
-  @override
   Stream<List<AccountingContact>> watchContacts({
     required String businessId,
     required bool isCustomer,

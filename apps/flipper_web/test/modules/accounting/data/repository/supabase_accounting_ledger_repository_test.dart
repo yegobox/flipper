@@ -888,7 +888,14 @@ void main() {
       );
     });
 
-    test('a cancelled entry loses its lines and frees its key', () async {
+    test('a deleted document goes, and its entry frees its number', () async {
+      Future<void> delete() => repo.deleteDocument(
+        businessId: 'biz',
+        documentId: 'doc-7',
+        transactionId: 'INV-7',
+        source: 'Invoice',
+        posted: true,
+      );
       server.on(
         'GET',
         'journal_entries',
@@ -896,11 +903,7 @@ void main() {
           {'id': 'je-7', 'memo': 'Invoice INV-7'},
         ],
       );
-      await repo.cancelJournalEntries(
-        businessId: 'biz',
-        transactionId: 'INV-7',
-        source: 'Invoice',
-      );
+      await delete();
       final find = server.callsTo('GET', 'journal_entries').single;
       expect(find.param('transaction_id'), 'eq.INV-7');
       expect(find.param('source'), 'eq.Invoice');
@@ -915,29 +918,17 @@ void main() {
         'memo': 'Deleted · Invoice INV-7',
         'transaction_id': 'INV-7-deleted-je-7',
       });
-    });
+      // The document last: after a failure it is still there to delete again.
+      final gone = server.calls.last;
+      expect((gone.method, gone.table), ('DELETE', 'accounting_documents'));
+      expect(gone.param('id'), 'eq.doc-7');
+      expect(gone.param('business_id'), 'eq.biz');
 
-    test('an entry that is not there is refused, unless taken out', () async {
-      Future<void> cancel({bool mustExist = true}) => repo.cancelJournalEntries(
-        businessId: 'biz',
-        transactionId: 'INV-7',
-        source: 'Invoice',
-        mustExist: mustExist,
-      );
+      // Trying again after one finds no entry left.
       server.on('GET', 'journal_entries', (_) => const []);
-      await cancel(mustExist: false);
-      await expectLater(cancel(), throwsA(isA<EntryNotSyncedException>()));
-
-      server.on(
-        'GET',
-        'journal_entries',
-        (call) => [
-          if (call.param('reference') != null)
-            {'transaction_id': 'INV-7-deleted-je-7'},
-        ],
-      );
-      await cancel();
-      expect(server.calls.where((c) => c.method != 'GET'), isEmpty);
+      await delete();
+      expect(server.callsTo('DELETE', 'accounting_documents'), hasLength(2));
+      expect(server.callsTo('PATCH', 'journal_entries'), hasLength(1));
     });
 
     test('entries are found by their reference', () async {

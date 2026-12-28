@@ -423,11 +423,13 @@ class SupabaseAccountingLedgerRepository implements AccountingLedgerRepository {
   }
 
   @override
-  Future<void> cancelJournalEntries({
+  Future<void> deleteDocument({
     required String businessId,
+    required String documentId,
     required String transactionId,
     required String source,
-    bool mustExist = false,
+    // Nothing syncs here: what the server does not have does not exist.
+    required bool posted,
   }) async {
     final headers = await _client
         .from(_entriesTable)
@@ -435,15 +437,6 @@ class SupabaseAccountingLedgerRepository implements AccountingLedgerRepository {
         .eq('business_id', businessId)
         .eq('transaction_id', transactionId)
         .eq('source', source);
-    if (headers.isEmpty && mustExist) {
-      final keys = await transactionIdsByReference(
-        businessId: businessId,
-        reference: transactionId,
-      );
-      if (!keys.any((k) => isCancelledKey(k, transactionId: transactionId))) {
-        throw const EntryNotSyncedException();
-      }
-    }
     for (final row in headers) {
       final entryId = '${row['id']}';
       final cancelled = cancelledEntry(
@@ -461,6 +454,11 @@ class SupabaseAccountingLedgerRepository implements AccountingLedgerRepository {
           .eq('id', entryId)
           .eq('business_id', businessId);
     }
+    await _client
+        .from('accounting_documents')
+        .delete()
+        .eq('id', documentId)
+        .eq('business_id', businessId);
   }
 
   @override

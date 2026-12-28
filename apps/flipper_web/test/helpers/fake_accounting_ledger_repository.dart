@@ -129,25 +129,23 @@ class FakeAccountingLedgerRepository implements AccountingLedgerRepository {
     );
   }
 
+  /// Ids given to [deleteDocument], in order.
+  final List<String> deletedDocuments = [];
+
   @override
-  Future<void> cancelJournalEntries({
+  Future<void> deleteDocument({
     required String businessId,
+    required String documentId,
     required String transactionId,
     required String source,
-    bool mustExist = false,
+    required bool posted,
   }) async {
     final i = _entries.indexWhere(
       (e) => e.uuid == _txnToEntryId[transactionId] && e.src == source,
     );
-    if (i < 0) {
-      if (mustExist &&
-          !_txnToEntryId.keys.any(
-            (k) => isCancelledKey(k, transactionId: transactionId),
-          )) {
-        throw const EntryNotSyncedException();
-      }
-      return;
-    }
+    if (i < 0 && posted) throw const EntryNotSyncedException();
+    deletedDocuments.add(documentId);
+    if (i < 0) return;
     final stored = _entries[i];
     final cancelled = cancelledEntry(
       entryId: stored.uuid!,

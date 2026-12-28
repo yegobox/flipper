@@ -8,26 +8,8 @@ import 'helpers/in_memory_accounting_store.dart';
 
 const _biz = 'biz';
 
-/// Takes [updates] more updates, then stops.
-class _StopsStore extends InMemoryAccountingStore {
-  int? updates;
-
-  @override
-  Future<void> executeUpdate(
-    String collection,
-    String docId,
-    Map<String, dynamic> data,
-  ) async {
-    if (updates case final left?) {
-      if (left == 0) throw StateError('down');
-      updates = left - 1;
-    }
-    await super.executeUpdate(collection, docId, data);
-  }
-}
-
 void main() {
-  late _StopsStore store;
+  late InMemoryAccountingStore store;
   late DittoAccountingLedgerRepository ledger;
 
   Future<void> post(String entryId, {String src = 'Invoice'}) =>
@@ -50,12 +32,17 @@ void main() {
         ),
       );
 
-  Future<void> cancel({bool mustExist = true}) => ledger.cancelJournalEntries(
+  Future<void> delete({bool posted = true}) => ledger.deleteDocument(
     businessId: _biz,
+    documentId: 'doc-7',
     transactionId: 'INV-7',
     source: 'Invoice',
-    mustExist: mustExist,
+    posted: posted,
   );
+
+  Future<void> save() => store.upsertAccountingDocument(_biz, {}, 'doc-7');
+
+  bool saved() => store.doc('accounting_documents', 'doc-7') != null;
 
   Future<String?> found() => ledger.findEntryIdByTransactionId(
     businessId: _biz,
@@ -63,16 +50,18 @@ void main() {
   );
 
   setUp(() async {
-    store = _StopsStore();
+    store = InMemoryAccountingStore();
     ledger = DittoAccountingLedgerRepository(
       store,
       closedPeriodRule: ClosedPeriodRule.refuse,
     );
     await post('e1');
+    await save();
+    await store.upsertAccountingDocument(_biz, {}, 'doc-8');
   });
 
-  test('the amounts leave the books and the number is free again', () async {
-    await cancel();
+  test('it goes, its amounts leave the books and its number is free', () async {
+    await delete();
     for (final account in ['1100', '4010', '2100']) {
       expect(store.creditBalance(account), 0);
     }
@@ -82,22 +71,20 @@ void main() {
     expect(row['transaction_id'], row['transactionId']);
     expect(await found(), isNull);
 
-    // Once more finds nothing to do.
-    await cancel();
-    expect(store.doc('journal_entries', 'e1'), row);
+    expect(store.all('accounting_documents').single['_id'], 'doc-8');
   });
 
   test('an entry posted twice is taken out twice', () async {
     await post('e2');
-    await cancel();
+    await delete();
     expect(store.creditBalance('4010'), 0);
     expect(await found(), isNull);
   });
 
   test("a bill's entry under the same number stays", () async {
-    await cancel();
+    await delete();
     await post('e2', src: 'Bill');
-    await cancel();
+    await delete(posted: false);
     expect(await found(), 'e2');
     expect(store.creditBalance('4010'), 10000);
   });
@@ -115,57 +102,45 @@ void main() {
 
   test('a closed month refuses, and nothing changes', () async {
     closeOctober();
-    await expectLater(cancel(), throwsA(isA<ClosedPeriodException>()));
+    await expectLater(delete(), throwsA(isA<ClosedPeriodException>()));
     expect(await found(), 'e1');
+    expect(saved(), isTrue);
     expect(store.creditBalance('4010'), 10000);
   });
 
-  test('a month closed after a first try stopped refuses only while there are '
-      'amounts left', () async {
-    store.updates = 2; // the memo and one line
-    await expectLater(cancel(), throwsStateError);
-    closeOctober();
-    store.updates = null;
-    await expectLater(cancel(), throwsA(isA<ClosedPeriodException>()));
+  test('a failure changes nothing, and trying again deletes it', () async {
+    final before = store.doc('journal_entries', 'e1');
+    store.transactionError = StateError('down');
+    await expectLater(delete(), throwsStateError);
+    expect(saved(), isTrue);
+    expect(store.doc('journal_entries', 'e1'), before);
+    expect(store.creditBalance('4010'), 10000);
 
-    store.collections.remove('fiscal_periods');
-    store.updates = 4; // all but the key
-    await expectLater(cancel(), throwsStateError);
-    closeOctober();
-    store.updates = null;
-    await cancel();
+    store.transactionError = null;
+    await delete();
+    expect(saved(), isFalse);
     expect(await found(), isNull);
   });
-
-  // Memo, three lines, key.
-  for (var done = 0; done < 5; done++) {
-    test('trying again finishes one that stopped after $done writes', () async {
-      store.updates = done;
-      await expectLater(cancel(), throwsStateError);
-      expect(await found(), 'e1');
-      store.updates = null;
-      await cancel();
-      expect(await found(), isNull);
-      expect(store.creditBalance('4010'), 0);
-      expect(
-        store.doc('journal_entries', 'e1')!['memo'],
-        'Deleted · Invoice INV-7 — Globex',
-      );
-    });
-  }
 
   group('an entry that is still syncing is refused, and stays as it is:', () {
     Future<void> refused() async {
       final header = store.doc('journal_entries', 'e1');
-      await expectLater(cancel(), throwsA(isA<EntryNotSyncedException>()));
+      await expectLater(delete(), throwsA(isA<EntryNotSyncedException>()));
       expect(store.doc('journal_entries', 'e1'), header);
+      expect(saved(), isTrue);
     }
 
     test('nothing of it is here', () async {
       store.collections.remove('journal_entries');
       await refused();
       // A draft has no entry to wait for.
-      await cancel(mustExist: false);
+      await delete(posted: false);
+    });
+
+    test('a new document has the number of a deleted one', () async {
+      await delete();
+      await save();
+      await refused();
     });
 
     test('its lines are not here', () async {

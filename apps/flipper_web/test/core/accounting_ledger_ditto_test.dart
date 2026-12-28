@@ -128,6 +128,12 @@ class _FakeStore {
     return _FakeResult([]);
   }
 
+  Future<void> transaction(Future<void> Function(dynamic) writes) async {
+    if (executeError != null) throw executeError!;
+    await writes(this);
+    executed.add(('COMMIT', const {}));
+  }
+
   _FakeObserver registerObserver(
     String query, {
     Map<String, dynamic> arguments = const {},
@@ -168,20 +174,20 @@ class _FakeFeedStore extends DittoCore with AccountingMixin {
   SharedChangeFeeds get changeFeeds => _feeds;
 }
 
-/// Deletes through a stand-in for Ditto.
-class _DeletingStore extends DittoCore with AccountingMixin {
-  _DeletingStore(this.fake);
+/// Writes to a stand-in for Ditto.
+class _TransactionStore extends DittoCore with AccountingMixin {
+  _TransactionStore(this.fake);
   final _FakeDitto fake;
   @override
-  dynamic get deleteTarget => fake;
+  dynamic get transactionTarget => fake;
 }
 
-/// Deletes from a real store that has no cloud to sign in to.
-class _RealDeletes extends DittoCore with AccountingMixin {
-  _RealDeletes(this.real);
+/// Writes to a real store that has no cloud to sign in to.
+class _RealTransactions extends DittoCore with AccountingMixin {
+  _RealTransactions(this.real);
   final Ditto real;
   @override
-  dynamic get deleteTarget => (store: real.store);
+  dynamic get transactionTarget => (store: real.store);
 }
 
 const _biz = '89ed8709-172d-4524-bab8-5f9d31f98657';
@@ -696,23 +702,31 @@ void main() {
     });
   });
 
-  group('deleting an invoice or bill', () {
-    test('deletes it for every device, not only this one', () async {
+  group('writes that belong together', () {
+    const writes = [
+      (dql: 'UPDATE a SET n = :n', args: {'n': 0}),
+      (dql: 'DELETE FROM b WHERE _id = :id', args: {'id': 'bill-1'}),
+    ];
+
+    test('are one transaction', () async {
       final ditto = _FakeDitto();
-      await _DeletingStore(ditto).deleteAccountingDocument('bill-1');
-      final (dql, arguments) = ditto.store.executed.single;
-      expect(dql, 'DELETE FROM accounting_documents WHERE _id = :id');
-      expect(arguments, {'id': 'bill-1'});
+      await _TransactionStore(ditto).executeTogether(writes);
+      expect(ditto.store.executed.map((e) => e.$1), [
+        writes.first.dql,
+        writes.last.dql,
+        'COMMIT',
+      ]);
+      expect(ditto.store.executed[1].$2, {'id': 'bill-1'});
     });
 
     test('a failure is not swallowed', () async {
       final ditto = _FakeDitto()..store.executeError = StateError('closed');
       await expectLater(
-        _DeletingStore(ditto).deleteAccountingDocument('bill-1'),
+        _TransactionStore(ditto).executeTogether(writes),
         throwsStateError,
       );
       await expectLater(
-        _AccountingStore().deleteAccountingDocument('bill-1'),
+        _AccountingStore().executeTogether(writes),
         throwsStateError,
       );
     });
@@ -868,6 +882,56 @@ void main() {
       skip: skip,
     );
 
+    Future<List<Map<String, dynamic>>> rows(String collection) async => [
+      for (final i in (await ditto.store.execute(
+        'SELECT * FROM $collection ORDER BY _id',
+      )).items)
+        i.value,
+    ];
+
+    /// Deletes the posted invoice [id] the way Books does, with [then] in the
+    /// same transaction.
+    Future<void> delete(String id, {String? then}) =>
+        _RealTransactions(ditto).executeTogether([
+          (
+            dql:
+                'UPDATE journal_lines SET debit = :zero, credit = :zero '
+                'WHERE journalEntryId = :entryId',
+            args: {'zero': 0, 'entryId': 'je-7'},
+          ),
+          (
+            dql: 'DELETE FROM accounting_documents WHERE _id = :id',
+            args: {'id': id},
+          ),
+          if (then != null) (dql: then, args: const {}),
+        ]);
+
+    test('a transaction does everything or nothing', () async {
+      await insert('accounting_documents', {'_id': 'inv-7'});
+      for (final (id, dr, cr) in [('l1', 500, 0), ('l2', 0, 500)]) {
+        await insert('journal_lines', {
+          '_id': id,
+          'journalEntryId': 'je-7',
+          'debit': dr,
+          'credit': cr,
+        });
+      }
+      Future<List<(Object?, Object?)>> amounts() async => [
+        for (final l in await rows('journal_lines')) (l['debit'], l['credit']),
+      ];
+
+      await expectLater(
+        delete('inv-7', then: 'THIS IS NOT DQL'),
+        throwsA(anything),
+      );
+      expect(await rows('accounting_documents'), hasLength(1));
+      expect(await amounts(), [(500, 0), (0, 500)]);
+
+      await delete('inv-7');
+      expect(await rows('accounting_documents'), isEmpty);
+      expect(await amounts(), [(0, 0), (0, 0)]);
+    }, skip: skip);
+
     test(
       'a document deleted and made again keeps nothing of the old',
       () async {
@@ -876,21 +940,15 @@ void main() {
           'businessId': _biz,
           'amount_paid': 5000,
         });
-        await _RealDeletes(ditto).deleteAccountingDocument('inv-7');
-        Future<List<Map<String, dynamic>>> docs() async => [
-          for (final i in (await ditto.store.execute(
-            'SELECT * FROM accounting_documents',
-          )).items)
-            i.value,
-        ];
-        expect(await docs(), isEmpty);
+        await delete('inv-7');
+        expect(await rows('accounting_documents'), isEmpty);
 
         await insert('accounting_documents', {
           '_id': 'inv-7',
           'businessId': _biz,
           'status': 'sent',
         });
-        expect(await docs(), [
+        expect(await rows('accounting_documents'), [
           {'_id': 'inv-7', 'businessId': _biz, 'status': 'sent'},
         ]);
       },

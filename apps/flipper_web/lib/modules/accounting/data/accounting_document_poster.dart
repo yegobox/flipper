@@ -138,12 +138,12 @@ class DocumentJournalPoster {
     );
   }
 
-  /// Takes the entry of [doc] out of the books before it is deleted.
+  /// Deletes [doc] and takes its entry out of the books.
   ///
   /// Throws a [DocumentHasPaymentsException] when money was recorded on it,
   /// which includes payments the document itself does not know of: until
   /// 28 Dec 2026 a part payment was only written to the ledger.
-  Future<void> cancelDocument({
+  Future<void> deleteDocument({
     required String businessId,
     required DocKind kind,
     required AccountingDocument doc,
@@ -161,12 +161,12 @@ class DocumentJournalPoster {
         )) {
       throw const DocumentHasPaymentsException();
     }
-    await _ledger.cancelJournalEntries(
+    await _ledger.deleteDocument(
       businessId: businessId,
+      documentId: doc.uuid!,
       transactionId: doc.id,
       source: isInvoice ? 'Invoice' : 'Bill',
-      // A draft has no entry.
-      mustExist: doc.status != DocStatus.draft,
+      posted: doc.status != DocStatus.draft,
     );
   }
 

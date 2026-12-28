@@ -8,6 +8,7 @@ import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_providers.dart';
 import 'package:flipper_web/modules/accounting/data/default_chart_of_accounts_seed.dart';
 import 'package:flipper_web/modules/accounting/views/desktop/billing_views.dart';
+import 'package:flipper_web/services/ditto_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
@@ -28,63 +29,72 @@ const _doc = AccountingDocument(
   uuid: 'uuid-7',
 );
 
-class _ClosedMonth extends FakeAccountingLedgerRepository {
-  @override
-  Future<void> cancelJournalEntries({
-    required String businessId,
-    required String transactionId,
-    required String source,
-    bool mustExist = false,
-  }) async => throw ClosedPeriodException(DateTime(2026, 10, 1));
-}
+/// Cannot delete while there is an [error].
+class _FailingLedger extends FakeAccountingLedgerRepository {
+  _FailingLedger(this.error);
 
-/// Takes the entry out once [wait] is over.
-class _SlowLedger extends FakeAccountingLedgerRepository {
-  final wait = Completer<void>();
-
-  @override
-  Future<void> cancelJournalEntries({
-    required String businessId,
-    required String transactionId,
-    required String source,
-    bool mustExist = false,
-  }) async {
-    await wait.future;
-    await super.cancelJournalEntries(
-      businessId: businessId,
-      transactionId: transactionId,
-      source: source,
-      mustExist: mustExist,
-    );
-  }
-}
-
-/// Cannot delete until [up].
-class _DocumentsDown extends FakeAccountingDocumentsRepository {
-  _DocumentsDown({super.documents});
-
-  bool up = false;
+  Object? error;
 
   @override
   Future<void> deleteDocument({
     required String businessId,
-    required DocKind kind,
-    required String docNumber,
-    String? docId,
+    required String documentId,
+    required String transactionId,
+    required String source,
+    required bool posted,
   }) async {
-    if (!up) throw StateError('store closed');
+    if (error case final error?) throw error;
     await super.deleteDocument(
       businessId: businessId,
-      kind: kind,
-      docNumber: docNumber,
-      docId: docId,
+      documentId: documentId,
+      transactionId: transactionId,
+      source: source,
+      posted: posted,
     );
   }
 }
 
+/// Deletes once [wait] is over.
+class _SlowLedger extends FakeAccountingLedgerRepository {
+  final wait = Completer<void>();
+
+  @override
+  Future<void> deleteDocument({
+    required String businessId,
+    required String documentId,
+    required String transactionId,
+    required String source,
+    required bool posted,
+  }) async {
+    await wait.future;
+    await super.deleteDocument(
+      businessId: businessId,
+      documentId: documentId,
+      transactionId: transactionId,
+      source: source,
+      posted: posted,
+    );
+  }
+}
+
+/// Keeps the audit entries it is given.
+class _AuditStore extends Fake implements DittoService {
+  final logs = <Map<String, dynamic>>[];
+
+  @override
+  bool isReady() => true;
+
+  @override
+  Future<void> upsertAccountingAuditLog(
+    String businessId,
+    Map<String, dynamic> data,
+    String docId,
+  ) async => logs.add(data);
+}
+
 void main() {
   late FakeAccountingLedgerRepository ledger;
-  late FakeAccountingDocumentsRepository documents;
+  late _AuditStore auditStore;
   late StateProvider<List<AccountingDocument>> listed;
 
   /// The list with [doc] in it, posted to the ledger unless it is a draft,
@@ -94,11 +104,10 @@ void main() {
     AccountingDocument doc = _doc,
     DocKind kind = DocKind.invoice,
     FakeAccountingLedgerRepository? books,
-    FakeAccountingDocumentsRepository? store,
     bool posted = true,
   }) async {
     ledger = books ?? FakeAccountingLedgerRepository();
-    documents = store ?? FakeAccountingDocumentsRepository(documents: [doc]);
+    auditStore = _AuditStore();
     listed = StateProvider((ref) => [doc]);
     final poster = DocumentJournalPoster(ledger, defaultChartOfAccountsSeed);
     if (posted && doc.status != DocStatus.draft) {
@@ -128,15 +137,15 @@ void main() {
         accountingBillsProvider.overrideWith((ref) => ref.watch(listed)),
         accountingCustomersProvider.overrideWithValue(const []),
         accountingSuppliersProvider.overrideWithValue(const []),
-        accountingDocumentsRepositoryProvider.overrideWithValue(documents),
+        accountingDocumentsRepositoryProvider.overrideWithValue(
+          FakeAccountingDocumentsRepository(documents: [doc]),
+        ),
+        dittoServiceProvider.overrideWithValue(auditStore),
         accountingLedgerRepositoryProvider.overrideWithValue(ledger),
         booksVatPositionProvider.overrideWith((ref) async => null),
       ],
     );
   }
-
-  Future<List<AccountingDocument>> stored() =>
-      documents.watchDocuments(businessId: 'biz', kind: DocKind.invoice).first;
 
   Future<void> pickDelete(WidgetTester tester) async {
     await tapAndSettle(tester, find.byType(PopupMenuButton<String>));
@@ -157,11 +166,12 @@ void main() {
       await answer(tester, booksEn.delete);
 
       expectMessage(tester, booksEn.booksDeleted, detail: 'INV-7');
-      expect(await stored(), isEmpty);
+      expect(ledger.deletedDocuments, ['uuid-7']);
       expect(ledger.entries.single.lines, isEmpty);
       final audit = container.read(auditLogProvider).single;
       expect(audit.action, 'deleted');
       expect(audit.detail, contains('Globex (RWF 11,800)'));
+      expect(auditStore.logs.single['detail'], audit.detail);
     });
   }
 
@@ -170,14 +180,14 @@ void main() {
     await pickDelete(tester);
     expect(find.text(booksEn.actionCannotBeUndone), findsOneWidget);
     await answer(tester, booksEn.delete);
-    expect(await stored(), isEmpty);
+    expect(ledger.deletedDocuments, ['uuid-7']);
   });
 
   testWidgets('nothing happens when the question is cancelled', (tester) async {
     await show(tester);
     await pickDelete(tester);
     await answer(tester, booksEn.cancel);
-    expect(await stored(), hasLength(1));
+    expect(ledger.deletedDocuments, isEmpty);
     expect(ledger.entries.single.lines, isNotEmpty);
     expect(find.byType(SnackBar), findsNothing);
   });
@@ -195,7 +205,7 @@ void main() {
       detail: booksEn.booksBillFromPurchase,
       tone: FlipperMessageTone.warning,
     );
-    expect(await stored(), hasLength(1));
+    expect(ledger.deletedDocuments, isEmpty);
   });
 
   Future<void> expectKept(WidgetTester tester, String why) async {
@@ -205,7 +215,7 @@ void main() {
       detail: why,
       tone: FlipperMessageTone.error,
     );
-    expect(await stored(), hasLength(1));
+    expect(ledger.deletedDocuments, isEmpty);
   }
 
   testWidgets('one with payments stays', (tester) async {
@@ -225,7 +235,10 @@ void main() {
   });
 
   testWidgets('one in a closed month stays', (tester) async {
-    await show(tester, books: _ClosedMonth());
+    await show(
+      tester,
+      books: _FailingLedger(ClosedPeriodException(DateTime(2026, 10, 1))),
+    );
     await pickDelete(tester);
     await answer(tester, booksEn.delete);
     await expectKept(tester, booksEn.booksMonthIsClosed('Oct 2026'));
@@ -241,20 +254,24 @@ void main() {
   testWidgets('a failure says so, and trying again finishes it', (
     tester,
   ) async {
-    final store = _DocumentsDown(documents: [_doc]);
-    await show(tester, store: store);
+    final books = _FailingLedger(StateError('store closed'));
+    await show(tester, books: books);
     await pickDelete(tester);
     await answer(tester, booksEn.delete);
     await expectKept(tester, 'store closed');
 
-    store.up = true;
+    expect(auditStore.logs, isEmpty);
+
+    books.error = null;
     await pickDelete(tester);
     await answer(tester, booksEn.delete);
-    expect(await stored(), isEmpty);
+    expect(ledger.deletedDocuments, ['uuid-7']);
     expect(ledger.entries.single.lines, isEmpty);
   });
 
-  testWidgets('leaving the page does not stop it half way', (tester) async {
+  testWidgets('leaving the page neither stops it nor skips the audit log', (
+    tester,
+  ) async {
     final books = _SlowLedger();
     await show(tester, books: books);
     await pickDelete(tester);
@@ -262,7 +279,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     books.wait.complete();
     await tester.pumpAndSettle();
-    expect(await stored(), isEmpty);
+    expect(auditStore.logs.single['action'], 'deleted');
+    expect(auditStore.logs.single['user'], 'Owner');
+    expect(ledger.deletedDocuments, ['uuid-7']);
     expect(ledger.entries.single.lines, isEmpty);
   });
 

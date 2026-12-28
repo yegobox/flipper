@@ -106,7 +106,7 @@ class FakeAccountingDittoStore implements AccountingDittoStore {
   ) async {}
 
   @override
-  Future<void> deleteAccountingDocument(String docId) async {}
+  Future<void> executeTogether(List<DittoWrite> writes) async {}
 
   @override
   Future<void> upsertAccountingContact(

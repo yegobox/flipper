@@ -13,7 +13,6 @@ import 'package:flipper_web/modules/accounting/data/accounting_document_poster.d
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_providers.dart';
-import 'package:flipper_web/modules/accounting/data/repository/accounting_documents_repository.dart';
 import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
 import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_icon.dart';
@@ -319,9 +318,6 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
   List<AccountingDocument> get _docs => _isInvoice
       ? ref.watch(accountingInvoicesProvider)
       : ref.watch(accountingBillsProvider);
-
-  AccountingDocumentsRepository get _repo =>
-      ref.read(accountingDocumentsRepositoryProvider);
 
   void _openBilling(BillingUiState state) {
     ref.read(billingUiProvider.notifier).state = state;
@@ -775,39 +771,8 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
     );
     if (confirmed != true || !mounted) return;
 
-    // Read now: leaving the page must not stop a delete half way.
-    final repo = _repo;
-    try {
-      // The ledger first: when it refuses (a closed month), the document
-      // stays. As it is now: it may have been paid while the question was up.
-      await DocumentJournalPoster(
-        ref.read(accountingLedgerRepositoryProvider),
-        ref.read(accountingAccountsProvider),
-      ).cancelDocument(
-        businessId: businessId,
-        kind: widget.kind,
-        doc: _current(doc),
-      );
-      await repo.deleteDocument(
-        businessId: businessId,
-        kind: widget.kind,
-        docNumber: doc.id,
-        docId: doc.uuid,
-      );
-    } catch (e) {
-      if (mounted) showDocNotDeleted(context, doc.id, e);
-      return;
-    }
-    if (!mounted) return;
-    final open = ref.read(billingUiProvider);
-    if ([
-      open?.editing,
-      open?.preview,
-      open?.paying,
-    ].any((d) => d != null && d.uuid == doc.uuid)) {
-      ref.read(billingUiProvider.notifier).state = null;
-    }
-    appendAuditLog(
+    // Prepared now: the page may be gone by the time it is deleted.
+    final recordDeleted = prepareAuditLog(
       ref,
       action: 'deleted',
       target: doc.id,
@@ -818,6 +783,30 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
       iconName: 'Receipt',
       tone: AuditTone.amber,
     );
+    try {
+      await DocumentJournalPoster(
+        ref.read(accountingLedgerRepositoryProvider),
+        ref.read(accountingAccountsProvider),
+      ).deleteDocument(
+        businessId: businessId,
+        kind: widget.kind,
+        // As it is now: it may have been paid while the question was up.
+        doc: _current(doc),
+      );
+    } catch (e) {
+      if (mounted) showDocNotDeleted(context, doc.id, e);
+      return;
+    }
+    recordDeleted();
+    if (!mounted) return;
+    final open = ref.read(billingUiProvider);
+    if ([
+      open?.editing,
+      open?.preview,
+      open?.paying,
+    ].any((d) => d != null && d.uuid == doc.uuid)) {
+      ref.read(billingUiProvider.notifier).state = null;
+    }
     showFlipperMessage(
       context,
       l10n.booksDeleted,

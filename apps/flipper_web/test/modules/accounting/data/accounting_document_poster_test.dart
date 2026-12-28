@@ -14,6 +14,7 @@ const _doc = AccountingDocument(
   due: '31 Oct 2026',
   status: DocStatus.sent,
   lines: [DocLine(desc: 'Rice', qty: 1, price: 10000)],
+  uuid: 'uuid-7',
 );
 
 /// Stops the first time an entry is posted.
@@ -123,10 +124,10 @@ void main() {
       poster = DocumentJournalPoster(ledger, defaultChartOfAccountsSeed);
     });
 
-    Future<void> cancel(
+    Future<void> delete(
       AccountingDocument doc, {
       DocKind kind = DocKind.invoice,
-    }) => poster.cancelDocument(businessId: 'biz', kind: kind, doc: doc);
+    }) => poster.deleteDocument(businessId: 'biz', kind: kind, doc: doc);
 
     /// A payment as the ledger has it, under [key].
     Future<void> paid(String key, {String ref = 'RCT-INV-7'}) =>
@@ -152,8 +153,9 @@ void main() {
               ? poster.postInvoiceSent(businessId: 'biz', doc: doc)
               : poster.postBillRecorded(businessId: 'biz', doc: doc);
           await post(_doc);
-          await cancel(_doc, kind: kind);
+          await delete(_doc, kind: kind);
           expect(ledger.entries.single.lines, isEmpty);
+          expect(ledger.deletedDocuments, ['uuid-7']);
 
           await post(_doc);
           expect(ledger.entries, hasLength(2));
@@ -172,7 +174,7 @@ void main() {
       test('is refused when $name', () async {
         await poster.postInvoiceSent(businessId: 'biz', doc: _doc);
         await expectLater(
-          cancel(doc),
+          delete(doc),
           throwsA(isA<DocumentHasPaymentsException>()),
         );
         expect(ledger.entries.single.lines, isNotEmpty);
@@ -182,7 +184,7 @@ void main() {
     test('is refused when only the ledger knows of a payment', () async {
       await paid('INV-7-pay-1764000000000');
       await expectLater(
-        cancel(_doc),
+        delete(_doc),
         throwsA(isA<DocumentHasPaymentsException>()),
       );
     });
@@ -192,10 +194,10 @@ void main() {
       // Another supplier's bill has the same number.
       await paid('biz_bill_purchase-1-pay-a', ref: 'PAY-BILL-7');
       await poster.postBillRecorded(businessId: 'biz', doc: bill);
-      await cancel(bill, kind: DocKind.bill);
+      await delete(bill, kind: DocKind.bill);
       await paid('biz_bill_BILL-7-pay-b', ref: 'PAY-BILL-7');
       await expectLater(
-        cancel(bill, kind: DocKind.bill),
+        delete(bill, kind: DocKind.bill),
         throwsA(isA<DocumentHasPaymentsException>()),
       );
     });

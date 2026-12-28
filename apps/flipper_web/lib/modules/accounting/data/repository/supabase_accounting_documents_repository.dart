@@ -84,25 +84,6 @@ class SupabaseAccountingDocumentsRepository
   }
 
   @override
-  Future<void> deleteDocument({
-    required String businessId,
-    required DocKind kind,
-    required String docNumber,
-    String? docId,
-  }) async {
-    if (docId != null) {
-      await _client.from(_docsTable).delete().eq('id', docId);
-      return;
-    }
-    await _client
-        .from(_docsTable)
-        .delete()
-        .eq('business_id', businessId)
-        .eq('doc_kind', DocumentRowMapper.kindToDb(kind))
-        .eq('doc_number', docNumber);
-  }
-
-  @override
   Stream<List<AccountingContact>> watchContacts({
     required String businessId,
     required bool isCustomer,

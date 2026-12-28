@@ -617,11 +617,12 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
   }
 
   @override
-  Future<void> cancelJournalEntries({
+  Future<void> deleteDocument({
     required String businessId,
+    required String documentId,
     required String transactionId,
     required String source,
-    bool mustExist = false,
+    required bool posted,
   }) async {
     final headers = await _ditto.queryCollection(
       'journal_entries',
@@ -633,79 +634,59 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
         'source': source,
       },
     );
-    if (headers.isEmpty) {
-      if (!mustExist) return;
-      final keys = await transactionIdsByReference(
-        businessId: businessId,
-        reference: transactionId,
-      );
-      if (keys.any((k) => isCancelledKey(k, transactionId: transactionId))) {
-        return;
-      }
-      throw const EntryNotSyncedException();
-    }
+    if (posted && headers.isEmpty) throw const EntryNotSyncedException();
 
     final periods = await _closedPeriods(businessId);
-    final entries = <({String id, String memo, List<String> lineIds})>[];
+    final writes = <DittoWrite>[];
     for (final row in headers) {
-      final id = (row['id'] ?? row['_id']).toString();
-      final memo = '${row['memo']}';
+      periods.check(_parseEntryRowDate(row['entry_date'] ?? row['entryDate']));
+      final entryId = (row['id'] ?? row['_id']).toString();
       final lines = await _ditto.queryCollection(
         'journal_lines',
         'SELECT * FROM journal_lines WHERE journalEntryId = :entryId',
-        {'entryId': id},
+        {'entryId': entryId},
       );
-      // Headers and lines sync apart. A first try that stopped half way left
-      // the amounts uneven too, but it marked the memo.
-      final started = memo.startsWith(cancelledMemoMark);
+      // Headers and lines sync apart.
       var net = 0;
-      var hasAmounts = false;
       for (final line in lines.map(LedgerRowMapper.lineFromRow)) {
         net += line.dr - line.cr;
-        hasAmounts = hasAmounts || line.dr != 0 || line.cr != 0;
       }
-      // One already at zero changes no closed month.
-      if (!started || hasAmounts) {
-        periods.check(
-          _parseEntryRowDate(row['entry_date'] ?? row['entryDate']),
-        );
-      }
-      if (!started && (lines.isEmpty || net != 0)) {
-        throw const EntryNotSyncedException();
-      }
-      entries.add((
-        id: id,
-        memo: started ? memo.substring(cancelledMemoMark.length) : memo,
-        lineIds: [for (final l in lines) (l['id'] ?? l['_id']).toString()],
-      ));
-    }
+      if (lines.isEmpty || net != 0) throw const EntryNotSyncedException();
 
+      final cancelled = cancelledEntry(
+        entryId: entryId,
+        memo: '${row['memo']}',
+        transactionId: transactionId,
+      );
+      writes
+        ..add((
+          dql:
+              'UPDATE journal_lines SET debit = :zero, credit = :zero '
+              'WHERE journalEntryId = :entryId',
+          args: {'zero': 0, 'entryId': entryId},
+        ))
+        ..add((
+          dql:
+              'UPDATE journal_entries SET memo = :memo, '
+              'transactionId = :key, transaction_id = :key '
+              'WHERE _id = :entryId',
+          args: {
+            'memo': cancelled.memo,
+            'key': cancelled.transactionId,
+            'entryId': entryId,
+          },
+        ));
+    }
     await batchWrites(
       businessId: businessId,
-      perfLabel: 'books.write_entry',
-      writes: () async {
-        for (final entry in entries) {
-          final cancelled = cancelledEntry(
-            entryId: entry.id,
-            memo: entry.memo,
-            transactionId: transactionId,
-          );
-          await _ditto.executeUpdate('journal_entries', entry.id, {
-            'memo': cancelled.memo,
-          });
-          for (final id in entry.lineIds) {
-            await _ditto.executeUpdate('journal_lines', id, {
-              'debit': 0,
-              'credit': 0,
-            });
-          }
-          // The key last: trying again after a failure still finds the entry.
-          await _ditto.executeUpdate('journal_entries', entry.id, {
-            'transactionId': cancelled.transactionId,
-            'transaction_id': cancelled.transactionId,
-          });
-        }
-      },
+      perfLabel: 'books.delete_doc',
+      writes: () => _ditto.executeTogether([
+        ...writes,
+        (
+          dql: 'DELETE FROM accounting_documents WHERE _id = :id',
+          args: {'id': documentId},
+        ),
+      ]),
     );
   }
 
