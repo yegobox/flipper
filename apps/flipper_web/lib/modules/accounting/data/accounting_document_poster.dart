@@ -187,6 +187,13 @@ class DocumentJournalPoster {
         // A payment has its own id; one tried again may use another account.
         totalOnly: entryId == null,
       );
+      if (entryId != null) {
+        // A first try may have stopped before it was posted.
+        await _ledger.postJournalEntry(
+          businessId: businessId,
+          entryId: existing,
+        );
+      }
       return;
     }
 

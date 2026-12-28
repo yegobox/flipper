@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flipper_accounting/bill_payments.dart' show BillBalance;
 import 'package:flipper_accounting/closed_periods.dart';
 import 'package:flipper_design_system/flipper_design_system.dart';
@@ -36,6 +38,13 @@ class _ClosedMonth extends FakeAccountingLedgerRepository {
     required List<JournalLine> lines,
     bool totalOnly = false,
   }) async => throw ClosedPeriodException(DateTime(2026, 10, 1));
+}
+
+class _SlowLedger extends FakeAccountingLedgerRepository {
+  Completer<void>? wait;
+
+  @override
+  Future<void> ensureSeeded({required String businessId}) async => wait?.future;
 }
 
 /// Takes a new document, then fails [failures] saves.
@@ -219,6 +228,60 @@ void main() {
     await tapAndSettle(tester, find.text(booksEn.booksRecordPayment).last);
     expect(books.ledger.entries, hasLength(2));
     expect(books.ledger.entries.last.lines.first.ac, isNot(account));
+    expect(books.stored.amountPaid, 5000);
+  });
+
+  testWidgets('the amount cannot change while the payment is saved', (
+    tester,
+  ) async {
+    final ledger = _SlowLedger();
+    final books = _Books(tester, ledger: ledger);
+    await books.save(_doc());
+    final wait = ledger.wait = Completer<void>();
+    await books.pay();
+    bool? enabled() =>
+        tester.widget<TextFormField>(find.byType(TextFormField)).enabled;
+    expect(enabled(), isFalse);
+    wait.complete();
+    await tester.pumpAndSettle();
+    expect(books.stored.amountPaid, 11800);
+  });
+
+  testWidgets('a document that could not be saved says so, and saving again '
+      'keeps one entry', (tester) async {
+    final books = _Books(tester);
+    books.documents.failures = 1;
+    await books.save(_doc());
+    expectMessage(
+      tester,
+      booksEn.booksCouldNotCreateEntry,
+      detail: 'store closed',
+      tone: FlipperMessageTone.error,
+    );
+    final editor = tester.widget<DocEditorPanel>(find.byType(DocEditorPanel));
+    editor.onSaved(_doc(), 'send');
+    await tester.pumpAndSettle();
+    expect(find.byType(DocEditorPanel), findsNothing);
+    expect(books.ledger.entries, hasLength(1));
+    expect(books.stored.total, 11800);
+  });
+
+  testWidgets('an edit keeps a payment made after the editor opened', (
+    tester,
+  ) async {
+    final books = _Books(tester);
+    await books.save(_doc());
+    final before = books.stored;
+    await books.pay(amount: 5000);
+    await books.open(
+      BillingUiState(kind: DocKind.invoice, editing: before),
+      docs: [books.stored],
+    );
+    tester
+        .widget<DocEditorPanel>(find.byType(DocEditorPanel))
+        .onSaved(_doc(price: 20000).copyWith(uuid: before.uuid), 'send');
+    await tester.pumpAndSettle();
+    expect(books.stored.total, 23600);
     expect(books.stored.amountPaid, 5000);
   });
 

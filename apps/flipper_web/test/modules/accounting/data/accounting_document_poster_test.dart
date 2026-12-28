@@ -15,6 +15,26 @@ const _doc = AccountingDocument(
   lines: [DocLine(desc: 'Rice', qty: 1, price: 10000)],
 );
 
+/// Stops the first time an entry is posted.
+class _StopsOnce extends FakeAccountingLedgerRepository {
+  final posted = <String>[];
+  bool _stopped = false;
+
+  @override
+  Future<bool> postJournalEntry({
+    required String businessId,
+    required String entryId,
+    bool onlyIfPending = false,
+  }) async {
+    if (!_stopped) {
+      _stopped = true;
+      throw StateError('stopped');
+    }
+    posted.add(entryId);
+    return true;
+  }
+}
+
 void main() {
   group('a payment', () {
     for (final invoice in [true, false]) {
@@ -47,6 +67,25 @@ void main() {
         expect(ledger.entries, hasLength(2));
       });
     }
+  });
+
+  test('a payment that stopped before it was posted is posted when tried '
+      'again', () async {
+    final ledger = _StopsOnce();
+    Future<void> pay() =>
+        DocumentJournalPoster(
+          ledger,
+          defaultChartOfAccountsSeed,
+        ).postInvoicePayment(
+          businessId: 'biz',
+          doc: _doc,
+          paymentAccount: '1020',
+          amount: 5000,
+        );
+    await expectLater(pay(), throwsStateError);
+    await pay();
+    expect(ledger.entries, hasLength(1));
+    expect(ledger.posted, ['je_biz_INV-7_pay_0_5000']);
   });
 
   group('what is paid', () {

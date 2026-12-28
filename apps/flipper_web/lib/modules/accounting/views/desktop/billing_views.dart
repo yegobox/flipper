@@ -40,16 +40,20 @@ class AccountingBillingPanelHost extends ConsumerWidget {
     final ui = ref.watch(billingUiProvider);
     if (ui == null) return const SizedBox.shrink();
 
-    final docs = ui.kind == DocKind.invoice
-        ? ref.watch(accountingInvoicesProvider)
-        : ref.watch(accountingBillsProvider);
-    final repo = ref.read(accountingDocumentsRepositoryProvider);
     final isInvoice = ui.kind == DocKind.invoice;
+    final docsProvider = isInvoice
+        ? accountingInvoicesProvider
+        : accountingBillsProvider;
+    final docs = ref.watch(docsProvider);
+    final repo = ref.read(accountingDocumentsRepositoryProvider);
 
     // A panel is opened with the row as it was then; a payment since may have
     // changed what is left to pay.
     AccountingDocument latest(AccountingDocument doc) =>
-        docs.where((d) => d.uuid != null && d.uuid == doc.uuid).firstOrNull ??
+        ref
+            .read(docsProvider)
+            .where((d) => d.uuid != null && d.uuid == doc.uuid)
+            .firstOrNull ??
         doc;
 
     void close() => ref.read(billingUiProvider.notifier).state = null;
@@ -92,6 +96,19 @@ class AccountingBillingPanelHost extends ConsumerWidget {
       final postedElsewhere =
           toSave.source != null || toSave.purchaseId != null;
       final posting = mode == 'send' && !postedElsewhere;
+      Future<void> store() => repo.upsertDocument(
+        businessId: businessId,
+        kind: ui.kind,
+        doc: toSave,
+        // Editing keeps what was paid, so only the rest can be paid again.
+        paid: posting
+            ? docPaid(
+                existing == null ? null : latest(existing),
+                total: docGrandTotal(toSave),
+              )
+            : null,
+      );
+      if (!posting) await store();
       // The ledger first: when it refuses (a closed month), the document must
       // not show an amount the books do not have.
       if (posting) {
@@ -112,19 +129,11 @@ class AccountingBillingPanelHost extends ConsumerWidget {
               capitalizeVat: vat?.vatIsCost ?? false,
             );
           }
+          await store();
         } catch (e) {
           if (context.mounted) showEntryNotCreated(context, e);
           return;
         }
-      }
-      await repo.upsertDocument(
-        businessId: businessId,
-        kind: ui.kind,
-        doc: toSave,
-        // Editing keeps what was paid, so only the rest can be paid again.
-        paid: posting ? docPaid(existing, total: docGrandTotal(toSave)) : null,
-      );
-      if (posting) {
         appendAuditLog(
           ref,
           action: existing == null ? 'created' : 'edited',

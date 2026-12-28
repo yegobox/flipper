@@ -901,7 +901,7 @@ class _PaymentModalPanelState extends ConsumerState<PaymentModalPanel> {
                     label: l10n.booksAmountReceived,
                     child: TextFormField(
                       initialValue: money(_amount),
-                      enabled: !_entryPosted,
+                      enabled: !_saving && !_entryPosted,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: _inputDecoration(prefix: currency),

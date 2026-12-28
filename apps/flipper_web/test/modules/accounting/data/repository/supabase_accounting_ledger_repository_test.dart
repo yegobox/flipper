@@ -854,8 +854,8 @@ void main() {
         'GET',
         'journal_lines',
         (_) => [
-          _lineRow('je-7', '1100', dr: 500),
-          _lineRow('je-7', '4010', cr: 500),
+          {..._lineRow('je-7', '1100', dr: 500), 'id': 'l1'},
+          {..._lineRow('je-7', '4010', cr: 500), 'id': 'l2'},
         ],
       );
       Future<void> revise(List<JournalLine> to) => repo.reviseJournalEntry(
@@ -875,10 +875,15 @@ void main() {
       expect(server.callsTo('PATCH', 'journal_entries').single.body, {
         'memo': 'Invoice',
       });
-      expect(server.callsTo('DELETE', 'journal_lines'), hasLength(1));
-      final written =
-          server.callsTo('POST', 'journal_lines').single.body! as List<dynamic>;
-      expect(written, hasLength(2));
+      final insert = server.callsTo('POST', 'journal_lines').single;
+      expect(insert.body, hasLength(2));
+      final delete = server.callsTo('DELETE', 'journal_lines').single;
+      expect(_inIds(delete.param('id')), ['l1', 'l2']);
+      // Insert before delete, or a failure would leave the entry empty.
+      expect(
+        server.calls.indexOf(insert),
+        lessThan(server.calls.indexOf(delete)),
+      );
     });
 
     test('posting reports whether a row changed', () async {

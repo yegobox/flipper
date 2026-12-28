@@ -45,8 +45,16 @@ class FakeAccountingDocumentsRepository
       id: doc.uuid ?? doc.id,
       paid: paid,
     );
+    final stored = _documents.where((d) => d.id == doc.id).firstOrNull;
     _documents.removeWhere((d) => d.id == doc.id);
-    _documents.add(DocumentRowMapper.documentFromRow(row));
+    _documents.add(
+      DocumentRowMapper.documentFromRow({
+        // Like the stores: what was paid stays unless it is written.
+        'amount_paid': stored?.amountPaid,
+        'paid_upfront': stored?.paidUpfront,
+        ...row,
+      }),
+    );
   }
 
   AccountingDocument document(String id) =>

@@ -404,18 +404,22 @@ class SupabaseAccountingLedgerRepository implements AccountingLedgerRepository {
         )) {
       return;
     }
-    await _client
-        .from(_entriesTable)
-        .update({'memo': memo})
-        .eq('id', entryId)
-        .eq('business_id', businessId);
-    await _client.from(_linesTable).delete().eq('journal_entry_id', entryId);
+    // The new lines first: if a write fails, the entry never loses its lines,
+    // and trying again finds that it is not finished.
     await _client.from(_linesTable).insert([
       for (final line in lines)
         _forPostgrest(
           LedgerRowMapper.lineToRow(journalEntryId: entryId, line: line),
         ),
     ]);
+    await _client.from(_linesTable).delete().inFilter('id', [
+      for (final row in stored) row['id'],
+    ]);
+    await _client
+        .from(_entriesTable)
+        .update({'memo': memo})
+        .eq('id', entryId)
+        .eq('business_id', businessId);
   }
 
   /// Supabase pushes no per-write reload, so there is nothing to hold.

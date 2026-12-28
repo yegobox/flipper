@@ -38,18 +38,19 @@ class JournalLine {
   final int cr;
 }
 
-/// What [lines] debit together. In a balanced entry, its total.
-int totalDebits(Iterable<JournalLine> lines) =>
-    lines.fold(0, (sum, line) => sum + line.dr);
-
 /// Whether [a] and [b] book the same amounts to the same accounts, or with
-/// [totalOnly] just the same total.
+/// [totalOnly] just the same total on both sides (a half-written entry does
+/// not).
 bool sameAmounts(
   Iterable<JournalLine> a,
   Iterable<JournalLine> b, {
   required bool totalOnly,
 }) {
-  if (totalOnly) return totalDebits(a) == totalDebits(b);
+  if (totalOnly) {
+    (int, int) totals(Iterable<JournalLine> lines) =>
+        lines.fold((0, 0), (sum, line) => (sum.$1 + line.dr, sum.$2 + line.cr));
+    return totals(a) == totals(b);
+  }
   final difference = <String, int>{};
   void add(JournalLine line, int sign) => difference.update(
     line.ac,

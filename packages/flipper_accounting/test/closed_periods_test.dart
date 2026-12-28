@@ -220,6 +220,19 @@ void main() {
       );
     });
 
+    test('is finished when a first try stopped half way', () async {
+      final store = await revise(totalOnly: true);
+      store.collections['journal_lines']!['e1_4010']!['credit'] = 0;
+      await DittoAccountingLedgerRepository(store).reviseJournalEntry(
+        businessId: _biz,
+        entryId: 'e1',
+        memo: 'edited',
+        lines: lines,
+        totalOnly: true,
+      );
+      expect(store.creditBalance('4010'), 50);
+    });
+
     test('is not touched when its memo and total are the same', () async {
       final entry = _entry('30 Oct 2025');
       final store = await revise(
