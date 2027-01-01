@@ -188,6 +188,60 @@ void main() {
       },
     );
 
+    test('each variant is saved on its own: one silence and one refusal '
+        'fail with the refusal', () async {
+      final shampoo = Variant(
+        name: 'Shampoo',
+        branchId: 'b1',
+        itemTyCd: '2',
+        taxTyCd: 'B',
+        sku: 'SOA-00002',
+        itemCd: 'RW2NTCT0000010',
+        tin: 123456789,
+      );
+      model.setScannedVariants([soap, shampoo]);
+      final saved = <List<String>>[];
+      when(
+        () => db.addVariant(
+          variations: any(named: 'variations'),
+          branchId: any(named: 'branchId'),
+          skipRRaCall: any(named: 'skipRRaCall'),
+          operation: any(named: 'operation'),
+        ),
+      ).thenAnswer((inv) async {
+        final variations =
+            inv.namedArguments[#variations] as List<Variant>;
+        saved.add([for (final v in variations) v.sku!]);
+        // Soap goes silent first; Shampoo is refused after it.
+        if (variations.single.sku == 'SOA-00001') throw _silent();
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        throw RraRegistrationException(
+          step: 'saveItems',
+          itemName: 'Shampoo',
+          resultCd: '910',
+          resultMsg: 'bad class',
+        );
+      });
+      var completed = false;
+
+      await expectLater(
+        save((_) => completed = true),
+        throwsA(
+          isA<RraRegistrationException>().having(
+            (e) => e,
+            'not the silence',
+            isNot(isA<RraNotAnsweringException>()),
+          ),
+        ),
+      );
+
+      expect(saved, [
+        ['SOA-00001'],
+        ['SOA-00002'],
+      ]);
+      expect(completed, isFalse);
+    });
+
     test('any other error stops before the callback, as before', () async {
       addVariantAnswers(StateError('disk full'));
       await model.updateVariantQuantity(soap.id, 6, persistToBackend: false);
@@ -287,6 +341,34 @@ void main() {
         );
       },
     );
+
+    test('rraNotAnsweringOfEach: every save runs; a real failure wins over '
+        'a silence that came first', () async {
+      final ran = <int>[];
+      expect(
+        await rraNotAnsweringOfEach([1, 2], (int i) async => ran.add(i)),
+        isNull,
+      );
+      expect(ran, [1, 2]);
+
+      ran.clear();
+      await expectLater(
+        rraNotAnsweringOfEach([1, 2, 3], (int i) async {
+          ran.add(i);
+          if (i == 1) throw _silent();
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+          if (i == 2) throw StateError('refused');
+        }),
+        throwsStateError,
+      );
+      expect(ran, [1, 2, 3]);
+
+      final first = _silent();
+      final silence = await rraNotAnsweringOfEach([1, 2], (int i) async {
+        throw i == 1 ? first : _silent();
+      });
+      expect(silence!.error, same(first));
+    });
 
     test('rethrowRraSilence throws it again with its stack, or nothing', () {
       rethrowRraSilence(null);

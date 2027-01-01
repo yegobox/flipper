@@ -222,11 +222,15 @@ mixin ProductMixin {
       }
 
       // RRA not answering still saved the item: finish the save, then say so.
-      final rraSilence = await rraNotAnsweringOf(
-        () => ProxyService.strategy.addVariant(
+      // Each variant on its own, so one variant's silence cannot hide
+      // another's refusal.
+      final branchId = ProxyService.box.getBranchId()!;
+      final rraSilence = await rraNotAnsweringOfEach(
+        updatables,
+        (Variant variant) => ProxyService.strategy.addVariant(
           skipRRaCall: false,
-          variations: updatables,
-          branchId: ProxyService.box.getBranchId()!,
+          variations: [variant],
+          branchId: branchId,
         ),
       );
 

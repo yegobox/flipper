@@ -18,6 +18,22 @@ Future<RraSilence?> rraNotAnsweringOf(Future<void> Function() save) async {
   }
 }
 
+/// Runs [save] for each of [items] at once and waits for all of them. Returns
+/// the first item's silence, or null; any other error is rethrown.
+///
+/// One save per item, each caught on its own: [Future.wait] reports only the
+/// first error, so a save of several items that went silent first would hide
+/// another item's refusal behind the silence.
+Future<RraSilence?> rraNotAnsweringOfEach<T>(
+  Iterable<T> items,
+  Future<void> Function(T item) save,
+) async {
+  final silences = await Future.wait([
+    for (final item in items) rraNotAnsweringOf(() => save(item)),
+  ]);
+  return silences.nonNulls.firstOrNull;
+}
+
 /// Throws [silence] again with its own stack; does nothing for null.
 void rethrowRraSilence(RraSilence? silence) {
   if (silence == null) return;
