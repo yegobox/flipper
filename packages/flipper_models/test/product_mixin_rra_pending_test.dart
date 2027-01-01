@@ -209,8 +209,7 @@ void main() {
           operation: any(named: 'operation'),
         ),
       ).thenAnswer((inv) async {
-        final variations =
-            inv.namedArguments[#variations] as List<Variant>;
+        final variations = inv.namedArguments[#variations] as List<Variant>;
         saved.add([for (final v in variations) v.sku!]);
         // Soap goes silent first; Shampoo is refused after it.
         if (variations.single.sku == 'SOA-00001') throw _silent();
