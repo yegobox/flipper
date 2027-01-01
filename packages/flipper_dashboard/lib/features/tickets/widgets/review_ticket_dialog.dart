@@ -1,3 +1,4 @@
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_design_system/flipper_design_system.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/db_model_export.dart';
@@ -8,12 +9,6 @@ import 'package:flipper_ui/widgets/sheet_dismiss_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
-
-const Color _kReviewPurple = Color(0xFF7C3AED);
-const Color _kInk = Color(0xFF111827);
-const Color _kLabel = Color(0xFF9CA3AF);
-const Color _kCardBorder = Color(0xFFE5E7EB);
-const Color _kPaidGreen = Color(0xFF16A34A);
 
 const _monthShort = [
   'Jan',
@@ -139,7 +134,10 @@ class _ReviewTicketPanelState extends ConsumerState<ReviewTicketPanel> {
             loading: () => const _LoadingBlock(),
             error: (e, _) => Text(
               l10n.ticketCouldNotLoadItems(e.toString()),
-              style: GoogleFonts.poppins(fontSize: 13, color: Colors.red),
+              style: GoogleFonts.poppins(
+                fontSize: 13,
+                color: PosTokens.lossInk,
+              ),
             ),
           ),
           const SizedBox(height: 20),
@@ -155,12 +153,12 @@ class _ReviewTicketPanelState extends ConsumerState<ReviewTicketPanel> {
             _sectionLabel(l10n.ticketNote.toUpperCase()),
             const SizedBox(height: 8),
             _surfaceCard(
-              backgroundColor: const Color(0xFFF8FAFC),
+              backgroundColor: PosTokens.surface2,
               child: Text(
                 widget.ticket.note!.trim(),
                 style: GoogleFonts.poppins(
                   fontSize: 13,
-                  color: _kInk,
+                  color: PosTokens.ink1,
                   height: 1.4,
                 ),
               ),
@@ -253,7 +251,7 @@ class _ReviewTicketFooter extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
       decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(top: BorderSide(color: _kCardBorder)),
+        border: Border(top: BorderSide(color: PosTokens.line)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -261,8 +259,8 @@ class _ReviewTicketFooter extends StatelessWidget {
           if (isSaving)
             const LinearProgressIndicator(
               minHeight: 2,
-              backgroundColor: Color(0xFFF3F4F6),
-              valueColor: AlwaysStoppedAnimation<Color>(_kReviewPurple),
+              backgroundColor: PosTokens.line,
+              valueColor: AlwaysStoppedAnimation<Color>(PosTokens.blue),
             ),
           SafeArea(
             top: false,
@@ -272,9 +270,9 @@ class _ReviewTicketFooter extends StatelessWidget {
               child: FilledButton.icon(
                 onPressed: isSaving ? null : onPressed,
                 style: FilledButton.styleFrom(
-                  backgroundColor: _kReviewPurple,
+                  backgroundColor: PosTokens.blue,
                   foregroundColor: Colors.white,
-                  disabledBackgroundColor: _kReviewPurple.withValues(
+                  disabledBackgroundColor: PosTokens.blue.withValues(
                     alpha: 0.6,
                   ),
                   shape: RoundedRectangleBorder(
@@ -324,12 +322,12 @@ class _Header extends StatelessWidget {
           width: 44,
           height: 44,
           decoration: const BoxDecoration(
-            color: Color(0xFFF3E8FF),
+            color: PosTokens.blueTint,
             shape: BoxShape.circle,
           ),
           child: const Icon(
             Icons.fact_check_outlined,
-            color: _kReviewPurple,
+            color: PosTokens.blue,
             size: 22,
           ),
         ),
@@ -346,7 +344,7 @@ class _Header extends StatelessWidget {
                       style: GoogleFonts.poppins(
                         fontWeight: FontWeight.w700,
                         fontSize: 20,
-                        color: _kInk,
+                        color: PosTokens.ink1,
                         height: 1.2,
                       ),
                     ),
@@ -358,7 +356,7 @@ class _Header extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF3E8FF),
+                      color: PosTokens.warnTint,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Row(
@@ -368,7 +366,7 @@ class _Header extends StatelessWidget {
                           width: 6,
                           height: 6,
                           decoration: const BoxDecoration(
-                            color: _kReviewPurple,
+                            color: PosTokens.warnInk,
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -380,7 +378,7 @@ class _Header extends StatelessWidget {
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                             letterSpacing: 0.6,
-                            color: _kReviewPurple,
+                            color: PosTokens.warnInk,
                           ),
                         ),
                       ],
@@ -394,7 +392,7 @@ class _Header extends StatelessWidget {
                 style: GoogleFonts.poppins(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
-                  color: _kLabel,
+                  color: PosTokens.ink3,
                   letterSpacing: 0.3,
                 ),
               ),
@@ -428,7 +426,7 @@ class _CustomerCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _surfaceCard(
-          backgroundColor: const Color(0xFFF8FAFC),
+          backgroundColor: PosTokens.surface2,
           child: Row(
             children: [
               Container(
@@ -436,12 +434,8 @@ class _CustomerCard extends StatelessWidget {
                 height: 48,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
+                  color: PosTokens.blue,
                   borderRadius: BorderRadius.circular(12),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFFA78BFA), _kReviewPurple],
-                  ),
                 ),
                 child: Text(
                   _customerInitial(name),
@@ -462,7 +456,7 @@ class _CustomerCard extends StatelessWidget {
                       style: GoogleFonts.poppins(
                         fontWeight: FontWeight.w700,
                         fontSize: 16,
-                        color: _kInk,
+                        color: PosTokens.ink1,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -474,14 +468,14 @@ class _CustomerCard extends StatelessWidget {
                           Icon(
                             Icons.phone_android_rounded,
                             size: 14,
-                            color: Colors.grey.shade600,
+                            color: PosTokens.ink3,
                           ),
                           const SizedBox(width: 6),
                           Text(
                             _formatPhoneDisplay(phone),
                             style: GoogleFonts.poppins(
                               fontSize: 13,
-                              color: Colors.grey.shade700,
+                              color: PosTokens.ink2,
                             ),
                           ),
                         ],
@@ -502,14 +496,14 @@ class _CustomerCard extends StatelessWidget {
               _infoTag(
                 label: cashier,
                 icon: Icons.person_outline_rounded,
-                fg: const Color(0xFF6B7280),
+                fg: PosTokens.ink2,
                 bg: Colors.white,
                 bordered: true,
               ),
             _infoTag(
               label: _formatTicketDate(ticket.createdAt),
               icon: Icons.calendar_today_outlined,
-              fg: const Color(0xFF6B7280),
+              fg: PosTokens.ink2,
               bg: Colors.white,
               bordered: true,
             ),
@@ -533,13 +527,6 @@ class _ItemsAndTotalsCard extends StatelessWidget {
   final double paid;
   final String currency;
 
-  static const _swatchColors = [
-    Color(0xFF7C3AED),
-    Color(0xFF3B82F6),
-    Color(0xFF2563EB),
-    Color(0xFF6B4EA2),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final total = ticket.subTotal ?? 0.0;
@@ -555,25 +542,21 @@ class _ItemsAndTotalsCard extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Text(
                 l10n.ticketNoItemsOnTicket,
-                style: GoogleFonts.poppins(fontSize: 14, color: _kLabel),
+                style: GoogleFonts.poppins(fontSize: 14, color: PosTokens.ink3),
               ),
             )
           else
             for (var i = 0; i < items.length; i++) ...[
-              if (i > 0) const Divider(height: 1, color: _kCardBorder),
+              if (i > 0) const Divider(height: 1, color: PosTokens.line),
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
                   vertical: 12,
                 ),
-                child: _ItemRow(
-                  item: items[i],
-                  swatchColor: _swatchColors[i % _swatchColors.length],
-                  currency: currency,
-                ),
+                child: _ItemRow(item: items[i], currency: currency),
               ),
             ],
-          const Divider(height: 1, color: _kCardBorder),
+          const Divider(height: 1, color: PosTokens.line),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
             child: Column(
@@ -586,7 +569,7 @@ class _ItemsAndTotalsCard extends StatelessWidget {
                 _moneyRow(
                   l10n.amountPaid,
                   paid.toCurrencyFormatted(symbol: currency),
-                  valueColor: _kPaidGreen,
+                  valueColor: PosTokens.gainInk,
                 ),
               ],
             ),
@@ -598,14 +581,9 @@ class _ItemsAndTotalsCard extends StatelessWidget {
 }
 
 class _ItemRow extends StatelessWidget {
-  const _ItemRow({
-    required this.item,
-    required this.swatchColor,
-    required this.currency,
-  });
+  const _ItemRow({required this.item, required this.currency});
 
   final TransactionItem item;
-  final Color swatchColor;
   final String currency;
 
   @override
@@ -618,13 +596,17 @@ class _ItemRow extends StatelessWidget {
           width: 40,
           height: 40,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: swatchColor, shape: BoxShape.circle),
+          decoration: BoxDecoration(
+            color: PosTokens.neutralThumb,
+            shape: BoxShape.circle,
+            border: Border.all(color: PosTokens.line),
+          ),
           child: Text(
             _itemInitials(item.name),
             style: GoogleFonts.poppins(
               fontWeight: FontWeight.w700,
               fontSize: 11,
-              color: Colors.white,
+              color: PosTokens.neutralThumbInk,
             ),
           ),
         ),
@@ -638,7 +620,7 @@ class _ItemRow extends StatelessWidget {
                 style: GoogleFonts.poppins(
                   fontWeight: FontWeight.w600,
                   fontSize: 14,
-                  color: _kInk,
+                  color: PosTokens.ink1,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -646,7 +628,7 @@ class _ItemRow extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 '${item.qty} x ${item.price.toCurrencyFormatted(symbol: currency)}',
-                style: GoogleFonts.poppins(fontSize: 12, color: _kLabel),
+                style: GoogleFonts.poppins(fontSize: 12, color: PosTokens.ink3),
               ),
             ],
           ),
@@ -656,7 +638,7 @@ class _ItemRow extends StatelessWidget {
           style: FlipperFonts.mono(
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: _kInk,
+            color: PosTokens.ink1,
             letterSpacing: -0.2,
           ),
         ),
@@ -737,7 +719,7 @@ class _PaymentsCardState extends State<_PaymentsCard> {
           child: Column(
             children: [
               for (var i = 0; i < records.length; i++) ...[
-                if (i > 0) const Divider(height: 1, color: _kCardBorder),
+                if (i > 0) const Divider(height: 1, color: PosTokens.line),
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
@@ -779,13 +761,13 @@ class _PaymentRow extends StatelessWidget {
           width: 36,
           height: 36,
           decoration: BoxDecoration(
-            color: const Color(0xFFF3E8FF),
+            color: PosTokens.blueTint,
             borderRadius: BorderRadius.circular(10),
           ),
           child: const Icon(
             Icons.payments_outlined,
             size: 18,
-            color: _kReviewPurple,
+            color: PosTokens.blue,
           ),
         ),
         const SizedBox(width: 12),
@@ -795,7 +777,7 @@ class _PaymentRow extends StatelessWidget {
             style: GoogleFonts.poppins(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: _kInk,
+              color: PosTokens.ink1,
             ),
           ),
         ),
@@ -804,7 +786,7 @@ class _PaymentRow extends StatelessWidget {
           style: FlipperFonts.mono(
             fontSize: 14,
             fontWeight: FontWeight.w700,
-            color: _kPaidGreen,
+            color: PosTokens.gainInk,
             letterSpacing: -0.2,
           ),
         ),
@@ -824,7 +806,7 @@ class _SheetHandle extends StatelessWidget {
         height: 4,
         margin: const EdgeInsets.only(bottom: 16),
         decoration: BoxDecoration(
-          color: const Color(0xFFE5E7EB),
+          color: PosTokens.lineStrong,
           borderRadius: BorderRadius.circular(999),
         ),
       ),
@@ -842,7 +824,7 @@ class _LoadingBlock extends StatelessWidget {
       child: Center(
         child: CircularProgressIndicator(
           strokeWidth: 2.5,
-          color: _kReviewPurple,
+          color: PosTokens.blue,
         ),
       ),
     );
@@ -856,7 +838,7 @@ Widget _sectionLabel(String text) {
       fontSize: 11,
       fontWeight: FontWeight.w600,
       letterSpacing: 0.9,
-      color: _kLabel,
+      color: PosTokens.ink3,
     ),
   );
 }
@@ -872,7 +854,7 @@ Widget _surfaceCard({
     decoration: BoxDecoration(
       color: backgroundColor,
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: _kCardBorder),
+      border: Border.all(color: PosTokens.line),
     ),
     child: child,
   );
@@ -884,14 +866,14 @@ Widget _moneyRow(String label, String value, {Color? valueColor}) {
     children: [
       Text(
         label,
-        style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey.shade700),
+        style: GoogleFonts.poppins(fontSize: 14, color: PosTokens.ink2),
       ),
       Text(
         value,
         style: FlipperFonts.mono(
           fontSize: 14,
           fontWeight: FontWeight.w600,
-          color: valueColor ?? _kInk,
+          color: valueColor ?? PosTokens.ink1,
           letterSpacing: -0.2,
         ),
       ),
@@ -911,7 +893,7 @@ Widget _infoTag({
     decoration: BoxDecoration(
       color: bg,
       borderRadius: BorderRadius.circular(20),
-      border: bordered ? Border.all(color: _kCardBorder) : null,
+      border: bordered ? Border.all(color: PosTokens.line) : null,
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,

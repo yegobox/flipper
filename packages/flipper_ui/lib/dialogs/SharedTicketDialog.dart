@@ -1,4 +1,5 @@
 import 'package:flipper_design_system/flipper_design_system.dart';
+import 'package:flipper_design_system/pos_tokens.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
@@ -13,13 +14,11 @@ import 'package:flipper_ui/widgets/sheet_dismiss_button.dart';
 import 'package:wolt_modal_sheet/wolt_modal_sheet.dart';
 
 /// MPOS park-transaction sheet tokens (design_handoff_mobile_pos).
-const Color _kPrimary = Color(0xFF2563EB);
-const Color _kInk = Color(0xFF111827);
-const Color _kLabel = Color(0xFF9CA3AF);
-const Color _kCardBorder = Color(0xFFE5E7EB);
-const Color _kLoanPurple = Color(0xFF6B4EA2);
-const Color _kLoanBg = Color(0xFFF5F9FF);
-const Color _kKitchenOrange = Color(0xFFEA580C);
+const Color _kPrimary = PosTokens.blue;
+const Color _kInk = PosTokens.ink1;
+const Color _kLabel = PosTokens.ink3;
+const Color _kCardBorder = PosTokens.line;
+const Color _kLoanBg = PosTokens.blueTint;
 const double _kSheetRadius = 26;
 const double _kFieldRadius = 14;
 
@@ -842,7 +841,7 @@ class SharedTicketFormState extends ConsumerState<SharedTicketForm> {
             height: 40,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: _kKitchenOrange,
+              color: _kPrimary,
               borderRadius: BorderRadius.circular(10),
             ),
             child: const Icon(
@@ -995,7 +994,7 @@ class SharedTicketFormState extends ConsumerState<SharedTicketForm> {
             height: 40,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: _kLoanPurple,
+              color: _kPrimary,
               borderRadius: BorderRadius.circular(10),
             ),
             child: const Icon(

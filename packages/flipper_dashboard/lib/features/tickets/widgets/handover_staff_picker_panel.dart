@@ -22,8 +22,8 @@ class HandoverStaffPickerPanel extends ConsumerWidget {
   final ValueChanged<HandoverStaffMember> onStaffSelected;
   final bool isSending;
 
-  static const Color _whatsapp = Color(0xFF16A34A);
-  static const Color _whatsappTint = Color(0xFFDCFCE7);
+  static const Color _whatsapp = PosTokens.gain;
+  static const Color _whatsappTint = PosTokens.gainTint;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -41,7 +41,7 @@ class HandoverStaffPickerPanel extends ConsumerWidget {
           Container(
             padding: const EdgeInsets.fromLTRB(18, 16, 8, 14),
             decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: Color(0xFFE5E7EB))),
+              border: Border(bottom: BorderSide(color: PosTokens.line)),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -112,12 +112,14 @@ class HandoverStaffPickerPanel extends ConsumerWidget {
           if (isSending)
             const LinearProgressIndicator(
               minHeight: 2,
-              backgroundColor: Color(0xFFE5E7EB),
+              backgroundColor: PosTokens.line,
               valueColor: AlwaysStoppedAnimation<Color>(_whatsapp),
             ),
           Expanded(
             child: staffAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(
+                child: CircularProgressIndicator(color: PosTokens.blue),
+              ),
               error: (_, __) => Padding(
                 padding: const EdgeInsets.all(20),
                 child: Text(
@@ -188,7 +190,7 @@ class _StaffMemberTile extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 20,
-                backgroundColor: member.avatarColor,
+                backgroundColor: PosTokens.blue,
                 child: Text(
                   member.initials,
                   style: GoogleFonts.outfit(
