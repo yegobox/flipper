@@ -879,9 +879,35 @@ void main() {
         branchId: 'b1',
         mrc: '',
         taxServerUrl: ' ',
+        ebmEnabled: true,
       );
       expect(
         await resume('v1', with_: deps(loadEbm: (_) async => noUrl)),
+        RraResumeOutcome.skipped,
+      );
+      expect(order, isEmpty);
+    });
+
+    test('EBM switched off stops a resume even while the cached answer '
+        'still says the branch files', () async {
+      store.seed('v1', {'rraRegState': RraRegState.itemSaved});
+      variants['v1'] = _goods();
+      final off = Ebm(
+        bhfId: '04',
+        tinNumber: 122010961,
+        dvcSrlNo: '1',
+        businessId: 'biz',
+        branchId: 'b1',
+        mrc: '',
+        taxServerUrl: 'http://vsdc/',
+        ebmEnabled: false,
+        vatEnabled: true,
+      );
+      expect(
+        await resume(
+          'v1',
+          with_: deps(supports: (_) async => true, loadEbm: (_) async => off),
+        ),
         RraResumeOutcome.skipped,
       );
       expect(order, isEmpty);

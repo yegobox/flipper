@@ -81,6 +81,7 @@ final _ebm = Ebm(
   businessId: 'biz1',
   branchId: 'b1',
   mrc: 'mrc',
+  ebmEnabled: true,
 );
 
 void main() {

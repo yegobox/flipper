@@ -831,7 +831,12 @@ Future<RraResumeOutcome> _resume(
     ebm?.remoteServerUrl,
     useRemote: vsdcIsRemote,
   );
-  if (ebm == null || serverUrl == null || serverUrl.trim().isEmpty) {
+  // The fresh row, not the cached [RraRegisterDeps.supports] answer: EBM
+  // switched off stops a resume at once.
+  if (ebm == null ||
+      !ebm.isEbmOn ||
+      serverUrl == null ||
+      serverUrl.trim().isEmpty) {
     return RraResumeOutcome.skipped;
   }
   if (!await _claimForBackground(variantId, snap, deps.store)) {
