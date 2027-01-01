@@ -23,6 +23,7 @@ void main() {
 
     expect(source.currentUserId, isNull);
     expect(await source.current(), isNull);
+    expect(await source.refreshAfterRejection('old'), isNull);
   });
 
   test('the queue clients read the Supabase session when given no source',

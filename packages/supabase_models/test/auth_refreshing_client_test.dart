@@ -34,7 +34,43 @@ class _FakeTokenSource implements AccessTokenSource {
     refreshCount++;
     return auth;
   }
+
+  /// What [refreshAfterRejection] hands out; `null` = the refresh failed.
+  QueuedAuth? afterRejection;
+  int rejectionRefreshes = 0;
+  String? lastRejectedToken;
+
+  @override
+  Future<QueuedAuth?> refreshAfterRejection(String rejectedToken) async {
+    rejectionRefreshes++;
+    lastRejectedToken = rejectedToken;
+    return afterRejection;
+  }
 }
+
+/// Answers each request with the next scripted reply, or throws it.
+class _ScriptedClient extends http.BaseClient {
+  final List<Object> replies;
+  final List<http.BaseRequest> sent = [];
+
+  _ScriptedClient(this.replies);
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    sent.add(request);
+    final next = replies.removeAt(0);
+    if (next is Exception) throw next;
+    final (status, body) = next as (int, String);
+    return http.StreamedResponse(
+      Stream.value(utf8.encode(body)),
+      status,
+      request: request,
+    );
+  }
+}
+
+const _jwtExpired =
+    '{"code":"PGRST303","details":null,"hint":null,"message":"JWT expired"}';
 
 void main() {
   const anonKey = 'anon-key';
@@ -265,8 +301,8 @@ void main() {
 
       // Simulate the queue serializing and replaying the headers verbatim.
       final replayed = http.Request('POST', outbound.url)
-        ..headers.addAll(jsonDecode(jsonEncode(outbound.headers))
-            .cast<String, String>());
+        ..headers.addAll(
+            jsonDecode(jsonEncode(outbound.headers)).cast<String, String>());
 
       final response = await AuthRefreshingClient(
         inner,
@@ -276,6 +312,187 @@ void main() {
 
       expect(response.statusCode, 403);
       expect(inner.sent, isEmpty);
+    });
+  });
+
+  group('unreachable', () {
+    test('a PostgREST call that never got an answer names what failed',
+        () async {
+      final wire = _ScriptedClient([http.ClientException('Connection reset')]);
+      final client = AuthRefreshingClient(
+        wire,
+        anonKey: anonKey,
+        tokenSource: _FakeTokenSource.signedInAs('user-a'),
+      );
+
+      final response =
+          await client.send(http.Request('GET', Uri.parse(restUrl)));
+      final body = jsonDecode(await response.stream.bytesToString()) as Map;
+
+      expect(response.statusCode, 503, reason: 'retryable: queued jobs stay');
+      expect(body['code'], supabaseUnreachableCode);
+      expect(body['message'], contains('ClientException'));
+      expect(body['message'], contains('GET /rest/v1/logs'));
+      expect(body['message'], isNot(contains('abc')),
+          reason: 'no query string: it can carry customer values');
+    });
+
+    test('storage keeps the exception', () async {
+      final wire = _ScriptedClient([http.ClientException('Connection reset')]);
+      final client = AuthRefreshingClient(
+        wire,
+        anonKey: anonKey,
+        tokenSource: _FakeTokenSource.signedInAs('user-a'),
+      );
+
+      await expectLater(
+        client.send(http.Request(
+          'GET',
+          Uri.parse('https://project.supabase.co/storage/v1/object/x.png'),
+        )),
+        throwsA(isA<http.ClientException>()),
+      );
+    });
+  });
+
+  group('JWT expired', () {
+    test('refreshes once and resends with the new token', () async {
+      final wire = _ScriptedClient([(401, _jwtExpired), (201, '[]')]);
+      final source = _FakeTokenSource.signedInAs('user-a')
+        ..afterRejection = (accessToken: 'newer', userId: 'user-a');
+      final client = AuthRefreshingClient(
+        wire,
+        anonKey: anonKey,
+        tokenSource: source,
+      );
+
+      final request = http.Request('POST', Uri.parse(restUrl))
+        ..body = '{"id":"abc"}';
+      final response = await client.send(request);
+
+      expect(response.statusCode, 201);
+      expect(source.rejectionRefreshes, 1);
+      expect(source.lastRejectedToken, 'fresh-user-a');
+      expect(wire.sent, hasLength(2));
+      final resent = wire.sent.last as http.Request;
+      expect(resent.headers['Authorization'], 'Bearer newer');
+      expect(resent.headers['apikey'], anonKey);
+      expect(resent.body, '{"id":"abc"}');
+    });
+
+    test('never resends under a user who signed in meanwhile', () async {
+      // The ownership check ran for user-a; committing the write with
+      // user-b's token would make it user-b's, which no RLS policy catches.
+      final wire = _ScriptedClient([(401, _jwtExpired)]);
+      final source = _FakeTokenSource.signedInAs('user-a')
+        ..afterRejection = (accessToken: 'b-token', userId: 'user-b');
+      final client = AuthRefreshingClient(
+        wire,
+        anonKey: anonKey,
+        tokenSource: source,
+      );
+
+      final response = await client.send(
+        http.Request('PATCH', Uri.parse(restUrl))..body = '{}',
+      );
+
+      expect(response.statusCode, 403,
+          reason: 'dropped like any job queued by another user');
+      expect(await response.stream.bytesToString(),
+          contains('enqueued_by_other_user'));
+      expect(wire.sent, hasLength(1));
+    });
+
+    test('resends at most once', () async {
+      final wire = _ScriptedClient([(401, _jwtExpired), (401, _jwtExpired)]);
+      final source = _FakeTokenSource.signedInAs('user-a')
+        ..afterRejection = (accessToken: 'newer', userId: 'user-a');
+      final client = AuthRefreshingClient(
+        wire,
+        anonKey: anonKey,
+        tokenSource: source,
+      );
+
+      final response =
+          await client.send(http.Request('GET', Uri.parse(restUrl)));
+
+      expect(response.statusCode, 503, reason: 'retryable: the job stays');
+      expect(await response.stream.bytesToString(), contains('jwt_expired'));
+      expect(wire.sent, hasLength(2));
+    });
+
+    test('a different 401 on the resend is the server\'s answer', () async {
+      const other = '{"code":"42501","message":"permission denied"}';
+      final wire = _ScriptedClient([(401, _jwtExpired), (401, other)]);
+      final source = _FakeTokenSource.signedInAs('user-a')
+        ..afterRejection = (accessToken: 'newer', userId: 'user-a');
+      final client = AuthRefreshingClient(
+        wire,
+        anonKey: anonKey,
+        tokenSource: source,
+      );
+
+      final response =
+          await client.send(http.Request('GET', Uri.parse(restUrl)));
+
+      expect(response.statusCode, 401);
+      expect(await response.stream.bytesToString(), other);
+    });
+
+    test('keeps a queued write when the refresh fails', () async {
+      // A bare 401 is outside the offline queue's reattempt list: the queue
+      // would delete a write the server never accepted.
+      final wire = _ScriptedClient([(401, _jwtExpired)]);
+      final source = _FakeTokenSource.signedInAs('user-a');
+      final client = AuthRefreshingClient(
+        wire,
+        anonKey: anonKey,
+        tokenSource: source,
+      );
+
+      final response = await client.send(
+        http.Request('POST', Uri.parse(restUrl))..body = '{}',
+      );
+
+      expect(response.statusCode, 503, reason: 'in the reattempt list');
+      expect(await response.stream.bytesToString(), contains('jwt_expired'));
+      expect(source.rejectionRefreshes, 1);
+      expect(wire.sent, hasLength(1));
+    });
+
+    test('other 401s are passed on untouched', () async {
+      const other = '{"code":"42501","message":"permission denied"}';
+      final wire = _ScriptedClient([(401, other)]);
+      final source = _FakeTokenSource.signedInAs('user-a');
+      final client = AuthRefreshingClient(
+        wire,
+        anonKey: anonKey,
+        tokenSource: source,
+      );
+
+      final response =
+          await client.send(http.Request('GET', Uri.parse(restUrl)));
+
+      expect(await response.stream.bytesToString(), other);
+      expect(source.rejectionRefreshes, 0);
+    });
+
+    test('a streamed request cannot be copied, so it keeps the 401', () async {
+      final wire = _ScriptedClient([(401, _jwtExpired)]);
+      final source = _FakeTokenSource.signedInAs('user-a')
+        ..afterRejection = (accessToken: 'newer', userId: 'user-a');
+      final client = AuthRefreshingClient(
+        wire,
+        anonKey: anonKey,
+        tokenSource: source,
+      );
+
+      final streamed = http.StreamedRequest('POST', Uri.parse(restUrl));
+      unawaited(streamed.sink.close());
+      final response = await client.send(streamed);
+
+      expect(response.statusCode, 401);
+      expect(source.rejectionRefreshes, 0);
     });
   });
 }

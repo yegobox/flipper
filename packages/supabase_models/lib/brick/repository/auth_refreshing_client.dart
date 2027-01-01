@@ -47,6 +47,13 @@ abstract class AccessTokenSource {
 
   /// The signed-in user, without triggering a refresh. `null` when signed out.
   String? get currentUserId;
+
+  /// A token fresh from the auth server after PostgREST rejected
+  /// [rejectedToken] ("JWT expired"), or `null` if none could be had.
+  ///
+  /// [current] trusts the device clock. A till whose clock runs behind thinks
+  /// a dead token is still good, so this skips that check and refreshes.
+  Future<QueuedAuth?> refreshAfterRejection(String rejectedToken);
 }
 
 /// [AccessTokenSource] backed by the ambient `Supabase.instance` session.
@@ -119,14 +126,26 @@ class SupabaseAccessTokenSource implements AccessTokenSource {
       (accessToken: session.accessToken, userId: session.user.id);
 
   Future<QueuedAuth?> _establishSession(GoTrueClient auth) async {
+    // The session object, not its token string: a refresh in the same second
+    // can return a byte-identical JWT, but always installs a new Session.
+    final before = auth.currentSession;
     try {
       final ensure = _ensureAccessToken;
       final token = ensure != null
           ? await ensure()
           : (await auth.refreshSession()).session?.accessToken;
 
-      final userId = _auth?.currentSession?.user.id;
-      if (token == null || token.isEmpty || userId == null) {
+      final session = _auth?.currentSession;
+      final userId = session?.user.id;
+      // The cached token handed straight back, already expiring, is no token:
+      // sending it only earns a "JWT expired" rejection. A session the call
+      // replaced was just issued by the server and is kept even if the device
+      // clock (running ahead) calls it expired.
+      final stale = session != null &&
+          identical(session, before) &&
+          session.accessToken == token &&
+          _isExpiring(session);
+      if (token == null || token.isEmpty || userId == null || stale) {
         _refreshFailedAt = DateTime.now();
         return null;
       }
@@ -141,6 +160,40 @@ class SupabaseAccessTokenSource implements AccessTokenSource {
     }
   }
 
+  @override
+  Future<QueuedAuth?> refreshAfterRejection(String rejectedToken) async {
+    final auth = _auth;
+    if (auth == null) return null;
+
+    // Another request already refreshed: use its token, don't rotate again.
+    final session = auth.currentSession;
+    if (session != null &&
+        session.accessToken.isNotEmpty &&
+        session.accessToken != rejectedToken) {
+      return _asAuth(session);
+    }
+
+    final failedAt = _refreshFailedAt;
+    if (failedAt != null &&
+        DateTime.now().difference(failedAt) < _refreshCooldown) {
+      return null;
+    }
+
+    // Requests rejected at once need no guard of their own: gotrue merges
+    // concurrent refreshes of the same refresh token into one call.
+    try {
+      final refreshed = (await auth.refreshSession()).session;
+      if (refreshed != null && refreshed.accessToken.isNotEmpty) {
+        _refreshFailedAt = null;
+        return _asAuth(refreshed);
+      }
+    } catch (e) {
+      _logger.warning('Refresh after a rejected token failed: $e');
+    }
+    _refreshFailedAt = DateTime.now();
+    return null;
+  }
+
   bool _isExpiring(Session session) {
     final expiresAt = session.expiresAt;
     if (expiresAt == null) return session.isExpired;
@@ -149,6 +202,15 @@ class SupabaseAccessTokenSource implements AccessTokenSource {
     return DateTime.now().add(_expiryLeeway).isAfter(expiry);
   }
 }
+
+/// PostgREST. Only these get the unreachable reply and the expired-token
+/// resend; Storage and Functions keep their own error handling.
+const _restPath = '/rest/v1';
+
+/// Code of the reply [AuthRefreshingClient] gives when a PostgREST call never
+/// got an answer (no network, timeout, TLS failure). Before it existed, Brick's
+/// offline queue turned these into an anonymous `501 unknown internal error`.
+const String supabaseUnreachableCode = 'FLIPPER_UNREACHABLE';
 
 /// Paths whose requests are authenticated with the user's access token.
 const _authenticatedPaths = ['/rest/v1', '/storage/v1', '/functions/v1'];
@@ -288,8 +350,125 @@ class AuthRefreshingClient extends http.BaseClient {
     request.headers['Authorization'] = 'Bearer ${auth.accessToken}';
     request.headers['apikey'] = _anonKey;
 
-    return _inner.send(request);
+    if (!path.startsWith(_restPath)) return _inner.send(request);
+
+    final response = await _sendOrUnreachable(request);
+    return _resendIfJwtExpired(request, response, auth);
   }
+
+  /// Sends [request], turning a transport failure into a retryable
+  /// [supabaseUnreachableCode] reply that names the method and table.
+  ///
+  /// 503 is in the offline queue's reattempt list, so a queued write stays
+  /// queued exactly as it did when the exception reached the queue. Callers
+  /// still get a PostgrestException, now one that says what failed. Only the
+  /// path goes in the message: query strings can carry customer values.
+  Future<http.StreamedResponse> _sendOrUnreachable(
+    http.BaseRequest request,
+  ) async {
+    try {
+      return await _inner.send(request);
+    } on Exception catch (e) {
+      _logger.warning(
+        'Could not reach Supabase for ${request.method} ${request.url.path}: '
+        '${e.runtimeType}',
+      );
+      return _refuse(
+        request,
+        status: _noSessionStatus,
+        code: supabaseUnreachableCode,
+        message: 'Could not reach server (${e.runtimeType}) for '
+            '${request.method} ${request.url.path}',
+      );
+    }
+  }
+
+  /// When PostgREST answers "JWT expired" (PGRST303), refreshes the session
+  /// and sends the request once more with the new token.
+  ///
+  /// Safe to repeat: PostgREST rejects the token before running anything.
+  /// Only an [http.Request] can be copied; anything else keeps the 401.
+  Future<http.StreamedResponse> _resendIfJwtExpired(
+    http.BaseRequest request,
+    http.StreamedResponse response,
+    QueuedAuth sentWith,
+  ) async {
+    if (response.statusCode != 401 || request is! http.Request) {
+      return response;
+    }
+    final bytes = await response.stream.toBytes();
+    final rejected = http.StreamedResponse(
+      Stream.value(bytes),
+      response.statusCode,
+      contentLength: bytes.length,
+      request: request,
+      headers: response.headers,
+      reasonPhrase: response.reasonPhrase,
+    );
+    if (!_isJwtExpired(bytes)) return rejected;
+
+    final fresh =
+        await _tokenSource.refreshAfterRejection(sentWith.accessToken);
+    // The ownership check above was made for this user. If someone else
+    // signed in meanwhile, resending would commit this write as theirs, so
+    // the job is dropped exactly as a job queued by another user is.
+    if (fresh != null && fresh.userId != sentWith.userId) {
+      _logger.warning(
+        'Not resending ${request.method} ${request.url.path}: the session now '
+        'belongs to another user',
+      );
+      return _refuse(
+        request,
+        status: _wrongUserStatus,
+        code: 'enqueued_by_other_user',
+        message: 'Queued request belongs to a different user',
+      );
+    }
+
+    final http.StreamedResponse resent;
+    if (fresh == null) {
+      resent = rejected;
+    } else {
+      final retry = http.Request(request.method, request.url)
+        ..headers.addAll(request.headers)
+        ..followRedirects = request.followRedirects
+        ..maxRedirects = request.maxRedirects
+        ..persistentConnection = request.persistentConnection
+        ..bodyBytes = request.bodyBytes;
+      retry.headers['Authorization'] = 'Bearer ${fresh.accessToken}';
+      _logger.info(
+        'Resending ${request.method} ${request.url.path} after JWT expired',
+      );
+      final answer = await _sendOrUnreachable(retry);
+      if (answer.statusCode != 401) return answer;
+      final bytes = await answer.stream.toBytes();
+      resent = http.StreamedResponse(
+        Stream.value(bytes),
+        answer.statusCode,
+        contentLength: bytes.length,
+        request: retry,
+        headers: answer.headers,
+        reasonPhrase: answer.reasonPhrase,
+      );
+      // A different 401 (a real permission error) is the server's answer.
+      if (!_isJwtExpired(bytes)) return resent;
+    }
+
+    // Still no token PostgREST accepts (the refresh failed, is cooling down,
+    // or the new token was refused too). A bare 401 is outside the offline
+    // queue's reattempt list, so the queue would delete a write the server
+    // never saw; a retryable reply keeps it queued until a token can be had.
+    await resent.stream.drain<void>();
+    return _refuse(
+      request,
+      status: _noSessionStatus,
+      code: 'jwt_expired',
+      message: 'JWT expired and no fresh token yet',
+    );
+  }
+
+  static bool _isJwtExpired(List<int> body) =>
+      utf8.decode(body, allowMalformed: true).contains('PGRST303');
 
   /// Builds a locally-synthesized response shaped like a PostgREST error, so
   /// postgrest_dart raises a normal PostgrestException rather than choking on
