@@ -67,12 +67,12 @@ class BarManagerPinModal extends ConsumerWidget {
                   width: 54,
                   height: 54,
                   decoration: BoxDecoration(
-                    color: BarTokens.violetTint,
+                    color: BarTokens.blueTint,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: const Icon(
                     Icons.shield_outlined,
-                    color: BarTokens.violet,
+                    color: BarTokens.blue,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -157,13 +157,10 @@ class BarManagerPinModal extends ConsumerWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: BarTokens.violetTint,
+                  color: BarTokens.blueTint,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(
-                  Icons.shield_outlined,
-                  color: BarTokens.violet,
-                ),
+                child: const Icon(Icons.shield_outlined, color: BarTokens.blue),
               ),
               const SizedBox(height: 12),
               Text(

@@ -22,8 +22,6 @@ abstract final class BarTokens {
   static const Color blue = PosTokens.blue;
   static const Color blueTint = PosTokens.blueTint;
   static const Color blueTint2 = Color(0xFFDEEAFD);
-  static const Color violet = Color(0xFF7C3AED);
-  static const Color violetTint = Color(0xFFF3EEFB);
   static const Color win = Color(0xFF10B981);
   static const Color winTint = Color(0xFFDEF7EC);
   static const Color lossInk = PosTokens.lossInk;

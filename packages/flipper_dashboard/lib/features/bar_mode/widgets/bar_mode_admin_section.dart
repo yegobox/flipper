@@ -237,10 +237,7 @@ class _BarModeAdminSectionState extends State<BarModeAdminSection> {
           const BarFloorPlanEditor(),
         ],
         const SizedBox(height: 22),
-        BarAdminEyebrow(
-          label: l10n.barAdminStaffPins,
-          accent: BarTokens.violet,
-        ),
+        BarAdminEyebrow(label: l10n.barAdminStaffPins),
         if (_staff.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),

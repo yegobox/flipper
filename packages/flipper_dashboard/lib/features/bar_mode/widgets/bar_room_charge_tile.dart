@@ -27,12 +27,12 @@ class BarRoomChargeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = selected ? BarTokens.violet : BarTokens.ink3;
+    final ink = selected ? BarTokens.blue : BarTokens.ink3;
     final chosen = stay;
     final l10n = context.flipperL10n;
 
     return Material(
-      color: selected ? BarTokens.violetTint : BarTokens.surface,
+      color: selected ? BarTokens.blueTint : BarTokens.surface,
       borderRadius: BorderRadius.circular(BarTokens.radiusMd),
       child: InkWell(
         onTap: onTap,
@@ -42,7 +42,7 @@ class BarRoomChargeTile extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(BarTokens.radiusMd),
             border: Border.all(
-              color: selected ? BarTokens.violet : BarTokens.line,
+              color: selected ? BarTokens.blue : BarTokens.line,
               width: selected ? 1.5 : 1,
             ),
           ),
@@ -59,7 +59,7 @@ class BarRoomChargeTile extends StatelessWidget {
                       style: GoogleFonts.outfit(
                         fontWeight: FontWeight.w700,
                         fontSize: 14,
-                        color: selected ? BarTokens.violet : BarTokens.ink2,
+                        color: selected ? BarTokens.blue : BarTokens.ink2,
                       ),
                     ),
                     const SizedBox(height: 1),
@@ -83,15 +83,11 @@ class BarRoomChargeTile extends StatelessWidget {
                 style: GoogleFonts.outfit(
                   fontWeight: FontWeight.w700,
                   fontSize: 12.5,
-                  color: BarTokens.violet,
+                  color: BarTokens.blue,
                 ),
               ),
               const SizedBox(width: 2),
-              const Icon(
-                Icons.chevron_right,
-                size: 18,
-                color: BarTokens.violet,
-              ),
+              const Icon(Icons.chevron_right, size: 18, color: BarTokens.blue),
             ],
           ),
         ),

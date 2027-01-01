@@ -263,10 +263,7 @@ class _HotelModeAdminSectionState extends State<HotelModeAdminSection> {
           BarAdminEyebrow(label: l10n.hotelAdminRoomsFloors),
           const HotelRoomPlanEditor(),
           const SizedBox(height: 22),
-          BarAdminEyebrow(
-            label: l10n.hotelAdminRatesBilling,
-            accent: HotelTokens.reservedInk,
-          ),
+          BarAdminEyebrow(label: l10n.hotelAdminRatesBilling),
           BarCard(
             child: Column(
               children: [

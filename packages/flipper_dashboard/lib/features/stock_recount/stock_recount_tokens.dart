@@ -1,3 +1,4 @@
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flutter/material.dart';
 
 /// Design tokens from stock-recount-flutter-handover.md §1.
@@ -19,12 +20,7 @@ abstract final class StockRecountTokens {
   static const appBgDeep = Color(0xFFEEF2F9);
 
   /// `--grad-brand` from onboarding/styles.css
-  static const brandGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF22D3EE), Color(0xFF2563EB), Color(0xFF4F46E5)],
-    stops: [0.0, 0.52, 1.0],
-  );
+  static const brandGradient = PosTokens.gradBrand;
 
   static const accentRing = Color(0x382563EB);
 
@@ -91,14 +87,15 @@ abstract final class StockRecountTokens {
     ),
   );
 
+  /// Picked by name hash: replace entries in place, or every item changes color.
   static const swatchPalette = <Color>[
     Color(0xFF2563EB),
-    Color(0xFF7C3AED),
+    PosTokens.ink2,
     Color(0xFF0EA5A4),
     Color(0xFFE0529C),
     Color(0xFFF59E0B),
     Color(0xFF10B981),
-    Color(0xFF6366F1),
+    Color(0xFF00A5C4),
     Color(0xFFEF6C3B),
   ];
 }

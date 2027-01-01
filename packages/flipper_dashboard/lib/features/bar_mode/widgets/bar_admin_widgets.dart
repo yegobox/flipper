@@ -6,16 +6,11 @@ import 'package:flipper_models/sync/utils/bar_mode_utils.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_models/brick/models/tenant.model.dart';
 
-/// Section eyebrow — `.bar-admin-eyebrow` (+ `.violet` / `.amber`).
+/// Section eyebrow — `.bar-admin-eyebrow`.
 class BarAdminEyebrow extends StatelessWidget {
-  const BarAdminEyebrow({
-    super.key,
-    required this.label,
-    this.accent = BarTokens.blue,
-  });
+  const BarAdminEyebrow({super.key, required this.label});
 
   final String label;
-  final Color accent;
 
   @override
   Widget build(BuildContext context) {
@@ -27,7 +22,7 @@ class BarAdminEyebrow extends StatelessWidget {
             width: 4,
             height: 17,
             decoration: BoxDecoration(
-              color: accent,
+              color: BarTokens.blue,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -211,7 +206,7 @@ class BarManagerTag extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
-        color: BarTokens.violetTint,
+        color: BarTokens.blueTint,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
@@ -222,7 +217,7 @@ class BarManagerTag extends StatelessWidget {
           fontSize: 9.5,
           fontWeight: FontWeight.w800,
           letterSpacing: uppercase ? 0.4 : 0.38,
-          color: BarTokens.violet,
+          color: BarTokens.blue,
         ),
       ),
     );
