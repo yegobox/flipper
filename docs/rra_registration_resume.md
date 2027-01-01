@@ -14,4 +14,4 @@ A new item reaches RRA in four steps: `saveItems`, a branch SAR number, the open
   - `sweep`: `rra_resume_sweep.dart`, 30 s after first paint and every 15 min, at most 20 items, stopping at the first no-reply.
 - **One run per variant:** `withRraVariantLock`. Save and Pay wait for it; the sweep and after-sale skip a busy one.
 - **SAR:** every stock-in attempt takes a new branch SAR. `rraSarNo` only records the last one, for support.
-- **Legacy items** (`stockSynchronized == false`, no state) are finished only if touched in the last 14 days. Their opening quantity is current stock plus the net signed sales (NS − NR).
+- **Legacy items** (`stockSynchronized == false`, no state) are finished only if touched in the last 14 days, and get **only their stock master** (today's stock), never a second stock-in. Which step they stopped at is not known, a product made by data-connector's Products API looks the same (its stock-in already went), and the local sales history is evicted after 30 days, so an opening quantity cannot be rebuilt.

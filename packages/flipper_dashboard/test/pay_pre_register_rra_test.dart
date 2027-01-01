@@ -101,9 +101,6 @@ class _Store implements RraRegStateStore {
     required DateTime legacyCutoff,
     int limit = 40,
   }) async => const [];
-
-  @override
-  Future<double> netSignedSoldQty(String variantId) async => 0;
 }
 
 class _Host extends ConsumerStatefulWidget {

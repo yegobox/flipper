@@ -104,7 +104,6 @@ void main() {
         await store.candidates('b1', legacyCutoff: DateTime.utc(2027)),
         isEmpty,
       );
-      expect(await store.netSignedSoldQty('v1'), 0);
     });
   });
 }

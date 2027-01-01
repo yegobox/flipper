@@ -11,8 +11,6 @@ class MemoryRraRegStore implements RraRegStateStore {
   final Map<String, Map<String, Object?>> docs = {};
   final List<(String, Map<String, Object?>)> writes = [];
   int reads = 0;
-  double netSold = 0;
-  int netSoldCalls = 0;
 
   /// Seeds a variant's document.
   void seed(String id, Map<String, Object?> doc) => docs[id] = {...doc};
@@ -57,10 +55,4 @@ class MemoryRraRegStore implements RraRegStateStore {
     required DateTime legacyCutoff,
     int limit = 40,
   }) async => const [];
-
-  @override
-  Future<double> netSignedSoldQty(String variantId) async {
-    netSoldCalls++;
-    return netSold;
-  }
 }

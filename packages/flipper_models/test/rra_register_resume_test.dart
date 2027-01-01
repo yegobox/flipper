@@ -412,19 +412,20 @@ void main() {
       );
     });
 
-    test('a re-save of a legacy half-registered item opens with current '
-        'stock plus what signed sales took', () async {
-      store
-        ..seed('v1', {'stockSynchronized': false, 'itemCd': 'RW2CTBJ0000002'})
-        ..netSold = 2;
+    test('a re-save of a legacy half-registered item resends saveItems and '
+        'only the stock master: no second stock-in', () async {
+      store.seed('v1', {
+        'stockSynchronized': false,
+        'itemCd': 'RW2CTBJ0000002',
+      });
       final v = _goods(stock: 8)..itemCd = '';
       await save(v);
       expect(v.itemCd, 'RW2CTBJ0000002');
       expect(tax.itemCount, 1);
-      expect(store.netSoldCalls, 1);
-      expect(tax.ioCalls.single['qty'], 10);
-      expect(store.openingQty('v1'), 10);
+      expect(tax.ioCount, 0);
+      expect(order, isNot(contains('write:rraSarNo')));
       expect(tax.masterCalls.single['stockMasterQty'], 8);
+      expect(store.state('v1'), RraRegState.done);
     });
 
     test('a pending re-save sends saveItems again with today\'s opening '
@@ -557,17 +558,20 @@ void main() {
       },
     );
 
-    test('a legacy half-registered item in the background: stock steps '
-        'only', () async {
-      store
-        ..seed('v1', {'stockSynchronized': false, 'itemCd': 'RW2CTBJ0000002'})
-        ..netSold = 2;
-      variants['v1'] = _goods(stock: 8);
-      stocks['s-v1'] = Stock(id: 's-v1', branchId: 'b1', currentStock: 8);
+    test('a legacy half-registered item in the background (or one made '
+        'by the Products API, which looks the same) gets only today\'s '
+        'stock master', () async {
+      store.seed('v1', {
+        'stockSynchronized': false,
+        'itemCd': 'RW2CTBJ0000002',
+      });
+      variants['v1'] = _goods(stock: 50);
+      stocks['s-v1'] = Stock(id: 's-v1', branchId: 'b1', currentStock: 48);
       expect(await resume('v1'), RraResumeOutcome.done);
       expect(tax.itemCount, 0);
-      expect(tax.ioCalls.single['qty'], 10);
-      expect(tax.masterCalls.single['stockMasterQty'], 8);
+      expect(tax.ioCount, 0);
+      expect(tax.masterCalls.single['stockMasterQty'], 48);
+      expect(store.state('v1'), RraRegState.done);
     });
 
     test(

@@ -51,7 +51,9 @@ class RraRegSnapshot {
   bool get isDone => state == RraRegState.done || ebmSynced == true;
 
   /// Registered before `rraRegState` existed and stopped after `saveItems`
-  /// (the PostHog half-registered items).
+  /// (the PostHog half-registered items). A product made through
+  /// data-connector's Products API looks the same, so such an item only ever
+  /// gets its stock master, never a second stock-in.
   bool get legacyHalfRegistered =>
       state == null &&
       ebmSynced != true &&
@@ -90,9 +92,6 @@ abstract interface class RraRegStateStore {
     int limit = 40,
   });
 
-  /// Net quantity RRA was told this variant sold: NS minus NR on signed
-  /// receipts. Used only for a legacy item's opening stock-in.
-  Future<double> netSignedSoldQty(String variantId);
 }
 
 /// [RraRegStateStore] on the local Ditto store. The fields are Ditto-only and
@@ -184,44 +183,5 @@ class DittoRraRegStateStore implements RraRegStateStore {
       out.add((variant: Variant.fromJson(doc), snap: snap));
     }
     return out;
-  }
-
-  @override
-  Future<double> netSignedSoldQty(String variantId) async {
-    final d = ditto;
-    if (d == null) return 0;
-    final lines = await d.store.execute(
-      'SELECT qty, transactionId FROM transaction_items '
-      'WHERE variantId = :variantId',
-      arguments: {'variantId': variantId},
-    );
-    final qtyByTransaction = <String, double>{};
-    for (final item in lines.items) {
-      final id = item.value['transactionId']?.toString();
-      if (id == null || id.isEmpty) continue;
-      qtyByTransaction[id] =
-          (qtyByTransaction[id] ?? 0) +
-          (_num(item.value['qty'])?.toDouble() ?? 0);
-    }
-    if (qtyByTransaction.isEmpty) return 0;
-    final receipts = await d.store.execute(
-      'SELECT _id, receiptType, invoiceNumber FROM transactions '
-      'WHERE _id IN :ids',
-      arguments: {'ids': qtyByTransaction.keys.toList()},
-    );
-    var net = 0.0;
-    for (final item in receipts.items) {
-      // Only a signed receipt reached RRA. A missing field is not NULL in
-      // DQL, so this is checked here rather than with IS NOT NULL.
-      if ((_num(item.value['invoiceNumber']) ?? 0) <= 0) continue;
-      final qty = qtyByTransaction[item.value['_id']?.toString()] ?? 0;
-      switch (item.value['receiptType']?.toString()) {
-        case 'NS':
-          net += qty;
-        case 'NR':
-          net -= qty;
-      }
-    }
-    return net;
   }
 }

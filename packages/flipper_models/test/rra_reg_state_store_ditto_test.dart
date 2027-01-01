@@ -174,41 +174,6 @@ void main() {
     );
   }, skip: skip);
 
-  test('netSignedSoldQty: NS minus NR on signed receipts only', () async {
-    expect(await store.netSignedSoldQty('v1'), 0);
-
-    Future<void> receipt(String id, String type, {int? invoice}) => insert(
-      'transactions',
-      {'_id': id, 'id': id, 'receiptType': type, 'invoiceNumber': ?invoice},
-    );
-    Future<void> line(String id, String txn, num qty, {String v = 'v1'}) =>
-        insert('transaction_items', {
-          '_id': id,
-          'id': id,
-          'variantId': v,
-          'transactionId': txn,
-          'qty': qty,
-        });
-
-    await receipt('t1', 'NS', invoice: 11);
-    await receipt('t2', 'NS', invoice: 12);
-    await receipt('t3', 'NR', invoice: 13);
-    await receipt('t4', 'NS'); // never signed
-    await receipt('t6', 'NS', invoice: 0); // never signed either
-    await receipt('t5', 'CS', invoice: 14); // a copy moves nothing
-    await line('l1', 't1', 3);
-    await line('l2', 't1', 1);
-    await line('l3', 't2', 2.5);
-    await line('l4', 't3', 1);
-    await line('l5', 't4', 7);
-    await line('l6', 't5', 9);
-    await line('l9', 't6', 4);
-    await line('l7', 't1', 100, v: 'other');
-    await insert('transaction_items', {'_id': 'l8', 'variantId': 'v1'});
-
-    expect(await store.netSignedSoldQty('v1'), 5.5);
-  }, skip: skip);
-
   test('a store that fails reads nothing and never throws on write', () async {
     await ditto.close();
     expect(await store.read('v1'), isNull);

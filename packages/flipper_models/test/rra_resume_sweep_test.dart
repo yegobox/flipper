@@ -342,24 +342,23 @@ void main() {
     expect(store.cutoff, now.subtract(const Duration(days: 14)));
   });
 
-  test(
-    'a legacy half-registered item gets current stock plus net sold',
-    () async {
-      stuck(
-        'a',
-        state: null,
-        openingQty: null,
-        stock: 8,
-        stockSynchronized: false,
-      );
-      store.netSold = 2;
-      expect(await sweep(), 1);
-      expect(tax.itemCount, 0);
-      expect(tax.ioCalls.single['qty'], 10);
-      expect(store.openingQty('a'), 10);
-      expect(store.state('a'), RraRegState.done);
-    },
-  );
+  test('a legacy half-registered item gets only today\'s stock master, '
+      'never a second stock-in', () async {
+    // A Products API item looks exactly like this and RRA already has its
+    // stock-in; an evicted sales history could not rebuild the opening.
+    stuck(
+      'a',
+      state: null,
+      openingQty: null,
+      stock: 8,
+      stockSynchronized: false,
+    );
+    expect(await sweep(), 1);
+    expect(tax.itemCount, 0);
+    expect(tax.ioCount, 0);
+    expect(tax.masterCalls.single['stockMasterQty'], 8);
+    expect(store.state('a'), RraRegState.done);
+  });
 
   test('a never-flagged item is never sent', () async {
     // No state and stock steps done: registered before states existed.

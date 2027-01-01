@@ -424,6 +424,7 @@ class _RraRegistration {
       return;
     }
     final resume = snap?.itemSaved ?? false;
+    final legacy = snap?.legacyHalfRegistered ?? false;
     final op = resume ? 'resume' : operation;
     if (snap != null) {
       v.rraRegState = snap.state ?? v.rraRegState;
@@ -433,7 +434,7 @@ class _RraRegistration {
     }
     final bool finished;
     try {
-      finished = await _trackedSteps(resume);
+      finished = await _trackedSteps(resume, legacy: legacy);
     } catch (e) {
       final attempt = _attempts[v.id] = (_attempts[v.id] ?? 0) + 1;
       _reportFailure(op, e, attempt: attempt, trigger: trigger);
@@ -457,7 +458,7 @@ class _RraRegistration {
   }
 
   /// Returns false when it stopped early on purpose ([itemOnly]).
-  Future<bool> _trackedSteps(bool resume) async {
+  Future<bool> _trackedSteps(bool resume, {required bool legacy}) async {
     final stockQty = _applyStockQty();
     applyBranchEbmIdentity(v, ebm);
 
@@ -491,6 +492,19 @@ class _RraRegistration {
     }
     if (itemOnly) return false;
 
+    if (legacy) {
+      // Registered before states existed. Which step it stopped at is not
+      // known (a stock-in RRA accepted looks the same as one never sent), a
+      // product made through data-connector's Products API looks the same
+      // too, and the sales history RRA's stock-outs came from may be gone
+      // from this device. So RRA gets no second stock-in, only today's stock.
+      _stage = RraItemStage.saveStockMaster;
+      final masterQty = await _currentStock(stockQty);
+      await _rraOnce('saveStockMaster', v.name, () => _sendMaster(masterQty));
+      await _markDone();
+      return true;
+    }
+
     // A new SAR for every attempt, as RRA accepted on 2026-12-30. rraSarNo
     // only records the latest one, for support.
     _stage = RraItemStage.sarNumber;
@@ -498,32 +512,28 @@ class _RraRegistration {
     v.rraSarNo = sar.sarNo;
     await store.write(v.id, sarNo: sar.sarNo);
 
-    var openQty = v.rraOpeningQty;
-    if (openQty == null) {
-      // Half-registered before states existed: RRA has every signed sale's
-      // stock-out, so it must get back what those took.
-      openQty = stockQty + await store.netSignedSoldQty(v.id);
-      v.rraOpeningQty = openQty;
-      await store.write(v.id, openingQty: openQty);
-    }
+    final openQty = v.rraOpeningQty ?? stockQty;
 
     _stage = RraItemStage.saveStockItems;
     await _rraOnce(
       'saveStockItems',
       v.name,
-      () => _sendStockIn(sar.sarNo, openQty!),
+      () => _sendStockIn(sar.sarNo, openQty),
     );
 
     _stage = RraItemStage.saveStockMaster;
-    var masterQty = stockQty;
-    final stockId = v.stockId;
-    if (resume && getStock != null && stockId != null) {
-      masterQty = (await getStock!(stockId))?.currentStock ?? stockQty;
-    }
+    final masterQty = resume ? await _currentStock(stockQty) : stockQty;
     await _rraOnce('saveStockMaster', v.name, () => _sendMaster(masterQty));
 
     await _markDone();
     return true;
+  }
+
+  /// The stock on hand now: a resumed item may have sold since its save.
+  Future<double> _currentStock(double fallback) async {
+    final stockId = v.stockId;
+    if (getStock == null || stockId == null) return fallback;
+    return (await getStock!(stockId))?.currentStock ?? fallback;
   }
 
   Future<void> _markDone() async {
