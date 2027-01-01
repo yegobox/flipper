@@ -82,20 +82,20 @@ Future<int> resumeHalfRegisteredVariants(
       // A branch switch writes the new id first: stop before touching more.
       if (d.currentBranchId() != branchId) break;
       if (snap.legacyHalfRegistered && variant.itemTyCd == '3') {
-        final marked = await withRraVariantLock<bool>(variant.id, () async {
-          await PerfTrack.track(
+        final marked = await withRraVariantLock<bool>(
+          variant.id,
+          () => PerfTrack.track(
             'rra.resume_sweep.write',
-            () => d.store.write(
-              variant.id,
-              state: RraRegState.done,
-              ebmSynced: true,
-              stockSynchronized: true,
-            ),
-          );
-          return true;
-        }, skipIfBusy: true);
-        if (marked ?? false) finished++;
-        continue;
+            () => _completeLegacyService(variant.id, branchId, d),
+          ),
+          skipIfBusy: true,
+        );
+        if (marked == null) continue;
+        if (marked) {
+          finished++;
+          continue;
+        }
+        // No longer a legacy service: the normal resume decides.
       }
       final outcome = await resumeRraRegistration(
         variant.id,
@@ -124,6 +124,32 @@ Future<int> resumeHalfRegisteredVariants(
     _sweepsInFlight.remove(branchId);
   }
   return finished;
+}
+
+/// Marks legacy half-registered service [variantId] done, after reading it
+/// again under its lock: the candidate list is from before the sweep's
+/// earlier RRA calls, and a save as goods since then needs its stock master.
+/// Returns false, writing nothing, when it is no longer such a service.
+Future<bool> _completeLegacyService(
+  String variantId,
+  String branchId,
+  RraRegisterDeps d,
+) async {
+  final snap = await d.store.read(variantId);
+  if (snap == null || !snap.legacyHalfRegistered) return false;
+  final variant = await d.getVariant(variantId);
+  if (variant == null ||
+      variant.branchId != branchId ||
+      variant.itemTyCd != '3') {
+    return false;
+  }
+  await d.store.write(
+    variantId,
+    state: RraRegState.done,
+    ebmSynced: true,
+    stockSynchronized: true,
+  );
+  return true;
 }
 
 /// Runs [resumeHalfRegisteredVariants] on the current branch 30 s after the

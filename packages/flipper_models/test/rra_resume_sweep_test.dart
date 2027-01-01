@@ -441,6 +441,42 @@ void main() {
     await held;
   });
 
+  group('a legacy service is read again under its lock', () {
+    void legacyService(String id) => stuck(
+      id,
+      state: null,
+      openingQty: null,
+      stockSynchronized: false,
+      itemTyCd: '3',
+    );
+
+    test('saved as goods since the query: stock master, no stock-in', () async {
+      legacyService('svc');
+      // The till saved it as goods after the candidates were read.
+      variants['svc'] = _goods('svc');
+      expect(await sweep(), 1);
+      expect(tax.ioCount, 0, reason: 'legacy: RRA has its stock-in');
+      expect(tax.masterCalls.single['stockMasterQty'], 8);
+      expect(store.state('svc'), RraRegState.done);
+    });
+
+    test('finished elsewhere since the query: nothing written', () async {
+      legacyService('svc');
+      store.docs['svc']!['rraRegState'] = RraRegState.done;
+      expect(await sweep(), 0);
+      expect(store.writes, isEmpty);
+      expect(order, isEmpty);
+    });
+
+    test('gone since the query: nothing written', () async {
+      legacyService('svc');
+      variants.remove('svc');
+      expect(await sweep(), 0);
+      expect(store.writes, isEmpty);
+      expect(order, isEmpty);
+    });
+  });
+
   test('a branch switch stops the sweep', () async {
     stuck('a');
     stuck('b');
