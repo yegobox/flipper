@@ -1,0 +1,280 @@
+import 'package:flipper_models/helperModels/RwApiResponse.dart';
+import 'package:flipper_models/helpers/request_outcome.dart';
+import 'package:flipper_models/sync/utils/rra_item_telemetry.dart';
+import 'package:flipper_models/sync/utils/rra_new_variant_register.dart';
+import 'package:flipper_models/sync/utils/rra_sale_pre_register.dart';
+import 'package:flipper_services/locator.dart' as services_locator;
+import 'package:flipper_web/core/local_mode/local_mode.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:supabase_models/brick/models/all_models.dart';
+import 'package:supabase_models/brick/repository.dart';
+
+import 'support/memory_rra_reg_store.dart';
+import 'support/recording_tax_api.dart';
+
+// flutter test --no-pub test/rra_sale_pre_register_test.dart
+//
+// POS Pay registers (saveItems only) a cart item whose registration never
+// got past `pending`, before the sale names it. A cart without one makes no
+// call at all.
+
+class _FakeRepo extends Mock implements Repository {}
+
+final _ebm = Ebm(
+  bhfId: '04',
+  tinNumber: 122010961,
+  dvcSrlNo: '1',
+  businessId: 'biz',
+  branchId: 'b1',
+  mrc: '',
+  taxServerUrl: 'http://vsdc/',
+  ebmEnabled: true,
+);
+
+Variant _goods(String id, {String? state, double? stock}) => Variant(
+  id: id,
+  name: 'Juice $id',
+  branchId: 'b1',
+  itemCd: 'RW2CTBJ000000$id',
+  itemClsCd: '5020230602',
+  itemNm: 'Juice',
+  itemTyCd: '2',
+  taxTyCd: 'B',
+  supplyPrice: 100,
+  retailPrice: 150,
+  stockId: 's-$id',
+  stock: stock == null
+      ? null
+      : Stock(id: 's-$id', branchId: 'b1', currentStock: stock),
+  rraRegState: state,
+);
+
+Variant _service(String id, {String? state}) => Variant(
+  id: id,
+  name: 'Room $id',
+  branchId: 'b1',
+  itemCd: 'RW2NTBJ000000$id',
+  itemClsCd: '90101500',
+  itemNm: 'Room',
+  itemTyCd: '3',
+  taxTyCd: 'B',
+  retailPrice: 50000,
+  rraRegState: state,
+);
+
+void main() {
+  late List<String> order;
+  late RecordingTaxApi tax;
+  late MemoryRraRegStore store;
+  late _FakeRepo repo;
+  late int ebmLoads;
+  late int willSignCalls;
+  late Ebm? ebm;
+
+  setUpAll(() {
+    registerFallbackValue(Variant(id: 'fb', name: 'fb', branchId: 'b1'));
+  });
+
+  setUp(() async {
+    await services_locator.getIt.reset();
+    resetRraRegisterState();
+    LocalMode.debugSet(false);
+    order = [];
+    tax = RecordingTaxApi(order);
+    store = MemoryRraRegStore(order);
+    repo = _FakeRepo();
+    when(
+      () => repo.upsert<Variant>(any()),
+    ).thenAnswer((i) async => i.positionalArguments.first as Variant);
+    ebmLoads = 0;
+    willSignCalls = 0;
+    ebm = _ebm;
+  });
+
+  tearDown(() async {
+    resetRraRegisterState();
+    LocalMode.debugSet(false);
+    await services_locator.getIt.reset();
+  });
+
+  RraRegisterDeps deps() => RraRegisterDeps(
+    tax: tax,
+    repository: repo,
+    store: store,
+    loadEbm: (_) async {
+      ebmLoads++;
+      return ebm;
+    },
+    getVariant: (_) async => null,
+    getStock: (_) async => null,
+    currentBranchId: () => 'b1',
+    supports: (_) async => true,
+  );
+
+  Future<void> preRegister(
+    Iterable<Variant> variants, {
+    Map<String, double> levels = const {},
+    bool signs = true,
+  }) => preRegisterPendingSaleVariants(
+    variants: variants,
+    preSaleLevels: levels,
+    willSign: () async {
+      willSignCalls++;
+      return signs;
+    },
+    deps: deps(),
+  );
+
+  void seedPending(Variant v) =>
+      store.seed(v.id, {'rraRegState': RraRegState.pending});
+
+  test('a cart of registered items makes no call at all', () async {
+    await preRegister([
+      _goods('1'),
+      _goods('2', state: RraRegState.done),
+      _goods('3', state: RraRegState.itemSaved),
+      _service('4'),
+    ]);
+    expect(willSignCalls, 0);
+    expect(ebmLoads, 0);
+    expect(store.reads, 0);
+    expect(order, isEmpty);
+  });
+
+  test('a pending item gets saveItems only, with the Pay-time quantity '
+      'as its opening', () async {
+    final v = _goods('1', state: RraRegState.pending, stock: 3);
+    seedPending(v);
+    await preRegister([v], levels: {'s-1': 7});
+    expect(order, ['write:rraRegState', 'write:rraOpeningQty', 'item:1',
+        'write:rraRegState']);
+    expect(tax.ioCount, 0);
+    expect(tax.masterCount, 0);
+    expect(store.state('1'), RraRegState.itemSaved);
+    expect(store.openingQty('1'), 7);
+    expect(v.rraRegState, RraRegState.itemSaved);
+  });
+
+  test('with no Pay-time level the opening is the stock it carries',
+      () async {
+    final v = _goods('1', state: RraRegState.pending, stock: 4);
+    await preRegister([v]);
+    expect(store.openingQty('1'), 4);
+  });
+
+  test('a pending service is registered and done', () async {
+    final v = _service('9', state: RraRegState.pending);
+    await preRegister([v]);
+    expect(tax.itemCount, 1);
+    expect(tax.ioCount, 0);
+    expect(store.state('9'), RraRegState.done);
+  });
+
+  test('two pending items run one at a time; a repeated copy once',
+      () async {
+    final a = _goods('1', state: RraRegState.pending);
+    final b = _goods('2', state: RraRegState.pending);
+    await preRegister([a, b, a]);
+    expect(order.where((o) => o.startsWith('item:')).toList(), [
+      'item:1',
+      'item:2',
+    ]);
+    expect(ebmLoads, 1);
+  });
+
+  test('an item another run just finished is not sent again', () async {
+    final v = _goods('1', state: RraRegState.pending);
+    store.seed('1', {'rraRegState': RraRegState.done});
+    await preRegister([v]);
+    expect(tax.itemCount, 0);
+  });
+
+  test('no reply: the error a silent sale gives, and it stays pending',
+      () async {
+    tax.itemReplies
+      ..clear()
+      ..add(noReply());
+    final v = _goods('1', state: RraRegState.pending);
+    Object? thrown;
+    try {
+      await preRegister([v]);
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown, isA<RequestOutcomeUnknownException>());
+    expect(
+      (thrown as RequestOutcomeUnknownException).message,
+      noReply().resultMsg,
+    );
+    expect(store.state('1'), RraRegState.pending);
+    expect(tax.itemCount, 1);
+  });
+
+  test('a request that never left is thrown as itself', () async {
+    final notSent = RequestNotSentException('offline');
+    tax.itemReplies
+      ..clear()
+      ..add(notSent);
+    await expectLater(
+      preRegister([_goods('1', state: RraRegState.pending)]),
+      throwsA(same(notSent)),
+    );
+  });
+
+  test('a real refusal stays an RRA registration error', () async {
+    tax.itemReplies
+      ..clear()
+      ..add(RwApiResponse(resultCd: '910', resultMsg: 'bad class'));
+    await expectLater(
+      preRegister([_goods('1', state: RraRegState.pending)]),
+      throwsA(
+        isA<RraRegistrationException>()
+            .having((e) => e.resultCd, 'resultCd', '910')
+            .having((e) => e, 'type', isNot(isA<RraNotAnsweringException>())),
+      ),
+    );
+  });
+
+  test('local mode: nothing', () async {
+    LocalMode.debugSet(true);
+    await preRegister([_goods('1', state: RraRegState.pending)]);
+    expect(willSignCalls, 0);
+    expect(order, isEmpty);
+  });
+
+  test('a sale EBM will not sign: nothing', () async {
+    await preRegister([
+      _goods('1', state: RraRegState.pending),
+    ], signs: false);
+    expect(willSignCalls, 1);
+    expect(ebmLoads, 0);
+    expect(order, isEmpty);
+  });
+
+  test('no EBM row or no tax server: nothing', () async {
+    ebm = null;
+    await preRegister([_goods('1', state: RraRegState.pending)]);
+    ebm = Ebm(
+      bhfId: '04',
+      tinNumber: 1,
+      dvcSrlNo: '1',
+      businessId: 'biz',
+      branchId: 'b1',
+      mrc: '',
+      taxServerUrl: ' ',
+    );
+    await preRegister([_goods('1', state: RraRegState.pending)]);
+    expect(ebmLoads, 2);
+    expect(order, isEmpty);
+  });
+
+  test('without deps it uses the app wiring', () async {
+    rraDefaultDeps = deps;
+    await preRegisterPendingSaleVariants(
+      variants: [_goods('1', state: RraRegState.pending)],
+    );
+    expect(tax.itemCount, 1);
+    expect(store.state('1'), RraRegState.itemSaved);
+  });
+}

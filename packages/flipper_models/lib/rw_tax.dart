@@ -31,6 +31,8 @@ import 'package:flipper_models/sync/utils/branch_ebm_identity.dart';
 import 'package:flipper_models/sync/utils/rra_bcd.dart';
 import 'package:flipper_models/sync/utils/combo_stock_lines.dart';
 import 'package:flipper_models/sync/utils/rra_stock_reporting.dart';
+import 'package:flipper_models/sync/utils/rra_new_variant_register.dart'
+    show resumeRraRegistrationsAfterSale;
 import 'package:flipper_models/domain/party/party_validation.dart';
 import 'package:flipper_models/sync/utils/pos_catalog_stock_filter.dart';
 import 'package:flipper_models/tax_api.dart';
@@ -977,6 +979,9 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
 
         final tinForMaster = ebm.tinNumber;
         final bhfForMaster = ebm.bhfId;
+        // Sold while RRA still lacks their opening stock-in: finished after
+        // this sale's own stock steps, in the background.
+        final halfRegistered = <String>{};
 
         for (var item in items) {
           if (isServiceItemType(item.itemTyCd)) continue;
@@ -988,6 +993,9 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
             Strategy.capella,
           ).getVariant(id: vid);
           if (variant == null) continue;
+          if (variant.rraRegState == RraRegState.itemSaved) {
+            halfRegistered.add(vid);
+          }
 
           final stockId = variant.stockId;
           if (stockId == null || stockId.isEmpty) continue;
@@ -1020,6 +1028,14 @@ class RWTax with NetworkHelper, TransactionMixinOld implements TaxApi {
               '${masterResp.resultCd} ${masterResp.resultMsg} (rsdQty=$remainingQty)',
             );
           }
+        }
+        if (halfRegistered.isNotEmpty) {
+          unawaited(
+            resumeRraRegistrationsAfterSale(
+              halfRegistered,
+              branchId: ebm.branchId,
+            ),
+          );
         }
       } else if (receiptType == 'NR' || receiptType == 'TR') {
         final sar = await ProxyService.strategy.getSar(

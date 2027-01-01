@@ -31,9 +31,14 @@ Future<List<TransactionItem>> saleLinesForStock(
 }
 
 /// Reads on-hand qty per [Stock] id for non-service sale lines (before RRA sign).
+///
+/// With [variantsOut], the variants read on the way are added to it, so Pay
+/// can check them without reading again. Services and combo parents are not
+/// stock lines: only when the cart has some are they read, in one batch.
 Future<Map<String, double>> loadPreSaleStockLevelsForLines(
-  List<TransactionItem> transactionItems,
-) async {
+  List<TransactionItem> transactionItems, {
+  Map<String, Variant>? variantsOut,
+}) async {
   final capella = ProxyService.getStrategy(Strategy.capella);
   final stockLines = await saleLinesForStock(transactionItems, capella);
   final candidates = stockLines.where((item) {
@@ -41,10 +46,23 @@ Future<Map<String, double>> loadPreSaleStockLevelsForLines(
     final vid = item.variantId;
     return vid != null && vid.isNotEmpty;
   }).toList();
+  final variantIds = candidates.map((e) => e.variantId!).toSet().toList();
+  if (variantsOut != null) {
+    final stockVariantIds = variantIds.toSet();
+    final extra = transactionItems
+        .map((line) => line.variantId)
+        .whereType<String>()
+        .where((id) => id.isNotEmpty && !stockVariantIds.contains(id))
+        .toSet()
+        .toList();
+    if (extra.isNotEmpty) {
+      variantsOut.addAll(await capella.batchGetVariantsByIds(extra));
+    }
+  }
   if (candidates.isEmpty) return {};
 
-  final variantIds = candidates.map((e) => e.variantId!).toSet().toList();
   final variantsMap = await capella.batchGetVariantsByIds(variantIds);
+  variantsOut?.addAll(variantsMap);
 
   final stockIds = <String>{};
   for (final item in candidates) {
@@ -77,17 +95,27 @@ Future<Map<String, double>> loadPreSaleStockLevelsForLines(
 
 /// Persists pre-sale on-hand levels before `saveSales` so deferred deduction and
 /// RRA oversell capping use qty at Pay time (not after sign).
-Future<void> persistPreSaleStockSnapshot({
+///
+/// Returns the levels and, with [collectVariants], the cart's variants
+/// ([loadPreSaleStockLevelsForLines]).
+Future<({Map<String, double> levels, Map<String, Variant> variants})>
+persistPreSaleStockSnapshot({
   required List<TransactionItem> transactionItems,
   required String transactionId,
+  bool collectVariants = false,
 }) async {
-  final levels = await loadPreSaleStockLevelsForLines(transactionItems);
+  final variants = <String, Variant>{};
+  final levels = await loadPreSaleStockLevelsForLines(
+    transactionItems,
+    variantsOut: collectVariants ? variants : null,
+  );
   final key = rraSaleStockSnapshotBoxKey(transactionId);
   if (levels.isEmpty) {
     ProxyService.box.remove(key: key);
-    return;
+  } else {
+    await ProxyService.box.writeString(key: key, value: jsonEncode(levels));
   }
-  await ProxyService.box.writeString(key: key, value: jsonEncode(levels));
+  return (levels: levels, variants: variants);
 }
 
 /// Applies Ditto stock decrements after RRA sign / sale success (not on Pay hot path).

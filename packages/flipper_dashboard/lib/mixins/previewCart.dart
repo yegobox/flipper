@@ -51,6 +51,7 @@ import 'package:flipper_dashboard/utils/sale_receipt_settlement.dart';
 import 'package:flipper_dashboard/utils/sale_stock_deduction.dart';
 import 'package:flipper_dashboard/utils/stock_validator.dart';
 import 'package:flipper_models/sync/utils/rra_stock_reporting.dart';
+import 'package:flipper_models/sync/utils/rra_sale_pre_register.dart';
 import 'package:flipper_models/sync/utils/sale_line_pricing.dart';
 import 'package:flipper_models/providers/pos_payment_role_provider.dart';
 import 'package:flipper_models/providers/optimistic_cart_provider.dart';
@@ -1016,14 +1017,23 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
 
       if (!isProformaOrTraining) {
         final snapshotSw = Stopwatch()..start();
-        await persistPreSaleStockSnapshot(
+        final snapshot = await persistPreSaleStockSnapshot(
           transactionItems: transactionItems,
           transactionId: transactionId,
+          collectVariants: true,
         );
         logSaleCompletionStage(
           'pre_sale_stock_snapshot',
           snapshotSw.elapsedMilliseconds,
           extra: 'total_ms=${flowWatch.elapsedMilliseconds}',
+        );
+        // An item RRA never accepted (silent when it was saved) is registered
+        // before the sale names it. No such item: no call. No answer: this
+        // throws like a silent saveSales, before any money or stock moves.
+        await preRegisterPendingSaleVariants(
+          variants: snapshot.variants.values,
+          preSaleLevels: snapshot.levels,
+          willSign: ebmWillSignReceipt,
         );
         // Local stock decrement runs after RRA sign via [awaitPostSaleStockDeduction]
         // so Pay stays within the 5s budget (Ditto write queue was blocking ~30s+).

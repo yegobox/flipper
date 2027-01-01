@@ -675,4 +675,112 @@ void main() {
       ).called(greaterThan(0));
     });
   });
+
+  // Pay reuses the variants the snapshot read to find items RRA never
+  // accepted. A goods-only cart must read exactly what it read before.
+  group('pre-sale snapshot hands back the cart variants', () {
+    TransactionItem serviceLine() => _saleLine(
+      id: 'svc-line',
+      variantId: 'svc-v',
+      itemTyCd: '3',
+    );
+
+    test('goods-only cart: one read, the same ids, with or without '
+        'collecting', () async {
+      await _stubStock(5);
+      for (final collect in [false, true]) {
+        clearInteractions(mockCapella);
+        final snapshot = await persistPreSaleStockSnapshot(
+          transactionItems: [_saleLine(id: 'l1', variantId: variantId)],
+          transactionId: _transactionId,
+          collectVariants: collect,
+        );
+        final reads = verify(
+          () => mockCapella.batchGetVariantsByIds(captureAny()),
+        ).captured;
+        expect(reads, [
+          [variantId],
+        ]);
+        expect(snapshot.levels, {stockId: 5.0});
+        expect(snapshot.variants.keys, collect ? [variantId] : isEmpty);
+      }
+      expect(
+        box.readString(key: rraSaleStockSnapshotBoxKey(_transactionId)),
+        jsonEncode({stockId: 5.0}),
+      );
+    });
+
+    test('a service line is read once more, alone, only when collecting',
+        () async {
+      await _stubStock(5);
+      when(() => mockCapella.batchGetVariantsByIds(['svc-v'])).thenAnswer(
+        (_) async => {
+          'svc-v': Variant(
+            id: 'svc-v',
+            name: 'Delivery',
+            branchId: 'b',
+            itemTyCd: '3',
+          ),
+        },
+      );
+      final lines = [
+        _saleLine(id: 'l1', variantId: variantId),
+        serviceLine(),
+      ];
+
+      final plain = await persistPreSaleStockSnapshot(
+        transactionItems: lines,
+        transactionId: _transactionId,
+      );
+      expect(plain.variants, isEmpty);
+      expect(
+        verify(
+          () => mockCapella.batchGetVariantsByIds(captureAny()),
+        ).captured,
+        [
+          [variantId],
+        ],
+      );
+
+      final collected = await persistPreSaleStockSnapshot(
+        transactionItems: lines,
+        transactionId: _transactionId,
+        collectVariants: true,
+      );
+      expect(
+        verify(
+          () => mockCapella.batchGetVariantsByIds(captureAny()),
+        ).captured,
+        [
+          ['svc-v'],
+          [variantId],
+        ],
+      );
+      expect(collected.variants.keys, unorderedEquals(['svc-v', variantId]));
+    });
+
+    test('a service-only cart keeps no levels but still hands back its '
+        'variants', () async {
+      box.writeString(
+        key: rraSaleStockSnapshotBoxKey(_transactionId),
+        value: '{}',
+      );
+      when(() => mockCapella.batchGetVariantsByIds(['svc-v'])).thenAnswer(
+        (_) async => {
+          'svc-v': Variant(id: 'svc-v', name: 'Delivery', branchId: 'b'),
+        },
+      );
+      final snapshot = await persistPreSaleStockSnapshot(
+        transactionItems: [serviceLine()],
+        transactionId: _transactionId,
+        collectVariants: true,
+      );
+      expect(snapshot.levels, isEmpty);
+      expect(snapshot.variants.keys, ['svc-v']);
+      expect(
+        box.readString(key: rraSaleStockSnapshotBoxKey(_transactionId)),
+        isNull,
+      );
+    });
+  });
 }
