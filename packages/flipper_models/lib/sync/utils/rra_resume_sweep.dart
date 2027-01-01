@@ -93,6 +93,7 @@ Future<int> resumeHalfRegisteredVariants(
         if (marked == null) continue;
         if (marked) {
           finished++;
+          failures = 0;
           continue;
         }
         // No longer a legacy service: the normal resume decides.

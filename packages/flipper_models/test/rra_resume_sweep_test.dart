@@ -313,6 +313,28 @@ void main() {
     expect(tax.ioCount, 5);
   });
 
+  test('a finished legacy service resets the rejection count', () async {
+    for (final id in ['a', 'svc1', 'b', 'svc2', 'c', 'd']) {
+      if (id.startsWith('svc')) {
+        stuck(
+          id,
+          state: null,
+          openingQty: null,
+          stockSynchronized: false,
+          itemTyCd: '3',
+        );
+      } else {
+        stuck(id);
+      }
+    }
+    tax.ioReplies
+      ..clear()
+      ..addAll([_rejected(), _rejected(), _rejected(), ok()]);
+    expect(await sweep(), 3);
+    expect(tax.ioCount, 4, reason: 'no three refusals in a row');
+    expect(store.state('d'), RraRegState.done);
+  });
+
   test('items RRA keeps refusing never keep the sweep from the rest', () async {
     final t0 = DateTime.utc(2027, 1, 2, 8);
     for (final id in ['bad1', 'bad2', 'bad3', 'good1', 'good2']) {
