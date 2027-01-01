@@ -554,10 +554,12 @@ class _RraRegistration {
         () => tax.saveItem(variation: v, URI: serverUrl),
       );
       v.stockSynchronized = false;
-      v.rraRegState = RraRegState.itemSaved;
+      // A legacy item keeps no state until it is done, so a retry still
+      // sends it only its stock master, never an opening stock-in.
+      if (!legacy) v.rraRegState = RraRegState.itemSaved;
       await store.write(
         v.id,
-        state: RraRegState.itemSaved,
+        state: legacy ? null : RraRegState.itemSaved,
         stockSynchronized: false,
       );
       await _persist();

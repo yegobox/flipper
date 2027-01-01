@@ -522,6 +522,31 @@ void main() {
       expect(store.state('v1'), RraRegState.done);
     });
 
+    test('a legacy item whose master fails after the re-save stays legacy: '
+        'the retry sends the master only, never an opening stock-in', () async {
+      store.seed('v1', {
+        'stockSynchronized': false,
+        'itemCd': 'RW2CTBJ0000002',
+      });
+      tax.masterReplies
+        ..clear()
+        ..add(RwApiResponse(resultCd: '910', resultMsg: 'Invalid'))
+        ..add(ok());
+      final v = _goods(stock: 8);
+      await expectLater(save(v), throwsA(isA<RraRegistrationException>()));
+      expect(store.state('v1'), isNull);
+      expect(v.rraRegState, isNull);
+      expect((await store.read('v1'))!.legacyHalfRegistered, isTrue);
+
+      variants['v1'] = _goods(stock: 7);
+      stocks['s-v1'] = Stock(id: 's-v1', branchId: 'b1', currentStock: 7);
+      expect(await resume('v1'), RraResumeOutcome.done);
+      expect(tax.ioCount, 0);
+      expect(order, isNot(contains('write:rraSarNo')));
+      expect(tax.masterCalls.map((c) => c['stockMasterQty']), [8, 7]);
+      expect(store.state('v1'), RraRegState.done);
+    });
+
     test('a pending re-save sends saveItems again with today\'s opening '
         'quantity', () async {
       store.seed('v1', {'rraRegState': 'pending', 'rraOpeningQty': 10.0});
