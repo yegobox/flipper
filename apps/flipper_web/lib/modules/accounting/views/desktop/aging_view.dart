@@ -117,6 +117,8 @@ class _AgingSummaryCard extends StatelessWidget {
                     child: ColoredBox(
                       color: AccountingTokens.surface2,
                       child: Row(
+                        // The parts have no child, so only this gives them a height.
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           if (totals.total > 0)
                             for (final b in _agingBucketsFor(

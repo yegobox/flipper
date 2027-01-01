@@ -286,6 +286,8 @@ class HotelDashboardScreen extends ConsumerWidget {
       child: SizedBox(
         height: 12,
         child: Row(
+          // The parts have no child, so only this gives them a height.
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             seg(metrics.occupied, HotelTokens.occupiedInk),
             seg(metrics.reserved, HotelTokens.reservedInk),

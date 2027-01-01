@@ -212,6 +212,18 @@ void main() {
       await tapAndSettle(tester, find.text(add));
       expect(taps, 1);
     });
+
+    testWidgets('aging $kind colors the bar by age', (tester) async {
+      await _open(tester, AccountingAgingView(kind: kind, onNewEntry: () {}));
+
+      // All of `_owed` is 1-30 days late, so that color fills the whole bar.
+      final late30 = find.byWidgetPredicate(
+        (w) => w is ColoredBox && w.color == const Color(0xFF0EA5A4),
+      );
+      final bar = find.ancestor(of: late30, matching: find.byType(ClipRRect));
+      expect(tester.getSize(bar.first).height, 16);
+      expect(tester.getSize(late30), tester.getSize(bar.first));
+    });
   }
 
   for (final (kind, page, doc, add, payInMenu, payInPreview) in [

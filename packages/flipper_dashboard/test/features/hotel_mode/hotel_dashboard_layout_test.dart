@@ -1,5 +1,6 @@
 import 'package:flipper_dashboard/features/hotel_mode/providers/hotel_mode_providers.dart';
 import 'package:flipper_dashboard/features/hotel_mode/screens/hotel_dashboard_screen.dart';
+import 'package:flipper_dashboard/features/hotel_mode/theme/hotel_tokens.dart';
 import 'package:flipper_models/models/hotel_quotation.dart';
 import 'package:flipper_models/models/hotel_room.dart';
 import 'package:flipper_models/models/hotel_stay.dart';
@@ -133,6 +134,35 @@ void main() {
         expect(find.text(label), findsOneWidget, reason: label);
       }
     });
+
+    for (final width in <double>[1440, 390]) {
+      testWidgets('paints every occupancy share at ${width.toInt()}px', (
+        tester,
+      ) async {
+        await _pump(
+          tester,
+          width,
+          rooms: [for (var i = 1; i <= 4; i++) _room(i)],
+          stays: [
+            _stay(id: 's1', roomId: 'r1'),
+            _stay(id: 's2', roomId: 'r2', status: HotelStayStatus.reserved),
+          ],
+        );
+
+        Size share(Color color) => tester.getSize(
+          find.byWidgetPredicate((w) => w is ColoredBox && w.color == color),
+        );
+        final occupied = share(HotelTokens.occupiedInk);
+        final reserved = share(HotelTokens.reservedInk);
+        final vacant = share(HotelTokens.vacantInk);
+
+        // Without a height the bar is there but shows no color at all.
+        expect([occupied.height, reserved.height, vacant.height], [12, 12, 12]);
+        expect(occupied.width, greaterThan(0));
+        expect(reserved.width, moreOrLessEquals(occupied.width, epsilon: 1));
+        expect(vacant.width, moreOrLessEquals(occupied.width * 2, epsilon: 1));
+      });
+    }
 
     testWidgets('an empty property renders zeroes, not a crash', (
       tester,
