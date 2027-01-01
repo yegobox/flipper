@@ -126,7 +126,9 @@ class SupabaseAccessTokenSource implements AccessTokenSource {
       (accessToken: session.accessToken, userId: session.user.id);
 
   Future<QueuedAuth?> _establishSession(GoTrueClient auth) async {
-    final before = auth.currentSession?.accessToken;
+    // The session object, not its token string: a refresh in the same second
+    // can return a byte-identical JWT, but always installs a new Session.
+    final before = auth.currentSession;
     try {
       final ensure = _ensureAccessToken;
       final token = ensure != null
@@ -136,11 +138,11 @@ class SupabaseAccessTokenSource implements AccessTokenSource {
       final session = _auth?.currentSession;
       final userId = session?.user.id;
       // The cached token handed straight back, already expiring, is no token:
-      // sending it only earns a "JWT expired" rejection. A token that changed
-      // during the call was just issued by the server and is kept even if the
-      // device clock (running ahead) calls it expired.
+      // sending it only earns a "JWT expired" rejection. A session the call
+      // replaced was just issued by the server and is kept even if the device
+      // clock (running ahead) calls it expired.
       final stale = session != null &&
-          token == before &&
+          identical(session, before) &&
           session.accessToken == token &&
           _isExpiring(session);
       if (token == null || token.isEmpty || userId == null || stale) {

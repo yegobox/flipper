@@ -295,6 +295,24 @@ void main() {
   });
 
   group('a clock running ahead', () {
+    test('keeps a refreshed token even when it is byte-identical', () async {
+      // A refresh in the same second as the original issue can return the
+      // very same JWT; the session is new, so it is not the stale cache.
+      final cached = _sessionJson(userId: 'user-a', expiresInSeconds: -30);
+      await auth.setInitialSession(cached);
+      httpClient.nextSessionJson = cached;
+      final source = SupabaseAccessTokenSource(
+        ensureAccessToken: () async =>
+            (await auth.refreshSession()).session?.accessToken,
+      );
+
+      final result = await source.current();
+
+      expect(httpClient.tokenRequests, 1);
+      expect(result?.accessToken, auth.currentSession!.accessToken);
+    });
+
+
     test('keeps a token the server just issued', () async {
       // The device clock is ahead, so the brand-new token already looks
       // expired locally; the server accepts it, so it must be used.
