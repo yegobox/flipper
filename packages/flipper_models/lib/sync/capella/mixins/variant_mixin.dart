@@ -1303,7 +1303,7 @@ mixin CapellaVariantMixin implements VariantInterface {
             useRemote: vsdcIsRemote,
           )!;
 
-          await registerProductVariantWithRra(
+          await registerVariantWithRraForAdd(
             repository: repository,
             branchId: branchId,
             variantToSave: variantToSave,
@@ -1312,6 +1312,7 @@ mixin CapellaVariantMixin implements VariantInterface {
             ebm: ebm,
             operation: operation,
             ditto: dittoService.dittoInstance,
+            trackRegState: true,
           );
           await _syncVariantToDitto(variantToSave);
         } catch (e, stackTrace) {
