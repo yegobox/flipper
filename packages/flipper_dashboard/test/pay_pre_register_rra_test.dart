@@ -243,8 +243,9 @@ void main() {
         branchId: any(named: 'branchId'),
       ),
     ).thenAnswer((_) async => true);
+    // Pay's sign check reads only the cached row, as finalizePayment does.
     when(
-      () => capella.ebm(branchId: any(named: 'branchId')),
+      () => capella.ebm(branchId: any(named: 'branchId'), fetchRemote: false),
     ).thenAnswer((_) async => _ebm);
     when(
       () => capella.isBranchEnableForPayment(
@@ -353,7 +354,12 @@ void main() {
     expect(verify(() => capella.batchGetVariantsByIds(captureAny())).captured, [
       ['v1'],
     ]);
-    verifyNever(() => capella.ebm(branchId: any(named: 'branchId')));
+    verifyNever(
+      () => capella.ebm(
+        branchId: any(named: 'branchId'),
+        fetchRemote: any(named: 'fetchRemote'),
+      ),
+    );
     verifyNever(
       () => capella.isTaxEnabled(
         businessId: any(named: 'businessId'),

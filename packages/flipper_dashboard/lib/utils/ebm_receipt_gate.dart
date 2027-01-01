@@ -13,7 +13,10 @@ import 'package:flipper_services/proxy.dart';
 /// Callers use this to avoid asking for EBM-only input (a purchase code) from a
 /// business whose sale will never reach RRA. On any failure this returns
 /// `false` — the sale still completes, it just is not blocked on that input.
-Future<bool> ebmWillSignReceipt() async {
+///
+/// [fetchRemote] false reads only the cached EBM row, as `finalizePayment`
+/// does, so the answer never waits on Supabase.
+Future<bool> ebmWillSignReceipt({bool fetchRemote = true}) async {
   try {
     final businessId = ProxyService.box.getBusinessId();
     final branchId = _branchId();
@@ -28,7 +31,7 @@ Future<bool> ebmWillSignReceipt() async {
     );
     if (!taxEnabled) return false;
 
-    final ebm = await capella.ebm(branchId: branchId);
+    final ebm = await capella.ebm(branchId: branchId, fetchRemote: fetchRemote);
     return ebm?.taxServerUrl != null;
   } catch (e, s) {
     talker.error('Failed to resolve EBM receipt-signing state', e, s);

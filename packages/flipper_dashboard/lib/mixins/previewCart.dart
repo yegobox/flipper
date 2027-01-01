@@ -1033,7 +1033,7 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
         await preRegisterPendingSaleVariants(
           variants: snapshot.variants.values,
           preSaleLevels: snapshot.levels,
-          willSign: ebmWillSignReceipt,
+          willSign: () => ebmWillSignReceipt(fetchRemote: false),
         );
         // Local stock decrement runs after RRA sign via [awaitPostSaleStockDeduction]
         // so Pay stays within the 5s budget (Ditto write queue was blocking ~30s+).
