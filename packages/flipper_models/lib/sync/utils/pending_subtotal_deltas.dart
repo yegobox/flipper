@@ -15,7 +15,9 @@ import 'dart:async';
 /// writes an absolute subtotal must [discard] first: landing a delta on top of
 /// a total computed from the finished lines would count those lines twice.
 class PendingSubtotalDeltas {
-  PendingSubtotalDeltas({this.window = const Duration(milliseconds: 600)});
+  PendingSubtotalDeltas({
+    this.window = const Duration(milliseconds: 600),
+  });
 
   /// How long to keep gathering before writing the parent row once.
   final Duration window;
