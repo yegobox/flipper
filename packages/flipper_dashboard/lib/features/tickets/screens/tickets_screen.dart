@@ -437,7 +437,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
                             style: GoogleFonts.outfit(
                               fontWeight: FontWeight.w400,
                               fontSize: isMobile ? 11 : 12,
-                              color: PosTokens.ink3,
+                              color: PosTokens.ink2,
                             ),
                           ),
                         ],

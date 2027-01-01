@@ -168,7 +168,7 @@ class _ReviewQueueScreenState extends ConsumerState<ReviewQueueScreen> {
             return Center(
               child: Text(
                 context.flipperL10n.ticketReviewQueueEmpty,
-                style: GoogleFonts.outfit(fontSize: 14, color: PosTokens.ink3),
+                style: GoogleFonts.outfit(fontSize: 14, color: PosTokens.ink2),
               ),
             );
           }

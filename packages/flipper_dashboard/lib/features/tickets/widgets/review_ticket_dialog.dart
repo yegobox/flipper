@@ -392,7 +392,7 @@ class _Header extends StatelessWidget {
                 style: GoogleFonts.poppins(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
-                  color: PosTokens.ink3,
+                  color: PosTokens.ink2,
                   letterSpacing: 0.3,
                 ),
               ),
@@ -542,7 +542,7 @@ class _ItemsAndTotalsCard extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Text(
                 l10n.ticketNoItemsOnTicket,
-                style: GoogleFonts.poppins(fontSize: 14, color: PosTokens.ink3),
+                style: GoogleFonts.poppins(fontSize: 14, color: PosTokens.ink2),
               ),
             )
           else
@@ -628,7 +628,7 @@ class _ItemRow extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 '${item.qty} x ${item.price.toCurrencyFormatted(symbol: currency)}',
-                style: GoogleFonts.poppins(fontSize: 12, color: PosTokens.ink3),
+                style: GoogleFonts.poppins(fontSize: 12, color: PosTokens.ink2),
               ),
             ],
           ),
@@ -838,7 +838,7 @@ Widget _sectionLabel(String text) {
       fontSize: 11,
       fontWeight: FontWeight.w600,
       letterSpacing: 0.9,
-      color: PosTokens.ink3,
+      color: PosTokens.ink2,
     ),
   );
 }

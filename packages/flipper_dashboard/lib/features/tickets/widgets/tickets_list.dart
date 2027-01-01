@@ -133,7 +133,7 @@ class _TicketSearchBarState extends State<TicketSearchBar> {
       onChanged: widget.onChanged,
       decoration: InputDecoration(
         hintText: widget.hintText,
-        hintStyle: GoogleFonts.outfit(fontSize: 14, color: PosTokens.ink3),
+        hintStyle: GoogleFonts.outfit(fontSize: 14, color: PosTokens.ink2),
         prefixIcon: Icon(Icons.search, color: PosTokens.ink3, size: 22),
         suffixIcon: _controller.text.isNotEmpty
             ? IconButton(
@@ -568,7 +568,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             style: GoogleFonts.outfit(
               fontSize: 16,
               fontWeight: FontWeight.w500,
-              color: PosTokens.ink3,
+              color: PosTokens.ink2,
             ),
           ),
         ],
@@ -593,7 +593,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           ),
           Text(
             context.flipperL10n.ticketsTryAnotherFilter,
-            style: GoogleFonts.outfit(fontSize: 14, color: PosTokens.ink3),
+            style: GoogleFonts.outfit(fontSize: 14, color: PosTokens.ink2),
           ),
         ],
       ),
@@ -1851,12 +1851,12 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             style: GoogleFonts.outfit(
               fontSize: 16,
               fontWeight: FontWeight.w500,
-              color: PosTokens.ink3,
+              color: PosTokens.ink2,
             ),
           ),
           Text(
             context.flipperL10n.ticketsCreateToStart,
-            style: GoogleFonts.outfit(fontSize: 14, color: PosTokens.ink3),
+            style: GoogleFonts.outfit(fontSize: 14, color: PosTokens.ink2),
           ),
         ],
       ),
@@ -1879,12 +1879,12 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             style: GoogleFonts.outfit(
               fontSize: 16,
               fontWeight: FontWeight.w500,
-              color: PosTokens.ink3,
+              color: PosTokens.ink2,
             ),
           ),
           Text(
             context.flipperL10n.ticketsTryDifferentSearch,
-            style: GoogleFonts.outfit(fontSize: 14, color: PosTokens.ink3),
+            style: GoogleFonts.outfit(fontSize: 14, color: PosTokens.ink2),
           ),
         ],
       ),
@@ -1910,7 +1910,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             padding: const EdgeInsets.all(16.0),
             child: Text(
               error,
-              style: const TextStyle(fontSize: 12, color: PosTokens.ink3),
+              style: const TextStyle(fontSize: 12, color: PosTokens.ink2),
               textAlign: TextAlign.center,
             ),
           ),
@@ -2950,7 +2950,7 @@ class TicketCard extends StatelessWidget {
                                   ),
                                   style: GoogleFonts.outfit(
                                     fontSize: 11,
-                                    color: PosTokens.ink3,
+                                    color: PosTokens.ink2,
                                   ),
                                 ),
                               ),
@@ -3672,7 +3672,7 @@ class TicketCard extends StatelessWidget {
             fontSize: 10,
             fontWeight: FontWeight.w500,
             letterSpacing: 0.4,
-            color: PosTokens.ink3,
+            color: PosTokens.ink2,
           ),
         ),
         const SizedBox(height: 2),

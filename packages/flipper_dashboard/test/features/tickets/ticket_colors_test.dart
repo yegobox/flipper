@@ -360,6 +360,16 @@ void main() {
       await pump(t, size, const TicketsScreen(transaction: null));
       expect(t.takeException(), isNull);
 
+      // Small text stays readable on white (WCAG AA).
+      for (final text in [
+        l10n.ticketSearchHint,
+        l10n.ticketsPendingSubtitle,
+        if (!compact) l10n.ticketTotal.toUpperCase(),
+      ]) {
+        final ink = textColor(t, text)!.computeLuminance();
+        expect(1.05 / (ink + 0.05), greaterThan(4.5), reason: text);
+      }
+
       await t.tap(find.byKey(const ValueKey('ticket_filter_loan')));
       await t.pumpAndSettle();
       expect(avatarOf(t, 'Loan Customer'), PosTokens.blue);
