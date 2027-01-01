@@ -94,6 +94,8 @@ class _Store implements RraRegStateStore {
     String? stockIn,
     int? tin,
     String? bhfId,
+    String? leaseBy,
+    DateTime? leaseUntil,
   }) async {
     if (state != null) states[variantId] = state;
   }
