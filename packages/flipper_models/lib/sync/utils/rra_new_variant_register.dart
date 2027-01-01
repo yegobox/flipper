@@ -131,6 +131,9 @@ class RraRegisterDeps {
 @visibleForTesting
 RraRegisterDeps Function() rraDefaultDeps = RraRegisterDeps.fromServices;
 
+/// The app's [RraRegisterDeps], for callers outside this file.
+RraRegisterDeps rraRegisterDeps() => rraDefaultDeps();
+
 // --- one registration per variant at a time --------------------------------
 
 final Map<String, Future<void>> _rraVariantLocks = {};

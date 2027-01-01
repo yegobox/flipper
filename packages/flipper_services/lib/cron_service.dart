@@ -8,6 +8,7 @@ import 'package:flipper_models/isolateHandelr.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/delegation/delegation_job.dart';
 import 'package:flipper_models/delegation/delegation_job_store.dart';
+import 'package:flipper_models/sync/utils/rra_resume_sweep.dart';
 import 'package:flipper_services/desktop_device_registration.dart';
 import 'package:flipper_services/delegated_receipt.dart';
 import 'package:flipper_models/delegation/printer_station.dart';
@@ -537,7 +538,14 @@ class CronService {
         _runExclusiveTask('momoAutoComplete', _autoCompleteMomoTransactions);
       }),
     );
+
+    // RRA registrations left half way: 30 s after first paint, then every
+    // 15 min. Not exclusive: a silent RRA must not starve MoMo.
+    RraResumeSweepSchedule.start(keep: _activeTimers.add);
   }
+
+  @visibleForTesting
+  void debugSetupPeriodicTasks() => _setupPeriodicTasks();
 
   /// Configures essential services for the app
   Future<void> _configureServices() async {
