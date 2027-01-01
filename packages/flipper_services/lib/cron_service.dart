@@ -539,10 +539,14 @@ class CronService {
       }),
     );
 
-    // RRA registrations left half way: 30 s after first paint, then every
-    // 15 min. Not exclusive: a silent RRA must not starve MoMo.
-    RraResumeSweepSchedule.start(keep: _activeTimers.add);
+    _startRraResumeSweep();
   }
+
+  /// RRA registrations left half way: 30 s after first paint, then every
+  /// 15 min. Not exclusive: a silent RRA must not starve MoMo. A second
+  /// call does nothing.
+  void _startRraResumeSweep() =>
+      RraResumeSweepSchedule.start(keep: _activeTimers.add);
 
   @visibleForTesting
   void debugSetupPeriodicTasks() => _setupPeriodicTasks();
@@ -619,6 +623,9 @@ class CronService {
 
   /// Sets up essential services in case of initialization failure
   void _setupEssentialServices() {
+    // It needs none of the failed init and checks EBM on each run, so it
+    // finishes registrations once the till is back online.
+    _startRraResumeSweep();
     try {
       ProxyService.box.writeBool(key: 'isOrdering', value: false);
       ProxyService.strategy.startReplicator();

@@ -42,4 +42,23 @@ void main() {
     again.dispose();
     expect(timers.single.cancelled, isTrue);
   });
+
+  test('a failed start still starts the RRA resume sweep', () async {
+    final timers = <_FakeTimer>[];
+    RraResumeSweepSchedule.waitFirstPaint = () => Completer<void>().future;
+    RraResumeSweepSchedule.periodic = (d, _) {
+      final t = _FakeTimer(d);
+      timers.add(t);
+      return t;
+    };
+
+    // No services are registered, so the first init step throws and
+    // schedule() falls back to the essential services.
+    final cron = CronService();
+    await cron.schedule();
+    expect(timers.single.duration, RraResumeSweepSchedule.interval);
+
+    cron.dispose();
+    expect(timers.single.cancelled, isTrue);
+  });
 }
