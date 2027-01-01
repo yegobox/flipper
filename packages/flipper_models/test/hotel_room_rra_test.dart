@@ -1,7 +1,9 @@
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/models/hotel_room.dart';
 import 'package:flipper_models/services/hotel_room_rra_service.dart';
+import 'package:flipper_models/helpers/request_outcome.dart';
 import 'package:flipper_models/sync/utils/hotel_room_rra.dart';
+import 'package:flipper_models/sync/utils/rra_item_telemetry.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -240,6 +242,28 @@ void main() {
       );
       expect(
         hotelRraRejectedRegistration(StateError('Ditto not initialized')),
+        isFalse,
+      );
+    });
+
+    test('a 999 reply still rolls a room back, as before', () {
+      // RraNotAnsweringException keeps its parent's text on purpose, so a
+      // saveItems reply without a code is still treated as a rejection here.
+      expect(
+        hotelRraRejectedRegistration(
+          RraNotAnsweringException(
+            step: 'saveItems',
+            itemName: '107',
+            resultMsg: 'No reply',
+          ),
+        ),
+        isTrue,
+      );
+      // A thrown timeout (no reply object at all) is still resumed.
+      expect(
+        hotelRraRejectedRegistration(
+          RequestOutcomeUnknownException('timed out'),
+        ),
         isFalse,
       );
     });

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flipper_analytics/flipper_analytics.dart';
+import 'package:flipper_models/helperModels/RwApiResponse.dart';
 import 'package:flipper_services/proxy.dart';
 
 /// Steps of the RRA item registration, reported as `stage` on a failure.
@@ -26,6 +27,22 @@ class RraRegistrationException implements Exception {
   @override
   String toString() =>
       'Exception: RRA $step failed for $itemName: $resultMsg ($resultCd)';
+}
+
+/// RRA (or the VSDC in front of it) gave no answer: a reply without resultCd
+/// ([RwApiResponse.isNoReply]) or a thrown 5xx/timeout/unreachable. Temporary:
+/// the item is left resumable. Keeps the parent's toString on purpose:
+/// hotelRraRejectedRegistration and the product-save message read it.
+class RraNotAnsweringException extends RraRegistrationException {
+  RraNotAnsweringException({
+    required super.step,
+    required super.itemName,
+    required super.resultMsg,
+    this.cause,
+  }) : super(resultCd: RwApiResponse.noReplyCode);
+
+  /// The thrown error behind it, if any (never sent to telemetry).
+  final Object? cause;
 }
 
 /// PostHog reports of whether a product reached RRA.
@@ -66,6 +83,8 @@ abstract final class RraItemTelemetry {
     String? itemCd,
     String? itemTyCd,
     String? taxTyCd,
+    int? attempt,
+    String? trigger,
   }) {
     // No free text of any kind is sent: RRA's message and the exception text
     // can echo a product name or a price. Only RRA's code travels, plus a fixed
@@ -81,8 +100,25 @@ abstract final class RraItemTelemetry {
       'item_cd': itemCd,
       'item_ty_cd': itemTyCd,
       'tax_ty_cd': taxTyCd,
+      'attempt': attempt,
+      'trigger': trigger,
     });
   }
+
+  /// A half-registered item was finished later, away from the save that
+  /// started it. [trigger] is what ran it (`retry_60s`, `pay`, `after_sale`,
+  /// `sweep`), [attempt] how many tries it took. Ids and codes only.
+  static void resumed({
+    required String trigger,
+    required int attempt,
+    String? variantId,
+    String? itemCd,
+  }) => _send(AnalyticsEvents.rraItemResumed, {
+    'trigger': trigger,
+    'attempt': attempt,
+    'variant_id': variantId,
+    'item_cd': itemCd,
+  });
 
   /// Fixed text for RRA codes this app already handles elsewhere.
   static const _codeLabels = {

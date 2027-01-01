@@ -24,9 +24,13 @@ abstract final class AnalyticsEvents {
   /// edit. `rra_item_registered`: RRA accepted it. `rra_item_failed`: it did not
   /// (`stage`, `result_cd`, `result_msg`, `error_type`). `rra_item_skipped`: no
   /// RRA call was made (`reason`). All carry `operation` create|edit|resume.
+  /// A failure also carries `trigger` (save|retry_60s|pay|after_sale|sweep)
+  /// and `attempt`. `rra_item_resumed`: a half-registered item was finished
+  /// later (`trigger`, `attempt`).
   static const rraItemRegistered = 'rra_item_registered';
   static const rraItemFailed = 'rra_item_failed';
   static const rraItemSkipped = 'rra_item_skipped';
+  static const rraItemResumed = 'rra_item_resumed';
   static const businessSelected = 'business_selected';
   static const branchSelected = 'branch_selected';
   static const booksSessionStarted = 'books_session_started';
