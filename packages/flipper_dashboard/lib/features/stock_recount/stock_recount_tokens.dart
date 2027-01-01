@@ -95,7 +95,7 @@ abstract final class StockRecountTokens {
     Color(0xFFE0529C),
     Color(0xFFF59E0B),
     Color(0xFF10B981),
-    Color(0xFF00A5C4),
+    Color(0xFF007C94),
     Color(0xFFEF6C3B),
   ];
 }

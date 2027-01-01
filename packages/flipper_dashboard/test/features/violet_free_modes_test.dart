@@ -50,6 +50,19 @@ void main() {
     expect(StockRecountTokens.swatchPalette.toSet(), hasLength(8));
   });
 
+  test('white initials stay readable on the colors that replaced violet', () {
+    final replaced = {
+      'item 2': StockRecountTokens.swatchPalette[1],
+      'item 7': StockRecountTokens.swatchPalette[6],
+      'staff 4': Color(barServerColors[3]),
+      'staff 6': Color(barServerColors[5]),
+    };
+    for (final MapEntry(:key, :value) in replaced.entries) {
+      final contrast = 1.05 / (value.computeLuminance() + 0.05);
+      expect(contrast, greaterThanOrEqualTo(4.5), reason: key);
+    }
+  });
+
   test('no two hotel states look the same', () {
     final rooms = HotelRoomState.values.map(hotelRoomStateColors);
     expect(rooms.map((c) => c.ink).toSet(), hasLength(rooms.length));

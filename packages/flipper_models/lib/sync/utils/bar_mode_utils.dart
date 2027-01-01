@@ -116,7 +116,7 @@ const barServerColors = [
   0xFF2563EB,
   0xFF2E9E83,
   0xFFC2557E,
-  0xFF00A5C4,
+  0xFF007C94,
   0xFFE08600,
   0xFF4A5567,
 ];
