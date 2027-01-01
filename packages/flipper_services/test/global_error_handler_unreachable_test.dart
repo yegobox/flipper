@@ -94,4 +94,55 @@ void main() {
       isNull,
     );
   });
+
+  test('HEAD requests and RPCs are classified too', () {
+    // postgrest never parses a HEAD body: the code is the status.
+    expect(
+      GlobalErrorHandler.supabaseUnreachableProperties(
+        const PostgrestException(
+          code: '503',
+          message:
+              '{"code":"$supabaseUnreachableCode","message":"Could not '
+              'reach server (ClientException) for HEAD /rest/v1/stocks"}',
+        ),
+      ),
+      {
+        'exception_type': 'ClientException',
+        'method': 'HEAD',
+        'table': 'stocks',
+      },
+    );
+    expect(
+      GlobalErrorHandler.supabaseUnreachableProperties(
+        const PostgrestException(
+          code: supabaseUnreachableCode,
+          message:
+              'Could not reach server (TimeoutException) for POST '
+              '/rest/v1/rpc/reserve_sku_block',
+        ),
+      ),
+      {
+        'exception_type': 'TimeoutException',
+        'method': 'POST',
+        'table': 'rpc:reserve_sku_block',
+      },
+    );
+  });
+
+  test('before analytics starts, the event is dropped quietly', () async {
+    GlobalErrorHandler.analyticsOverride = null;
+    final heldBefore = earlyExceptionCount;
+
+    await GlobalErrorHandler.logError(
+      _unreachable(),
+      stackTrace: StackTrace.current,
+    );
+    await settle();
+
+    expect(
+      earlyExceptionCount,
+      heldBefore,
+      reason: 'not buffered as an exception either',
+    );
+  });
 }

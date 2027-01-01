@@ -38,10 +38,12 @@ class _FakeTokenSource implements AccessTokenSource {
   /// What [refreshAfterRejection] hands out; `null` = the refresh failed.
   QueuedAuth? afterRejection;
   int rejectionRefreshes = 0;
+  String? lastRejectedToken;
 
   @override
-  Future<QueuedAuth?> refreshAfterRejection() async {
+  Future<QueuedAuth?> refreshAfterRejection(String rejectedToken) async {
     rejectionRefreshes++;
+    lastRejectedToken = rejectedToken;
     return afterRejection;
   }
 }
@@ -370,11 +372,33 @@ void main() {
 
       expect(response.statusCode, 201);
       expect(source.rejectionRefreshes, 1);
+      expect(source.lastRejectedToken, 'fresh-user-a');
       expect(wire.sent, hasLength(2));
       final resent = wire.sent.last as http.Request;
       expect(resent.headers['Authorization'], 'Bearer newer');
       expect(resent.headers['apikey'], anonKey);
       expect(resent.body, '{"id":"abc"}');
+    });
+
+    test('never resends under a user who signed in meanwhile', () async {
+      // The ownership check ran for user-a; committing the write with
+      // user-b's token would make it user-b's, which no RLS policy catches.
+      final wire = _ScriptedClient([(401, _jwtExpired)]);
+      final source = _FakeTokenSource.signedInAs('user-a')
+        ..afterRejection = (accessToken: 'b-token', userId: 'user-b');
+      final client = AuthRefreshingClient(
+        wire,
+        anonKey: anonKey,
+        tokenSource: source,
+      );
+
+      final response = await client.send(
+        http.Request('PATCH', Uri.parse(restUrl))..body = '{}',
+      );
+
+      expect(response.statusCode, 401);
+      expect(await response.stream.bytesToString(), _jwtExpired);
+      expect(wire.sent, hasLength(1));
     });
 
     test('resends at most once', () async {

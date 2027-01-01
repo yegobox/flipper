@@ -48,12 +48,12 @@ abstract class AccessTokenSource {
   /// The signed-in user, without triggering a refresh. `null` when signed out.
   String? get currentUserId;
 
-  /// A token fresh from the auth server after PostgREST rejected the one
-  /// [current] gave out ("JWT expired"), or `null` if none could be had.
+  /// A token fresh from the auth server after PostgREST rejected
+  /// [rejectedToken] ("JWT expired"), or `null` if none could be had.
   ///
   /// [current] trusts the device clock. A till whose clock runs behind thinks
   /// a dead token is still good, so this skips that check and refreshes.
-  Future<QueuedAuth?> refreshAfterRejection();
+  Future<QueuedAuth?> refreshAfterRejection(String rejectedToken);
 }
 
 /// [AccessTokenSource] backed by the ambient `Supabase.instance` session.
@@ -85,6 +85,7 @@ class SupabaseAccessTokenSource implements AccessTokenSource {
   /// Deduplicates concurrent establish attempts; the queue and an ad-hoc read
   /// (e.g. `isBranchEnableForPayment`) can both trip this at the same moment.
   Future<QueuedAuth?>? _inFlightEstablish;
+  Future<QueuedAuth?>? _inFlightRejectionRefresh;
   DateTime? _refreshFailedAt;
 
   SupabaseAccessTokenSource({
@@ -126,6 +127,7 @@ class SupabaseAccessTokenSource implements AccessTokenSource {
       (accessToken: session.accessToken, userId: session.user.id);
 
   Future<QueuedAuth?> _establishSession(GoTrueClient auth) async {
+    final before = auth.currentSession?.accessToken;
     try {
       final ensure = _ensureAccessToken;
       final token = ensure != null
@@ -134,9 +136,12 @@ class SupabaseAccessTokenSource implements AccessTokenSource {
 
       final session = _auth?.currentSession;
       final userId = session?.user.id;
-      // A token this source would itself call expiring is no token: sending
-      // it only earns a "JWT expired" rejection.
+      // The cached token handed straight back, already expiring, is no token:
+      // sending it only earns a "JWT expired" rejection. A token that changed
+      // during the call was just issued by the server and is kept even if the
+      // device clock (running ahead) calls it expired.
       final stale = session != null &&
+          token == before &&
           session.accessToken == token &&
           _isExpiring(session);
       if (token == null || token.isEmpty || userId == null || stale) {
@@ -155,19 +160,42 @@ class SupabaseAccessTokenSource implements AccessTokenSource {
   }
 
   @override
-  Future<QueuedAuth?> refreshAfterRejection() async {
+  Future<QueuedAuth?> refreshAfterRejection(String rejectedToken) async {
     final auth = _auth;
     if (auth == null) return null;
-    try {
-      final session = (await auth.refreshSession()).session;
-      if (session == null || session.accessToken.isEmpty) return null;
-      _refreshFailedAt = null;
+
+    // Another request already refreshed: use its token, don't rotate again.
+    final session = auth.currentSession;
+    if (session != null &&
+        session.accessToken.isNotEmpty &&
+        session.accessToken != rejectedToken) {
       return _asAuth(session);
-    } catch (e) {
-      _refreshFailedAt = DateTime.now();
-      _logger.warning('Refresh after a rejected token failed: $e');
+    }
+
+    final failedAt = _refreshFailedAt;
+    if (failedAt != null &&
+        DateTime.now().difference(failedAt) < _refreshCooldown) {
       return null;
     }
+
+    // Several requests rejected at once share one refresh.
+    return _inFlightRejectionRefresh ??= _refreshAfterRejection(auth);
+  }
+
+  Future<QueuedAuth?> _refreshAfterRejection(GoTrueClient auth) async {
+    try {
+      final session = (await auth.refreshSession()).session;
+      if (session != null && session.accessToken.isNotEmpty) {
+        _refreshFailedAt = null;
+        return _asAuth(session);
+      }
+    } catch (e) {
+      _logger.warning('Refresh after a rejected token failed: $e');
+    } finally {
+      _inFlightRejectionRefresh = null;
+    }
+    _refreshFailedAt = DateTime.now();
+    return null;
   }
 
   bool _isExpiring(Session session) {
@@ -329,7 +357,7 @@ class AuthRefreshingClient extends http.BaseClient {
     if (!path.startsWith(_restPath)) return _inner.send(request);
 
     final response = await _sendOrUnreachable(request);
-    return _resendIfJwtExpired(request, response);
+    return _resendIfJwtExpired(request, response, auth);
   }
 
   /// Sends [request], turning a transport failure into a retryable
@@ -367,6 +395,7 @@ class AuthRefreshingClient extends http.BaseClient {
   Future<http.StreamedResponse> _resendIfJwtExpired(
     http.BaseRequest request,
     http.StreamedResponse response,
+    QueuedAuth sentWith,
   ) async {
     if (response.statusCode != 401 || request is! http.Request) {
       return response;
@@ -384,8 +413,18 @@ class AuthRefreshingClient extends http.BaseClient {
       return rejected;
     }
 
-    final fresh = await _tokenSource.refreshAfterRejection();
+    final fresh =
+        await _tokenSource.refreshAfterRejection(sentWith.accessToken);
     if (fresh == null) return rejected;
+    // The ownership check above was made for this user. If someone else
+    // signed in meanwhile, resending would commit this write as theirs.
+    if (fresh.userId != sentWith.userId) {
+      _logger.warning(
+        'Not resending ${request.method} ${request.url.path}: the session now '
+        'belongs to another user',
+      );
+      return rejected;
+    }
 
     final retry = http.Request(request.method, request.url)
       ..headers.addAll(request.headers)

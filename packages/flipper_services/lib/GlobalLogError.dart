@@ -67,16 +67,21 @@ class GlobalErrorHandler {
   /// `null` for any other error.
   @visibleForTesting
   static Map<String, Object?>? supabaseUnreachableProperties(Object error) {
-    if (error is! PostgrestException || error.code != supabaseUnreachableCode) {
+    // A HEAD request's body is never parsed, so its code is the status and
+    // the marker is only in the raw message.
+    if (error is! PostgrestException ||
+        (error.code != supabaseUnreachableCode &&
+            !error.message.contains(supabaseUnreachableCode))) {
       return null;
     }
     final match = RegExp(
-      r'\((\w+)\) for (\w+) /rest/v1/([^/?\s]+)',
+      r'\((\w+)\) for (\w+) /rest/v1/(rpc/)?([^/?\s"]+)',
     ).firstMatch(error.message);
+    final name = match?.group(4);
     return {
       'exception_type': match?.group(1),
       'method': match?.group(2),
-      'table': match?.group(3),
+      'table': name != null && match?.group(3) != null ? 'rpc:$name' : name,
     };
   }
 

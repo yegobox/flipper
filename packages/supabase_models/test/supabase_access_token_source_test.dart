@@ -232,21 +232,87 @@ void main() {
       await auth.setInitialSession(
         _sessionJson(userId: 'user-a', expiresInSeconds: 3600),
       );
+      final rejected = auth.currentSession!.accessToken;
       httpClient.nextSessionJson =
-          _sessionJson(userId: 'user-a', expiresInSeconds: 3600);
+          _sessionJson(userId: 'user-a', expiresInSeconds: 3601);
       final source = SupabaseAccessTokenSource();
 
-      final fresh = await source.refreshAfterRejection();
+      final fresh = await source.refreshAfterRejection(rejected);
 
       expect(httpClient.tokenRequests, 1);
       expect(fresh?.userId, 'user-a');
+      expect(fresh?.accessToken, isNot(rejected));
     });
 
-    test('returns null when the refresh fails', () async {
+    test('uses a token another request already refreshed', () async {
+      await auth.setInitialSession(
+        _sessionJson(userId: 'user-a', expiresInSeconds: 3600),
+      );
       final source = SupabaseAccessTokenSource();
 
-      expect(await source.refreshAfterRejection(), isNull,
+      final fresh = await source.refreshAfterRejection('an-older-token');
+
+      expect(httpClient.tokenRequests, 0, reason: 'no second rotation');
+      expect(fresh?.accessToken, auth.currentSession!.accessToken);
+    });
+
+    test('requests rejected together share one refresh', () async {
+      await auth.setInitialSession(
+        _sessionJson(userId: 'user-a', expiresInSeconds: 3600),
+      );
+      final rejected = auth.currentSession!.accessToken;
+      httpClient.nextSessionJson =
+          _sessionJson(userId: 'user-a', expiresInSeconds: 3601);
+      final source = SupabaseAccessTokenSource();
+
+      final results = await Future.wait([
+        source.refreshAfterRejection(rejected),
+        source.refreshAfterRejection(rejected),
+      ]);
+
+      expect(httpClient.tokenRequests, 1);
+      expect(results[0]?.accessToken, results[1]?.accessToken);
+    });
+
+    test('returns null when the refresh fails, then waits out the cooldown',
+        () async {
+      final source = SupabaseAccessTokenSource();
+
+      expect(await source.refreshAfterRejection('old'), isNull,
           reason: 'signed out: there is no refresh token to use');
+      await auth.setInitialSession(
+        _sessionJson(userId: 'user-a', expiresInSeconds: -60),
+      );
+      final requestsBefore = httpClient.tokenRequests;
+      expect(
+        await source.refreshAfterRejection(auth.currentSession!.accessToken),
+        isNull,
+      );
+      expect(httpClient.tokenRequests, requestsBefore,
+          reason: 'inside the cooldown: /auth/v1/token is not hammered');
+    });
+  });
+
+  group('a clock running ahead', () {
+    test('keeps a token the server just issued', () async {
+      // The device clock is ahead, so the brand-new token already looks
+      // expired locally; the server accepts it, so it must be used.
+      await auth.setInitialSession(
+        _sessionJson(userId: 'user-a', expiresInSeconds: -60),
+      );
+      final source = SupabaseAccessTokenSource(
+        ensureAccessToken: () async {
+          await auth.setInitialSession(
+            _sessionJson(userId: 'user-a', expiresInSeconds: -30),
+          );
+          return auth.currentSession!.accessToken;
+        },
+      );
+
+      final result = await source.current();
+
+      expect(result?.userId, 'user-a');
+      expect(result?.accessToken, auth.currentSession!.accessToken);
     });
   });
 

@@ -54,10 +54,7 @@ class SupabaseSessionService {
     try {
       final refreshed = await client.auth.refreshSession();
       session = refreshed.session;
-      if (_sessionLooksValid(session)) {
-        talker.debug('supabase session: refreshed');
-        return session!.accessToken;
-      }
+      if (_justIssued(session, 'refreshed')) return session!.accessToken;
     } catch (e) {
       talker.debug('supabase session: refresh failed: $e');
     }
@@ -75,10 +72,7 @@ class SupabaseSessionService {
         password: email,
       );
       session = response.session;
-      if (_sessionLooksValid(session)) {
-        talker.info('supabase session: signed in as $email');
-        return session!.accessToken;
-      }
+      if (_justIssued(session, 'signed in')) return session!.accessToken;
     } on AuthException catch (e) {
       talker.debug('supabase session: signIn failed ($email): ${e.message}');
       try {
@@ -88,8 +82,7 @@ class SupabaseSessionService {
           password: email,
         );
         session = response.session;
-        if (_sessionLooksValid(session)) {
-          talker.info('supabase session: signed up and signed in as $email');
+        if (_justIssued(session, 'signed up and signed in')) {
           return session!.accessToken;
         }
       } on AuthException catch (signUpError) {
@@ -101,11 +94,30 @@ class SupabaseSessionService {
       talker.warning('supabase session: unexpected error: $e\n$s');
     }
 
-    // Only a token that is still good. Handing back an expired one (what a
-    // failed refresh on a flaky morning network leaves behind) just sends the
-    // request to PostgREST to be rejected with "JWT expired"; null lets the
-    // transport hold it and retry once the session can be refreshed.
+    // Every auth call failed. Only a cached token that is still good: handing
+    // back an expired one (what a failed refresh on a flaky morning network
+    // leaves behind) just sends the request to PostgREST to be rejected with
+    // "JWT expired"; null lets the transport hold it and retry once the
+    // session can be refreshed.
     return validAccessTokenOrNull(client.auth.currentSession);
+  }
+
+  /// Whether the auth server has just handed out [session].
+  ///
+  /// Trusted even when the device clock calls it expired: the server issued
+  /// it this moment, so a till whose clock runs ahead (wrong time zone, time
+  /// set by hand) would otherwise refuse every token and never sync.
+  static bool _justIssued(Session? session, String how) {
+    if (session == null || session.accessToken.isEmpty) return false;
+    if (_sessionLooksValid(session)) {
+      talker.debug('supabase session: $how');
+    } else {
+      talker.warning(
+        'supabase session: $how, but the device clock says the new token is '
+        'already expired; the clock is probably ahead',
+      );
+    }
+    return true;
   }
 
   /// [session]'s access token if it is not about to expire, else `null`.

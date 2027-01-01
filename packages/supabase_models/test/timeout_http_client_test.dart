@@ -34,7 +34,8 @@ class _SignedIn implements AccessTokenSource {
       (accessToken: 'token', userId: 'user-a');
 
   @override
-  Future<QueuedAuth?> refreshAfterRejection() async => current();
+  Future<QueuedAuth?> refreshAfterRejection(String rejectedToken) async =>
+      current();
 }
 
 class _FastServer extends http.BaseClient {
