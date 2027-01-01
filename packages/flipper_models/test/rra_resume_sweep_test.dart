@@ -313,6 +313,43 @@ void main() {
     expect(tax.ioCount, 5);
   });
 
+  test('items RRA keeps refusing never keep the sweep from the rest', () async {
+    final t0 = DateTime.utc(2027, 1, 2, 8);
+    for (final id in ['bad1', 'bad2', 'bad3', 'good1', 'good2']) {
+      stuck(id);
+    }
+    tax.ioReplies
+      ..clear()
+      ..addAll([_rejected(), _rejected(), _rejected(), ok()]);
+    expect(await sweep(now: t0), 0, reason: 'three refusals in a row');
+    expect(tax.ioCount, 3);
+
+    // The next run, 15 min on: the refused three wait, the rest go.
+    expect(await sweep(now: t0.add(const Duration(minutes: 15))), 2);
+    expect(store.limit, 43, reason: 'room for the three waiting');
+    expect(tax.ioCalls.skip(3).map((c) => c['variantId']), ['good1', 'good2']);
+
+    // After 30 min they are tried again; a second refusal waits an hour.
+    tax.ioReplies
+      ..clear()
+      ..addAll([_rejected(), ok()]);
+    store.found.removeWhere((c) => c.variant.id.startsWith('good'));
+    expect(await sweep(now: t0.add(const Duration(minutes: 31))), 2);
+    expect(await sweep(now: t0.add(const Duration(minutes: 62))), 0);
+    expect(tax.ioCount, 8, reason: 'bad1 waits its hour; the rest are done');
+    expect(await sweep(now: t0.add(const Duration(minutes: 92))), 1);
+    expect(store.state('bad1'), RraRegState.done);
+  });
+
+  test('the back-off doubles from 30 min up to a day', () {
+    expect(rraSweepBackoff(1), const Duration(minutes: 30));
+    expect(rraSweepBackoff(2), const Duration(hours: 1));
+    expect(rraSweepBackoff(3), const Duration(hours: 2));
+    expect(rraSweepBackoff(6), const Duration(hours: 16));
+    expect(rraSweepBackoff(7), const Duration(hours: 24));
+    expect(rraSweepBackoff(40), const Duration(hours: 24));
+  });
+
   test('at most 20 a run, from one query, timed locally only', () async {
     for (var i = 0; i < 25; i++) {
       stuck('v$i');

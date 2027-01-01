@@ -19,13 +19,33 @@ const _maxConsecutiveFailures = 3;
 /// Branches with a sweep running, so two never overlap.
 final Set<String> _sweepsInFlight = <String>{};
 
+/// Items a sweep failed on (RRA refused them), so they wait before the next
+/// try and the items behind them are reached: 30 min after the first
+/// failure, doubling, at most a day. Cleared when the item is finished.
+final Map<String, ({int failures, DateTime at})> _sweepFailures = {};
+
+/// How long an item waits after its [failures]th failed sweep.
+@visibleForTesting
+Duration rraSweepBackoff(int failures) {
+  final minutes = 30 * (1 << (failures - 1).clamp(0, 6));
+  return Duration(minutes: minutes.clamp(30, 24 * 60));
+}
+
+bool _coolingDown(String variantId, DateTime now) {
+  final failed = _sweepFailures[variantId];
+  return failed != null &&
+      now.isBefore(failed.at.add(rraSweepBackoff(failed.failures)));
+}
+
 /// Finishes up to [limit] RRA registrations on [branchId] that stopped half
 /// way: `pending` or `itemSaved` items, and legacy half-registered ones
 /// touched in the last 14 days. Returns how many it finished.
 ///
 /// One item at a time. It stops at the first item RRA does not answer for
 /// (the next run tries again), after three rejections in a row, and as soon
-/// as the till is on another branch. A legacy service has no stock to send,
+/// as the till is on another branch. An item RRA refused waits out its
+/// back-off ([rraSweepBackoff]) before it is tried again, so refused items
+/// never keep the sweep from the rest. A legacy service has no stock to send,
 /// so it is only marked done. Nothing in local mode, on a branch without EBM,
 /// or while another sweep of the branch runs. Only the local Ditto work is
 /// timed with [PerfTrack]; the RRA calls are not. Never throws.
@@ -41,14 +61,24 @@ Future<int> resumeHalfRegisteredVariants(
   try {
     final d = deps ?? rraRegisterDeps();
     if (!await d.supports(branchId)) return 0;
-    final cutoff = (now ?? DateTime.now()).subtract(rraLegacyResumeWindow);
+    final at = now ?? DateTime.now();
+    final cutoff = at.subtract(rraLegacyResumeWindow);
+    final waiting = {
+      for (final id in _sweepFailures.keys)
+        if (_coolingDown(id, at)) id,
+    };
     final found = await PerfTrack.track(
       'rra.resume_sweep',
-      () =>
-          d.store.candidates(branchId, legacyCutoff: cutoff, limit: limit * 2),
+      () => d.store.candidates(
+        branchId,
+        legacyCutoff: cutoff,
+        // Room for the rows filtered out here.
+        limit: limit * 2 + waiting.length,
+      ),
     );
     var failures = 0;
-    for (final (:variant, :snap) in found.take(limit)) {
+    final due = found.where((c) => !waiting.contains(c.variant.id));
+    for (final (:variant, :snap) in due.take(limit)) {
       // A branch switch writes the new id first: stop before touching more.
       if (d.currentBranchId() != branchId) break;
       if (snap.legacyHalfRegistered && variant.itemTyCd == '3') {
@@ -75,11 +105,14 @@ Future<int> resumeHalfRegisteredVariants(
       );
       switch (outcome) {
         case RraResumeOutcome.done:
+          _sweepFailures.remove(variant.id);
           finished++;
           failures = 0;
         case RraResumeOutcome.notAnswering:
           return finished;
         case RraResumeOutcome.failed:
+          final before = _sweepFailures[variant.id]?.failures ?? 0;
+          _sweepFailures[variant.id] = (failures: before + 1, at: at);
           if (++failures >= _maxConsecutiveFailures) return finished;
         case RraResumeOutcome.skipped:
           break;
@@ -152,6 +185,7 @@ abstract final class RraResumeSweepSchedule {
     _started = false;
     _deps = null;
     _sweepsInFlight.clear();
+    _sweepFailures.clear();
     waitFirstPaint = afterFirstPaint;
     timer = Timer.new;
     periodic = Timer.periodic;
