@@ -512,17 +512,20 @@ class ProductEntryScreenState extends ConsumerState<ProductEntryScreen> {
       }
 
       if (editedComboVariant != null) {
-        await _updateComboProduct(
-          model,
-          product: product,
-          comboVariant: editedComboVariant,
-          values: v,
-          lines: partOfComposite,
-          branchId: branchId,
-          businessId: businessId,
+        // RRA not answering comes after every local write: the combo is saved.
+        final rraSilence = await rraNotAnsweringOf(
+          () => _updateComboProduct(
+            model,
+            product: product,
+            comboVariant: editedComboVariant,
+            values: v,
+            lines: partOfComposite,
+            branchId: branchId,
+            businessId: businessId,
+          ),
         );
         if (!mounted) return;
-        _finishComboSave(product);
+        _finishComboSave(product, rraPending: rraSilence != null);
         return;
       }
 

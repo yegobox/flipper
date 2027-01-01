@@ -328,8 +328,13 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
   });
 
-  testWidgets('a combo RRA did not answer: saved, closed with the amber '
-      'note', (tester) async {
+  /// Opens the desktop combo editor ([productId] set: editing that combo),
+  /// fills it in and taps Save.
+  Future<(_FakeModel, ProviderContainer)> saveCombo(
+    WidgetTester tester, {
+    String? productId,
+    Object? saveError,
+  }) async {
     tester.view.physicalSize = const Size(1400, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -346,7 +351,7 @@ void main() {
       ),
     ).thenAnswer((_) async {});
 
-    final model = _FakeModel(saveError: _silent());
+    final model = _FakeModel(saveError: saveError);
     ProductEntryScreen.newViewModel = () => model;
     final container = ProviderContainer(
       overrides: [
@@ -360,7 +365,7 @@ void main() {
         .read(unsavedProductProvider.notifier)
         .emitProduct(
           value: Product(
-            id: 'p9',
+            id: productId ?? 'p9',
             name: 'Lunch combo',
             color: '#000000',
             businessId: '1',
@@ -380,7 +385,7 @@ void main() {
               builder: (context) => TextButton(
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) => const ProductEntryScreen(),
+                    builder: (_) => ProductEntryScreen(productId: productId),
                   ),
                 ),
                 child: const Text('open'),
@@ -392,6 +397,7 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
+    container.read(isCompositeProvider.notifier).state = true;
     container.read(selectedVariantsLocalProvider.notifier).loadComponents([
       VariantState(
         variant: VVariant(
@@ -415,12 +421,56 @@ void main() {
     await tester.ensureVisible(save);
     await tester.tap(save);
     await tester.pumpAndSettle();
+    return (model, container);
+  }
+
+  testWidgets('a combo RRA did not answer: saved, closed with the amber '
+      'note', (tester) async {
+    final (model, container) = await saveCombo(tester, saveError: _silent());
 
     expect(model.calls, ['addVariant']);
     expect(refresh.calls, 1);
     expect(find.byType(ProductEntryScreen), findsNothing);
     expect(find.text(_amber), findsOneWidget);
     expect(container.read(selectedVariantsLocalProvider), isEmpty);
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('an edited combo RRA did not answer: saved, closed with the '
+      'amber note, not the red error', (tester) async {
+    final (model, container) = await saveCombo(
+      tester,
+      productId: 'p9',
+      saveError: _silent(),
+    );
+
+    expect(model.calls, ['bulkUpdateVariants']);
+    expect(refresh.calls, 1);
+    expect(find.byType(ProductEntryScreen), findsNothing);
+    expect(find.text(_amber), findsOneWidget);
+    expect(find.textContaining('no reply'), findsNothing);
+    expect(container.read(selectedVariantsLocalProvider), isEmpty);
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('an edited combo RRA refused: stays open with the error', (
+    tester,
+  ) async {
+    final (model, _) = await saveCombo(
+      tester,
+      productId: 'p9',
+      saveError: RraRegistrationException(
+        step: 'saveItems',
+        itemName: 'Lunch combo',
+        resultCd: '910',
+        resultMsg: 'bad class',
+      ),
+    );
+
+    expect(model.calls, ['bulkUpdateVariants']);
+    expect(find.byType(ProductEntryScreen), findsOneWidget);
+    expect(find.text(_amber), findsNothing);
+    expect(find.textContaining('bad class'), findsOneWidget);
     await tester.pump(const Duration(seconds: 10));
   });
 }
