@@ -192,8 +192,7 @@ void main() {
       store: store,
       loadEbm: (_) async => _ebm,
       getVariant: (id) async => variants[id],
-      getStock: (_) async =>
-          Stock(id: 's-v1', branchId: 'b1', currentStock: 8),
+      getStock: (_) async => Stock(id: 's-v1', branchId: 'b1', currentStock: 8),
       currentBranchId: () => 'b1',
       supports: (_) async => true,
     );

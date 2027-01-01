@@ -26,7 +26,8 @@ Future<void> preRegisterPendingSaleVariants({
 }) async {
   final pending = <String, Variant>{};
   for (final v in variants) {
-    if (v.rraRegState == RraRegState.pending) pending.putIfAbsent(v.id, () => v);
+    if (v.rraRegState == RraRegState.pending)
+      pending.putIfAbsent(v.id, () => v);
   }
   if (pending.isEmpty) return;
   if (LocalMode.isOn) return;

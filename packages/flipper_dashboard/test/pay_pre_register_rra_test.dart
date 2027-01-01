@@ -311,7 +311,9 @@ void main() {
   /// Runs Pay; returns what it threw.
   Future<Object?> pay(WidgetTester tester) async {
     final host = await pumpHost(tester);
-    container.read(payButtonStateProvider.notifier).startLoading(ButtonType.pay);
+    container
+        .read(payButtonStateProvider.notifier)
+        .startLoading(ButtonType.pay);
     Object? thrown;
     await tester.runAsync(() async {
       try {
@@ -346,12 +348,9 @@ void main() {
     expect(await pay(tester), isA<_StopAfterPreSale>());
 
     expect(order, ['next_step']);
-    expect(
-      verify(() => capella.batchGetVariantsByIds(captureAny())).captured,
-      [
-        ['v1'],
-      ],
-    );
+    expect(verify(() => capella.batchGetVariantsByIds(captureAny())).captured, [
+      ['v1'],
+    ]);
     verifyNever(() => capella.ebm(branchId: any(named: 'branchId')));
     verifyNever(
       () => capella.isTaxEnabled(

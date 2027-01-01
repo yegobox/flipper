@@ -147,8 +147,12 @@ void main() {
     final v = _goods('1', state: RraRegState.pending, stock: 3);
     seedPending(v);
     await preRegister([v], levels: {'s-1': 7});
-    expect(order, ['write:rraRegState', 'write:rraOpeningQty', 'item:1',
-        'write:rraRegState']);
+    expect(order, [
+      'write:rraRegState',
+      'write:rraOpeningQty',
+      'item:1',
+      'write:rraRegState',
+    ]);
     expect(tax.ioCount, 0);
     expect(tax.masterCount, 0);
     expect(store.state('1'), RraRegState.itemSaved);
@@ -156,8 +160,7 @@ void main() {
     expect(v.rraRegState, RraRegState.itemSaved);
   });
 
-  test('with no Pay-time level the opening is the stock it carries',
-      () async {
+  test('with no Pay-time level the opening is the stock it carries', () async {
     final v = _goods('1', state: RraRegState.pending, stock: 4);
     await preRegister([v]);
     expect(store.openingQty('1'), 4);
@@ -171,8 +174,7 @@ void main() {
     expect(store.state('9'), RraRegState.done);
   });
 
-  test('two pending items run one at a time; a repeated copy once',
-      () async {
+  test('two pending items run one at a time; a repeated copy once', () async {
     final a = _goods('1', state: RraRegState.pending);
     final b = _goods('2', state: RraRegState.pending);
     await preRegister([a, b, a]);
@@ -190,26 +192,28 @@ void main() {
     expect(tax.itemCount, 0);
   });
 
-  test('no reply: the error a silent sale gives, and it stays pending',
-      () async {
-    tax.itemReplies
-      ..clear()
-      ..add(noReply());
-    final v = _goods('1', state: RraRegState.pending);
-    Object? thrown;
-    try {
-      await preRegister([v]);
-    } catch (e) {
-      thrown = e;
-    }
-    expect(thrown, isA<RequestOutcomeUnknownException>());
-    expect(
-      (thrown as RequestOutcomeUnknownException).message,
-      noReply().resultMsg,
-    );
-    expect(store.state('1'), RraRegState.pending);
-    expect(tax.itemCount, 1);
-  });
+  test(
+    'no reply: the error a silent sale gives, and it stays pending',
+    () async {
+      tax.itemReplies
+        ..clear()
+        ..add(noReply());
+      final v = _goods('1', state: RraRegState.pending);
+      Object? thrown;
+      try {
+        await preRegister([v]);
+      } catch (e) {
+        thrown = e;
+      }
+      expect(thrown, isA<RequestOutcomeUnknownException>());
+      expect(
+        (thrown as RequestOutcomeUnknownException).message,
+        noReply().resultMsg,
+      );
+      expect(store.state('1'), RraRegState.pending);
+      expect(tax.itemCount, 1);
+    },
+  );
 
   test('a request that never left is thrown as itself', () async {
     final notSent = RequestNotSentException('offline');
@@ -244,9 +248,7 @@ void main() {
   });
 
   test('a sale EBM will not sign: nothing', () async {
-    await preRegister([
-      _goods('1', state: RraRegState.pending),
-    ], signs: false);
+    await preRegister([_goods('1', state: RraRegState.pending)], signs: false);
     expect(willSignCalls, 1);
     expect(ebmLoads, 0);
     expect(order, isEmpty);

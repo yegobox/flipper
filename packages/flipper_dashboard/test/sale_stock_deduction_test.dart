@@ -679,11 +679,8 @@ void main() {
   // Pay reuses the variants the snapshot read to find items RRA never
   // accepted. A goods-only cart must read exactly what it read before.
   group('pre-sale snapshot hands back the cart variants', () {
-    TransactionItem serviceLine() => _saleLine(
-      id: 'svc-line',
-      variantId: 'svc-v',
-      itemTyCd: '3',
-    );
+    TransactionItem serviceLine() =>
+        _saleLine(id: 'svc-line', variantId: 'svc-v', itemTyCd: '3');
 
     test('goods-only cart: one read, the same ids, with or without '
         'collecting', () async {
@@ -710,54 +707,56 @@ void main() {
       );
     });
 
-    test('a service line is read once more, alone, only when collecting',
-        () async {
-      await _stubStock(5);
-      when(() => mockCapella.batchGetVariantsByIds(['svc-v'])).thenAnswer(
-        (_) async => {
-          'svc-v': Variant(
-            id: 'svc-v',
-            name: 'Delivery',
-            branchId: 'b',
-            itemTyCd: '3',
-          ),
-        },
-      );
-      final lines = [
-        _saleLine(id: 'l1', variantId: variantId),
-        serviceLine(),
-      ];
+    test(
+      'a service line is read once more, alone, only when collecting',
+      () async {
+        await _stubStock(5);
+        when(() => mockCapella.batchGetVariantsByIds(['svc-v'])).thenAnswer(
+          (_) async => {
+            'svc-v': Variant(
+              id: 'svc-v',
+              name: 'Delivery',
+              branchId: 'b',
+              itemTyCd: '3',
+            ),
+          },
+        );
+        final lines = [
+          _saleLine(id: 'l1', variantId: variantId),
+          serviceLine(),
+        ];
 
-      final plain = await persistPreSaleStockSnapshot(
-        transactionItems: lines,
-        transactionId: _transactionId,
-      );
-      expect(plain.variants, isEmpty);
-      expect(
-        verify(
-          () => mockCapella.batchGetVariantsByIds(captureAny()),
-        ).captured,
-        [
-          [variantId],
-        ],
-      );
+        final plain = await persistPreSaleStockSnapshot(
+          transactionItems: lines,
+          transactionId: _transactionId,
+        );
+        expect(plain.variants, isEmpty);
+        expect(
+          verify(
+            () => mockCapella.batchGetVariantsByIds(captureAny()),
+          ).captured,
+          [
+            [variantId],
+          ],
+        );
 
-      final collected = await persistPreSaleStockSnapshot(
-        transactionItems: lines,
-        transactionId: _transactionId,
-        collectVariants: true,
-      );
-      expect(
-        verify(
-          () => mockCapella.batchGetVariantsByIds(captureAny()),
-        ).captured,
-        [
-          ['svc-v'],
-          [variantId],
-        ],
-      );
-      expect(collected.variants.keys, unorderedEquals(['svc-v', variantId]));
-    });
+        final collected = await persistPreSaleStockSnapshot(
+          transactionItems: lines,
+          transactionId: _transactionId,
+          collectVariants: true,
+        );
+        expect(
+          verify(
+            () => mockCapella.batchGetVariantsByIds(captureAny()),
+          ).captured,
+          [
+            ['svc-v'],
+            [variantId],
+          ],
+        );
+        expect(collected.variants.keys, unorderedEquals(['svc-v', variantId]));
+      },
+    );
 
     test('a service-only cart keeps no levels but still hands back its '
         'variants', () async {
