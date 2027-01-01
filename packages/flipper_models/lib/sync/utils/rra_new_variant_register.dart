@@ -179,16 +179,35 @@ rraSarAllocator = incrementAndPersistBranchSar;
 
 Future<void> _sarQueue = Future<void>.value();
 
+/// The last SAR this till handed out, per branch.
+final Map<String, int> _lastSarNo = {};
+
 /// `addVariant` registers variants in parallel, and the branch SAR is read,
-/// bumped and written back: two at once would take the same number.
+/// bumped and written back: two at once would take the same number. Queuing
+/// is not enough on its own: the allocator's write reaches Ditto only after
+/// it returns (Repository.upsert does not wait for it), so the next read can
+/// still see the old number. The last number handed out is kept here and
+/// the next one is never at or below it.
 Future<Sar> _nextSar(Repository repository, String branchId, Ditto? ditto) {
-  final next = _sarQueue.then(
-    (_) => rraSarAllocator(
+  final next = _sarQueue.then((_) async {
+    var sar = await rraSarAllocator(
       repository: repository,
       branchId: branchId,
       ditto: ditto,
-    ),
-  );
+    );
+    final last = _lastSarNo[branchId];
+    if (last != null && sar.sarNo <= last) {
+      sar = Sar(
+        id: sar.id,
+        sarNo: last + 1,
+        branchId: branchId,
+        createdAt: sar.createdAt,
+      );
+      await repository.upsert<Sar>(sar);
+    }
+    _lastSarNo[branchId] = sar.sarNo;
+    return sar;
+  });
   _sarQueue = next.then<void>((_) {}, onError: (Object _) {});
   return next;
 }
@@ -238,6 +257,7 @@ void resetRraRegisterState() {
   }
   _resumeTimers.clear();
   _sarQueue = Future<void>.value();
+  _lastSarNo.clear();
   rraSarAllocator = incrementAndPersistBranchSar;
   rraResumeTimer = Timer.new;
   rraDefaultDeps = RraRegisterDeps.fromServices;

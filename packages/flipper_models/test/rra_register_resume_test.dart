@@ -579,6 +579,29 @@ void main() {
       await Future.wait([save(_goods(id: 'a')), save(_goods(id: 'b'))]);
       expect(tax.ioCalls.map((c) => c['sarNo']).toSet(), {'101', '102'});
     });
+
+    test('a SAR read before the last write reached Ditto is never handed '
+        'out twice', () async {
+      // The allocator's Ditto write lags: every read still sees 500.
+      rraSarAllocator = ({required repository, required branchId, ditto}) =>
+          Future.value(Sar(id: 'sar_b1', sarNo: 501, branchId: branchId));
+      when(
+        () => repo.upsert<Sar>(any()),
+      ).thenAnswer((i) async => i.positionalArguments.first as Sar);
+      await Future.wait([
+        save(_goods(id: 'a')),
+        save(_goods(id: 'b')),
+        save(_goods(id: 'c')),
+      ]);
+      expect(tax.ioCalls.map((c) => c['sarNo']), ['501', '502', '503']);
+      final bumped = verify(
+        () => repo.upsert<Sar>(captureAny()),
+      ).captured.cast<Sar>();
+      expect(bumped.map((s) => (s.id, s.sarNo)), [
+        ('sar_b1', 502),
+        ('sar_b1', 503),
+      ]);
+    });
   });
 
   group('one registration per variant at a time', () {
