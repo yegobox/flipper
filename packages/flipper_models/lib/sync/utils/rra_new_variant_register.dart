@@ -369,6 +369,36 @@ Future<bool> registerVariantWithRraForAdd({
   return ran ?? false;
 }
 
+/// How products, imports, purchases and bulk add register a variant: always
+/// with [RraRegState] tracking, so an RRA outage leaves it resumable instead
+/// of half-registered. Both `addVariant` mixins call this and never
+/// [registerVariantWithRraForAdd] directly (pinned by
+/// `rra_register_call_sites_test.dart`); hotel rooms stay untracked.
+Future<void> registerProductVariantWithRra({
+  required Repository repository,
+  required String branchId,
+  required Variant variantToSave,
+  required Variant variantInput,
+  required String serverUrl,
+  required Ebm ebm,
+  required String operation,
+  Ditto? ditto,
+  TaxApi? tax,
+  RraRegStateStore? store,
+}) => registerVariantWithRraForAdd(
+  repository: repository,
+  branchId: branchId,
+  variantToSave: variantToSave,
+  variantInput: variantInput,
+  serverUrl: serverUrl,
+  ebm: ebm,
+  operation: operation,
+  ditto: ditto,
+  tax: tax,
+  store: store,
+  trackRegState: true,
+);
+
 class _RraRegistration {
   _RraRegistration({
     required this.repository,

@@ -488,7 +488,7 @@ mixin VariantMixin implements VariantInterface {
             useRemote: vsdcIsRemote,
           )!;
 
-          await registerVariantWithRraForAdd(
+          await registerProductVariantWithRra(
             repository: repository,
             branchId: branchId,
             variantToSave: variantToSave,
@@ -497,7 +497,6 @@ mixin VariantMixin implements VariantInterface {
             ebm: ebm,
             operation: operation,
             ditto: DittoService.instance.dittoInstance,
-            trackRegState: true,
           );
         } catch (e, stackTrace) {
           talker.error('Error adding variant', e, stackTrace);
