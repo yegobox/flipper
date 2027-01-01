@@ -1,0 +1,777 @@
+import 'dart:async';
+
+import 'package:flipper_analytics/flipper_analytics.dart';
+import 'package:flipper_models/DatabaseSyncInterface.dart';
+import 'package:flipper_models/SyncStrategy.dart';
+import 'package:flipper_models/helperModels/RwApiResponse.dart';
+import 'package:flipper_models/helpers/request_outcome.dart';
+import 'package:flipper_models/sync/utils/hotel_room_rra.dart';
+import 'package:flipper_models/sync/utils/rra_item_telemetry.dart';
+import 'package:flipper_models/sync/utils/rra_new_variant_register.dart';
+import 'package:flipper_models/sync/utils/rra_reg_state_store.dart';
+import 'package:flipper_models/tax_api.dart';
+import 'package:flipper_services/locator.dart' as services_locator;
+import 'package:flipper_web/core/local_mode/local_mode.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:supabase_models/brick/models/all_models.dart';
+import 'package:supabase_models/brick/models/sars.model.dart';
+import 'package:supabase_models/brick/repository.dart';
+import 'package:supabase_models/brick/repository/storage.dart';
+
+import 'support/memory_rra_reg_store.dart';
+import 'support/recording_tax_api.dart';
+
+// flutter test --no-pub test/rra_register_resume_test.dart
+//
+// Tracked RRA registration (products, imports, purchases, bulk): every step is
+// recorded in Ditto, a silent RRA is reported at once with no retry, and a
+// half-registered item is finished later instead of re-created.
+
+class _FakeAnalytics extends Mock implements ProductAnalytics {
+  final events = <(String, Map<String, Object?>)>[];
+  @override
+  Future<void> track(
+    String eventName, {
+    Map<String, Object?> properties = const {},
+  }) async => events.add((eventName, properties));
+
+  List<Map<String, Object?>> of(String name) => [
+    for (final e in events)
+      if (e.$1 == name) e.$2,
+  ];
+}
+
+class _FakeRepo extends Mock implements Repository {}
+
+class _FakeTimer implements Timer {
+  bool cancelled = false;
+  @override
+  void cancel() => cancelled = true;
+  @override
+  bool get isActive => !cancelled;
+  @override
+  int get tick => 0;
+}
+
+class _MockSyncStrategy extends Mock implements SyncStrategy {}
+
+class _MockDb extends Mock implements DatabaseSyncInterface {}
+
+class _MockBox extends Mock implements LocalStorage {}
+
+final _ebm = Ebm(
+  bhfId: '04',
+  tinNumber: 122010961,
+  dvcSrlNo: '1',
+  businessId: 'biz',
+  branchId: 'b1',
+  mrc: '',
+  taxServerUrl: 'http://vsdc/',
+  ebmEnabled: true,
+);
+
+Variant _goods({String id = 'v1', double stock = 10, String branchId = 'b1'}) =>
+    Variant(
+      id: id,
+      name: 'Juice',
+      branchId: branchId,
+      itemCd: 'RW2CTBJ000000${id.length}',
+      itemClsCd: '5020230602',
+      itemNm: 'Juice',
+      itemTyCd: '2',
+      taxTyCd: 'B',
+      supplyPrice: 100,
+      retailPrice: 150,
+      stockId: 's-$id',
+      stock: Stock(id: 's-$id', branchId: branchId, currentStock: stock),
+    );
+
+Variant _service({String id = 'v1'}) => Variant(
+  id: id,
+  name: '107',
+  branchId: 'b1',
+  itemCd: 'RW2NTBJ0000001',
+  itemClsCd: '90101500',
+  itemNm: '107',
+  itemTyCd: '3',
+  taxTyCd: 'B',
+  retailPrice: 50000,
+);
+
+void main() {
+  late List<String> order;
+  late RecordingTaxApi tax;
+  late MemoryRraRegStore store;
+  late _FakeRepo repo;
+  late _FakeAnalytics analytics;
+  late List<(Duration, void Function(), _FakeTimer)> timers;
+  late int sarCounter;
+  late Map<String, Variant> variants;
+  late Map<String, Stock> stocks;
+
+  setUpAll(() {
+    registerFallbackValue(Variant(id: 'fb', name: 'fb', branchId: 'b1'));
+    registerFallbackValue(Sar(sarNo: 0, branchId: 'b1'));
+    registerFallbackValue(Strategy.capella);
+  });
+
+  setUp(() async {
+    await services_locator.getIt.reset();
+    resetRraRegisterState();
+    LocalMode.debugSet(false);
+    order = [];
+    tax = RecordingTaxApi(order);
+    store = MemoryRraRegStore(order);
+    repo = _FakeRepo();
+    analytics = _FakeAnalytics();
+    services_locator.getIt.registerSingleton<ProductAnalytics>(analytics);
+    when(
+      () => repo.upsert<Variant>(any()),
+    ).thenAnswer((i) async => i.positionalArguments.first as Variant);
+    sarCounter = 100;
+    rraSarAllocator = ({required repository, required branchId, ditto}) async {
+      // Read, yield, write back: two runs at once would share a number
+      // unless the caller serialises them.
+      final current = sarCounter;
+      await Future<void>.delayed(Duration.zero);
+      sarCounter = current + 1;
+      order.add('sar:$sarCounter');
+      return Sar(sarNo: sarCounter, branchId: branchId);
+    };
+    timers = [];
+    rraResumeTimer = (duration, callback) {
+      final timer = _FakeTimer();
+      timers.add((duration, callback, timer));
+      return timer;
+    };
+    variants = {};
+    stocks = {};
+  });
+
+  tearDown(() async {
+    resetRraRegisterState();
+    LocalMode.debugSet(false);
+    await services_locator.getIt.reset();
+  });
+
+  Future<void> save(
+    Variant v, {
+    String trigger = 'save',
+    bool itemOnly = false,
+    double? openingQtyOverride,
+    bool track = true,
+  }) => registerVariantWithRraForAdd(
+    repository: repo,
+    branchId: 'b1',
+    variantToSave: v,
+    variantInput: v,
+    serverUrl: 'http://vsdc/',
+    ebm: _ebm,
+    tax: tax,
+    store: store,
+    trackRegState: track,
+    trigger: trigger,
+    itemOnly: itemOnly,
+    openingQtyOverride: openingQtyOverride,
+  );
+
+  RraRegisterDeps deps({
+    Future<bool> Function(String)? supports,
+    Future<Ebm?> Function(String)? loadEbm,
+  }) => RraRegisterDeps(
+    tax: tax,
+    repository: repo,
+    store: store,
+    loadEbm: loadEbm ?? (_) async => _ebm,
+    getVariant: (id) async => variants[id],
+    getStock: (id) async => stocks[id],
+    currentBranchId: () => 'b1',
+    supports: supports ?? (_) async => true,
+  );
+
+  Future<RraResumeOutcome> resume(
+    String id, {
+    String trigger = 'sweep',
+    RraRegisterDeps? with_,
+  }) => resumeRraRegistration(
+    id,
+    branchId: 'b1',
+    trigger: trigger,
+    deps: with_ ?? deps(),
+  );
+
+  group('a silent RRA on save', () {
+    test('999 on saveItems: one call, no wait, resumable, one resume '
+        'scheduled', () async {
+      tax.itemReplies
+        ..clear()
+        ..add(noReply());
+      await expectLater(
+        save(_goods()).timeout(const Duration(seconds: 1)),
+        throwsA(isA<RraNotAnsweringException>()),
+      );
+      expect(tax.itemCount, 1);
+      expect(tax.ioCount, 0);
+      expect(tax.masterCount, 0);
+      expect(store.state('v1'), RraRegState.pending);
+      expect(store.openingQty('v1'), 10);
+      expect(timers.single.$1, const Duration(seconds: 60));
+
+      final failed = analytics.of(AnalyticsEvents.rraItemFailed).single;
+      expect(failed['trigger'], 'save');
+      expect(failed['attempt'], 1);
+      expect(failed['result_cd'], '999');
+      expect(failed['error_type'], 'RraNotAnsweringException');
+      expect(failed['stage'], 'saveItems');
+    });
+
+    for (final thrown in <Object Function()>[
+      () => RequestOutcomeUnknownException('Received timeout occurred'),
+      () => RequestNotSentException('Connection timeout occurred'),
+    ]) {
+      final error = thrown();
+      test(
+        'a thrown ${error.runtimeType} is not answering, never retried',
+        () async {
+          tax.itemReplies
+            ..clear()
+            ..add(error);
+          final caught = await save(_goods())
+              .timeout(const Duration(seconds: 1))
+              .then<Object?>((_) => null, onError: (Object e) => e);
+          expect(caught, isA<RraNotAnsweringException>());
+          expect((caught as RraNotAnsweringException).cause, same(error));
+          expect(caught.resultCd, '999');
+          expect(tax.itemCount, 1);
+          expect(timers, hasLength(1));
+        },
+      );
+    }
+
+    test('a refused request and a real RRA code stay final', () async {
+      tax.itemReplies
+        ..clear()
+        ..add(RequestRefusedException('Error sending POST request: 400'));
+      await expectLater(
+        save(_goods()),
+        throwsA(isA<RequestRefusedException>()),
+      );
+      tax.itemReplies
+        ..clear()
+        ..add(RwApiResponse(resultCd: '910', resultMsg: 'Invalid'));
+      final caught = await save(
+        _goods(),
+      ).then<Object?>((_) => null, onError: (Object e) => e);
+      expect(caught, isA<RraRegistrationException>());
+      expect(caught, isNot(isA<RraNotAnsweringException>()));
+      expect(timers, isEmpty);
+      expect(tax.itemCount, 2);
+      // The second failure is the second attempt.
+      expect(
+        analytics.of(AnalyticsEvents.rraItemFailed).map((p) => p['attempt']),
+        [1, 2],
+      );
+    });
+
+    test('999 on the stock-in leaves it itemSaved, its SAR stored before '
+        'the call', () async {
+      tax.ioReplies
+        ..clear()
+        ..add(noReply());
+      await expectLater(
+        save(_goods()),
+        throwsA(isA<RraNotAnsweringException>()),
+      );
+      expect(store.state('v1'), RraRegState.itemSaved);
+      expect(store.sarNo('v1'), 101);
+      expect(store.openingQty('v1'), 10);
+      expect(
+        order.indexOf('write:rraSarNo'),
+        lessThan(order.indexOf('io:06:101')),
+      );
+      expect(tax.masterCount, 0);
+      expect(timers, hasLength(1));
+      expect(
+        analytics.of(AnalyticsEvents.rraItemFailed).single['stage'],
+        'saveStockItems',
+      );
+    });
+
+    test('the 60 s resume sends only the stock steps, with a new SAR and '
+        'the opening quantity', () async {
+      tax.ioReplies
+        ..clear()
+        ..add(noReply())
+        ..add(ok());
+      await expectLater(
+        save(_goods()),
+        throwsA(isA<RraNotAnsweringException>()),
+      );
+      // Two sold while RRA was silent.
+      variants['v1'] = _goods(stock: 8);
+      stocks['s-v1'] = Stock(id: 's-v1', branchId: 'b1', currentStock: 8);
+      rraDefaultDeps = deps;
+
+      timers.single.$2();
+      await pumpEventQueue();
+
+      expect(tax.itemCount, 1);
+      expect(tax.ioCount, 2);
+      expect(tax.ioCalls.last['sarNo'], '102');
+      expect(tax.ioCalls.last['qty'], 10);
+      expect(tax.ioCalls.last['totalAmount'], 1500);
+      expect(tax.masterCalls.single['stockMasterQty'], 8);
+      expect(store.state('v1'), RraRegState.done);
+      expect(store.sarNo('v1'), 102);
+      final resumed = analytics.of(AnalyticsEvents.rraItemResumed).single;
+      expect(resumed['trigger'], 'retry_60s');
+      expect(resumed['attempt'], 2);
+      expect(resumed['variant_id'], 'v1');
+      expect(resumed.keys, isNot(contains('name')));
+    });
+
+    test('the 60 s resume skips a variant that was deleted', () async {
+      tax.itemReplies
+        ..clear()
+        ..add(noReply());
+      await expectLater(
+        save(_goods()),
+        throwsA(isA<RraNotAnsweringException>()),
+      );
+      rraDefaultDeps = deps;
+      timers.single.$2();
+      await pumpEventQueue();
+      expect(tax.itemCount, 1);
+      expect(await resume('v1'), RraResumeOutcome.skipped);
+    });
+
+    test('a new resume replaces the one already due', () {
+      scheduleRraResume('v1', 'b1');
+      scheduleRraResume('v1', 'b1');
+      expect(timers, hasLength(2));
+      expect(timers.first.$3.cancelled, isTrue);
+      expect(timers.last.$3.cancelled, isFalse);
+    });
+
+    test('nothing is scheduled in local mode', () {
+      LocalMode.debugSet(true);
+      scheduleRraResume('v1', 'b1');
+      expect(timers, isEmpty);
+    });
+  });
+
+  group('a tracked save', () {
+    test('records each step around the calls, then done', () async {
+      final v = _goods();
+      await save(v);
+      expect(order, [
+        'write:rraRegState',
+        'write:rraOpeningQty',
+        'item:v1',
+        'write:rraRegState',
+        'sar:101',
+        'write:rraSarNo',
+        'io:06:101',
+        'master:v1',
+        'write:rraRegState',
+        'write:ebmSynced',
+        'write:stockSynchronized',
+      ]);
+      expect(tax.ioCalls.single['qty'], 10);
+      expect(tax.ioCalls.single['invoiceNumber'], 101);
+      expect(tax.masterCalls.single['stockMasterQty'], 10);
+      expect(store.state('v1'), RraRegState.done);
+      expect(v.ebmSynced, isTrue);
+      expect(v.rraRegState, RraRegState.done);
+      expect(v.rraSarNo, 101);
+      expect(timers, isEmpty);
+      final registered = analytics.of(AnalyticsEvents.rraItemRegistered).single;
+      expect(registered['operation'], 'create');
+    });
+
+    test('a re-save of an itemSaved item resends saveItems, then the stock '
+        'steps with the opening quantity', () async {
+      store.seed('v1', {
+        'rraRegState': RraRegState.itemSaved,
+        'rraOpeningQty': 10.0,
+        'rraSarNo': 55,
+        'stockSynchronized': false,
+        'itemCd': 'RW2CTBJ0000002',
+      });
+      await save(_goods(stock: 8));
+      expect(tax.itemCount, 1);
+      expect(order, isNot(contains('write:rraOpeningQty')));
+      expect(tax.ioCalls.single['sarNo'], '101');
+      expect(tax.ioCalls.single['qty'], 10);
+      expect(tax.masterCalls.single['stockMasterQty'], 8);
+      expect(store.state('v1'), RraRegState.done);
+      expect(
+        analytics.of(AnalyticsEvents.rraItemRegistered).single['operation'],
+        'resume',
+      );
+    });
+
+    test('a re-save of a legacy half-registered item opens with current '
+        'stock plus what signed sales took', () async {
+      store
+        ..seed('v1', {'stockSynchronized': false, 'itemCd': 'RW2CTBJ0000002'})
+        ..netSold = 2;
+      final v = _goods(stock: 8)..itemCd = '';
+      await save(v);
+      expect(v.itemCd, 'RW2CTBJ0000002');
+      expect(tax.itemCount, 1);
+      expect(store.netSoldCalls, 1);
+      expect(tax.ioCalls.single['qty'], 10);
+      expect(store.openingQty('v1'), 10);
+      expect(tax.masterCalls.single['stockMasterQty'], 8);
+    });
+
+    test('a pending re-save sends saveItems again with today\'s opening '
+        'quantity', () async {
+      store.seed('v1', {'rraRegState': 'pending', 'rraOpeningQty': 10.0});
+      await save(_goods(stock: 7));
+      expect(tax.itemCount, 1);
+      expect(store.writes.first.$2['rraOpeningQty'], 7);
+      expect(tax.ioCalls.single['qty'], 7);
+      expect(store.state('v1'), RraRegState.done);
+    });
+
+    test('done or ebmSynced: nothing is sent', () async {
+      for (final doc in [
+        {'rraRegState': RraRegState.done},
+        {'ebmSynced': true},
+      ]) {
+        store.seed('v1', doc);
+        final v = _goods();
+        await save(v);
+        expect(v.ebmSynced, isTrue);
+      }
+      expect(order, isEmpty);
+      final skipped = analytics.of(AnalyticsEvents.rraItemSkipped);
+      expect(skipped.map((p) => p['reason']), [
+        'already_registered',
+        'already_registered',
+      ]);
+    });
+
+    test('a new service is done after saveItems', () async {
+      await save(_service());
+      expect(tax.itemCount, 1);
+      expect(tax.ioCount + tax.masterCount, 0);
+      expect(store.state('v1'), RraRegState.done);
+    });
+
+    test(
+      'Pay (itemOnly) stops after saveItems with the pre-sale level',
+      () async {
+        await save(
+          _goods(),
+          trigger: 'pay',
+          itemOnly: true,
+          openingQtyOverride: 4,
+        );
+        expect(tax.itemCount, 1);
+        expect(tax.ioCount, 0);
+        expect(store.state('v1'), RraRegState.itemSaved);
+        expect(store.openingQty('v1'), 4);
+        expect(analytics.of(AnalyticsEvents.rraItemRegistered), isEmpty);
+        expect(analytics.of(AnalyticsEvents.rraItemResumed), isEmpty);
+      },
+    );
+
+    test('parallel variants never share a SAR', () async {
+      await Future.wait([save(_goods(id: 'a')), save(_goods(id: 'b'))]);
+      expect(tax.ioCalls.map((c) => c['sarNo']).toSet(), {'101', '102'});
+    });
+  });
+
+  group('one registration per variant at a time', () {
+    test('save and a background resume at once: one saveItems, one '
+        'stock-in', () async {
+      variants['v1'] = _goods();
+      final saving = save(_goods());
+      final resumed = resume('v1');
+      expect(rraVariantBusy('v1'), isTrue);
+      await saving;
+      expect(await resumed, RraResumeOutcome.skipped);
+      expect(tax.itemCount, 1);
+      expect(tax.ioCount, 1);
+      expect(rraVariantBusy('v1'), isFalse);
+    });
+
+    test('two saves at once: the second waits and finds it done', () async {
+      await Future.wait([save(_goods()), save(_goods()), save(_goods())]);
+      expect(tax.itemCount, 1);
+      expect(tax.ioCount, 1);
+      expect(
+        analytics.of(AnalyticsEvents.rraItemSkipped).map((p) => p['reason']),
+        ['already_registered', 'already_registered'],
+      );
+    });
+
+    test('Pay pre-register and after-sale at once: after-sale skips', () async {
+      variants['v1'] = _goods();
+      final paying = save(_goods(), trigger: 'pay', itemOnly: true);
+      final afterSale = resumeRraRegistrationsAfterSale(
+        ['v1'],
+        branchId: 'b1',
+        deps: deps(),
+      );
+      await Future.wait([paying, afterSale]);
+      expect(tax.itemCount, 1);
+      expect(tax.ioCount, 0);
+    });
+
+    test('a failing body releases the lock', () async {
+      await expectLater(
+        withRraVariantLock<void>('v1', () async => throw StateError('x')),
+        throwsStateError,
+      );
+      expect(rraVariantBusy('v1'), isFalse);
+    });
+  });
+
+  group('resumeRraRegistration', () {
+    test(
+      'after a sale: each half-registered item once, stock steps only',
+      () async {
+        store.seed('v1', {
+          'rraRegState': RraRegState.itemSaved,
+          'rraOpeningQty': 10.0,
+        });
+        variants['v1'] = _goods(stock: 8);
+        await resumeRraRegistrationsAfterSale(
+          ['v1', 'v1'],
+          branchId: 'b1',
+          deps: deps(),
+        );
+        expect(tax.itemCount, 0);
+        expect(tax.ioCount, 1);
+        expect(tax.ioCalls.single['qty'], 10);
+        expect(store.state('v1'), RraRegState.done);
+        expect(
+          analytics.of(AnalyticsEvents.rraItemResumed).single['trigger'],
+          'after_sale',
+        );
+      },
+    );
+
+    test('a legacy half-registered item in the background: stock steps '
+        'only', () async {
+      store
+        ..seed('v1', {'stockSynchronized': false, 'itemCd': 'RW2CTBJ0000002'})
+        ..netSold = 2;
+      variants['v1'] = _goods(stock: 8);
+      stocks['s-v1'] = Stock(id: 's-v1', branchId: 'b1', currentStock: 8);
+      expect(await resume('v1'), RraResumeOutcome.done);
+      expect(tax.itemCount, 0);
+      expect(tax.ioCalls.single['qty'], 10);
+      expect(tax.masterCalls.single['stockMasterQty'], 8);
+    });
+
+    test(
+      'a pending item in the background gets the whole registration',
+      () async {
+        store.seed('v1', {'rraRegState': RraRegState.pending});
+        variants['v1'] = _goods(stock: 6);
+        expect(await resume('v1'), RraResumeOutcome.done);
+        expect(tax.itemCount, 1);
+        expect(tax.ioCalls.single['qty'], 6);
+      },
+    );
+
+    test('a half-registered service is just marked done', () async {
+      store.seed('v1', {'rraRegState': RraRegState.itemSaved});
+      variants['v1'] = _service();
+      expect(await resume('v1'), RraResumeOutcome.done);
+      expect(tax.itemCount + tax.ioCount + tax.masterCount, 0);
+      expect(store.docs['v1'], {
+        'rraRegState': RraRegState.done,
+        'ebmSynced': true,
+        'stockSynchronized': true,
+      });
+    });
+
+    test('a legacy variant with no state is never re-registered', () async {
+      variants['v1'] = _goods();
+      // No document at all, a registered legacy item (stockSynchronized
+      // true or never set), and one RRA already has in full.
+      for (final doc in <Map<String, Object?>?>[
+        null,
+        {'stockSynchronized': true, 'itemCd': 'RW2CTBJ0000002'},
+        {'itemCd': 'RW2CTBJ0000002'},
+        {'ebmSynced': true, 'stockSynchronized': false, 'itemCd': 'X'},
+      ]) {
+        store.docs.remove('v1');
+        if (doc != null) store.seed('v1', doc);
+        expect(await resume('v1'), RraResumeOutcome.skipped);
+      }
+      expect(order, isEmpty);
+      expect(store.writes, isEmpty);
+    });
+
+    test('skips a variant of another branch, an EBM-off branch and one with '
+        'no tax server', () async {
+      store.seed('v1', {'rraRegState': RraRegState.itemSaved});
+      variants['v1'] = _goods(branchId: 'b2');
+      expect(await resume('v1'), RraResumeOutcome.skipped);
+
+      variants['v1'] = _goods();
+      expect(
+        await resume('v1', with_: deps(supports: (_) async => false)),
+        RraResumeOutcome.skipped,
+      );
+      expect(
+        await resume('v1', with_: deps(loadEbm: (_) async => null)),
+        RraResumeOutcome.skipped,
+      );
+      final noUrl = Ebm(
+        bhfId: '04',
+        tinNumber: 1,
+        dvcSrlNo: '1',
+        businessId: 'biz',
+        branchId: 'b1',
+        mrc: '',
+        taxServerUrl: ' ',
+      );
+      expect(
+        await resume('v1', with_: deps(loadEbm: (_) async => noUrl)),
+        RraResumeOutcome.skipped,
+      );
+      expect(order, isEmpty);
+    });
+
+    test('does nothing in local mode', () async {
+      LocalMode.debugSet(true);
+      store.seed('v1', {'rraRegState': RraRegState.itemSaved});
+      variants['v1'] = _goods();
+      expect(await resume('v1'), RraResumeOutcome.skipped);
+      expect(order, isEmpty);
+    });
+
+    test('reports not answering and failures without throwing or '
+        'scheduling', () async {
+      store.seed('v1', {
+        'rraRegState': RraRegState.itemSaved,
+        'rraOpeningQty': 3.0,
+      });
+      variants['v1'] = _goods();
+      tax.ioReplies
+        ..clear()
+        ..add(noReply());
+      expect(await resume('v1'), RraResumeOutcome.notAnswering);
+      tax.ioReplies
+        ..clear()
+        ..add(RwApiResponse(resultCd: '910', resultMsg: 'bad'));
+      expect(await resume('v1'), RraResumeOutcome.failed);
+      expect(timers, isEmpty);
+      final failed = analytics.of(AnalyticsEvents.rraItemFailed);
+      expect(failed.map((p) => p['trigger']), ['sweep', 'sweep']);
+      expect(failed.map((p) => p['attempt']), [1, 2]);
+    });
+  });
+
+  group('untracked (hotel rooms) is unchanged', () {
+    test('a 999 reply: no state, no resume, same text, and the room still '
+        'rolls back', () async {
+      tax.itemReplies
+        ..clear()
+        ..add(noReply());
+      final caught = await save(
+        _service(),
+        track: false,
+      ).then<Object?>((_) => null, onError: (Object e) => e);
+      expect(caught, isA<RraNotAnsweringException>());
+      expect(
+        caught.toString(),
+        'Exception: RRA saveItems failed for 107: '
+        'No answer from the tax server (empty reply) (999)',
+      );
+      expect(hotelRraRejectedRegistration(caught!), isTrue);
+      expect(tax.itemCount, 1);
+      expect(store.writes, isEmpty);
+      expect(store.reads, 0);
+      expect(timers, isEmpty);
+      final failed = analytics.of(AnalyticsEvents.rraItemFailed).single;
+      expect(failed.containsKey('trigger'), isFalse);
+      expect(failed.containsKey('attempt'), isFalse);
+    });
+
+    test(
+      'goods: the whole sequence through the branch SAR, as before',
+      () async {
+        resetRraRegisterState();
+        rraResumeTimer = (d, cb) => fail('no resume is scheduled');
+        when(
+          () => repo.upsert<Sar>(any()),
+        ).thenAnswer((i) async => i.positionalArguments.first as Sar);
+        final v = _goods();
+        await save(v, track: false);
+        expect(order, ['item:v1', 'io:06:1', 'master:v1']);
+        expect(tax.ioCalls.single['qty'], 10);
+        expect(v.ebmSynced, isTrue);
+        expect(v.rraRegState, isNull);
+        expect(store.writes, isEmpty);
+        expect(
+          analytics.of(AnalyticsEvents.rraItemRegistered).single['operation'],
+          'create',
+        );
+      },
+    );
+
+    test('a refused stock step stays a rejection', () async {
+      tax.ioReplies
+        ..clear()
+        ..add(RwApiResponse(resultCd: '910', resultMsg: 'bad'));
+      final v = _goods()..stockSynchronized = false;
+      final caught = await save(
+        v,
+        track: false,
+      ).then<Object?>((_) => null, onError: (Object e) => e);
+      expect(caught, isA<RraRegistrationException>());
+      expect(caught, isNot(isA<RraNotAnsweringException>()));
+      // saveItems had passed before: resumed, not re-sent.
+      expect(tax.itemCount, 0);
+      expect(
+        analytics.of(AnalyticsEvents.rraItemFailed).single['operation'],
+        'resume',
+      );
+    });
+  });
+
+  group('RraRegisterDeps.fromServices', () {
+    test('reads through the capella strategy and the box', () async {
+      final strategy = _MockSyncStrategy();
+      final db = _MockDb();
+      final box = _MockBox();
+      services_locator.getIt
+        ..registerSingleton<TaxApi>(tax)
+        ..registerSingleton<LocalStorage>(box)
+        ..registerSingleton<SyncStrategy>(strategy, instanceName: 'strategy');
+      when(() => strategy.getStrategy(any())).thenReturn(db);
+      when(
+        () => db.ebm(branchId: 'b1', fetchRemote: false),
+      ).thenAnswer((_) async => _ebm);
+      when(() => db.getVariant(id: 'v1')).thenAnswer((_) async => _goods());
+      final stock = Stock(id: 's1', branchId: 'b1', currentStock: 2);
+      when(() => db.getStockById(id: 's1')).thenAnswer((_) async => stock);
+      when(() => box.getBranchId()).thenReturn('b1');
+
+      final d = RraRegisterDeps.fromServices(repository: repo);
+      expect(d.tax, same(tax));
+      expect(d.repository, same(repo));
+      expect(d.ditto, isNull);
+      expect(d.store, isA<DittoRraRegStateStore>());
+      expect(await d.loadEbm('b1'), same(_ebm));
+      expect((await d.getVariant('v1'))?.id, 'v1');
+      expect(await d.getStock('s1'), same(stock));
+      expect(d.currentBranchId(), 'b1');
+      // The default capability check answers no for a blank branch at once.
+      expect(await d.supports(''), isFalse);
+      verify(() => strategy.getStrategy(Strategy.capella)).called(3);
+      // Without a repository it takes the app's, which tests never set up.
+      expect(RraRegisterDeps.fromServices, throwsStateError);
+    });
+  });
+}

@@ -1,12 +1,28 @@
+import 'dart:async';
+
 import 'package:ditto_live/ditto_live.dart';
+import 'package:flipper_models/DatabaseSyncInterface.dart';
+import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/db_model_export.dart';
+import 'package:flipper_models/helperModels/RwApiResponse.dart';
+import 'package:flipper_models/helperModels/talker.dart';
+import 'package:flipper_models/helpers/request_outcome.dart';
+import 'package:flipper_models/services/hotel_rra_capability.dart';
 import 'package:flipper_models/sync/utils/branch_ebm_identity.dart';
 
 export 'package:flipper_models/sync/utils/branch_ebm_identity.dart'
     show applyBranchEbmIdentity;
 import 'package:flipper_models/sync/utils/rra_item_telemetry.dart';
+import 'package:flipper_models/sync/utils/rra_reg_state_store.dart';
 import 'package:flipper_models/sync/utils/rra_sar_sequence.dart';
+import 'package:flipper_models/tax_api.dart';
+import 'package:flipper_services/constants.dart'
+    show pickTaxServerUrl, vsdcIsRemote;
 import 'package:flipper_services/proxy.dart';
+import 'package:flipper_web/core/local_mode/local_mode.dart';
+import 'package:flipper_web/services/ditto_service.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:supabase_models/brick/models/sars.model.dart';
 import 'package:supabase_models/brick/models/transactionItemUtil.dart';
 import 'package:supabase_models/brick/repository.dart';
 
@@ -55,12 +71,207 @@ void _mirrorRraProgress(Variant source, Variant target) {
   target.bhfId = source.bhfId;
   target.qty = source.qty;
   target.rsdQty = source.rsdQty;
+  target.rraRegState = source.rraRegState;
+  target.rraOpeningQty = source.rraOpeningQty;
+  target.rraSarNo = source.rraSarNo;
+}
+
+TaxApi _defaultTax() => ProxyService.tax;
+
+/// What a background resume needs from the app, so a test can hand in fakes.
+/// [RraRegisterDeps.fromServices] is the app's wiring.
+class RraRegisterDeps {
+  RraRegisterDeps({
+    required this.tax,
+    required this.repository,
+    required this.store,
+    required this.loadEbm,
+    required this.getVariant,
+    required this.getStock,
+    required this.currentBranchId,
+    this.ditto,
+    Future<bool> Function(String branchId)? supports,
+  }) : supports = supports ?? HotelRraCapability.supports;
+
+  factory RraRegisterDeps.fromServices({Repository? repository, Ditto? ditto}) {
+    DatabaseSyncInterface capella() =>
+        ProxyService.getStrategy(Strategy.capella);
+    final local = ditto ?? DittoService.instance.dittoInstance;
+    return RraRegisterDeps(
+      tax: _defaultTax(),
+      repository: repository ?? Repository(),
+      ditto: local,
+      store: DittoRraRegStateStore(local),
+      loadEbm: (branchId) =>
+          capella().ebm(branchId: branchId, fetchRemote: false),
+      getVariant: (id) => capella().getVariant(id: id),
+      getStock: (id) => capella().getStockById(id: id),
+      currentBranchId: () => ProxyService.box.getBranchId(),
+    );
+  }
+
+  final TaxApi tax;
+  final Repository repository;
+  final RraRegStateStore store;
+
+  /// Where the branch SAR sequence is read from.
+  final Ditto? ditto;
+
+  /// The branch's cached EBM row; never waits on Supabase.
+  final Future<Ebm?> Function(String branchId) loadEbm;
+  final Future<Variant?> Function(String id) getVariant;
+  final Future<Stock?> Function(String id) getStock;
+  final String? Function() currentBranchId;
+
+  /// Whether the branch files with RRA (cached EBM/TIN/bhfId check).
+  final Future<bool> Function(String branchId) supports;
+}
+
+/// How the app builds [RraRegisterDeps] when a caller passes none.
+@visibleForTesting
+RraRegisterDeps Function() rraDefaultDeps = RraRegisterDeps.fromServices;
+
+// --- one registration per variant at a time --------------------------------
+
+final Map<String, Future<void>> _rraVariantLocks = {};
+
+/// Runs [body] while no other registration of [variantId] runs. Save and Pay
+/// wait their turn (and then find the work done); the background jobs pass
+/// [skipIfBusy] and get null back instead of waiting.
+Future<T?> withRraVariantLock<T>(
+  String variantId,
+  Future<T> Function() body, {
+  bool skipIfBusy = false,
+}) async {
+  final previous = _rraVariantLocks[variantId];
+  if (previous != null && skipIfBusy) return null;
+  final released = Completer<void>();
+  _rraVariantLocks[variantId] = released.future;
+  try {
+    if (previous != null) await previous;
+    return await body();
+  } finally {
+    if (identical(_rraVariantLocks[variantId], released.future)) {
+      _rraVariantLocks.remove(variantId);
+    }
+    released.complete();
+  }
+}
+
+@visibleForTesting
+bool rraVariantBusy(String variantId) =>
+    _rraVariantLocks.containsKey(variantId);
+
+// --- SAR numbers, one at a time --------------------------------------------
+
+/// Takes the branch's next SAR. Replaceable so a test can watch the order.
+@visibleForTesting
+Future<Sar> Function({
+  required Repository repository,
+  required String branchId,
+  Ditto? ditto,
+})
+rraSarAllocator = incrementAndPersistBranchSar;
+
+Future<void> _sarQueue = Future<void>.value();
+
+/// `addVariant` registers variants in parallel, and the branch SAR is read,
+/// bumped and written back: two at once would take the same number.
+Future<Sar> _nextSar(Repository repository, String branchId, Ditto? ditto) {
+  final next = _sarQueue.then(
+    (_) => rraSarAllocator(
+      repository: repository,
+      branchId: branchId,
+      ditto: ditto,
+    ),
+  );
+  _sarQueue = next.then<void>((_) {}, onError: (Object _) {});
+  return next;
+}
+
+/// Failed tries per variant since its last success, for `attempt`.
+final Map<String, int> _attempts = {};
+
+final Map<String, Timer> _resumeTimers = {};
+
+/// Makes the 60 s resume timer. Replaceable so a test can fire it.
+@visibleForTesting
+Timer Function(Duration, void Function()) rraResumeTimer = Timer.new;
+
+@visibleForTesting
+void resetRraRegisterState() {
+  _rraVariantLocks.clear();
+  _attempts.clear();
+  for (final timer in _resumeTimers.values) {
+    timer.cancel();
+  }
+  _resumeTimers.clear();
+  _sarQueue = Future<void>.value();
+  rraSarAllocator = incrementAndPersistBranchSar;
+  rraResumeTimer = Timer.new;
+  rraDefaultDeps = RraRegisterDeps.fromServices;
+}
+
+// --- RRA answers ------------------------------------------------------------
+
+RwApiResponse _checked(String step, String itemName, RwApiResponse r) {
+  if (r.resultCd == '000') return r;
+  if (r.isNoReply) {
+    throw RraNotAnsweringException(
+      step: step,
+      itemName: itemName,
+      resultMsg: r.resultMsg,
+    );
+  }
+  throw RraRegistrationException(
+    step: step,
+    itemName: itemName,
+    resultCd: r.resultCd,
+    resultMsg: r.resultMsg,
+  );
+}
+
+/// One call, no retry and no wait: a silent RRA is reported at once and the
+/// item is left to resume in the background.
+Future<RwApiResponse> _rraOnce(
+  String step,
+  String itemName,
+  Future<RwApiResponse> Function() call,
+) async {
+  final RwApiResponse r;
+  try {
+    r = await call();
+  } on RequestOutcomeUnknownException catch (e) {
+    throw RraNotAnsweringException(
+      step: step,
+      itemName: itemName,
+      resultMsg: e.message,
+      cause: e,
+    );
+  } on RequestNotSentException catch (e) {
+    throw RraNotAnsweringException(
+      step: step,
+      itemName: itemName,
+      resultMsg: e.message,
+      cause: e,
+    );
+  }
+  return _checked(step, itemName, r);
 }
 
 /// DesktopProductAdd / bulk-add RRA sequence: saveItems → SAR → saveStockItems → saveStockMaster.
 ///
-/// Persists partial progress ([stockSynchronized] = false after saveItems) so a failed
-/// stock step can be retried without re-calling saveItems.
+/// With [trackRegState] (products, imports, purchases, bulk) each step is
+/// recorded on the Ditto document ([RraRegState]) before and after it is
+/// sent, so a registration RRA stopped answering half way is finished later
+/// instead of re-created: a no-reply throws [RraNotAnsweringException] at once
+/// (no retry) and, for a save, schedules one resume 60 s later.
+///
+/// Without it (hotel rooms) the sequence is the one from before the
+/// states existed: transient errors are retried and nothing is recorded.
+///
+/// [trigger] is what started the run (`save`, `retry_60s`, `pay`,
+/// `after_sale`, `sweep`). [itemOnly] stops after `saveItems` (Pay).
 Future<void> registerVariantWithRraForAdd({
   required Repository repository,
   required String branchId,
@@ -70,141 +281,430 @@ Future<void> registerVariantWithRraForAdd({
   required Ebm ebm,
   Ditto? ditto,
   String operation = 'create',
+  TaxApi? tax,
+  RraRegStateStore? store,
+  Future<Stock?> Function(String stockId)? getStock,
+  bool trackRegState = false,
+  String trigger = 'save',
+  double? openingQtyOverride,
+  bool itemOnly = false,
 }) async {
-  // A variant whose saveItems passed but stock steps did not is a resume.
-  final op = rraItemsRegisteredLocally(variantToSave) ? 'resume' : operation;
-  var stage = RraItemStage.saveItems;
-  try {
-    await _registerVariantWithRra(
-      repository: repository,
-      branchId: branchId,
-      variantToSave: variantToSave,
-      variantInput: variantInput,
-      serverUrl: serverUrl,
-      ebm: ebm,
-      ditto: ditto,
-      onStage: (s) => stage = s,
-    );
-  } catch (e) {
-    RraItemTelemetry.failed(
-      operation: op,
-      stage: stage,
-      error: e,
-      variantId: variantToSave.id,
-      itemCd: variantToSave.itemCd,
-      itemTyCd: variantToSave.itemTyCd,
-      taxTyCd: variantToSave.taxTyCd,
-    );
-    rethrow;
-  }
-  RraItemTelemetry.registered(
-    operation: op,
-    variantId: variantToSave.id,
-    itemCd: variantToSave.itemCd,
-    itemTyCd: variantToSave.itemTyCd,
-    taxTyCd: variantToSave.taxTyCd,
+  final run = _RraRegistration(
+    repository: repository,
+    branchId: branchId,
+    variantToSave: variantToSave,
+    variantInput: variantInput,
+    serverUrl: serverUrl,
+    ebm: ebm,
+    ditto: ditto,
+    operation: operation,
+    tax: tax ?? _defaultTax(),
+    store: store ?? DittoRraRegStateStore(ditto),
+    getStock: getStock,
+    trigger: trigger,
+    openingQtyOverride: openingQtyOverride,
+    itemOnly: itemOnly,
+  );
+  await withRraVariantLock<void>(
+    variantToSave.id,
+    trackRegState ? run.tracked : run.untracked,
   );
 }
 
-Future<void> _registerVariantWithRra({
-  required Repository repository,
-  required String branchId,
-  required Variant variantToSave,
-  required Variant variantInput,
-  required String serverUrl,
-  required Ebm ebm,
-  Ditto? ditto,
-  required void Function(RraItemStage) onStage,
-}) async {
-  final stockQty = variantToSave.stock?.currentStock ?? 0;
-  if (stockQty > 0) {
-    variantToSave.qty = stockQty;
-    variantToSave.rsdQty = stockQty;
+class _RraRegistration {
+  _RraRegistration({
+    required this.repository,
+    required this.branchId,
+    required this.variantToSave,
+    required this.variantInput,
+    required this.serverUrl,
+    required this.ebm,
+    required this.ditto,
+    required this.operation,
+    required this.tax,
+    required this.store,
+    required this.getStock,
+    required this.trigger,
+    required this.openingQtyOverride,
+    required this.itemOnly,
+  });
+
+  final Repository repository;
+  final String branchId;
+  final Variant variantToSave;
+  final Variant variantInput;
+  final String serverUrl;
+  final Ebm ebm;
+  final Ditto? ditto;
+  final String operation;
+  final TaxApi tax;
+  final RraRegStateStore store;
+  final Future<Stock?> Function(String stockId)? getStock;
+  final String trigger;
+  final double? openingQtyOverride;
+  final bool itemOnly;
+
+  var _stage = RraItemStage.saveItems;
+
+  Variant get v => variantToSave;
+
+  /// Hotel rooms: the sequence as it was before registration states.
+  Future<void> untracked() async {
+    // A variant whose saveItems passed but stock steps did not is a resume.
+    final op = rraItemsRegisteredLocally(v) ? 'resume' : operation;
+    try {
+      await _untrackedSteps();
+    } catch (e) {
+      _reportFailure(op, e);
+      rethrow;
+    }
+    _reportRegistered(op);
   }
 
-  applyBranchEbmIdentity(variantToSave, ebm);
+  Future<void> _untrackedSteps() async {
+    final stockQty = _applyStockQty();
+    applyBranchEbmIdentity(v, ebm);
 
-  if (!rraItemsRegisteredLocally(variantToSave)) {
-    final saveResp = await retryTransientRraCall(
-      () => ProxyService.tax.saveItem(variation: variantToSave, URI: serverUrl),
+    if (!rraItemsRegisteredLocally(v)) {
+      _checked(
+        'saveItems',
+        v.name,
+        await retryTransientRraCall(
+          () => tax.saveItem(variation: v, URI: serverUrl),
+        ),
+      );
+      v.stockSynchronized = false;
+      await _persist();
+    }
+
+    if (v.itemTyCd == '3') {
+      v.ebmSynced = true;
+      v.stockSynchronized = true;
+      await _persist();
+      return;
+    }
+
+    _stage = RraItemStage.sarNumber;
+    final sar = await _nextSar(repository, branchId, ditto);
+
+    _stage = RraItemStage.saveStockItems;
+    _checked(
+      'saveStockItems',
+      v.name,
+      await retryTransientRraCall(() => _sendStockIn(sar.sarNo, stockQty)),
     );
-    if (saveResp.resultCd != '000') {
-      throw RraRegistrationException(
-        step: 'saveItems',
-        itemName: variantToSave.name,
-        resultCd: saveResp.resultCd,
-        resultMsg: saveResp.resultMsg,
+
+    _stage = RraItemStage.saveStockMaster;
+    _checked(
+      'saveStockMaster',
+      v.name,
+      await retryTransientRraCall(() => _sendMaster(stockQty)),
+    );
+
+    v.ebmSynced = true;
+    v.stockSynchronized = true;
+    await _persist();
+  }
+
+  /// Products, imports, purchases and bulk: every step recorded, no retries.
+  Future<void> tracked() async {
+    // Read inside the lock: a run that just finished shows up as done.
+    final snap = await store.read(v.id);
+    if (snap?.isDone ?? false) {
+      v.ebmSynced = true;
+      variantInput.ebmSynced = true;
+      RraItemTelemetry.skipped(
+        operation: operation,
+        reason: 'already_registered',
+        variantId: v.id,
+      );
+      return;
+    }
+    final resume = snap?.itemSaved ?? false;
+    final op = resume ? 'resume' : operation;
+    if (snap != null) {
+      v.rraRegState = snap.state ?? v.rraRegState;
+      v.rraOpeningQty = snap.openingQty ?? v.rraOpeningQty;
+      v.rraSarNo = snap.sarNo ?? v.rraSarNo;
+      if (v.itemCd?.trim().isEmpty ?? true) v.itemCd = snap.itemCd;
+    }
+    final bool finished;
+    try {
+      finished = await _trackedSteps(resume);
+    } catch (e) {
+      final attempt = _attempts[v.id] = (_attempts[v.id] ?? 0) + 1;
+      _reportFailure(op, e, attempt: attempt, trigger: trigger);
+      if (e is RraNotAnsweringException && trigger == 'save') {
+        scheduleRraResume(v.id, branchId);
+      }
+      rethrow;
+    }
+    if (!finished) return;
+    final attempt = (_attempts.remove(v.id) ?? 0) + 1;
+    if (trigger == 'save') {
+      _reportRegistered(op);
+    } else {
+      RraItemTelemetry.resumed(
+        trigger: trigger,
+        attempt: attempt,
+        variantId: v.id,
+        itemCd: v.itemCd,
       );
     }
-    variantToSave.stockSynchronized = false;
-    _mirrorRraProgress(variantToSave, variantInput);
-    await repository.upsert<Variant>(variantToSave);
   }
 
-  if (variantToSave.itemTyCd == '3') {
-    variantToSave.ebmSynced = true;
-    variantToSave.stockSynchronized = true;
-    _mirrorRraProgress(variantToSave, variantInput);
-    await repository.upsert<Variant>(variantToSave);
-    return;
+  /// Returns false when it stopped early on purpose ([itemOnly]).
+  Future<bool> _trackedSteps(bool resume) async {
+    final stockQty = _applyStockQty();
+    applyBranchEbmIdentity(v, ebm);
+
+    if (!resume) {
+      // Nothing has reached RRA yet, so the opening quantity is today's.
+      v.rraOpeningQty = openingQtyOverride ?? stockQty;
+      v.rraRegState = RraRegState.pending;
+      await store.write(
+        v.id,
+        state: RraRegState.pending,
+        openingQty: v.rraOpeningQty,
+      );
+    }
+    // A save resends saveItems even for an item RRA has (the name or price
+    // may have changed; RRA answers 000). Background runs skip it.
+    if (!resume || trigger == 'save') {
+      await _rraOnce(
+        'saveItems',
+        v.name,
+        () => tax.saveItem(variation: v, URI: serverUrl),
+      );
+      v.stockSynchronized = false;
+      v.rraRegState = RraRegState.itemSaved;
+      await store.write(v.id, state: RraRegState.itemSaved);
+      await _persist();
+    }
+
+    if (v.itemTyCd == '3') {
+      await _markDone();
+      return true;
+    }
+    if (itemOnly) return false;
+
+    // A new SAR for every attempt, as RRA accepted on 2026-12-30. rraSarNo
+    // only records the latest one, for support.
+    _stage = RraItemStage.sarNumber;
+    final sar = await _nextSar(repository, branchId, ditto);
+    v.rraSarNo = sar.sarNo;
+    await store.write(v.id, sarNo: sar.sarNo);
+
+    var openQty = v.rraOpeningQty;
+    if (openQty == null) {
+      // Half-registered before states existed: RRA has every signed sale's
+      // stock-out, so it must get back what those took.
+      openQty = stockQty + await store.netSignedSoldQty(v.id);
+      v.rraOpeningQty = openQty;
+      await store.write(v.id, openingQty: openQty);
+    }
+
+    _stage = RraItemStage.saveStockItems;
+    await _rraOnce(
+      'saveStockItems',
+      v.name,
+      () => _sendStockIn(sar.sarNo, openQty!),
+    );
+
+    _stage = RraItemStage.saveStockMaster;
+    var masterQty = stockQty;
+    final stockId = v.stockId;
+    if (resume && getStock != null && stockId != null) {
+      masterQty = (await getStock!(stockId))?.currentStock ?? stockQty;
+    }
+    await _rraOnce('saveStockMaster', v.name, () => _sendMaster(masterQty));
+
+    await _markDone();
+    return true;
   }
 
-  onStage(RraItemStage.sarNumber);
-  final sar = await incrementAndPersistBranchSar(
-    repository: repository,
-    branchId: branchId,
-    ditto: ditto,
-  );
+  Future<void> _markDone() async {
+    v.ebmSynced = true;
+    v.stockSynchronized = true;
+    v.rraRegState = RraRegState.done;
+    await store.write(
+      v.id,
+      state: RraRegState.done,
+      ebmSynced: true,
+      stockSynchronized: true,
+    );
+    await _persist();
+  }
 
-  final supplyUnit = variantToSave.supplyPrice ?? 0;
-  final retailUnit = variantToSave.retailPrice ?? 0;
+  double _applyStockQty() {
+    final stockQty = v.stock?.currentStock ?? 0;
+    if (stockQty > 0) {
+      v.qty = stockQty;
+      v.rsdQty = stockQty;
+    }
+    return stockQty;
+  }
 
-  onStage(RraItemStage.saveStockItems);
-  final stockIoResp = await retryTransientRraCall(
-    () => ProxyService.tax.saveStockItems(
+  Future<void> _persist() async {
+    _mirrorRraProgress(v, variantInput);
+    await repository.upsert<Variant>(v);
+  }
+
+  Future<RwApiResponse> _sendStockIn(int sarNo, double qty) {
+    final supplyUnit = v.supplyPrice ?? 0;
+    final retailUnit = v.retailPrice ?? 0;
+    return tax.saveStockItems(
       updateMaster: false,
-      items: [TransactionItemUtil.fromVariant(variantToSave, itemSeq: 1)],
+      items: [TransactionItemUtil.fromVariant(v, itemSeq: 1, approvedQty: qty)],
       tinNumber: ebm.tinNumber.toString(),
       bhFId: ebm.bhfId,
-      totalSupplyPrice: supplyUnit * stockQty,
+      totalSupplyPrice: supplyUnit * qty,
       totalvat: 0,
-      totalAmount: retailUnit * stockQty,
+      totalAmount: retailUnit * qty,
       sarTyCd: '06',
-      sarNo: sar.sarNo.toString(),
-      invoiceNumber: sar.sarNo,
+      sarNo: sarNo.toString(),
+      invoiceNumber: sarNo,
       remark: 'Stock In from adding new item',
       ocrnDt: DateTime.now().toUtc(),
       URI: serverUrl,
-    ),
-  );
-  if (stockIoResp.resultCd != '000') {
-    throw RraRegistrationException(
-      step: 'saveStockItems',
-      itemName: variantToSave.name,
-      resultCd: stockIoResp.resultCd,
-      resultMsg: stockIoResp.resultMsg,
     );
   }
 
-  onStage(RraItemStage.saveStockMaster);
-  final masterResp = await retryTransientRraCall(
-    () => ProxyService.tax.saveStockMaster(
-      variant: variantToSave,
-      URI: serverUrl,
-      stockMasterQty: stockQty,
-    ),
-  );
-  if (masterResp.resultCd != '000') {
-    throw RraRegistrationException(
-      step: 'saveStockMaster',
-      itemName: variantToSave.name,
-      resultCd: masterResp.resultCd,
-      resultMsg: masterResp.resultMsg,
+  Future<RwApiResponse> _sendMaster(double qty) =>
+      tax.saveStockMaster(variant: v, URI: serverUrl, stockMasterQty: qty);
+
+  void _reportFailure(String op, Object e, {int? attempt, String? trigger}) {
+    RraItemTelemetry.failed(
+      operation: op,
+      stage: _stage,
+      error: e,
+      variantId: v.id,
+      itemCd: v.itemCd,
+      itemTyCd: v.itemTyCd,
+      taxTyCd: v.taxTyCd,
+      attempt: attempt,
+      trigger: trigger,
     );
   }
 
-  variantToSave.ebmSynced = true;
-  variantToSave.stockSynchronized = true;
-  _mirrorRraProgress(variantToSave, variantInput);
-  await repository.upsert<Variant>(variantToSave);
+  void _reportRegistered(String op) {
+    RraItemTelemetry.registered(
+      operation: op,
+      variantId: v.id,
+      itemCd: v.itemCd,
+      itemTyCd: v.itemTyCd,
+      taxTyCd: v.taxTyCd,
+    );
+  }
+}
+
+// --- finishing later ---------------------------------------------------------
+
+enum RraResumeOutcome { done, notAnswering, failed, skipped }
+
+/// Finishes [variantId]'s registration away from the save that started it.
+///
+/// Skips (never waits) when another registration of it is running, when the
+/// variant is gone (a rolled-back hotel room) or on another branch, and when
+/// it has nothing to finish: a variant with no state that is not
+/// half-registered was registered before states existed and is left alone.
+/// An `itemSaved` item gets only its stock steps; a `pending` one the whole
+/// registration. Never throws.
+Future<RraResumeOutcome> resumeRraRegistration(
+  String variantId, {
+  required String branchId,
+  required String trigger,
+  RraRegisterDeps? deps,
+}) async {
+  if (LocalMode.isOn) return RraResumeOutcome.skipped;
+  try {
+    final outcome = await withRraVariantLock<RraResumeOutcome>(
+      variantId,
+      () => _resume(variantId, branchId, trigger, deps ?? rraDefaultDeps()),
+      skipIfBusy: true,
+    );
+    return outcome ?? RraResumeOutcome.skipped;
+  } on RraNotAnsweringException {
+    return RraResumeOutcome.notAnswering;
+  } catch (e) {
+    talker.warning('rra: resume ($trigger) failed: $e');
+    return RraResumeOutcome.failed;
+  }
+}
+
+Future<RraResumeOutcome> _resume(
+  String variantId,
+  String branchId,
+  String trigger,
+  RraRegisterDeps deps,
+) async {
+  final variant = await deps.getVariant(variantId);
+  if (variant == null || variant.branchId != branchId) {
+    return RraResumeOutcome.skipped;
+  }
+  final snap = await deps.store.read(variantId);
+  if (snap == null || snap.isDone || !snap.resumable) {
+    return RraResumeOutcome.skipped;
+  }
+  if (!await deps.supports(branchId)) return RraResumeOutcome.skipped;
+  final ebm = await deps.loadEbm(branchId);
+  final serverUrl = pickTaxServerUrl(
+    ebm?.taxServerUrl,
+    ebm?.remoteServerUrl,
+    useRemote: vsdcIsRemote,
+  );
+  if (ebm == null || serverUrl == null || serverUrl.trim().isEmpty) {
+    return RraResumeOutcome.skipped;
+  }
+  await _RraRegistration(
+    repository: deps.repository,
+    branchId: branchId,
+    variantToSave: variant,
+    variantInput: variant,
+    serverUrl: serverUrl,
+    ebm: ebm,
+    ditto: deps.ditto,
+    operation: 'resume',
+    tax: deps.tax,
+    store: deps.store,
+    getStock: deps.getStock,
+    trigger: trigger,
+    openingQtyOverride: null,
+    itemOnly: false,
+  ).tracked();
+  return RraResumeOutcome.done;
+}
+
+/// One resume of [variantId] about 60 s from now, replacing any already
+/// due. Nothing in local mode, where RRA is off.
+void scheduleRraResume(String variantId, String branchId) {
+  if (LocalMode.isOn) return;
+  _resumeTimers.remove(variantId)?.cancel();
+  _resumeTimers[variantId] = rraResumeTimer(const Duration(seconds: 60), () {
+    _resumeTimers.remove(variantId);
+    unawaited(
+      resumeRraRegistration(
+        variantId,
+        branchId: branchId,
+        trigger: 'retry_60s',
+      ),
+    );
+  });
+}
+
+/// Finishes half-registered items that were just sold, one at a time, after
+/// the sale's own stock steps. Never throws.
+Future<void> resumeRraRegistrationsAfterSale(
+  Iterable<String> variantIds, {
+  required String branchId,
+  RraRegisterDeps? deps,
+}) async {
+  for (final id in variantIds.toSet()) {
+    await resumeRraRegistration(
+      id,
+      branchId: branchId,
+      trigger: 'after_sale',
+      deps: deps,
+    );
+  }
 }
