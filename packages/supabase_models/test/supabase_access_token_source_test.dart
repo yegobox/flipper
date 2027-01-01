@@ -312,7 +312,6 @@ void main() {
       expect(result?.accessToken, auth.currentSession!.accessToken);
     });
 
-
     test('keeps a token the server just issued', () async {
       // The device clock is ahead, so the brand-new token already looks
       // expired locally; the server accepts it, so it must be used.
