@@ -195,11 +195,8 @@ void main() {
   });
 
   group('saleLineQtyByVariantId', () {
-    SaleCartQtyRow row(String variantId, num qty, {bool? active}) => (
-      variantId: variantId,
-      qty: qty,
-      active: active,
-    );
+    SaleCartQtyRow row(String variantId, num qty, {bool? active}) =>
+        (variantId: variantId, qty: qty, active: active);
 
     test('skips inactive rows', () {
       final map = saleLineQtyByVariantId([
@@ -221,24 +218,15 @@ void main() {
 
   group('saleLineQtyMapsMatch', () {
     test('matches identical maps', () {
-      expect(
-        saleLineQtyMapsMatch({'a': 2, 'b': 1}, {'a': 2, 'b': 1}),
-        isTrue,
-      );
+      expect(saleLineQtyMapsMatch({'a': 2, 'b': 1}, {'a': 2, 'b': 1}), isTrue);
     });
 
     test('rejects missing variant', () {
-      expect(
-        saleLineQtyMapsMatch({'a': 1, 'b': 1}, {'a': 1}),
-        isFalse,
-      );
+      expect(saleLineQtyMapsMatch({'a': 1, 'b': 1}, {'a': 1}), isFalse);
     });
 
     test('rejects qty drift', () {
-      expect(
-        saleLineQtyMapsMatch({'a': 3}, {'a': 2}),
-        isFalse,
-      );
+      expect(saleLineQtyMapsMatch({'a': 3}, {'a': 2}), isFalse);
     });
   });
 
@@ -438,18 +426,21 @@ void main() {
       expect(d.issueReceiptNow, true);
     });
 
-    test('cash plus credit still parks — the credit half is owed, not paid', () {
-      final d = decideSalePaymentReceipt(
-        transactionAlreadyLoan: false,
-        priorNonCreditPaid: 0,
-        tenderAmount: 1000,
-        creditTenderAmount: 600,
-        saleTotal: 1000,
-      );
-      expect(d.isFullyPaid, false);
-      expect(d.parksAsLoan, true);
-      expect(d.issueReceiptNow, true);
-    });
+    test(
+      'cash plus credit still parks — the credit half is owed, not paid',
+      () {
+        final d = decideSalePaymentReceipt(
+          transactionAlreadyLoan: false,
+          priorNonCreditPaid: 0,
+          tenderAmount: 1000,
+          creditTenderAmount: 600,
+          saleTotal: 1000,
+        );
+        expect(d.isFullyPaid, false);
+        expect(d.parksAsLoan, true);
+        expect(d.issueReceiptNow, true);
+      },
+    );
 
     test('a later installment on a parked loan issues no second receipt', () {
       final d = decideSalePaymentReceipt(
@@ -461,8 +452,11 @@ void main() {
       );
       expect(d.isFullyPaid, true, reason: 'the loan is settled by this tender');
       expect(d.parksAsLoan, false);
-      expect(d.issueReceiptNow, false,
-          reason: 'it was receipted when the goods went out');
+      expect(
+        d.issueReceiptNow,
+        false,
+        reason: 'it was receipted when the goods went out',
+      );
     });
 
     test('a sub-epsilon shortfall counts as paid, not as a loan', () {
@@ -475,6 +469,41 @@ void main() {
       );
       expect(d.isFullyPaid, true);
       expect(d.parksAsLoan, false);
+    });
+  });
+
+  group('salePaymentSignsAtTill', () {
+    bool signs({
+      bool loan = false,
+      double prior = 0,
+      double tender = 100,
+      double credit = 0,
+      bool review = false,
+    }) => salePaymentSignsAtTill(
+      transactionAlreadyLoan: loan,
+      priorNonCreditPaid: prior,
+      tenderAmount: tender,
+      creditTenderAmount: credit,
+      saleTotal: 100,
+      ticketReviewWorkflowEnabled: review,
+    );
+
+    test('a first payment signs, paid in full, underpaid or on credit', () {
+      expect(signs(), isTrue);
+      expect(signs(tender: 40), isTrue);
+      expect(signs(credit: 100), isTrue);
+    });
+
+    test('a later installment on a loan signs nothing', () {
+      expect(signs(loan: true, prior: 40, tender: 60), isFalse);
+    });
+
+    test('review workflow: a fully paid sale waits for its handover, a sale '
+        'that parks as a loan signs now', () {
+      expect(signs(review: true), isFalse);
+      expect(signs(review: true, tender: 40), isTrue);
+      expect(signs(review: true, credit: 30), isTrue);
+      expect(signs(review: true, loan: true, prior: 40, tender: 60), isFalse);
     });
   });
 }

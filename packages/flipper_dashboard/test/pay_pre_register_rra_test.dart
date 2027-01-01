@@ -143,6 +143,7 @@ void main() {
   late List<String> order;
   late ProviderContainer container;
   late Variant cartVariant;
+  late _MockSettings settings;
   final hostKey = GlobalKey<_HostState>();
 
   final transaction = ITransaction(
@@ -203,7 +204,7 @@ void main() {
     store = _Store();
     cartVariant = variant();
     final strategy = _MockSyncStrategy();
-    final settings = _MockSettings();
+    settings = _MockSettings();
     final repo = _MockRepo();
     getIt.registerSingleton<LocalStorage>(box);
     getIt.registerSingleton<KeyPadService>(KeyPadService());
@@ -223,6 +224,7 @@ void main() {
       () => settings.isAllowSellingBelowStock(),
     ).thenAnswer((_) async => true);
     when(() => settings.isCurrencyDecimal).thenReturn(false);
+    when(() => settings.enableTicketReviewWorkflow).thenReturn(false);
 
     when(
       () => capella.transactionItems(
@@ -312,7 +314,7 @@ void main() {
   }
 
   /// Runs Pay; returns what it threw.
-  Future<Object?> pay(WidgetTester tester) async {
+  Future<Object?> pay(WidgetTester tester, {ITransaction? sale}) async {
     final host = await pumpHost(tester);
     container
         .read(payButtonStateProvider.notifier)
@@ -322,7 +324,7 @@ void main() {
       try {
         await host.startCompleteTransactionFlow(
           transactionId: 'tx-1',
-          transactionHint: transaction,
+          transactionHint: sale ?? transaction,
           completeTransaction: () {},
           paymentMethods: const [],
         );
@@ -403,6 +405,44 @@ void main() {
     expect(box.strings, isEmpty);
     expect(container.read(payButtonStateProvider)[ButtonType.pay], isFalse);
     expect(find.textContaining('VSDC did not answer'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets('review workflow on and paid in full: the sale is signed at '
+      'its handover, so Pay sends nothing', (tester) async {
+    cartVariant = variant(state: RraRegState.pending);
+    when(() => settings.enableTicketReviewWorkflow).thenReturn(true);
+
+    expect(await pay(tester), isA<_StopAfterPreSale>());
+
+    expect(order, ['next_step']);
+    expect(store.states['v1'], isNull);
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets('a later installment on a loan signs nothing, so Pay sends '
+      'nothing', (tester) async {
+    cartVariant = variant(state: RraRegState.pending);
+    final installment = ITransaction(
+      id: 'tx-1',
+      branchId: 'b1',
+      agentId: 'agent-1',
+      updatedAt: DateTime.utc(2027, 1, 1),
+      status: PENDING,
+      transactionType: 'sale',
+      paymentType: 'CASH',
+      cashReceived: 50,
+      customerChangeDue: 0,
+      isIncome: true,
+      isExpense: false,
+      subTotal: 150,
+      isLoan: true,
+    );
+
+    expect(await pay(tester, sale: installment), isA<_StopAfterPreSale>());
+
+    expect(order, ['next_step']);
+    expect(store.states['v1'], isNull);
     await tester.pump(const Duration(seconds: 11));
   });
 }

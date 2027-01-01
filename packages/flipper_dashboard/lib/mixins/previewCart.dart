@@ -1015,9 +1015,10 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
         receiptType: receiptTypeForStock,
       );
 
+      ({Map<String, double> levels, Map<String, Variant> variants})? preSale;
       if (!isProformaOrTraining) {
         final snapshotSw = Stopwatch()..start();
-        final snapshot = await persistPreSaleStockSnapshot(
+        preSale = await persistPreSaleStockSnapshot(
           transactionItems: transactionItems,
           transactionId: transactionId,
           collectVariants: true,
@@ -1026,14 +1027,6 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
           'pre_sale_stock_snapshot',
           snapshotSw.elapsedMilliseconds,
           extra: 'total_ms=${flowWatch.elapsedMilliseconds}',
-        );
-        // An item RRA never accepted (silent when it was saved) is registered
-        // before the sale names it. No such item: no call. No answer: this
-        // throws like a silent saveSales, before any money or stock moves.
-        await preRegisterPendingSaleVariants(
-          variants: snapshot.variants.values,
-          preSaleLevels: snapshot.levels,
-          willSign: () => ebmWillSignReceipt(fetchRemote: false),
         );
         // Local stock decrement runs after RRA sign via [awaitPostSaleStockDeduction]
         // so Pay stays within the 5s budget (Ditto write queue was blocking ~30s+).
@@ -1075,6 +1068,29 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
         paymentMethods: paymentMethods,
         saleTotal: finalSubTotal,
       );
+      // An item RRA never accepted (silent when it was saved) is registered
+      // before the sale names it. No such item: no call. No answer: this
+      // throws like a silent saveSales, before any money or stock moves.
+      // Only when this payment signs now: not a later loan installment, nor
+      // a fully paid sale the review workflow signs at its handover.
+      if (preSale != null &&
+          salePaymentSignsAtTill(
+            transactionAlreadyLoan: transaction.isLoan == true,
+            priorNonCreditPaid: transaction.cashReceived ?? 0,
+            tenderAmount: amount,
+            creditTenderAmount: sumCreditTenderFromPaymentMethods(
+              paymentMethods,
+            ),
+            saleTotal: finalSubTotal,
+            ticketReviewWorkflowEnabled:
+                saleSettingsSvc.enableTicketReviewWorkflow,
+          )) {
+        await preRegisterPendingSaleVariants(
+          variants: preSale.variants.values,
+          preSaleLevels: preSale.levels,
+          willSign: () => ebmWillSignReceipt(fetchRemote: false),
+        );
+      }
       ProxyService.box.writeString(
         key: 'receivedAmount',
         value: amount.toString(),
