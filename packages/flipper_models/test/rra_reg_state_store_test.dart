@@ -98,6 +98,39 @@ void main() {
     });
   });
 
+  group('leases', () {
+    final now = DateTime.utc(2027, 1, 2, 9);
+
+    test('read from the document, in any form', () {
+      final snap = RraRegSnapshot.fromDoc({
+        'rraLeaseBy': 'till-a',
+        'rraLeaseUntil': '2027-01-02T09:05:00.000Z',
+      });
+      expect(snap.leaseBy, 'till-a');
+      expect(snap.leaseUntil, DateTime.utc(2027, 1, 2, 9, 5));
+      expect(
+        RraRegSnapshot.fromDoc({'rraLeaseUntil': 'soon'}).leaseUntil,
+        isNull,
+      );
+    });
+
+    test('only another till\'s lease that has not run out keeps off', () {
+      final until = now.add(const Duration(minutes: 1));
+      expect(
+        RraRegSnapshot(leaseBy: 'b', leaseUntil: until).leasedByOther('a', now),
+        isTrue,
+      );
+      for (final snap in [
+        RraRegSnapshot(leaseBy: 'a', leaseUntil: until),
+        RraRegSnapshot(leaseBy: 'b', leaseUntil: now),
+        const RraRegSnapshot(leaseBy: 'b'),
+        RraRegSnapshot(leaseUntil: until),
+      ]) {
+        expect(snap.leasedByOther('a', now), isFalse);
+      }
+    });
+  });
+
   group('DittoRraRegStateStore without Ditto', () {
     final store = DittoRraRegStateStore(null);
 

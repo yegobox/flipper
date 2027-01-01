@@ -38,6 +38,8 @@ class MemoryRraRegStore implements RraRegStateStore {
     String? stockIn,
     int? tin,
     String? bhfId,
+    String? leaseBy,
+    DateTime? leaseUntil,
   }) async {
     final values = <String, Object?>{
       'rraRegState': ?state,
@@ -48,6 +50,8 @@ class MemoryRraRegStore implements RraRegStateStore {
       'rraStockIn': ?stockIn,
       'tin': ?tin,
       'bhfId': ?bhfId,
+      'rraLeaseBy': ?leaseBy,
+      'rraLeaseUntil': ?leaseUntil?.toUtc().toIso8601String(),
     };
     writes.add((variantId, values));
     for (final key in values.keys) {

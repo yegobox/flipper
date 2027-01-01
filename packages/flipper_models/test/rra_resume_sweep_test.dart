@@ -129,6 +129,8 @@ void main() {
   setUp(() async {
     await services_locator.getIt.reset();
     resetRraRegisterState();
+    // Background runs claim a variant, then wait for other tills' claims.
+    rraLeaseSettle = Duration.zero;
     RraResumeSweepSchedule.reset();
     LocalMode.debugSet(false);
     order = [];

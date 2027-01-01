@@ -54,6 +54,41 @@ class _FakeTimer implements Timer {
   int get tick => 0;
 }
 
+/// Another till's claim wins the merge: every lease written here comes back
+/// as the other till's.
+class _RacingStore extends MemoryRraRegStore {
+  _RacingStore(super.order);
+
+  @override
+  Future<void> write(
+    String variantId, {
+    String? state,
+    double? openingQty,
+    int? sarNo,
+    bool? ebmSynced,
+    bool? stockSynchronized,
+    String? stockIn,
+    int? tin,
+    String? bhfId,
+    String? leaseBy,
+    DateTime? leaseUntil,
+  }) async {
+    await super.write(
+      variantId,
+      state: state,
+      openingQty: openingQty,
+      sarNo: sarNo,
+      ebmSynced: ebmSynced,
+      stockSynchronized: stockSynchronized,
+      stockIn: stockIn,
+      tin: tin,
+      bhfId: bhfId,
+      leaseBy: leaseBy == null ? null : 'other-till',
+      leaseUntil: leaseUntil,
+    );
+  }
+}
+
 class _MockSyncStrategy extends Mock implements SyncStrategy {}
 
 class _MockDb extends Mock implements DatabaseSyncInterface {}
@@ -119,6 +154,8 @@ void main() {
   setUp(() async {
     await services_locator.getIt.reset();
     resetRraRegisterState();
+    // Background runs claim a variant, then wait for other tills' claims.
+    rraLeaseSettle = Duration.zero;
     LocalMode.debugSet(false);
     order = [];
     tax = RecordingTaxApi(order);
@@ -418,6 +455,8 @@ void main() {
       final v = _goods();
       await save(v);
       expect(order, [
+        'write:rraLeaseBy',
+        'write:rraLeaseUntil',
         'write:rraRegState',
         'write:rraOpeningQty',
         'item:v1',
@@ -488,7 +527,7 @@ void main() {
       store.seed('v1', {'rraRegState': 'pending', 'rraOpeningQty': 10.0});
       await save(_goods(stock: 7));
       expect(tax.itemCount, 1);
-      expect(store.writes.first.$2['rraOpeningQty'], 7);
+      expect(store.openingQty('v1'), 7);
       expect(tax.ioCalls.single['qty'], 7);
       expect(store.state('v1'), RraRegState.done);
     });
@@ -677,13 +716,18 @@ void main() {
       variants['v1'] = _service();
       expect(await resume('v1'), RraResumeOutcome.done);
       expect(tax.itemCount + tax.ioCount + tax.masterCount, 0);
-      expect(store.docs['v1'], {
-        'rraRegState': RraRegState.done,
-        'ebmSynced': true,
-        'stockSynchronized': true,
-        'tin': 122010961,
-        'bhfId': '04',
-      });
+      expect(
+        store.docs['v1']!
+          ..remove('rraLeaseBy')
+          ..remove('rraLeaseUntil'),
+        {
+          'rraRegState': RraRegState.done,
+          'ebmSynced': true,
+          'stockSynchronized': true,
+          'tin': 122010961,
+          'bhfId': '04',
+        },
+      );
     });
 
     test('a legacy variant with no state is never re-registered', () async {
@@ -762,6 +806,99 @@ void main() {
       final failed = analytics.of(AnalyticsEvents.rraItemFailed);
       expect(failed.map((p) => p['trigger']), ['sweep', 'sweep']);
       expect(failed.map((p) => p['attempt']), [1, 2]);
+    });
+  });
+
+  group('one till at a time', () {
+    final now = DateTime.utc(2027, 1, 2, 9);
+    setUp(() {
+      rraNow = () => now;
+      rraLeaseOwner = 'this-till';
+    });
+
+    Map<String, Object?> leased(String by, Duration left) => {
+      'rraRegState': RraRegState.itemSaved,
+      'rraOpeningQty': 10.0,
+      'rraLeaseBy': by,
+      'rraLeaseUntil': now.add(left).toIso8601String(),
+    };
+
+    test(
+      'a background run leaves a variant another till is finishing',
+      () async {
+        store.seed('v1', leased('other-till', const Duration(minutes: 3)));
+        variants['v1'] = _goods();
+        for (final trigger in ['sweep', 'after_sale', 'retry_60s']) {
+          expect(
+            await resume('v1', trigger: trigger),
+            RraResumeOutcome.skipped,
+          );
+        }
+        expect(order, isEmpty);
+      },
+    );
+
+    test('a lease that ran out, or this till\'s own, is taken', () async {
+      store.seed('v1', leased('other-till', const Duration(seconds: -1)));
+      store.seed('v2', leased('this-till', const Duration(minutes: 3)));
+      variants['v1'] = _goods();
+      variants['v2'] = _goods(id: 'v2');
+      expect(await resume('v1'), RraResumeOutcome.done);
+      expect(await resume('v2'), RraResumeOutcome.done);
+      expect(store.docs['v1']!['rraLeaseBy'], 'this-till');
+      expect(
+        store.docs['v1']!['rraLeaseUntil'],
+        now.add(rraLeaseLength).toIso8601String(),
+      );
+      expect(tax.ioCount, 2);
+    });
+
+    test('two tills claiming at once: only the one whose claim stands '
+        'after the wait sends anything', () async {
+      rraLeaseSettle = const Duration(milliseconds: 1);
+      final racing = _RacingStore(order)
+        ..seed('v1', {'rraRegState': RraRegState.itemSaved});
+      variants['v1'] = _goods();
+      final outcome = await resumeRraRegistration(
+        'v1',
+        branchId: 'b1',
+        trigger: 'sweep',
+        deps: RraRegisterDeps(
+          tax: tax,
+          repository: repo,
+          store: racing,
+          loadEbm: (_) async => _ebm,
+          getVariant: (id) async => variants[id],
+          getStock: (id) async => stocks[id],
+          currentBranchId: () => 'b1',
+          supports: (_) async => true,
+        ),
+      );
+      expect(outcome, RraResumeOutcome.skipped);
+      expect(racing.reads, 2, reason: 'read again after the wait');
+      expect(tax.itemCount + tax.ioCount + tax.masterCount, 0);
+    });
+
+    test('a save takes the lease before sending', () async {
+      await save(_goods());
+      expect(order.take(3), [
+        'write:rraLeaseBy',
+        'write:rraLeaseUntil',
+        'write:rraRegState',
+      ]);
+      expect(store.docs['v1']!['rraLeaseBy'], 'this-till');
+    });
+
+    test('a save while another till finishes it sends saveItems only and '
+        'leaves it the stock steps', () async {
+      store.seed('v1', leased('other-till', const Duration(minutes: 3)));
+      final v = _goods();
+      await save(v);
+      expect(tax.itemCount, 1);
+      expect(tax.ioCount + tax.masterCount, 0);
+      expect(store.docs['v1']!['rraLeaseBy'], 'other-till');
+      expect(store.state('v1'), RraRegState.itemSaved);
+      expect(analytics.of(AnalyticsEvents.rraItemRegistered), isEmpty);
     });
   });
 

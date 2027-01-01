@@ -44,6 +44,8 @@ class RraRegSnapshot {
     this.ebmSynced,
     this.itemCd,
     this.stockIn,
+    this.leaseBy,
+    this.leaseUntil,
   });
 
   factory RraRegSnapshot.fromDoc(Map<String, dynamic> d) {
@@ -58,6 +60,8 @@ class RraRegSnapshot {
       stockIn: RraStockIn.values.contains(d['rraStockIn'])
           ? d['rraStockIn'] as String
           : null,
+      leaseBy: d['rraLeaseBy']?.toString(),
+      leaseUntil: DateTime.tryParse(d['rraLeaseUntil']?.toString() ?? ''),
     );
   }
 
@@ -70,6 +74,18 @@ class RraRegSnapshot {
 
   /// [RraStockIn] value, or null when no stock-in was tried under states.
   final String? stockIn;
+
+  /// The till finishing this registration in the background, and until
+  /// when. Ditto-only, like [stockIn].
+  final String? leaseBy;
+  final DateTime? leaseUntil;
+
+  /// Another till is finishing it right now.
+  bool leasedByOther(String me, DateTime now) =>
+      leaseBy != null &&
+      leaseBy != me &&
+      leaseUntil != null &&
+      leaseUntil!.isAfter(now);
 
   /// RRA has the item, its opening stock-in and its stock master.
   bool get isDone => state == RraRegState.done || ebmSynced == true;
@@ -109,6 +125,8 @@ abstract interface class RraRegStateStore {
     String? stockIn,
     int? tin,
     String? bhfId,
+    String? leaseBy,
+    DateTime? leaseUntil,
   });
 
   /// Variants of [branchId] with a registration to finish: a `pending` or
@@ -137,7 +155,8 @@ class DittoRraRegStateStore implements RraRegStateStore {
     try {
       final result = await d.store.execute(
         'SELECT rraRegState, rraOpeningQty, rraSarNo, stockSynchronized, '
-        'ebmSynced, itemCd, rraStockIn FROM variants WHERE _id = :id',
+        'ebmSynced, itemCd, rraStockIn, rraLeaseBy, rraLeaseUntil '
+        'FROM variants WHERE _id = :id',
         arguments: {'id': variantId},
       );
       if (result.items.isEmpty) return null;
@@ -161,6 +180,8 @@ class DittoRraRegStateStore implements RraRegStateStore {
     String? stockIn,
     int? tin,
     String? bhfId,
+    String? leaseBy,
+    DateTime? leaseUntil,
   }) async {
     final d = ditto;
     if (d == null) return;
@@ -175,6 +196,8 @@ class DittoRraRegStateStore implements RraRegStateStore {
       'rraStockIn': ?stockIn,
       'tin': ?tin,
       'bhfId': ?bhfId,
+      'rraLeaseBy': ?leaseBy,
+      'rraLeaseUntil': ?leaseUntil?.toUtc().toIso8601String(),
     };
     if (values.isEmpty) return;
     final set = values.keys.map((k) => '$k = :$k').join(', ');

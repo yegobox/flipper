@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show Random;
 
 import 'package:ditto_live/ditto_live.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
@@ -192,6 +193,33 @@ Future<Sar> _nextSar(Repository repository, String branchId, Ditto? ditto) {
   return next;
 }
 
+// --- one till at a time ------------------------------------------------------
+
+/// This till's name on a lease: random per launch, never a device or user id.
+@visibleForTesting
+String rraLeaseOwner = _newLeaseOwner();
+
+String _newLeaseOwner() {
+  final random = Random.secure();
+  return List.generate(
+    8,
+    (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
+}
+
+/// How long a lease keeps other tills off: longer than one whole run (three
+/// RRA calls).
+const rraLeaseLength = Duration(minutes: 10);
+
+/// How long a background run waits after claiming, for a claim another till
+/// made at the same moment to arrive through Ditto. Both tills then read the
+/// same merged winner, and only the winner sends anything.
+@visibleForTesting
+Duration rraLeaseSettle = const Duration(seconds: 5);
+
+@visibleForTesting
+DateTime Function() rraNow = DateTime.now;
+
 /// Failed tries per variant since its last success, for `attempt`.
 final Map<String, int> _attempts = {};
 
@@ -213,6 +241,8 @@ void resetRraRegisterState() {
   rraSarAllocator = incrementAndPersistBranchSar;
   rraResumeTimer = Timer.new;
   rraDefaultDeps = RraRegisterDeps.fromServices;
+  rraLeaseSettle = const Duration(seconds: 5);
+  rraNow = DateTime.now;
 }
 
 // --- RRA answers ------------------------------------------------------------
@@ -352,6 +382,10 @@ class _RraRegistration {
   /// Where the opening stock-in stands ([RraStockIn]), from the document.
   String? _stockIn;
 
+  /// Another till holds the lease: a save sends only `saveItems` and leaves
+  /// the stock steps to it.
+  var _leasedElsewhere = false;
+
   /// The branch's TIN or branch ID replaced what the variant carried.
   var _identityChanged = false;
 
@@ -445,6 +479,7 @@ class _RraRegistration {
       if (v.itemCd?.trim().isEmpty ?? true) v.itemCd = snap.itemCd;
       _stockIn = snap.stockIn;
     }
+    if (trigger == 'save') await _claimForSave(snap);
     final bool finished;
     try {
       finished = await _trackedSteps(resume, legacy: legacy);
@@ -507,7 +542,7 @@ class _RraRegistration {
       await _markDone();
       return true;
     }
-    if (itemOnly) return false;
+    if (itemOnly || _leasedElsewhere) return false;
 
     if (legacy) {
       // Registered before states existed. Which step it stopped at is not
@@ -532,6 +567,22 @@ class _RraRegistration {
 
     await _markDone();
     return true;
+  }
+
+  /// A save takes the lease, so other tills' background runs keep off while
+  /// it sends; when another till already holds it, the save leaves it the
+  /// stock steps.
+  Future<void> _claimForSave(RraRegSnapshot? snap) async {
+    final now = rraNow();
+    if (snap?.leasedByOther(rraLeaseOwner, now) ?? false) {
+      _leasedElsewhere = true;
+      return;
+    }
+    await store.write(
+      v.id,
+      leaseBy: rraLeaseOwner,
+      leaseUntil: now.add(rraLeaseLength),
+    );
   }
 
   /// Sends the opening stock-in and records how it went, so it reaches RRA
@@ -724,6 +775,9 @@ Future<RraResumeOutcome> _resume(
   if (ebm == null || serverUrl == null || serverUrl.trim().isEmpty) {
     return RraResumeOutcome.skipped;
   }
+  if (!await _claimForBackground(variantId, snap, deps.store)) {
+    return RraResumeOutcome.skipped;
+  }
   await _RraRegistration(
     repository: deps.repository,
     branchId: branchId,
@@ -741,6 +795,30 @@ Future<RraResumeOutcome> _resume(
     itemOnly: false,
   ).tracked();
   return RraResumeOutcome.done;
+}
+
+/// Every till runs the resumes and the sweep on the same Ditto documents, and
+/// the per-variant lock holds only inside one till. So a background run
+/// claims the variant first and goes ahead only if, after [rraLeaseSettle],
+/// the claim is still its own. A lease another till holds is left alone
+/// until it runs out.
+Future<bool> _claimForBackground(
+  String variantId,
+  RraRegSnapshot snap,
+  RraRegStateStore store,
+) async {
+  final now = rraNow();
+  if (snap.leasedByOther(rraLeaseOwner, now)) return false;
+  await store.write(
+    variantId,
+    leaseBy: rraLeaseOwner,
+    leaseUntil: now.add(rraLeaseLength),
+  );
+  if (rraLeaseSettle > Duration.zero) {
+    await Future<void>.delayed(rraLeaseSettle);
+  }
+  final after = await store.read(variantId);
+  return after != null && !after.isDone && after.leaseBy == rraLeaseOwner;
 }
 
 /// One resume of [variantId] about 60 s from now, replacing any already
