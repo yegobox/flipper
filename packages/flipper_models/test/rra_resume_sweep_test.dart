@@ -91,21 +91,20 @@ final _ebm = Ebm(
   ebmEnabled: true,
 );
 
-Variant _goods(String id, {double stock = 8, String itemTyCd = '2'}) =>
-    Variant(
-      id: id,
-      name: 'Juice $id',
-      branchId: 'b1',
-      itemCd: 'RW2CTBJ-$id',
-      itemClsCd: '5020230602',
-      itemNm: 'Juice',
-      itemTyCd: itemTyCd,
-      taxTyCd: 'B',
-      supplyPrice: 100,
-      retailPrice: 150,
-      stockId: 's-$id',
-      stock: Stock(id: 's-$id', branchId: 'b1', currentStock: stock),
-    );
+Variant _goods(String id, {double stock = 8, String itemTyCd = '2'}) => Variant(
+  id: id,
+  name: 'Juice $id',
+  branchId: 'b1',
+  itemCd: 'RW2CTBJ-$id',
+  itemClsCd: '5020230602',
+  itemNm: 'Juice',
+  itemTyCd: itemTyCd,
+  taxTyCd: 'B',
+  supplyPrice: 100,
+  retailPrice: 150,
+  stockId: 's-$id',
+  stock: Stock(id: 's-$id', branchId: 'b1', currentStock: stock),
+);
 
 RwApiResponse _rejected() => RwApiResponse(resultCd: '910', resultMsg: 'no');
 
@@ -343,15 +342,24 @@ void main() {
     expect(store.cutoff, now.subtract(const Duration(days: 14)));
   });
 
-  test('a legacy half-registered item gets current stock plus net sold', () async {
-    stuck('a', state: null, openingQty: null, stock: 8, stockSynchronized: false);
-    store.netSold = 2;
-    expect(await sweep(), 1);
-    expect(tax.itemCount, 0);
-    expect(tax.ioCalls.single['qty'], 10);
-    expect(store.openingQty('a'), 10);
-    expect(store.state('a'), RraRegState.done);
-  });
+  test(
+    'a legacy half-registered item gets current stock plus net sold',
+    () async {
+      stuck(
+        'a',
+        state: null,
+        openingQty: null,
+        stock: 8,
+        stockSynchronized: false,
+      );
+      store.netSold = 2;
+      expect(await sweep(), 1);
+      expect(tax.itemCount, 0);
+      expect(tax.ioCalls.single['qty'], 10);
+      expect(store.openingQty('a'), 10);
+      expect(store.state('a'), RraRegState.done);
+    },
+  );
 
   test('a never-flagged item is never sent', () async {
     // No state and stock steps done: registered before states existed.
@@ -448,30 +456,33 @@ void main() {
       await Future<void>.delayed(Duration.zero);
     }
 
-    test('30 s after first paint, then every 15 min, once per launch', () async {
-      RraResumeSweepSchedule.start(keep: kept.add, deps: deps());
-      expect(timers.map((t) => t.duration), [const Duration(minutes: 15)]);
-      await Future<void>.delayed(Duration.zero);
-      expect(timers, hasLength(1), reason: 'nothing before first paint');
+    test(
+      '30 s after first paint, then every 15 min, once per launch',
+      () async {
+        RraResumeSweepSchedule.start(keep: kept.add, deps: deps());
+        expect(timers.map((t) => t.duration), [const Duration(minutes: 15)]);
+        await Future<void>.delayed(Duration.zero);
+        expect(timers, hasLength(1), reason: 'nothing before first paint');
 
-      painted.complete();
-      await Future<void>.delayed(Duration.zero);
-      expect(timers.map((t) => t.duration), [
-        const Duration(minutes: 15),
-        const Duration(seconds: 30),
-      ]);
-      expect(kept, timers, reason: 'the owner cancels them');
-      expect(runs, isEmpty);
+        painted.complete();
+        await Future<void>.delayed(Duration.zero);
+        expect(timers.map((t) => t.duration), [
+          const Duration(minutes: 15),
+          const Duration(seconds: 30),
+        ]);
+        expect(kept, timers, reason: 'the owner cancels them');
+        expect(runs, isEmpty);
 
-      await fire(timers[1]);
-      expect(runs, ['b1']);
-      await fire(timers[0]);
-      expect(runs, ['b1', 'b1']);
+        await fire(timers[1]);
+        expect(runs, ['b1']);
+        await fire(timers[0]);
+        expect(runs, ['b1', 'b1']);
 
-      RraResumeSweepSchedule.start(keep: kept.add, deps: deps());
-      await Future<void>.delayed(Duration.zero);
-      expect(timers, hasLength(2), reason: 'a second start does nothing');
-    });
+        RraResumeSweepSchedule.start(keep: kept.add, deps: deps());
+        await Future<void>.delayed(Duration.zero);
+        expect(timers, hasLength(2), reason: 'a second start does nothing');
+      },
+    );
 
     test('no branch, local mode or a failed start: no run, no throw', () async {
       RraResumeSweepSchedule.start(keep: kept.add, deps: deps());

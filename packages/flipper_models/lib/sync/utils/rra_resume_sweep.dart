@@ -44,7 +44,8 @@ Future<int> resumeHalfRegisteredVariants(
     final cutoff = (now ?? DateTime.now()).subtract(rraLegacyResumeWindow);
     final found = await PerfTrack.track(
       'rra.resume_sweep',
-      () => d.store.candidates(branchId, legacyCutoff: cutoff, limit: limit * 2),
+      () =>
+          d.store.candidates(branchId, legacyCutoff: cutoff, limit: limit * 2),
     );
     var failures = 0;
     for (final (:variant, :snap) in found.take(limit)) {
