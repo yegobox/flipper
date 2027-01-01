@@ -62,13 +62,10 @@ class HotelManagerPinModal extends ConsumerWidget {
           width: 50,
           height: 50,
           decoration: BoxDecoration(
-            color: HotelTokens.reservedTint,
+            color: HotelTokens.blueTint,
             borderRadius: BorderRadius.circular(15),
           ),
-          child: const Icon(
-            Icons.shield_outlined,
-            color: HotelTokens.reservedInk,
-          ),
+          child: const Icon(Icons.shield_outlined, color: HotelTokens.blue),
         ),
         const SizedBox(height: 12),
         Text(

@@ -221,7 +221,7 @@ class BarTabBottomSheet extends StatelessWidget {
               l10n.barChargeToRoom,
               lineCount == 0 ? null : onChargeToRoom,
               icon: Icons.hotel_outlined,
-              accent: lineCount == 0 ? null : BarTokens.violet,
+              accent: lineCount == 0 ? null : BarTokens.blue,
             ),
           ],
         ],

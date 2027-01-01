@@ -577,10 +577,10 @@ class BarPosDesktopScreen extends HookConsumerWidget {
                   height: 46,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: empty ? null : BarTokens.violetTint,
+                    color: empty ? null : BarTokens.blueTint,
                     borderRadius: BorderRadius.circular(BarTokens.radiusMd),
                     border: Border.all(
-                      color: empty ? BarTokens.line : BarTokens.violet,
+                      color: empty ? BarTokens.line : BarTokens.blue,
                       width: 1.5,
                     ),
                   ),
@@ -590,7 +590,7 @@ class BarPosDesktopScreen extends HookConsumerWidget {
                       Icon(
                         Icons.hotel_outlined,
                         size: 17,
-                        color: empty ? BarTokens.ink4 : BarTokens.violet,
+                        color: empty ? BarTokens.ink4 : BarTokens.blue,
                       ),
                       const SizedBox(width: 9),
                       Text(
@@ -598,7 +598,7 @@ class BarPosDesktopScreen extends HookConsumerWidget {
                         style: GoogleFonts.outfit(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w700,
-                          color: empty ? BarTokens.ink4 : BarTokens.violet,
+                          color: empty ? BarTokens.ink4 : BarTokens.blue,
                         ),
                       ),
                     ],

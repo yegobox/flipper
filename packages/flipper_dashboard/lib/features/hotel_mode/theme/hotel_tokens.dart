@@ -32,8 +32,10 @@ abstract final class HotelTokens {
   static const Color vacantTint = Color(0xFFDEF7EC);
   static const Color occupiedInk = Color(0xFF2C6BF0);
   static const Color occupiedTint = Color(0xFFDEEAFD);
-  static const Color reservedInk = Color(0xFF7C3AED);
-  static const Color reservedTint = Color(0xFFF3EEFB);
+
+  /// Dark slate: blue already means occupied, and blocked is the pale grey.
+  static const Color reservedInk = PosTokens.ink1;
+  static const Color reservedTint = PosTokens.lineStrong;
   static const Color dirtyInk = Color(0xFFE08600);
   static const Color dirtyTint = Color(0xFFFDF3E2);
   static const Color blockedInk = Color(0xFF8A94A6);
