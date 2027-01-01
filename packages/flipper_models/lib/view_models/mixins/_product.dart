@@ -7,6 +7,7 @@ import 'package:flipper_services/product_service.dart';
 import 'package:flipper_services/proxy.dart';
 import 'package:flipper_models/sync/utils/bulk_desktop_variant_prep.dart';
 import 'package:flipper_models/sync/utils/pos_catalog_stock_filter.dart';
+import 'package:flipper_models/sync/utils/rra_not_answering_save.dart';
 import 'package:supabase_models/brick/models/all_models.dart' as newMod;
 import 'package:flipper_services/locator.dart' as loc;
 
@@ -220,10 +221,13 @@ mixin ProductMixin {
         updatables.add(existing);
       }
 
-      await ProxyService.strategy.addVariant(
-        skipRRaCall: false,
-        variations: updatables,
-        branchId: ProxyService.box.getBranchId()!,
+      // RRA not answering still saved the item: finish the save, then say so.
+      final rraSilence = await rraNotAnsweringOf(
+        () => ProxyService.strategy.addVariant(
+          skipRRaCall: false,
+          variations: updatables,
+          branchId: ProxyService.box.getBranchId()!,
+        ),
       );
 
       // Quantities typed in the variant sheet are held back until the stock rows
@@ -233,6 +237,7 @@ mixin ProductMixin {
       model.notifyListeners();
 
       onCompleteCallback(updatables);
+      rethrowRraSilence(rraSilence);
     } catch (e, s) {
       talker.error(e);
       talker.error(s);

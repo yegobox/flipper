@@ -2919,6 +2919,7 @@
   "dpaVariantsHint": "Kanda ku bwoko ubwagure · Hindura cyangwa usibe imbere · kurura usibe",
   "dpaSaveProduct": "Bika igicuruzwa",
   "dpaRraTimeout": "Seriveri y'imisoro ya RRA yatinze gusubiza. Igicuruzwa cyabitswe muri iki gikoresho ariko ntikiramenyeshwa RRA neza. Reba seriveri y'imisoro, hanyuma wongere ukande Bika.",
+  "dpaSavedRraNotAnswering": "Byabitswe. RRA ntisubiza; Flipper izabyohereza ubwayo.",
   "dpaRraReportingFailed": "Igicuruzwa cyabitswe muri iki gikoresho ariko kumenyesha RRA ntibyakunze: {error}. Ongera ukande Bika ugerageze.",
   "dpaSaveProductFailed": "Ntibyashobotse kubika igicuruzwa: {error}",
   "dpaCompositeSaveFailed": "Kubika igicuruzwa gikomatanyije ntibyakunze: {error}",

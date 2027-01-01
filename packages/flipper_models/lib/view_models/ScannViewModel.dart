@@ -6,6 +6,7 @@ import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/helperModels/random.dart';
 import 'package:flipper_models/sku/sku_service.dart';
 import 'package:flipper_models/sync/utils/pos_catalog_stock_filter.dart';
+import 'package:flipper_models/sync/utils/rra_not_answering_save.dart';
 import 'package:flipper_models/sync/utils/stock_io_util.dart';
 import 'package:flipper_models/view_models/mixins/rraConstants.dart';
 import 'package:flipper_services/constants.dart';
@@ -875,6 +876,7 @@ class ScannViewModel extends ProductViewModel with RRADEFAULTS {
           return ebmCache;
         }
 
+        RraSilence? rraSilence;
         for (var variant in scannedVariants) {
           // Update expiration date if available
           if (dates != null && dates.containsKey(variant.id)) {
@@ -981,12 +983,16 @@ class ScannViewModel extends ProductViewModel with RRADEFAULTS {
             supplyPrice: newSupplyPrice,
             updateIo: false,
           );
-          await ProxyService.strategy.addVariant(
-            variations: [variant],
-            branchId: branchId,
-            skipRRaCall: variant.ebmSynced == true,
-            operation: 'edit',
+          // RRA not answering still saved the variant: save the rest too.
+          final silent = await rraNotAnsweringOf(
+            () => ProxyService.strategy.addVariant(
+              variations: [variant],
+              branchId: branchId,
+              skipRRaCall: variant.ebmSynced == true,
+              operation: 'edit',
+            ),
           );
+          rraSilence ??= silent;
         }
 
         // Quantities typed in the variant sheet were held back until the stock
@@ -997,6 +1003,7 @@ class ScannViewModel extends ProductViewModel with RRADEFAULTS {
         if (onCompleteCallback != null) {
           onCompleteCallback(scannedVariants);
         }
+        rethrowRraSilence(rraSilence);
       } catch (e) {
         talker.error(e);
         rethrow;

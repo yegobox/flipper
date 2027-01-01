@@ -7991,6 +7991,12 @@ abstract class FlipperAppLocalizations {
   /// **'RRA tax server timed out. The product is saved locally but not fully reported to RRA yet. Check the tax server, then tap Save again.'**
   String get dpaRraTimeout;
 
+  /// No description provided for @dpaSavedRraNotAnswering.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved. RRA is not answering; Flipper will send it automatically.'**
+  String get dpaSavedRraNotAnswering;
+
   /// No description provided for @dpaRraReportingFailed.
   ///
   /// In en, this message translates to:

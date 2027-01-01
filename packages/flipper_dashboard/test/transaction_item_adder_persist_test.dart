@@ -1,3 +1,4 @@
+import 'package:flipper_analytics/flipper_analytics.dart';
 import 'package:flipper_dashboard/transaction_item_adder_persist.dart';
 import 'package:flipper_models/DatabaseSyncInterface.dart';
 import 'package:flipper_models/SyncStrategy.dart';
@@ -6,6 +7,7 @@ import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/providers/optimistic_cart_provider.dart';
 import 'package:flipper_models/providers/pos_cart_display_provider.dart';
 import 'package:flipper_routing/app.locator.dart';
+import 'package:flipper_services/GlobalLogError.dart';
 import 'package:flipper_services/setting_service.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flipper_services/locator.dart';
@@ -28,6 +30,22 @@ class _FakeContext extends Fake implements BuildContext {
 }
 
 class _MockSettings extends Mock implements SettingsService {}
+
+class _ErrorRecorder implements ProductAnalytics {
+  final captured = <Object>[];
+
+  @override
+  Future<void> captureException(
+    Object error, {
+    StackTrace? stackTrace,
+    Map<String, Object?> properties = const {},
+  }) async {
+    captured.add(error);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 final _refProvider = Provider<Ref>((ref) => ref);
 
@@ -113,6 +131,52 @@ void main() {
     );
 
     expect(added, isFalse);
+  });
+
+  testWidgets('a failed add reports the error, not its stack trace', (
+    tester,
+  ) async {
+    GlobalErrorHandler.resetReportTallies();
+    final posthog = _ErrorRecorder();
+    GlobalErrorHandler.analyticsOverride = posthog;
+    addTearDown(() => GlobalErrorHandler.analyticsOverride = null);
+
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: FlipperAppLocalizations.localizationsDelegates,
+        supportedLocales: FlipperAppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (c) {
+              context = c;
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final error = StateError('cart write failed');
+
+    final persisted = await tester.runAsync(
+      () => handlePersistFailure(
+        ref: container.read(_refProvider),
+        context: context,
+        e: error,
+        s: StackTrace.current,
+        variant: variant,
+        txn: null,
+        cartOptimismApplied: false,
+      ),
+    );
+    await tester.pump();
+
+    expect(persisted, isFalse);
+    expect(posthog.captured.single, same(error));
+    expect(posthog.captured.single, isNot(isA<StackTrace>()));
+    await tester.pump(const Duration(seconds: 5));
   });
 
   // A combo is checked against every combo in the cart, and a plain item

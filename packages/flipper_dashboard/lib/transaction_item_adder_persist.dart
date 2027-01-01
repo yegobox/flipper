@@ -581,12 +581,12 @@ Future<bool> handlePersistFailure({
   if (!context.mounted) return false;
 
   ScaffoldMessenger.of(context).hideCurrentSnackBar();
+  // The error itself, with its stack; the log adds the business on its own.
   GlobalErrorHandler.logError(
-    s,
+    e,
+    stackTrace: s,
     type: 'ITEM-ADD-EXCEPTION',
     context: {
-      'resultCode': e.toString(),
-      'businessId': ProxyService.box.getBusinessId(),
       'variantId': variant.id,
       'timestamp': DateTime.now().toIso8601String(),
     },

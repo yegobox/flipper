@@ -4623,6 +4623,10 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
       'Seriveri y\'imisoro ya RRA yatinze gusubiza. Igicuruzwa cyabitswe muri iki gikoresho ariko ntikiramenyeshwa RRA neza. Reba seriveri y\'imisoro, hanyuma wongere ukande Bika.';
 
   @override
+  String get dpaSavedRraNotAnswering =>
+      'Byabitswe. RRA ntisubiza; Flipper izabyohereza ubwayo.';
+
+  @override
   String dpaRraReportingFailed(String error) {
     return 'Igicuruzwa cyabitswe muri iki gikoresho ariko kumenyesha RRA ntibyakunze: $error. Ongera ukande Bika ugerageze.';
   }

@@ -2927,6 +2927,7 @@
   "dpaVariantsHint": "Gusa aina ili kuipanua · Hariri au futa ndani · telezesha ili kufuta",
   "dpaSaveProduct": "Hifadhi bidhaa",
   "dpaRraTimeout": "Seva ya kodi ya RRA imechelewa kujibu. Bidhaa imehifadhiwa ndani lakini bado haijaripotiwa kikamilifu kwa RRA. Angalia seva ya kodi, kisha gusa Hifadhi tena.",
+  "dpaSavedRraNotAnswering": "Imehifadhiwa. RRA haijibu; Flipper itaituma yenyewe.",
   "dpaRraReportingFailed": "Bidhaa imehifadhiwa ndani lakini kuripoti kwa RRA kumeshindwa: {error}. Gusa Hifadhi tena ili kujaribu.",
   "dpaSaveProductFailed": "Imeshindwa kuhifadhi bidhaa: {error}",
   "dpaCompositeSaveFailed": "Imeshindwa kuhifadhi bidhaa mchanganyiko: {error}",
