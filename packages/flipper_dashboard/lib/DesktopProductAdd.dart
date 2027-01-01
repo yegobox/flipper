@@ -60,6 +60,11 @@ class ProductEntryScreen extends StatefulHookConsumerWidget {
 
   final String? productId;
 
+  /// Builds the editor's view model. A test hands in a fake, to drive a save
+  /// through the real screen.
+  @visibleForTesting
+  static ScannViewModel Function() newViewModel = ScannViewModel.new;
+
   @override
   ProductEntryScreenState createState() => ProductEntryScreenState();
 }
@@ -175,6 +180,9 @@ class ProductEntryScreenState extends ConsumerState<ProductEntryScreen> {
   void _showNoProductSavedToast(BuildContext context) {
     showWarningNotification(context, context.flipperL10n.dpaNoProductSaved);
   }
+
+  String _productSaveErrorMessage(Object error) =>
+      productSaveErrorMessage(context.flipperL10n, error);
 
   /// Keeps [ScannViewModel.kProductName] and in-memory variant titles aligned with
   /// the product name field before persistence (fixes stale `temp` / placeholder).
@@ -400,7 +408,7 @@ class ProductEntryScreenState extends ConsumerState<ProductEntryScreen> {
       if (mounted) {
         showErrorNotification(
           context,
-          productSaveErrorMessage(context.flipperL10n, e),
+          _productSaveErrorMessage(e),
           duration: const Duration(seconds: 8),
         );
       }
@@ -735,7 +743,7 @@ class ProductEntryScreenState extends ConsumerState<ProductEntryScreen> {
       if (mounted) {
         showErrorNotification(
           context,
-          productSaveErrorMessage(context.flipperL10n, e),
+          _productSaveErrorMessage(e),
           duration: const Duration(seconds: 8),
         );
         talker.error("Error in _onSaveButtonPressed: $e");
@@ -1374,7 +1382,7 @@ class ProductEntryScreenState extends ConsumerState<ProductEntryScreen> {
     final isLoading = ref.watch(loadingProvider).isLoading;
 
     return ViewModelBuilder<ScannViewModel>.reactive(
-      viewModelBuilder: () => ScannViewModel(),
+      viewModelBuilder: () => ProductEntryScreen.newViewModel(),
       // Tracked so a till's stall report names this screen: a customer's till
       // froze for a while opening "Single product", with no log to say why.
       onViewModelReady: (model) => PerfOpTrail.instance.track(
