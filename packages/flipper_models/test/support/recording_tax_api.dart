@@ -98,6 +98,7 @@ class RecordingTaxApi extends Mock implements TaxApi {
     order.add('master:${variant.id}');
     masterCalls.add({
       'variantId': variant.id,
+      'approvedQty': approvedQty,
       'stockMasterQty': stockMasterQty,
       'URI': URI,
     });

@@ -700,6 +700,66 @@ void main() {
       },
     );
 
+    test('a pending item finished in the background sends the stock on hand '
+        'when the master goes, not what it read at the start', () async {
+      store.seed('v1', {'rraRegState': RraRegState.pending});
+      variants['v1'] = _goods(stock: 10);
+      // Two sold while its stock-in was on its way.
+      stocks['s-v1'] = Stock(id: 's-v1', branchId: 'b1', currentStock: 8);
+      expect(await resume('v1'), RraResumeOutcome.done);
+      expect(tax.itemCount, 1);
+      expect(tax.ioCalls.single['qty'], 10);
+      expect(tax.masterCalls.single['stockMasterQty'], 8);
+      expect(tax.masterCalls.single['approvedQty'], 8);
+    });
+
+    test('a variant loaded without its stock still gets a real master: the '
+        'quantity goes as approvedQty, so RWTax sends it', () async {
+      store.seed('v1', {
+        'rraRegState': RraRegState.itemSaved,
+        'rraStockIn': RraStockIn.accepted,
+      });
+      variants['v1'] = _goods()..stock = null;
+      stocks['s-v1'] = Stock(id: 's-v1', branchId: 'b1', currentStock: 6);
+      expect(await resume('v1'), RraResumeOutcome.done);
+      expect(tax.masterCalls.single['approvedQty'], 6);
+      expect(tax.masterCalls.single['stockMasterQty'], 6);
+      expect(store.state('v1'), RraRegState.done);
+    });
+
+    test('with its stock document not on this till yet, no master is sent '
+        'and the item stays resumable, not done', () async {
+      store.seed('v1', {
+        'rraRegState': RraRegState.itemSaved,
+        'rraStockIn': RraStockIn.accepted,
+      });
+      variants['v1'] = _goods()..stock = null;
+      expect(await resume('v1'), RraResumeOutcome.skipped);
+      expect(tax.masterCount, 0);
+      expect(store.state('v1'), RraRegState.itemSaved);
+      expect(analytics.of(AnalyticsEvents.rraItemResumed), isEmpty);
+
+      stocks['s-v1'] = Stock(id: 's-v1', branchId: 'b1', currentStock: 4);
+      expect(await resume('v1'), RraResumeOutcome.done);
+      expect(tax.masterCalls.single['stockMasterQty'], 4);
+    });
+
+    test(
+      'a variant with no stock record has nothing on hand: master 0',
+      () async {
+        store.seed('v1', {
+          'rraRegState': RraRegState.itemSaved,
+          'rraStockIn': RraStockIn.accepted,
+        });
+        variants['v1'] = _goods()
+          ..stock = null
+          ..stockId = null;
+        expect(await resume('v1'), RraResumeOutcome.done);
+        expect(tax.masterCalls.single['approvedQty'], 0);
+        expect(store.state('v1'), RraRegState.done);
+      },
+    );
+
     test('a legacy half-registered item in the background (or one made '
         'by the Products API, which looks the same) gets only today\'s '
         'stock master', () async {

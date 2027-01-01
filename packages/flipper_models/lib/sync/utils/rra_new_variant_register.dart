@@ -481,7 +481,8 @@ class _RraRegistration {
   }
 
   /// Products, imports, purchases and bulk: every step recorded, no retries.
-  Future<void> tracked() async {
+  /// Returns false when the registration is left to finish later.
+  Future<bool> tracked() async {
     // Read inside the lock: a run that just finished shows up as done.
     final snap = await store.read(v.id);
     if (snap?.isDone ?? false) {
@@ -492,7 +493,7 @@ class _RraRegistration {
         reason: 'already_registered',
         variantId: v.id,
       );
-      return;
+      return true;
     }
     final resume = snap?.itemSaved ?? false;
     final legacy = snap?.legacyHalfRegistered ?? false;
@@ -516,7 +517,7 @@ class _RraRegistration {
       }
       rethrow;
     }
-    if (!finished) return;
+    if (!finished) return false;
     final attempt = (_attempts.remove(v.id) ?? 0) + 1;
     if (trigger == 'save') {
       _reportRegistered(op);
@@ -528,9 +529,11 @@ class _RraRegistration {
         itemCd: v.itemCd,
       );
     }
+    return true;
   }
 
-  /// Returns false when it stopped early on purpose ([itemOnly]).
+  /// Returns false when it stopped early: on purpose ([itemOnly]), or with
+  /// the stock on hand not known on this till yet.
   Future<bool> _trackedSteps(bool resume, {required bool legacy}) async {
     final stockQty = _applyStockQty();
     _identityChanged = applyBranchEbmIdentity(v, ebm);
@@ -577,9 +580,7 @@ class _RraRegistration {
       // product made through data-connector's Products API looks the same
       // too, and the sales history RRA's stock-outs came from may be gone
       // from this device. So RRA gets no second stock-in, only today's stock.
-      _stage = RraItemStage.saveStockMaster;
-      final masterQty = await _currentStock(stockQty);
-      await _rraOnce('saveStockMaster', v.name, () => _sendMaster(masterQty));
+      if (!await _sendCurrentMaster()) return false;
       await _markDone();
       return true;
     }
@@ -588,11 +589,36 @@ class _RraRegistration {
       await _stockInOnce(v.rraOpeningQty ?? stockQty);
     }
 
-    _stage = RraItemStage.saveStockMaster;
-    final masterQty = resume ? await _currentStock(stockQty) : stockQty;
-    await _rraOnce('saveStockMaster', v.name, () => _sendMaster(masterQty));
-
+    if (!await _sendCurrentMaster()) return false;
     await _markDone();
+    return true;
+  }
+
+  /// Sends the stock master with the stock on hand when it is sent: a sale
+  /// may have moved it since the run began. Returns false, sending nothing,
+  /// when this till does not know that stock yet (its stock document has not
+  /// arrived), so the item stays resumable instead of done without a master.
+  Future<bool> _sendCurrentMaster() async {
+    _stage = RraItemStage.saveStockMaster;
+    final qty = await _currentStock();
+    if (qty == null) {
+      talker.warning(
+        'rra: stock of ${v.id} not here yet, master left for later',
+      );
+      return false;
+    }
+    // approvedQty as well: without it RWTax sends nothing, and answers 000,
+    // for a variant loaded without its stock.
+    await _rraOnce(
+      'saveStockMaster',
+      v.name,
+      () => tax.saveStockMaster(
+        variant: v,
+        URI: serverUrl,
+        approvedQty: qty,
+        stockMasterQty: qty,
+      ),
+    );
     return true;
   }
 
@@ -656,11 +682,16 @@ class _RraRegistration {
     await store.write(v.id, stockIn: RraStockIn.failed);
   }
 
-  /// The stock on hand now: a resumed item may have sold since its save.
-  Future<double> _currentStock(double fallback) async {
+  /// The stock on hand now: read fresh when it can be, else what the variant
+  /// carries; 0 for a variant with no stock record. Null when its stock
+  /// document is not on this till.
+  Future<double?> _currentStock() async {
     final stockId = v.stockId;
-    if (getStock == null || stockId == null) return fallback;
-    return (await getStock!(stockId))?.currentStock ?? fallback;
+    if (stockId != null && getStock != null) {
+      final fresh = (await getStock!(stockId))?.currentStock;
+      if (fresh != null) return fresh;
+    }
+    return v.stock?.currentStock ?? (stockId == null ? 0 : null);
   }
 
   Future<void> _markDone() async {
@@ -716,6 +747,7 @@ class _RraRegistration {
     );
   }
 
+  /// Hotel rooms (untracked): as before registration states.
   Future<RwApiResponse> _sendMaster(double qty) =>
       tax.saveStockMaster(variant: v, URI: serverUrl, stockMasterQty: qty);
 
@@ -805,7 +837,7 @@ Future<RraResumeOutcome> _resume(
   if (!await _claimForBackground(variantId, snap, deps.store)) {
     return RraResumeOutcome.skipped;
   }
-  await _RraRegistration(
+  final finished = await _RraRegistration(
     repository: deps.repository,
     branchId: branchId,
     variantToSave: variant,
@@ -821,7 +853,7 @@ Future<RraResumeOutcome> _resume(
     openingQtyOverride: null,
     itemOnly: false,
   ).tracked();
-  return RraResumeOutcome.done;
+  return finished ? RraResumeOutcome.done : RraResumeOutcome.skipped;
 }
 
 /// Every till runs the resumes and the sweep on the same Ditto documents, and
