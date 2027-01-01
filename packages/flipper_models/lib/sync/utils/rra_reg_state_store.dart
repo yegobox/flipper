@@ -109,12 +109,28 @@ class RraRegSnapshot {
   bool get resumable => state == RraRegState.pending || itemSaved;
 }
 
+/// A registration checkpoint could not be read or stored. Registration stops
+/// rather than guess: a missing SAR or state could send a second stock-in.
+class RraCheckpointException implements Exception {
+  RraCheckpointException(this.message, {this.cause});
+
+  final String message;
+  final Object? cause;
+
+  @override
+  String toString() => 'RraCheckpointException: $message';
+}
+
 /// Reads and writes [RraRegSnapshot] fields on a variant's Ditto document.
 abstract interface class RraRegStateStore {
+  /// Null only when the variant has no document. Throws
+  /// [RraCheckpointException] when the store cannot be read.
   Future<RraRegSnapshot?> read(String variantId);
 
   /// Sets only the keys that are not null. [tin] and [bhfId] are for a
-  /// background run, which must not rewrite the whole document.
+  /// background run, which must not rewrite the whole document. Throws
+  /// [RraCheckpointException] when nothing was stored, including when the
+  /// variant has no document yet.
   Future<void> write(
     String variantId, {
     String? state,
@@ -142,7 +158,7 @@ abstract interface class RraRegStateStore {
 /// [RraRegStateStore] on the local Ditto store. The fields are Ditto-only and
 /// only ever written here, with targeted UPDATEs, so a stale full-document
 /// upsert can never clear them. With no Ditto every read is empty and every
-/// write a no-op.
+/// write a no-op; a Ditto that fails throws [RraCheckpointException].
 class DittoRraRegStateStore implements RraRegStateStore {
   DittoRraRegStateStore(this.ditto);
 
@@ -165,7 +181,10 @@ class DittoRraRegStateStore implements RraRegStateStore {
       );
     } catch (e) {
       talker.warning('rra: could not read registration state: $e');
-      return null;
+      throw RraCheckpointException(
+        'could not read registration state',
+        cause: e,
+      );
     }
   }
 
@@ -201,15 +220,22 @@ class DittoRraRegStateStore implements RraRegStateStore {
     };
     if (values.isEmpty) return;
     final set = values.keys.map((k) => '$k = :$k').join(', ');
+    final QueryResult result;
     try {
-      await d.store.execute(
+      result = await d.store.execute(
         'UPDATE variants SET $set WHERE _id = :id',
         arguments: {...values, 'id': variantId},
       );
     } catch (e) {
-      // Bookkeeping only: RRA's answer is what counts, so a failed write
-      // never fails the registration itself.
-      talker.warning('rra: could not write registration state: $e');
+      throw RraCheckpointException(
+        'could not write registration state',
+        cause: e,
+      );
+    }
+    // An UPDATE of a document that is not there yet (the variant's own
+    // upsert still on its way to Ditto) stores nothing and says nothing.
+    if (result.mutatedDocumentIDs().isEmpty) {
+      throw RraCheckpointException('variant $variantId has no document yet');
     }
   }
 

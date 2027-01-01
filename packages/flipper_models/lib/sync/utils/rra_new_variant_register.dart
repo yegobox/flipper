@@ -312,6 +312,18 @@ Future<RwApiResponse> _rraOnce(
   return _checked(step, itemName, r);
 }
 
+/// A write whose loss costs only a repeat later (a lease, an answer RRA
+/// already gave, the final done): logged, never failing a registration. The
+/// checkpoints a retry depends on (`pending`, `itemSaved`, the stock-in's
+/// SAR) are written straight, and their failure stops the run.
+Future<void> _bestEffort(Future<void> Function() write) async {
+  try {
+    await write();
+  } catch (e) {
+    talker.warning('rra: could not write registration state: $e');
+  }
+}
+
 /// DesktopProductAdd / bulk-add RRA sequence: saveItems → SAR → saveStockItems → saveStockMaster.
 ///
 /// With [trackRegState] (products, imports, purchases, bulk) each step is
@@ -631,10 +643,12 @@ class _RraRegistration {
       _leasedElsewhere = true;
       return;
     }
-    await store.write(
-      v.id,
-      leaseBy: rraLeaseOwner,
-      leaseUntil: now.add(rraLeaseLength),
+    await _bestEffort(
+      () => store.write(
+        v.id,
+        leaseBy: rraLeaseOwner,
+        leaseUntil: now.add(rraLeaseLength),
+      ),
     );
   }
 
@@ -674,12 +688,13 @@ class _RraRegistration {
       rethrow;
     }
     _stockIn = RraStockIn.accepted;
-    await store.write(v.id, stockIn: RraStockIn.accepted);
+    // Lost, it only means the same SAR is sent again.
+    await _bestEffort(() => store.write(v.id, stockIn: RraStockIn.accepted));
   }
 
   Future<void> _stockInFailed() async {
     _stockIn = RraStockIn.failed;
-    await store.write(v.id, stockIn: RraStockIn.failed);
+    await _bestEffort(() => store.write(v.id, stockIn: RraStockIn.failed));
   }
 
   /// The stock on hand now: read fresh when it can be, else what the variant
@@ -698,11 +713,14 @@ class _RraRegistration {
     v.ebmSynced = true;
     v.stockSynchronized = true;
     v.rraRegState = RraRegState.done;
-    await store.write(
-      v.id,
-      state: RraRegState.done,
-      ebmSynced: true,
-      stockSynchronized: true,
+    // RRA has it all; lost, this only sends the stock master again later.
+    await _bestEffort(
+      () => store.write(
+        v.id,
+        state: RraRegState.done,
+        ebmSynced: true,
+        stockSynchronized: true,
+      ),
     );
     await _persist();
   }
@@ -724,7 +742,7 @@ class _RraRegistration {
     }
     if (!_identityChanged) return;
     _identityChanged = false;
-    await store.write(v.id, tin: v.tin, bhfId: v.bhfId);
+    await _bestEffort(() => store.write(v.id, tin: v.tin, bhfId: v.bhfId));
   }
 
   Future<RwApiResponse> _sendStockIn(int sarNo, double qty) {
@@ -873,10 +891,12 @@ Future<bool> _claimForBackground(
 ) async {
   final now = rraNow();
   if (snap.leasedByOther(rraLeaseOwner, now)) return false;
-  await store.write(
-    variantId,
-    leaseBy: rraLeaseOwner,
-    leaseUntil: now.add(rraLeaseLength),
+  await _bestEffort(
+    () => store.write(
+      variantId,
+      leaseBy: rraLeaseOwner,
+      leaseUntil: now.add(rraLeaseLength),
+    ),
   );
   if (rraLeaseSettle > Duration.zero) {
     await Future<void>.delayed(rraLeaseSettle);

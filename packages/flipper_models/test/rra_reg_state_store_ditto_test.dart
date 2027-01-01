@@ -185,10 +185,37 @@ void main() {
     );
   }, skip: skip);
 
-  test('a store that fails reads nothing and never throws on write', () async {
-    await ditto.close();
+  test('a write to a variant with no document yet stores nothing and '
+      'says so; the same value again is stored', () async {
+    await expectLater(
+      store.write('v1', state: RraRegState.pending),
+      throwsA(isA<RraCheckpointException>()),
+    );
     expect(await store.read('v1'), isNull);
+
+    await variant('v1');
     await store.write('v1', state: RraRegState.pending);
+    await store.write('v1', state: RraRegState.pending);
+    expect((await store.read('v1'))!.state, RraRegState.pending);
+  }, skip: skip);
+
+  test('a store that fails throws on read and on write, never reading as '
+      'a missing checkpoint', () async {
+    await ditto.close();
+    await expectLater(
+      store.read('v1'),
+      throwsA(
+        isA<RraCheckpointException>().having(
+          (e) => e.cause,
+          'cause',
+          isNotNull,
+        ),
+      ),
+    );
+    await expectLater(
+      store.write('v1', state: RraRegState.pending),
+      throwsA(isA<RraCheckpointException>()),
+    );
     // tearDown closes it again; reopen so that is harmless.
     ditto = await Ditto.open(
       DittoConfig(

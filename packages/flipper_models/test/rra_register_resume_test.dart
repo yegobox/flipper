@@ -89,6 +89,61 @@ class _RacingStore extends MemoryRraRegStore {
   }
 }
 
+/// Fails the reads, or the writes that set any of [failKeys], the way a
+/// Ditto that is closed or has no document yet does.
+class _FaultyStore extends MemoryRraRegStore {
+  _FaultyStore(super.order);
+
+  bool failReads = false;
+  final Set<String> failKeys = {};
+
+  @override
+  Future<RraRegSnapshot?> read(String variantId) {
+    if (failReads) throw RraCheckpointException('read failed');
+    return super.read(variantId);
+  }
+
+  @override
+  Future<void> write(
+    String variantId, {
+    String? state,
+    double? openingQty,
+    int? sarNo,
+    bool? ebmSynced,
+    bool? stockSynchronized,
+    String? stockIn,
+    int? tin,
+    String? bhfId,
+    String? leaseBy,
+    DateTime? leaseUntil,
+  }) async {
+    final keys = {
+      if (state != null) 'rraRegState:$state',
+      if (sarNo != null) 'rraSarNo',
+      if (stockIn != null) 'rraStockIn:$stockIn',
+      if (tin != null) 'tin',
+      if (leaseBy != null) 'rraLeaseBy',
+    };
+    if (keys.any(failKeys.contains)) {
+      order.add('write-failed:${keys.join(',')}');
+      throw RraCheckpointException('write failed');
+    }
+    await super.write(
+      variantId,
+      state: state,
+      openingQty: openingQty,
+      sarNo: sarNo,
+      ebmSynced: ebmSynced,
+      stockSynchronized: stockSynchronized,
+      stockIn: stockIn,
+      tin: tin,
+      bhfId: bhfId,
+      leaseBy: leaseBy,
+      leaseUntil: leaseUntil,
+    );
+  }
+}
+
 class _MockSyncStrategy extends Mock implements SyncStrategy {}
 
 class _MockDb extends Mock implements DatabaseSyncInterface {}
@@ -940,6 +995,107 @@ void main() {
       final failed = analytics.of(AnalyticsEvents.rraItemFailed);
       expect(failed.map((p) => p['trigger']), ['sweep', 'sweep']);
       expect(failed.map((p) => p['attempt']), [1, 2]);
+    });
+  });
+
+  group('checkpoints a retry depends on', () {
+    late _FaultyStore faulty;
+    setUp(() {
+      faulty = _FaultyStore(order);
+      store = faulty;
+    });
+
+    test('a checkpoint that cannot be read is not a new registration: '
+        'nothing is sent', () async {
+      faulty.seed('v1', {
+        'rraRegState': RraRegState.itemSaved,
+        'rraStockIn': RraStockIn.accepted,
+      });
+      faulty.failReads = true;
+      await expectLater(save(_goods()), throwsA(isA<RraCheckpointException>()));
+      variants['v1'] = _goods();
+      expect(await resume('v1'), RraResumeOutcome.failed);
+      expect(tax.itemCount + tax.ioCount + tax.masterCount, 0);
+      expect(faulty.writes, isEmpty);
+    });
+
+    test('pending not stored: saveItems is never sent', () async {
+      faulty.failKeys.add('rraRegState:${RraRegState.pending}');
+      await expectLater(save(_goods()), throwsA(isA<RraCheckpointException>()));
+      expect(tax.itemCount, 0);
+      expect(timers, isEmpty);
+      expect(
+        analytics.of(AnalyticsEvents.rraItemFailed).single['stage'],
+        'saveItems',
+      );
+    });
+
+    test('itemSaved not stored: Pay does not go on to the sale', () async {
+      faulty.failKeys.add('rraRegState:${RraRegState.itemSaved}');
+      await expectLater(
+        save(_goods(), trigger: 'pay', itemOnly: true, openingQtyOverride: 4),
+        throwsA(isA<RraCheckpointException>()),
+      );
+      expect(tax.itemCount, 1);
+      expect(faulty.state('v1'), RraRegState.pending);
+      expect(faulty.openingQty('v1'), 4);
+    });
+
+    test('the stock-in\'s SAR not stored: the 06 is never sent', () async {
+      faulty.failKeys.add('rraSarNo');
+      await expectLater(save(_goods()), throwsA(isA<RraCheckpointException>()));
+      expect(tax.ioCount, 0);
+      expect(tax.masterCount, 0);
+      expect(faulty.state('v1'), RraRegState.itemSaved);
+      expect(faulty.stockIn('v1'), isNull);
+    });
+
+    test('a lost lease, answer, identity or done costs only a repeat: the '
+        'registration still finishes', () async {
+      faulty.failKeys.addAll({
+        'rraLeaseBy',
+        'rraStockIn:${RraStockIn.accepted}',
+        'rraRegState:${RraRegState.done}',
+      });
+      final v = _goods();
+      await save(v);
+      expect(tax.itemCount, 1);
+      expect(tax.ioCount, 1);
+      expect(tax.masterCount, 1);
+      expect(v.rraRegState, RraRegState.done);
+      expect(faulty.stockIn('v1'), RraStockIn.sending);
+      expect(faulty.state('v1'), RraRegState.itemSaved);
+      expect(order.where((e) => e.startsWith('write-failed:')), hasLength(3));
+
+      // A background run whose claim is not stored keeps off.
+      faulty.failKeys
+        ..clear()
+        ..add('rraLeaseBy');
+      variants['v1'] = _goods()..bhfId = '00';
+      expect(await resume('v1'), RraResumeOutcome.skipped);
+      expect(tax.ioCount, 1);
+
+      // The retry resends the stock-in under the same SAR.
+      faulty.failKeys
+        ..clear()
+        ..add('tin');
+      expect(await resume('v1'), RraResumeOutcome.done);
+      expect(tax.ioCalls.map((c) => c['sarNo']), ['101', '101']);
+      expect(faulty.state('v1'), RraRegState.done);
+      expect(order, contains('write-failed:tin'));
+    });
+
+    test('a refused stock-in whose failure cannot be stored still reports '
+        'the refusal', () async {
+      faulty.failKeys.add('rraStockIn:${RraStockIn.failed}');
+      tax.ioReplies
+        ..clear()
+        ..add(RwApiResponse(resultCd: '910', resultMsg: 'Invalid'));
+      await expectLater(
+        save(_goods()),
+        throwsA(isA<RraRegistrationException>()),
+      );
+      expect(faulty.stockIn('v1'), RraStockIn.sending);
     });
   });
 
