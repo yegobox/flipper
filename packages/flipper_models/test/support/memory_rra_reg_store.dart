@@ -18,6 +18,7 @@ class MemoryRraRegStore implements RraRegStateStore {
   String? state(String id) => docs[id]?['rraRegState'] as String?;
   double? openingQty(String id) => docs[id]?['rraOpeningQty'] as double?;
   int? sarNo(String id) => docs[id]?['rraSarNo'] as int?;
+  String? stockIn(String id) => docs[id]?['rraStockIn'] as String?;
 
   @override
   Future<RraRegSnapshot?> read(String variantId) async {
@@ -34,6 +35,7 @@ class MemoryRraRegStore implements RraRegStateStore {
     int? sarNo,
     bool? ebmSynced,
     bool? stockSynchronized,
+    String? stockIn,
   }) async {
     final values = <String, Object?>{
       'rraRegState': ?state,
@@ -41,6 +43,7 @@ class MemoryRraRegStore implements RraRegStateStore {
       'rraSarNo': ?sarNo,
       'ebmSynced': ?ebmSynced,
       'stockSynchronized': ?stockSynchronized,
+      'rraStockIn': ?stockIn,
     };
     writes.add((variantId, values));
     for (final key in values.keys) {

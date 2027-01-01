@@ -15,6 +15,23 @@ bool? _bool(Object? v) => v is bool
         _ => null,
       };
 
+/// Where the opening stock-in (saveStockItems 06) stands, on the Ditto-only
+/// `rraStockIn` field. data-connector keeps only Supabase columns, so this
+/// never leaves the device mesh.
+abstract final class RraStockIn {
+  /// Sent under `rraSarNo` with no answer yet: RRA may have it, so it is
+  /// sent again under the same SAR, never a new one.
+  static const sending = 'sending';
+
+  /// RRA answered 000: never sent again.
+  static const accepted = 'accepted';
+
+  /// Refused or never sent: the next try takes a new SAR.
+  static const failed = 'failed';
+
+  static const values = {sending, accepted, failed};
+}
+
 /// How far a variant's RRA registration got, read straight from its Ditto
 /// document. [Variant.fromJson] and `copyWith` drop `stockSynchronized`, so a
 /// loaded [Variant] cannot answer this.
@@ -26,6 +43,7 @@ class RraRegSnapshot {
     this.stockSynchronized,
     this.ebmSynced,
     this.itemCd,
+    this.stockIn,
   });
 
   factory RraRegSnapshot.fromDoc(Map<String, dynamic> d) {
@@ -37,6 +55,9 @@ class RraRegSnapshot {
       stockSynchronized: _bool(d['stockSynchronized']),
       ebmSynced: _bool(d['ebmSynced']),
       itemCd: d['itemCd']?.toString(),
+      stockIn: RraStockIn.values.contains(d['rraStockIn'])
+          ? d['rraStockIn'] as String
+          : null,
     );
   }
 
@@ -46,6 +67,9 @@ class RraRegSnapshot {
   final bool? stockSynchronized;
   final bool? ebmSynced;
   final String? itemCd;
+
+  /// [RraStockIn] value, or null when no stock-in was tried under states.
+  final String? stockIn;
 
   /// RRA has the item, its opening stock-in and its stock master.
   bool get isDone => state == RraRegState.done || ebmSynced == true;
@@ -81,6 +105,7 @@ abstract interface class RraRegStateStore {
     int? sarNo,
     bool? ebmSynced,
     bool? stockSynchronized,
+    String? stockIn,
   });
 
   /// Variants of [branchId] with a registration to finish: a `pending` or
@@ -91,7 +116,6 @@ abstract interface class RraRegStateStore {
     required DateTime legacyCutoff,
     int limit = 40,
   });
-
 }
 
 /// [RraRegStateStore] on the local Ditto store. The fields are Ditto-only and
@@ -110,7 +134,7 @@ class DittoRraRegStateStore implements RraRegStateStore {
     try {
       final result = await d.store.execute(
         'SELECT rraRegState, rraOpeningQty, rraSarNo, stockSynchronized, '
-        'ebmSynced, itemCd FROM variants WHERE _id = :id',
+        'ebmSynced, itemCd, rraStockIn FROM variants WHERE _id = :id',
         arguments: {'id': variantId},
       );
       if (result.items.isEmpty) return null;
@@ -131,16 +155,19 @@ class DittoRraRegStateStore implements RraRegStateStore {
     int? sarNo,
     bool? ebmSynced,
     bool? stockSynchronized,
+    String? stockIn,
   }) async {
     final d = ditto;
     if (d == null) return;
     assert(state == null || RraRegState.values.contains(state));
+    assert(stockIn == null || RraStockIn.values.contains(stockIn));
     final values = <String, Object>{
       'rraRegState': ?state,
       'rraOpeningQty': ?openingQty,
       'rraSarNo': ?sarNo,
       'ebmSynced': ?ebmSynced,
       'stockSynchronized': ?stockSynchronized,
+      'rraStockIn': ?stockIn,
     };
     if (values.isEmpty) return;
     final set = values.keys.map((k) => '$k = :$k').join(', ');

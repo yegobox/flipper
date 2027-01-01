@@ -298,38 +298,90 @@ void main() {
       );
     });
 
-    test('the 60 s resume sends only the stock steps, with a new SAR and '
-        'the opening quantity', () async {
-      tax.ioReplies
+    test(
+      'the 60 s resume sends only the stock steps: the unanswered '
+      'stock-in again under its own SAR, with the opening quantity',
+      () async {
+        tax.ioReplies
+          ..clear()
+          ..add(noReply())
+          ..add(ok());
+        await expectLater(
+          save(_goods()),
+          throwsA(isA<RraNotAnsweringException>()),
+        );
+        // Two sold while RRA was silent.
+        variants['v1'] = _goods(stock: 8);
+        stocks['s-v1'] = Stock(id: 's-v1', branchId: 'b1', currentStock: 8);
+        rraDefaultDeps = deps;
+
+        timers.single.$2();
+        await pumpEventQueue();
+
+        expect(tax.itemCount, 1);
+        expect(tax.ioCount, 2);
+        // RRA may have the first one: same SAR, so it can tell.
+        expect(tax.ioCalls.last['sarNo'], '101');
+        expect(order.where((e) => e.startsWith('sar:')), ['sar:101']);
+        expect(tax.ioCalls.last['qty'], 10);
+        expect(tax.ioCalls.last['totalAmount'], 1500);
+        expect(tax.masterCalls.single['stockMasterQty'], 8);
+        expect(store.state('v1'), RraRegState.done);
+        expect(store.sarNo('v1'), 101);
+        expect(store.stockIn('v1'), RraStockIn.accepted);
+        final resumed = analytics.of(AnalyticsEvents.rraItemResumed).single;
+        expect(resumed['trigger'], 'retry_60s');
+        expect(resumed['attempt'], 2);
+        expect(resumed['variant_id'], 'v1');
+        expect(resumed.keys, isNot(contains('name')));
+      },
+    );
+
+    test('a stock-in RRA accepted is never sent again: a failed master '
+        'resumes with the master only', () async {
+      tax.masterReplies
         ..clear()
-        ..add(noReply())
+        ..add(RwApiResponse(resultCd: '910', resultMsg: 'Invalid'))
         ..add(ok());
       await expectLater(
         save(_goods()),
-        throwsA(isA<RraNotAnsweringException>()),
+        throwsA(isA<RraRegistrationException>()),
       );
-      // Two sold while RRA was silent.
-      variants['v1'] = _goods(stock: 8);
-      stocks['s-v1'] = Stock(id: 's-v1', branchId: 'b1', currentStock: 8);
-      rraDefaultDeps = deps;
+      expect(store.stockIn('v1'), RraStockIn.accepted);
+      expect(store.state('v1'), RraRegState.itemSaved);
+      variants['v1'] = _goods(stock: 9);
+      stocks['s-v1'] = Stock(id: 's-v1', branchId: 'b1', currentStock: 9);
 
-      timers.single.$2();
-      await pumpEventQueue();
-
-      expect(tax.itemCount, 1);
-      expect(tax.ioCount, 2);
-      expect(tax.ioCalls.last['sarNo'], '102');
-      expect(tax.ioCalls.last['qty'], 10);
-      expect(tax.ioCalls.last['totalAmount'], 1500);
-      expect(tax.masterCalls.single['stockMasterQty'], 8);
+      expect(await resume('v1'), RraResumeOutcome.done);
+      expect(await resume('v1'), RraResumeOutcome.skipped);
+      expect(tax.ioCount, 1);
+      expect(order.where((e) => e.startsWith('sar:')), ['sar:101']);
+      expect(tax.masterCalls.map((c) => c['stockMasterQty']), [10, 9]);
       expect(store.state('v1'), RraRegState.done);
-      expect(store.sarNo('v1'), 102);
-      final resumed = analytics.of(AnalyticsEvents.rraItemResumed).single;
-      expect(resumed['trigger'], 'retry_60s');
-      expect(resumed['attempt'], 2);
-      expect(resumed['variant_id'], 'v1');
-      expect(resumed.keys, isNot(contains('name')));
     });
+
+    for (final (what, reply) in <(String, Object Function())>[
+      (
+        'refused with a code',
+        () => RwApiResponse(resultCd: '910', resultMsg: 'Invalid'),
+      ),
+      ('refused by the server', () => RequestRefusedException('400')),
+      ('never sent', () => RequestNotSentException('Connection refused')),
+    ]) {
+      test('a stock-in $what takes a new SAR next time', () async {
+        tax.ioReplies
+          ..clear()
+          ..add(reply())
+          ..add(ok());
+        await expectLater(save(_goods()), throwsA(anything));
+        expect(store.stockIn('v1'), RraStockIn.failed);
+        variants['v1'] = _goods();
+
+        expect(await resume('v1'), RraResumeOutcome.done);
+        expect(tax.ioCalls.map((c) => c['sarNo']), ['101', '102']);
+        expect(store.stockIn('v1'), RraStockIn.accepted);
+      });
+    }
 
     test('the 60 s resume skips a variant that was deleted', () async {
       tax.itemReplies
@@ -372,7 +424,9 @@ void main() {
         'write:rraRegState',
         'sar:101',
         'write:rraSarNo',
+        'write:rraStockIn',
         'io:06:101',
+        'write:rraStockIn',
         'master:v1',
         'write:rraRegState',
         'write:ebmSynced',

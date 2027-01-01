@@ -349,6 +349,9 @@ class _RraRegistration {
 
   var _stage = RraItemStage.saveItems;
 
+  /// Where the opening stock-in stands ([RraStockIn]), from the document.
+  String? _stockIn;
+
   Variant get v => variantToSave;
 
   /// Hotel rooms: the sequence as it was before registration states.
@@ -431,6 +434,7 @@ class _RraRegistration {
       v.rraOpeningQty = snap.openingQty ?? v.rraOpeningQty;
       v.rraSarNo = snap.sarNo ?? v.rraSarNo;
       if (v.itemCd?.trim().isEmpty ?? true) v.itemCd = snap.itemCd;
+      _stockIn = snap.stockIn;
     }
     final bool finished;
     try {
@@ -505,21 +509,9 @@ class _RraRegistration {
       return true;
     }
 
-    // A new SAR for every attempt, as RRA accepted on 2026-12-30. rraSarNo
-    // only records the latest one, for support.
-    _stage = RraItemStage.sarNumber;
-    final sar = await _nextSar(repository, branchId, ditto);
-    v.rraSarNo = sar.sarNo;
-    await store.write(v.id, sarNo: sar.sarNo);
-
-    final openQty = v.rraOpeningQty ?? stockQty;
-
-    _stage = RraItemStage.saveStockItems;
-    await _rraOnce(
-      'saveStockItems',
-      v.name,
-      () => _sendStockIn(sar.sarNo, openQty),
-    );
+    if (_stockIn != RraStockIn.accepted) {
+      await _stockInOnce(v.rraOpeningQty ?? stockQty);
+    }
 
     _stage = RraItemStage.saveStockMaster;
     final masterQty = resume ? await _currentStock(stockQty) : stockQty;
@@ -527,6 +519,50 @@ class _RraRegistration {
 
     await _markDone();
     return true;
+  }
+
+  /// Sends the opening stock-in and records how it went, so it reaches RRA
+  /// once. A stock-in RRA may have (sent, no answer) goes again under the
+  /// same SAR, as the in-call retry did before states existed; one RRA
+  /// accepted is never sent again; a refused or unsent one takes a new SAR,
+  /// as RRA accepted on 2026-12-30. `rraSarNo` records the latest.
+  Future<void> _stockInOnce(double openQty) async {
+    final int sarNo;
+    final stored = v.rraSarNo;
+    if (_stockIn == RraStockIn.sending && stored != null) {
+      sarNo = stored;
+    } else {
+      _stage = RraItemStage.sarNumber;
+      sarNo = (await _nextSar(repository, branchId, ditto)).sarNo;
+      v.rraSarNo = sarNo;
+      await store.write(v.id, sarNo: sarNo, stockIn: RraStockIn.sending);
+    }
+
+    _stage = RraItemStage.saveStockItems;
+    try {
+      await _rraOnce(
+        'saveStockItems',
+        v.name,
+        () => _sendStockIn(sarNo, openQty),
+      );
+    } on RraNotAnsweringException catch (e) {
+      // Only a request that never left is known not to have landed.
+      if (e.cause is RequestNotSentException) await _stockInFailed();
+      rethrow;
+    } on RraRegistrationException {
+      await _stockInFailed();
+      rethrow;
+    } on RequestRefusedException {
+      await _stockInFailed();
+      rethrow;
+    }
+    _stockIn = RraStockIn.accepted;
+    await store.write(v.id, stockIn: RraStockIn.accepted);
+  }
+
+  Future<void> _stockInFailed() async {
+    _stockIn = RraStockIn.failed;
+    await store.write(v.id, stockIn: RraStockIn.failed);
   }
 
   /// The stock on hand now: a resumed item may have sold since its save.

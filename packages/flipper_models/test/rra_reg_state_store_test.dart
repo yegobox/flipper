@@ -16,8 +16,10 @@ void main() {
         'stockSynchronized': 'false',
         'ebmSynced': false,
         'itemCd': 'RW2CTBJ0000001',
+        'rraStockIn': 'sending',
       });
       expect(snap.state, RraRegState.itemSaved);
+      expect(snap.stockIn, RraStockIn.sending);
       expect(snap.openingQty, 12.5);
       expect(snap.sarNo, 7);
       expect(snap.stockSynchronized, isFalse);
@@ -31,7 +33,9 @@ void main() {
         'rraOpeningQty': 'n/a',
         'stockSynchronized': 'maybe',
         'ebmSynced': 'TRUE',
+        'rraStockIn': 'Accepted',
       });
+      expect(snap.stockIn, isNull);
       expect(snap.state, isNull);
       expect(snap.openingQty, isNull);
       expect(snap.sarNo, isNull);

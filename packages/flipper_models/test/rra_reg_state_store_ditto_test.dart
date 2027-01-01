@@ -100,13 +100,14 @@ void main() {
     expect(await store.read('missing'), isNull);
 
     await store.write('v1', state: RraRegState.pending, openingQty: 10);
-    await store.write('v1', sarNo: 42);
+    await store.write('v1', sarNo: 42, stockIn: RraStockIn.sending);
     await store.write('v1');
 
     final snap = (await store.read('v1'))!;
     expect(snap.state, RraRegState.pending);
     expect(snap.openingQty, 10);
     expect(snap.sarNo, 42);
+    expect(snap.stockIn, RraStockIn.sending);
     expect(snap.stockSynchronized, isTrue);
     expect(snap.ebmSynced, isFalse);
     expect(snap.itemCd, 'RW2CTBJv1');
