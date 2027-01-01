@@ -302,6 +302,28 @@ SalePaymentReceiptDecision decideSalePaymentReceipt({
   );
 }
 
+/// Whether this tender signs the sale's RRA receipt at the till, as
+/// `finalizePayment` decides it: not a later installment on a loan, and not a
+/// fully paid sale the Ticket Review workflow defers to its handover.
+bool salePaymentSignsAtTill({
+  required bool transactionAlreadyLoan,
+  required double priorNonCreditPaid,
+  required double tenderAmount,
+  required double creditTenderAmount,
+  required double saleTotal,
+  required bool ticketReviewWorkflowEnabled,
+}) {
+  final decision = decideSalePaymentReceipt(
+    transactionAlreadyLoan: transactionAlreadyLoan,
+    priorNonCreditPaid: priorNonCreditPaid,
+    tenderAmount: tenderAmount,
+    creditTenderAmount: creditTenderAmount,
+    saleTotal: saleTotal,
+  );
+  if (!decision.issueReceiptNow) return false;
+  return !ticketReviewWorkflowEnabled || decision.parksAsLoan;
+}
+
 /// Scales non-CREDIT rows so their sum does not exceed [saleTotal] (matches PreviewCartMixin).
 List<PaymentLineForSaleCompletion> normalizePaymentLinesToSaleTotal({
   required List<PaymentLineForSaleCompletion> paymentMethods,

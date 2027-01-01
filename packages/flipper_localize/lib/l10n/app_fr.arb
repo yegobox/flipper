@@ -1334,6 +1334,7 @@
     "dpaVariantsHint": "Appuyez sur une variante pour la déplier · Modifiez ou supprimez à l'intérieur · balayez pour supprimer",
     "dpaSaveProduct": "Enregistrer le produit",
     "dpaRraTimeout": "Le serveur fiscal RRA ne répond pas. Le produit est enregistré localement mais pas encore entièrement déclaré à la RRA. Vérifiez le serveur fiscal, puis appuyez de nouveau sur Enregistrer.",
+    "dpaSavedRraNotAnswering": "Enregistré. La RRA ne répond pas ; Flipper l'enverra automatiquement.",
     "dpaRraReportingFailed": "Produit enregistré localement mais la déclaration à la RRA a échoué : {error}. Appuyez de nouveau sur Enregistrer pour réessayer.",
     "dpaSaveProductFailed": "Impossible d'enregistrer le produit : {error}",
     "dpaCompositeSaveFailed": "Échec de l'enregistrement du produit composé : {error}",

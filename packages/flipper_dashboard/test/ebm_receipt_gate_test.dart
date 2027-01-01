@@ -121,6 +121,15 @@ void main() {
     expect(await ebmWillSignReceipt(), isFalse);
   });
 
+  test('fetchRemote false reads only the cached EBM row', () async {
+    when(
+      () => capella.ebm(branchId: _branchId, fetchRemote: false),
+    ).thenAnswer((_) async => _ebm());
+
+    expect(await ebmWillSignReceipt(fetchRemote: false), isTrue);
+    verifyNever(() => capella.ebm(branchId: _branchId));
+  });
+
   // Server-owned `ebms.purchase_code_required`: off skips the dialog.
   group('branchRequiresPurchaseCode', () {
     // The gate reads the cached row; ebmWillSignReceipt refreshed it.

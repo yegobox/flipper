@@ -497,6 +497,7 @@ mixin VariantMixin implements VariantInterface {
             ebm: ebm,
             operation: operation,
             ditto: DittoService.instance.dittoInstance,
+            trackRegState: true,
           );
         } catch (e, stackTrace) {
           talker.error('Error adding variant', e, stackTrace);

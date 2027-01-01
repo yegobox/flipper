@@ -4642,6 +4642,10 @@ class FlipperAppLocalizationsFr extends FlipperAppLocalizations {
       'Le serveur fiscal RRA ne répond pas. Le produit est enregistré localement mais pas encore entièrement déclaré à la RRA. Vérifiez le serveur fiscal, puis appuyez de nouveau sur Enregistrer.';
 
   @override
+  String get dpaSavedRraNotAnswering =>
+      'Enregistré. La RRA ne répond pas ; Flipper l\'enverra automatiquement.';
+
+  @override
   String dpaRraReportingFailed(String error) {
     return 'Produit enregistré localement mais la déclaration à la RRA a échoué : $error. Appuyez de nouveau sur Enregistrer pour réessayer.';
   }

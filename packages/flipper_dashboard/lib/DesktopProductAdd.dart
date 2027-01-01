@@ -4,8 +4,9 @@ import 'dart:io';
 import 'package:flipper_models/SyncStrategy.dart';
 import 'package:flipper_models/providers/ebm_provider.dart';
 import 'package:flipper_models/sync/utils/pos_catalog_stock_filter.dart';
+import 'package:flipper_models/sync/utils/rra_item_telemetry.dart';
+import 'package:flipper_models/sync/utils/rra_not_answering_save.dart';
 import 'package:flipper_scanner/scanner_view.dart';
-import 'package:flipper_services/GlobalLogError.dart';
 import 'package:flipper_dashboard/FieldCompositeActivated.dart';
 import 'package:flipper_dashboard/SearchProduct.dart';
 import 'package:flipper_dashboard/CompositeVariation.dart';
@@ -47,6 +48,7 @@ import 'package:flipper_dashboard/utils/image_source_sheet.dart';
 import 'package:flipper_dashboard/features/product_entry/combo_save_values.dart';
 import 'package:flipper_dashboard/features/product_entry/combo_component_diff.dart';
 import 'package:flipper_dashboard/features/product_entry/combo_edit.dart';
+import 'package:flipper_dashboard/features/product_entry/product_save_failure.dart';
 import 'package:flipper_dashboard/features/product_entry/product_save_gate.dart';
 import 'package:flipper_dashboard/features/product_entry/sku_entry.dart';
 import 'package:flipper_models/sku/sku_duplicate_check.dart';
@@ -57,6 +59,11 @@ class ProductEntryScreen extends StatefulHookConsumerWidget {
   const ProductEntryScreen({super.key, this.productId});
 
   final String? productId;
+
+  /// Builds the editor's view model. A test hands in a fake, to drive a save
+  /// through the real screen.
+  @visibleForTesting
+  static ScannViewModel Function() newViewModel = ScannViewModel.new;
 
   @override
   ProductEntryScreenState createState() => ProductEntryScreenState();
@@ -174,20 +181,8 @@ class ProductEntryScreenState extends ConsumerState<ProductEntryScreen> {
     showWarningNotification(context, context.flipperL10n.dpaNoProductSaved);
   }
 
-  String _productSaveErrorMessage(Object error) {
-    final raw = error.toString().replaceFirst('Exception: ', '');
-    final lower = raw.toLowerCase();
-    if (lower.contains('timeout') || lower.contains('connection')) {
-      return context.flipperL10n.dpaRraTimeout;
-    }
-    if (lower.contains('saveitems') ||
-        lower.contains('savestockitems') ||
-        lower.contains('savestockmaster') ||
-        lower.contains('rra ')) {
-      return context.flipperL10n.dpaRraReportingFailed(raw);
-    }
-    return context.flipperL10n.dpaSaveProductFailed(raw);
-  }
+  String _productSaveErrorMessage(Object error) =>
+      productSaveErrorMessage(context.flipperL10n, error);
 
   /// Keeps [ScannViewModel.kProductName] and in-memory variant titles aligned with
   /// the product name field before persistence (fixes stale `temp` / placeholder).
@@ -292,9 +287,10 @@ class ProductEntryScreenState extends ConsumerState<ProductEntryScreen> {
         final isPhone =
             responsive.ResponsiveLayout.isPhone(context) ||
             responsive.ResponsiveLayout.isTinyLimit(context);
+        final Future<void> save;
         if (widget.productId != null) {
           if (!mounted) return;
-          await model.bulkUpdateVariants(
+          save = model.bulkUpdateVariants(
             true,
             color: pickerColor.toHex(),
             categoryId: selectedCategoryId,
@@ -319,7 +315,7 @@ class ProductEntryScreenState extends ConsumerState<ProductEntryScreen> {
           );
         } else {
           if (!mounted) return;
-          await model.addVariant(
+          save = model.addVariant(
             model: model,
             productName: syncedProductName,
             preserveVariationFields: isPhone,
@@ -341,6 +337,8 @@ class ProductEntryScreenState extends ConsumerState<ProductEntryScreen> {
             },
           );
         }
+        // RRA not answering: the product is saved; close and say so in amber.
+        final rraSilence = await rraNotAnsweringOf(() => save);
 
         model.currentColor = pickerColor.toHex();
 
@@ -370,7 +368,13 @@ class ProductEntryScreenState extends ConsumerState<ProductEntryScreen> {
         if (mounted) {
           // Phone-only: a new product gets a confirmation screen, which is the
           // confirmation; everywhere else a toast says it saved.
-          if (isPhone && widget.productId == null) {
+          final savedScreen = isPhone && widget.productId == null;
+          showProductSavedNotice(
+            context,
+            rraPending: rraSilence != null,
+            savedText: savedScreen ? null : context.flipperL10n.dpaProductSaved,
+          );
+          if (savedScreen) {
             Navigator.of(context).pushReplacement(
               MaterialPageRoute(
                 builder: (ctx) => _ProductSavedScreen(
@@ -387,10 +391,6 @@ class ProductEntryScreenState extends ConsumerState<ProductEntryScreen> {
               ),
             );
           } else {
-            showSuccessNotification(
-              context,
-              context.flipperL10n.dpaProductSaved,
-            );
             Navigator.pop(context);
           }
         }
@@ -403,20 +403,7 @@ class ProductEntryScreenState extends ConsumerState<ProductEntryScreen> {
         ref.read(loadingProvider.notifier).stopLoading();
       }
     } catch (e, s) {
-      GlobalErrorHandler.logError(
-        s,
-        type: "PRODUCT-CREATION",
-        context: {
-          'resultCode': e,
-          'businessId': ProxyService.box.getBusinessId(),
-          'timestamp': DateTime.now().toIso8601String(),
-        },
-        extra: {
-          'resultCode': s,
-          'businessId': ProxyService.box.getBusinessId(),
-          'timestamp': DateTime.now().toIso8601String(),
-        },
-      );
+      reportProductSaveFailure(e, s);
       ref.read(loadingProvider.notifier).stopLoading();
       if (mounted) {
         showErrorNotification(
@@ -525,17 +512,20 @@ class ProductEntryScreenState extends ConsumerState<ProductEntryScreen> {
       }
 
       if (editedComboVariant != null) {
-        await _updateComboProduct(
-          model,
-          product: product,
-          comboVariant: editedComboVariant,
-          values: v,
-          lines: partOfComposite,
-          branchId: branchId,
-          businessId: businessId,
+        // RRA not answering comes after every local write: the combo is saved.
+        final rraSilence = await rraNotAnsweringOf(
+          () => _updateComboProduct(
+            model,
+            product: product,
+            comboVariant: editedComboVariant,
+            values: v,
+            lines: partOfComposite,
+            branchId: branchId,
+            businessId: businessId,
+          ),
         );
         if (!mounted) return;
-        _finishComboSave(product);
+        _finishComboSave(product, rraPending: rraSilence != null);
         return;
       }
 
@@ -575,6 +565,7 @@ class ProductEntryScreenState extends ConsumerState<ProductEntryScreen> {
 
       // Create variant using the standard addVariant method for consistency
       // This ensures all EBM fields and required configurations are properly set
+      var rraPending = false;
       try {
         // Get the current EBM VAT status directly to ensure consistency
         final ebm = await ProxyService.strategy.ebm(branchId: branchId);
@@ -634,6 +625,9 @@ class ProductEntryScreenState extends ConsumerState<ProductEntryScreen> {
             );
           },
         );
+      } on RraNotAnsweringException {
+        // Saved; Flipper sends it to RRA by itself.
+        rraPending = true;
       } catch (e) {
         // Silently handle "No items to save" error for composite products
         if (e.toString().contains("No items to save")) {
@@ -647,7 +641,7 @@ class ProductEntryScreenState extends ConsumerState<ProductEntryScreen> {
 
       if (!mounted) return;
 
-      _finishComboSave(product);
+      _finishComboSave(product, rraPending: rraPending);
     } catch (e, stackTrace) {
       ref.read(loadingProvider.notifier).stopLoading();
       if (mounted) {
@@ -667,11 +661,15 @@ class ProductEntryScreenState extends ConsumerState<ProductEntryScreen> {
 
   /// After a combo is saved (made or edited): refresh the lists, say so, and
   /// close the editor.
-  void _finishComboSave(Product product) {
+  void _finishComboSave(Product product, {bool rraPending = false}) {
     ref.read(refreshProvider).performActions(productName: "", scanMode: true);
     ref.read(loadingProvider.notifier).stopLoading();
     if (!mounted) return;
-    showSuccessNotification(context, context.flipperL10n.dpaCompositeSaved);
+    showProductSavedNotice(
+      context,
+      rraPending: rraPending,
+      savedText: context.flipperL10n.dpaCompositeSaved,
+    );
     Navigator.pop(context);
     // Cleared after closing, so the closing page does not flash empty.
     ref.read(selectedVariantsLocalProvider.notifier).clearState();
@@ -1387,7 +1385,7 @@ class ProductEntryScreenState extends ConsumerState<ProductEntryScreen> {
     final isLoading = ref.watch(loadingProvider).isLoading;
 
     return ViewModelBuilder<ScannViewModel>.reactive(
-      viewModelBuilder: () => ScannViewModel(),
+      viewModelBuilder: () => ProductEntryScreen.newViewModel(),
       // Tracked so a till's stall report names this screen: a customer's till
       // froze for a while opening "Single product", with no log to say why.
       onViewModelReady: (model) => PerfOpTrail.instance.track(

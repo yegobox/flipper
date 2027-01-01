@@ -3830,6 +3830,7 @@
     "dpaVariantsHint": "Tap a variant to expand · Edit or delete inside · swipe to delete",
     "dpaSaveProduct": "Save product",
     "dpaRraTimeout": "RRA tax server timed out. The product is saved locally but not fully reported to RRA yet. Check the tax server, then tap Save again.",
+    "dpaSavedRraNotAnswering": "Saved. RRA is not answering; Flipper will send it automatically.",
     "dpaRraReportingFailed": "Product saved locally but RRA reporting failed: {error}. Tap Save again to retry.",
     "@dpaRraReportingFailed": {
         "placeholders": {

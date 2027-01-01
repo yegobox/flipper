@@ -4577,6 +4577,10 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
       'RRA tax server timed out. The product is saved locally but not fully reported to RRA yet. Check the tax server, then tap Save again.';
 
   @override
+  String get dpaSavedRraNotAnswering =>
+      'Saved. RRA is not answering; Flipper will send it automatically.';
+
+  @override
   String dpaRraReportingFailed(String error) {
     return 'Product saved locally but RRA reporting failed: $error. Tap Save again to retry.';
   }

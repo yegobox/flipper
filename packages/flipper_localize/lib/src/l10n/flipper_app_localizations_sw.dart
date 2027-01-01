@@ -4603,6 +4603,10 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
       'Seva ya kodi ya RRA imechelewa kujibu. Bidhaa imehifadhiwa ndani lakini bado haijaripotiwa kikamilifu kwa RRA. Angalia seva ya kodi, kisha gusa Hifadhi tena.';
 
   @override
+  String get dpaSavedRraNotAnswering =>
+      'Imehifadhiwa. RRA haijibu; Flipper itaituma yenyewe.';
+
+  @override
   String dpaRraReportingFailed(String error) {
     return 'Bidhaa imehifadhiwa ndani lakini kuripoti kwa RRA kumeshindwa: $error. Gusa Hifadhi tena ili kujaribu.';
   }

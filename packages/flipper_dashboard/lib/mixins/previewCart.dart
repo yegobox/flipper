@@ -51,6 +51,7 @@ import 'package:flipper_dashboard/utils/sale_receipt_settlement.dart';
 import 'package:flipper_dashboard/utils/sale_stock_deduction.dart';
 import 'package:flipper_dashboard/utils/stock_validator.dart';
 import 'package:flipper_models/sync/utils/rra_stock_reporting.dart';
+import 'package:flipper_models/sync/utils/rra_sale_pre_register.dart';
 import 'package:flipper_models/sync/utils/sale_line_pricing.dart';
 import 'package:flipper_models/providers/pos_payment_role_provider.dart';
 import 'package:flipper_models/providers/optimistic_cart_provider.dart';
@@ -1014,11 +1015,13 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
         receiptType: receiptTypeForStock,
       );
 
+      ({Map<String, double> levels, Map<String, Variant> variants})? preSale;
       if (!isProformaOrTraining) {
         final snapshotSw = Stopwatch()..start();
-        await persistPreSaleStockSnapshot(
+        preSale = await persistPreSaleStockSnapshot(
           transactionItems: transactionItems,
           transactionId: transactionId,
+          collectVariants: true,
         );
         logSaleCompletionStage(
           'pre_sale_stock_snapshot',
@@ -1065,6 +1068,29 @@ mixin PreviewCartMixin<T extends ConsumerStatefulWidget>
         paymentMethods: paymentMethods,
         saleTotal: finalSubTotal,
       );
+      // An item RRA never accepted (silent when it was saved) is registered
+      // before the sale names it. No such item: no call. No answer: this
+      // throws like a silent saveSales, before any money or stock moves.
+      // Only when this payment signs now: not a later loan installment, nor
+      // a fully paid sale the review workflow signs at its handover.
+      if (preSale != null &&
+          salePaymentSignsAtTill(
+            transactionAlreadyLoan: transaction.isLoan == true,
+            priorNonCreditPaid: transaction.cashReceived ?? 0,
+            tenderAmount: amount,
+            creditTenderAmount: sumCreditTenderFromPaymentMethods(
+              paymentMethods,
+            ),
+            saleTotal: finalSubTotal,
+            ticketReviewWorkflowEnabled:
+                saleSettingsSvc.enableTicketReviewWorkflow,
+          )) {
+        await preRegisterPendingSaleVariants(
+          variants: preSale.variants.values,
+          preSaleLevels: preSale.levels,
+          willSign: () => ebmWillSignReceipt(fetchRemote: false),
+        );
+      }
       ProxyService.box.writeString(
         key: 'receivedAmount',
         value: amount.toString(),
