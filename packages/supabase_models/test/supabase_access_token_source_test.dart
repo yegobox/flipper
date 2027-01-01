@@ -256,7 +256,8 @@ void main() {
       expect(fresh?.accessToken, auth.currentSession!.accessToken);
     });
 
-    test('requests rejected together share one refresh', () async {
+    test('requests rejected together make one token request', () async {
+      // gotrue merges concurrent refreshes of the same refresh token.
       await auth.setInitialSession(
         _sessionJson(userId: 'user-a', expiresInSeconds: 3600),
       );
