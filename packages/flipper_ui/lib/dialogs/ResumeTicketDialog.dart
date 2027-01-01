@@ -1,4 +1,5 @@
 import 'package:flipper_design_system/flipper_design_system.dart';
+import 'package:flipper_design_system/pos_tokens.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/providers/transaction_items_provider.dart';
@@ -13,15 +14,14 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:wolt_modal_sheet/wolt_modal_sheet.dart';
 
 /// MPOS resume-ticket tokens (design_handoff_mobile_pos).
-const Color _kPrimary = Color(0xFF2563EB);
-const Color _kInk = Color(0xFF111827);
-const Color _kLabel = Color(0xFF9CA3AF);
-const Color _kCardBorder = Color(0xFFE5E7EB);
-const Color _kLoanPurple = Color(0xFF6B4EA2);
-const Color _kDueRed = Color(0xFFDC2626);
-const Color _kPaidGreen = Color(0xFF16A34A);
-const Color _kParkedOrange = Color(0xFFD97706);
-const Color _kParkedBg = Color(0xFFFFF7ED);
+const Color _kPrimary = PosTokens.blue;
+const Color _kInk = PosTokens.ink1;
+const Color _kLabel = PosTokens.ink3;
+const Color _kCardBorder = PosTokens.line;
+const Color _kDueRed = PosTokens.lossInk;
+const Color _kPaidGreen = PosTokens.gainInk;
+const Color _kParkedOrange = PosTokens.warnInk;
+const Color _kParkedBg = PosTokens.warnTint;
 const double _kSheetRadius = 26;
 
 /// Localized short month name for [month] (1–12).
@@ -539,8 +539,9 @@ class _CustomerCard extends StatelessWidget {
               _infoTag(
                 label: l10n.uiTicketLoan,
                 icon: Icons.account_balance_wallet_outlined,
-                fg: _kLoanPurple,
-                bg: const Color(0xFFF3E5F5),
+                fg: PosTokens.ink2,
+                bg: PosTokens.surface2,
+                bordered: true,
               ),
             if (isWalkIn)
               _infoTag(
@@ -577,13 +578,6 @@ class _ItemsAndTotalsCard extends StatelessWidget {
   final double paid;
   final String currency;
 
-  static const _swatchColors = [
-    Color(0xFF3B82F6),
-    Color(0xFF7C3AED),
-    Color(0xFF2563EB),
-    Color(0xFF6B4EA2),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final total = ticket.subTotal ?? 0.0;
@@ -610,7 +604,6 @@ class _ItemsAndTotalsCard extends StatelessWidget {
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 child: _ItemRow(
                   item: items[i],
-                  swatchColor: _swatchColors[i % _swatchColors.length],
                   currency: currency,
                 ),
               ),
@@ -668,12 +661,10 @@ class _ItemsAndTotalsCard extends StatelessWidget {
 class _ItemRow extends StatelessWidget {
   const _ItemRow({
     required this.item,
-    required this.swatchColor,
     required this.currency,
   });
 
   final TransactionItem item;
-  final Color swatchColor;
   final String currency;
 
   @override
@@ -689,15 +680,16 @@ class _ItemRow extends StatelessWidget {
           height: 40,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: swatchColor,
+            color: PosTokens.neutralThumb,
             shape: BoxShape.circle,
+            border: Border.all(color: PosTokens.line),
           ),
           child: Text(
             initials,
             style: GoogleFonts.poppins(
               fontWeight: FontWeight.w700,
               fontSize: 11,
-              color: Colors.white,
+              color: PosTokens.neutralThumbInk,
             ),
           ),
         ),
@@ -1215,14 +1207,14 @@ _StatusBadge _statusBadgeFor(FlipperAppLocalizations l10n, String status) {
     case ORDERING:
       return _StatusBadge(
         l10n.uiTicketBadgeInProgress,
-        const Color(0xFF2563EB),
-        const Color(0xFFE3F2FD),
+        PosTokens.blue,
+        PosTokens.blueTint,
       );
     case COMPLETE:
       return _StatusBadge(
         l10n.uiTicketBadgeCompleted,
         _kPaidGreen,
-        const Color(0xFFE8F5E9),
+        PosTokens.gainTint,
       );
     case PARKED:
     case PENDING:

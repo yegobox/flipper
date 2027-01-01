@@ -1,3 +1,4 @@
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_services/constants.dart';
@@ -37,18 +38,31 @@ extension TicketStatusExtension on TicketStatus {
     }
   }
 
+  /// Text and icon color. Amber waits on someone, blue is moving, green is paid.
   Color get color {
     switch (this) {
       case TicketStatus.waiting:
-        return const Color(0xFF8B6914);
-      case TicketStatus.inProgress:
-        return Colors.blue;
-      case TicketStatus.completed:
-        return Colors.green;
       case TicketStatus.pendingReview:
-        return const Color(0xFF7C3AED);
+        return PosTokens.warnInk;
+      case TicketStatus.inProgress:
       case TicketStatus.awaitingHandover:
-        return const Color(0xFF0D9488);
+        return PosTokens.blue;
+      case TicketStatus.completed:
+        return PosTokens.gainInk;
+    }
+  }
+
+  /// Background that goes with [color].
+  Color get tint {
+    switch (this) {
+      case TicketStatus.waiting:
+      case TicketStatus.pendingReview:
+        return PosTokens.warnTint;
+      case TicketStatus.inProgress:
+      case TicketStatus.awaitingHandover:
+        return PosTokens.blueTint;
+      case TicketStatus.completed:
+        return PosTokens.gainTint;
     }
   }
 

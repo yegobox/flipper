@@ -42,8 +42,8 @@ class ReviewQueueBanner extends HookConsumerWidget {
 
   final EdgeInsetsGeometry margin;
 
-  /// Matches the Review Queue badge accent used inside the Tickets screen.
-  static const Color _accent = Color(0xFF7C3AED);
+  /// Matches the Review Queue badge inside the Tickets screen.
+  static const Color _accent = PosTokens.blue;
   static const int _maxRows = 5;
 
   @override
@@ -73,7 +73,7 @@ class ReviewQueueBanner extends HookConsumerWidget {
     return Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: _accent.withValues(alpha: 0.06),
+        color: PosTokens.blueTint,
         borderRadius: BorderRadius.circular(PosTokens.radiusSm),
         border: Border.all(color: _accent.withValues(alpha: 0.35)),
       ),

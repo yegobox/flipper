@@ -1,4 +1,5 @@
 import 'package:flipper_dashboard/features/tickets/models/ticket_status.dart';
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_services/constants.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -24,6 +25,22 @@ void main() {
     test('displayName is distinct from the legacy statuses', () {
       expect(TicketStatus.pendingReview.displayName, 'Pending Review');
       expect(TicketStatus.awaitingHandover.displayName, 'Reviewed');
+    });
+
+    test('colors: amber waits, blue moves, green is paid', () {
+      const waiting = (PosTokens.warnInk, PosTokens.warnTint);
+      const moving = (PosTokens.blue, PosTokens.blueTint);
+      const paid = (PosTokens.gainInk, PosTokens.gainTint);
+      expect(
+        {for (final s in TicketStatus.values) s: (s.color, s.tint)},
+        {
+          TicketStatus.waiting: waiting,
+          TicketStatus.inProgress: moving,
+          TicketStatus.completed: paid,
+          TicketStatus.pendingReview: waiting,
+          TicketStatus.awaitingHandover: moving,
+        },
+      );
     });
 
     test('unknown status still falls back to waiting (legacy default)', () {

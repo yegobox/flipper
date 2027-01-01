@@ -1,4 +1,5 @@
 import 'package:flipper_dashboard/pos_layout_breakpoints.dart';
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_localize/flipper_localize.dart';
 import 'package:flipper_models/db_model_export.dart';
 import 'package:flipper_models/helperModels/talker.dart';
@@ -133,7 +134,7 @@ class _ReviewQueueScreenState extends ConsumerState<ReviewQueueScreen> {
     final isWide = _isWideLayout(context);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F4F7),
+      backgroundColor: PosTokens.posBg,
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
@@ -148,16 +149,18 @@ class _ReviewQueueScreenState extends ConsumerState<ReviewQueueScreen> {
           style: GoogleFonts.outfit(
             fontWeight: FontWeight.w700,
             fontSize: 18,
-            color: Colors.black,
+            color: PosTokens.ink1,
           ),
         ),
       ),
       body: ticketsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(
+          child: CircularProgressIndicator(color: PosTokens.blue),
+        ),
         error: (e, st) => Center(
           child: Text(
             context.flipperL10n.ticketReviewQueueLoadFailed,
-            style: GoogleFonts.outfit(color: Colors.grey[700]),
+            style: GoogleFonts.outfit(color: PosTokens.ink2),
           ),
         ),
         data: (tickets) {
@@ -165,10 +168,7 @@ class _ReviewQueueScreenState extends ConsumerState<ReviewQueueScreen> {
             return Center(
               child: Text(
                 context.flipperL10n.ticketReviewQueueEmpty,
-                style: GoogleFonts.outfit(
-                  fontSize: 14,
-                  color: Colors.grey[600],
-                ),
+                style: GoogleFonts.outfit(fontSize: 14, color: PosTokens.ink2),
               ),
             );
           }
@@ -220,16 +220,8 @@ class _ReviewQueueScreenState extends ConsumerState<ReviewQueueScreen> {
                   child: DecoratedBox(
                     decoration: const BoxDecoration(
                       color: Colors.white,
-                      border: Border(
-                        left: BorderSide(color: Color(0xFFE5E7EB)),
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Color(0x14000000),
-                          offset: Offset(-4, 0),
-                          blurRadius: 16,
-                        ),
-                      ],
+                      border: Border(left: BorderSide(color: PosTokens.line)),
+                      boxShadow: PosTokens.shadow2,
                     ),
                     child: ReviewTicketPanel(
                       key: ValueKey('review-panel-${selected.id}'),

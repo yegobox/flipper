@@ -20,18 +20,11 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:stacked_services/stacked_services.dart';
 
+import 'package:flipper_dashboard/theme/pos_tokens.dart';
 import 'package:flipper_models/helpers/ticket_review_actions.dart';
 
 import '../widgets/tickets_list.dart';
 import 'review_queue_screen.dart';
-
-const Color _ticketFilterBlue = Color(0xff006AFE);
-const Color _ticketFilterLoanPurple = Color(0xFF6B4EA2);
-const Color _ticketFilterLayawayTeal = Color(0xFF0D9488);
-const Color _ticketFilterRegularGreen = Color(0xFF2E7D32);
-const Color _ticketHeaderStripBg = Color(0xFFF2F4F7);
-const Color _ticketIconCircleBorder = Color(0xFFE0E4EB);
-const Color _kReviewQueueBadge = Color(0xFF7C3AED);
 
 class TicketsScreen extends StatefulHookConsumerWidget {
   const TicketsScreen({
@@ -185,27 +178,8 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
 
   Widget _buildTicketFilterChips({bool compact = false}) {
     final l10n = context.flipperL10n;
-    Widget dot(Color c) => Container(
-      margin: const EdgeInsets.only(right: 6),
-      width: 8,
-      height: 8,
-      decoration: BoxDecoration(color: c, shape: BoxShape.circle),
-    );
-
-    Widget chip(String id, String label, {Color? dotColor}) {
+    Widget chip(String id, String label) {
       final selected = ticketKindFilter == id;
-      final Color selectedAccent = switch (id) {
-        'loan' => _ticketFilterLoanPurple,
-        'layaway' => _ticketFilterLayawayTeal,
-        'regular' => _ticketFilterRegularGreen,
-        _ => _ticketFilterBlue,
-      };
-      final Color selectedBg = switch (id) {
-        'loan' => const Color(0xFFF3E5F5),
-        'layaway' => const Color(0xFFE0F2F1),
-        'regular' => const Color(0xFFE8F5E9),
-        _ => const Color(0xFFE8F1FF),
-      };
       return Padding(
         padding: EdgeInsets.only(right: compact ? 6 : 8),
         child: Material(
@@ -220,23 +194,22 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
                   ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10)
                   : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: selected ? selectedBg : Colors.white,
+                color: selected ? PosTokens.blueTint : Colors.white,
                 borderRadius: BorderRadius.circular(24),
                 border: Border.all(
-                  color: selected ? selectedAccent : Colors.grey[300]!,
+                  color: selected ? PosTokens.blue : PosTokens.lineStrong,
                   width: selected ? 1.5 : 1,
                 ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (dotColor != null) dot(dotColor),
                   Text(
                     label,
                     style: GoogleFonts.outfit(
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
-                      color: selected ? selectedAccent : Colors.black87,
+                      color: selected ? PosTokens.blue : PosTokens.ink1,
                     ),
                   ),
                   if (!compact) const SizedBox(width: 8),
@@ -247,10 +220,10 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: selected ? selectedAccent : Colors.grey[400]!,
+                          color: selected ? PosTokens.blue : PosTokens.ink4,
                           width: 1.5,
                         ),
-                        color: selected ? selectedAccent : Colors.transparent,
+                        color: selected ? PosTokens.blue : Colors.transparent,
                       ),
                       alignment: Alignment.center,
                       child: selected
@@ -277,17 +250,9 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
       child: Row(
         children: [
           chip('all', l10n.ticketFilterAll),
-          chip('loan', l10n.ticketLoan, dotColor: _ticketFilterLoanPurple),
-          chip(
-            'layaway',
-            l10n.ticketLayaway,
-            dotColor: _ticketFilterLayawayTeal,
-          ),
-          chip(
-            'regular',
-            l10n.ticketRegular,
-            dotColor: _ticketFilterRegularGreen,
-          ),
+          chip('loan', l10n.ticketLoan),
+          chip('layaway', l10n.ticketLayaway),
+          chip('regular', l10n.ticketRegular),
         ],
       ),
     );
@@ -305,9 +270,9 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
         ButtonStyle _headerCircleIconStyle() {
           return IconButton.styleFrom(
             backgroundColor: Colors.white,
-            foregroundColor: Colors.black87,
+            foregroundColor: PosTokens.ink1,
             shape: const CircleBorder(),
-            side: const BorderSide(color: _ticketIconCircleBorder, width: 1),
+            side: const BorderSide(color: PosTokens.lineStrong, width: 1),
             padding: const EdgeInsets.all(10),
             minimumSize: const Size(40, 40),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -327,7 +292,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
                   }
 
                   return ColoredBox(
-                    color: _ticketHeaderStripBg,
+                    color: PosTokens.posBg,
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(
                         horizontalPadding,
@@ -341,7 +306,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
                           style: ElevatedButton.styleFrom(
                             elevation: 0,
                             shadowColor: Colors.transparent,
-                            backgroundColor: _ticketFilterBlue,
+                            backgroundColor: PosTokens.blue,
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 20,
@@ -397,7 +362,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
           ],
         );
         return Scaffold(
-          backgroundColor: _ticketHeaderStripBg,
+          backgroundColor: PosTokens.posBg,
           appBar: widget.showAppBar
               ? AppBar(
                   backgroundColor: Colors.white,
@@ -412,7 +377,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
                     child: Divider(
                       height: 1,
                       thickness: 1,
-                      color: Colors.grey.shade200,
+                      color: PosTokens.line,
                     ),
                   ),
                   leading: IconButton(
@@ -447,7 +412,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
                           style: GoogleFonts.outfit(
                             fontWeight: FontWeight.w700,
                             fontSize: titleFontSize,
-                            color: Colors.black,
+                            color: PosTokens.ink1,
                           ),
                         );
                       }
@@ -462,7 +427,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
                             style: GoogleFonts.outfit(
                               fontWeight: FontWeight.w700,
                               fontSize: titleFontSize,
-                              color: Colors.black,
+                              color: PosTokens.ink1,
                             ),
                           ),
                           Text(
@@ -472,7 +437,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
                             style: GoogleFonts.outfit(
                               fontWeight: FontWeight.w400,
                               fontSize: isMobile ? 11 : 12,
-                              color: Colors.grey[600],
+                              color: PosTokens.ink2,
                             ),
                           ),
                         ],
@@ -496,7 +461,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
                                   onPressed: () => _deleteSelectedTickets(ref),
                                   icon: const Icon(
                                     Icons.delete_outline,
-                                    color: Colors.red,
+                                    color: PosTokens.lossInk,
                                     size: 20,
                                   ),
                                   tooltip: context.flipperL10n
@@ -514,7 +479,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
                                       .clearSelection(),
                                   icon: Icon(
                                     Icons.clear,
-                                    color: Colors.grey.shade700,
+                                    color: PosTokens.ink2,
                                     size: 20,
                                   ),
                                   tooltip: context.flipperL10n.clearSelection,
@@ -561,7 +526,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
                                             vertical: 1,
                                           ),
                                           decoration: BoxDecoration(
-                                            color: _kReviewQueueBadge,
+                                            color: PosTokens.blue,
                                             borderRadius: BorderRadius.circular(
                                               20,
                                             ),
@@ -611,13 +576,13 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
                                     color: Colors.white,
                                     shape: BoxShape.circle,
                                     border: Border.all(
-                                      color: _ticketIconCircleBorder,
+                                      color: PosTokens.lineStrong,
                                     ),
                                   ),
                                   child: Icon(
                                     Icons.more_vert,
                                     size: 22,
-                                    color: Colors.grey.shade800,
+                                    color: PosTokens.ink2,
                                   ),
                                 ),
                               ),
@@ -637,7 +602,7 @@ class _TicketsScreenState extends ConsumerState<TicketsScreen>
                     return FloatingActionButton.extended(
                       key: const ValueKey('tickets_create_fab'),
                       heroTag: null,
-                      backgroundColor: _ticketFilterBlue,
+                      backgroundColor: PosTokens.blue,
                       foregroundColor: Colors.white,
                       onPressed: () => _onCreateTicket(context, itemCount),
                       icon: const Icon(Icons.add),

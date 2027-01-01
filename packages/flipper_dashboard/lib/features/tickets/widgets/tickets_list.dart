@@ -47,17 +47,6 @@ import 'package:flipper_dashboard/pos_layout_breakpoints.dart';
 import 'package:supabase_models/brick/repository/storage.dart';
 import 'handover_staff_picker_panel.dart';
 
-// import 'ticket_tile.dart';
-
-const Color _kLoanPurple = Color(0xFF6B4EA2);
-const Color _kLayawayTeal = Color(0xFF0D9488);
-const Color _kRegularGreen = Color(0xFF2E7D32);
-const Color _kAccentBlue = Color(0xff006AFE);
-const Color _kCollectBlue = Color(0xFF2F6FED);
-const Color _kProgressOrange = Color(0xFFE08A2E);
-const Color _kAwaitingBg = Color(0xFFFEF3C7);
-const Color _kAwaitingFg = Color(0xFF92400E);
-
 bool _isStructuredLoanTicket(ITransaction t) {
   if (t.isLoan != true) return false;
   final installments = t.totalInstallments ?? 1;
@@ -144,11 +133,11 @@ class _TicketSearchBarState extends State<TicketSearchBar> {
       onChanged: widget.onChanged,
       decoration: InputDecoration(
         hintText: widget.hintText,
-        hintStyle: GoogleFonts.outfit(fontSize: 14, color: Colors.grey[600]),
-        prefixIcon: Icon(Icons.search, color: Colors.grey[600], size: 22),
+        hintStyle: GoogleFonts.outfit(fontSize: 14, color: PosTokens.ink2),
+        prefixIcon: Icon(Icons.search, color: PosTokens.ink3, size: 22),
         suffixIcon: _controller.text.isNotEmpty
             ? IconButton(
-                icon: Icon(Icons.clear, size: 20, color: Colors.grey[600]),
+                icon: Icon(Icons.clear, size: 20, color: PosTokens.ink3),
                 onPressed: () {
                   _controller.clear();
                   widget.onChanged('');
@@ -159,15 +148,15 @@ class _TicketSearchBarState extends State<TicketSearchBar> {
         fillColor: Colors.white,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.grey[300]!),
+          borderSide: BorderSide(color: PosTokens.lineStrong),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.grey[300]!),
+          borderSide: BorderSide(color: PosTokens.lineStrong),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: _kAccentBlue, width: 1.2),
+          borderSide: const BorderSide(color: PosTokens.blue, width: 1.2),
         ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
@@ -351,8 +340,8 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           children: [
             if (_isDeleting)
               LinearProgressIndicator(
-                backgroundColor: Colors.grey[200],
-                valueColor: const AlwaysStoppedAnimation<Color>(Colors.blue),
+                backgroundColor: PosTokens.line,
+                valueColor: const AlwaysStoppedAnimation<Color>(PosTokens.blue),
                 value: _totalCount > 0 ? _deletedCount / _totalCount : null,
               ),
             Padding(
@@ -445,7 +434,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.grey[300]!),
+          border: Border.all(color: PosTokens.lineStrong),
         ),
         child: const Icon(Icons.swap_vert_rounded, color: PosTokens.ink2),
       ),
@@ -492,14 +481,8 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         final panel = DecoratedBox(
           decoration: const BoxDecoration(
             color: Colors.white,
-            border: Border(left: BorderSide(color: Color(0xFFE5E7EB))),
-            boxShadow: [
-              BoxShadow(
-                color: Color(0x14000000),
-                offset: Offset(-4, 0),
-                blurRadius: 16,
-              ),
-            ],
+            border: Border(left: BorderSide(color: PosTokens.line)),
+            boxShadow: PosTokens.shadow2,
           ),
           child: HandoverStaffPickerPanel(
             key: ValueKey('wa-picker-${pickerTicket.id}'),
@@ -576,9 +559,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             height: 48,
             child: CircularProgressIndicator(
               strokeWidth: 3,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                Theme.of(context).primaryColor,
-              ),
+              valueColor: AlwaysStoppedAnimation<Color>(PosTokens.blue),
             ),
           ),
           const SizedBox(height: 16),
@@ -587,7 +568,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             style: GoogleFonts.outfit(
               fontSize: 16,
               fontWeight: FontWeight.w500,
-              color: Colors.grey[600],
+              color: PosTokens.ink2,
             ),
           ),
         ],
@@ -600,19 +581,19 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.filter_alt_off, size: 56, color: Colors.grey[400]),
+          Icon(Icons.filter_alt_off, size: 56, color: PosTokens.ink4),
           const SizedBox(height: 12),
           Text(
             context.flipperL10n.ticketsNoneInCategory,
             style: GoogleFonts.outfit(
               fontSize: 16,
               fontWeight: FontWeight.w500,
-              color: Colors.grey[700],
+              color: PosTokens.ink2,
             ),
           ),
           Text(
             context.flipperL10n.ticketsTryAnotherFilter,
-            style: GoogleFonts.outfit(fontSize: 14, color: Colors.grey[600]),
+            style: GoogleFonts.outfit(fontSize: 14, color: PosTokens.ink2),
           ),
         ],
       ),
@@ -621,7 +602,6 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 
   Widget _buildSectionHeader({
     required String title,
-    required Color accentColor,
     required int count,
     bool compact = false,
   }) {
@@ -634,7 +614,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             width: 4,
             height: 22,
             decoration: BoxDecoration(
-              color: accentColor,
+              color: PosTokens.blue,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -645,14 +625,14 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
               fontSize: 13,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.6,
-              color: accentColor,
+              color: PosTokens.ink2,
             ),
           ),
           const SizedBox(width: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(
-              color: Colors.grey[200],
+              color: PosTokens.line,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
@@ -660,7 +640,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
               style: GoogleFonts.outfit(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: Colors.grey[700],
+                color: PosTokens.ink2,
               ),
             ),
           ),
@@ -669,7 +649,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
               decoration: BoxDecoration(
-                border: Border.all(color: Colors.grey[300]!),
+                border: Border.all(color: PosTokens.lineStrong),
                 borderRadius: BorderRadius.circular(8),
                 color: Colors.white,
               ),
@@ -680,7 +660,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                   style: GoogleFonts.outfit(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
-                    color: Colors.black87,
+                    color: PosTokens.ink1,
                   ),
                   items: [
                     DropdownMenuItem(
@@ -725,25 +705,13 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       }
     }
 
-    Color loanSectionAccent() {
-      if (_ticketKindFilter == 'layaway') return _kLayawayTeal;
-      return _kLoanPurple;
-    }
-
     void addSection(
       List<_TicketListEntry> out,
       String title,
-      Color accent,
       List<ITransaction> list,
     ) {
       if (list.isEmpty) return;
-      out.add(
-        _TicketListEntry.header(
-          title: title,
-          accentColor: accent,
-          count: list.length,
-        ),
-      );
+      out.add(_TicketListEntry.header(title: title, count: list.length));
       for (final ticket in list) {
         out.add(_TicketListEntry.ticket(ticket));
       }
@@ -752,22 +720,17 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     final entries = <_TicketListEntry>[];
     switch (_ticketKindFilter) {
       case 'loan':
-        addSection(entries, loanTitle, _kLoanPurple, typeFiltered);
+        addSection(entries, loanTitle, typeFiltered);
         break;
       case 'layaway':
-        addSection(entries, layawayTitle, _kLayawayTeal, typeFiltered);
+        addSection(entries, layawayTitle, typeFiltered);
         break;
       case 'regular':
-        addSection(entries, regularTitle, _kRegularGreen, typeFiltered);
+        addSection(entries, regularTitle, typeFiltered);
         break;
       default:
-        addSection(
-          entries,
-          loanSectionTitle(),
-          loanSectionAccent(),
-          loanTickets,
-        );
-        addSection(entries, regularTitle, _kRegularGreen, nonLoanTickets);
+        addSection(entries, loanSectionTitle(), loanTickets);
+        addSection(entries, regularTitle, nonLoanTickets);
     }
     return entries;
   }
@@ -802,10 +765,8 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         if (_isDeleting)
           LinearProgressIndicator(
             value: _totalCount > 0 ? _deletedCount / _totalCount : null,
-            backgroundColor: Colors.grey[200],
-            valueColor: AlwaysStoppedAnimation<Color>(
-              Theme.of(context).primaryColor,
-            ),
+            backgroundColor: PosTokens.line,
+            valueColor: AlwaysStoppedAnimation<Color>(PosTokens.blue),
             minHeight: 3,
           ),
         Expanded(
@@ -820,7 +781,6 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
               if (entry.isHeader) {
                 return _buildSectionHeader(
                   title: entry.sectionTitle!,
-                  accentColor: entry.accentColor!,
                   count: entry.sectionCount!,
                   compact: compact,
                 );
@@ -1884,19 +1844,19 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.receipt_long_outlined, size: 60, color: Colors.grey[400]),
+          Icon(Icons.receipt_long_outlined, size: 60, color: PosTokens.ink4),
           const SizedBox(height: 12),
           Text(
             context.flipperL10n.ticketsNoOpen,
             style: GoogleFonts.outfit(
               fontSize: 16,
               fontWeight: FontWeight.w500,
-              color: Colors.grey,
+              color: PosTokens.ink2,
             ),
           ),
           Text(
             context.flipperL10n.ticketsCreateToStart,
-            style: GoogleFonts.outfit(fontSize: 14, color: Colors.grey[600]),
+            style: GoogleFonts.outfit(fontSize: 14, color: PosTokens.ink2),
           ),
         ],
       ),
@@ -1912,19 +1872,19 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.search_off, size: 60, color: Colors.grey[400]),
+          Icon(Icons.search_off, size: 60, color: PosTokens.ink4),
           const SizedBox(height: 12),
           Text(
             context.flipperL10n.ticketsNoSearchMatch,
             style: GoogleFonts.outfit(
               fontSize: 16,
               fontWeight: FontWeight.w500,
-              color: Colors.grey,
+              color: PosTokens.ink2,
             ),
           ),
           Text(
             context.flipperL10n.ticketsTryDifferentSearch,
-            style: GoogleFonts.outfit(fontSize: 14, color: Colors.grey[600]),
+            style: GoogleFonts.outfit(fontSize: 14, color: PosTokens.ink2),
           ),
         ],
       ),
@@ -1937,7 +1897,7 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.error_outline, size: 40, color: Colors.red[400]),
+          Icon(Icons.error_outline, size: 40, color: PosTokens.loss),
           const SizedBox(height: 8),
           Text(
             context.flipperL10n.ticketSomethingWentWrong,
@@ -1950,11 +1910,15 @@ mixin TicketsListMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
             padding: const EdgeInsets.all(16.0),
             child: Text(
               error,
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
+              style: const TextStyle(fontSize: 12, color: PosTokens.ink2),
               textAlign: TextAlign.center,
             ),
           ),
           ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: PosTokens.blue,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => setState(() {}),
             child: Text(context.flipperL10n.ticketTryAgain),
           ),
@@ -1968,10 +1932,6 @@ class _RecordHandoverDialog extends StatelessWidget {
   const _RecordHandoverDialog({required this.ticket});
 
   final ITransaction ticket;
-
-  static const Color _handoverTeal = Color(0xFF0D9488);
-  static const Color _handoverTint = Color(0xFFE0F2F1);
-  static const Color _handoverInk = Color(0xFF115E59);
 
   @override
   Widget build(BuildContext context) {
@@ -1995,20 +1955,7 @@ class _RecordHandoverDialog extends StatelessWidget {
             color: Colors.white,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(color: PosTokens.line),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x33103240),
-                offset: Offset(0, 24),
-                blurRadius: 48,
-                spreadRadius: -18,
-              ),
-              BoxShadow(
-                color: Color(0x14103240),
-                offset: Offset(0, 8),
-                blurRadius: 18,
-                spreadRadius: -8,
-              ),
-            ],
+            boxShadow: PosTokens.shadow2,
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
@@ -2023,12 +1970,12 @@ class _RecordHandoverDialog extends StatelessWidget {
                       width: 48,
                       height: 48,
                       decoration: BoxDecoration(
-                        color: _handoverTint,
+                        color: PosTokens.blueTint,
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: const Icon(
                         Icons.inventory_2_outlined,
-                        color: _handoverTeal,
+                        color: PosTokens.blue,
                         size: 26,
                       ),
                     ),
@@ -2100,9 +2047,11 @@ class _RecordHandoverDialog extends StatelessWidget {
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: _handoverTint,
+                    color: PosTokens.blueTint,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFF99F6E4)),
+                    border: Border.all(
+                      color: PosTokens.blue.withValues(alpha: 0.35),
+                    ),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -2110,7 +2059,7 @@ class _RecordHandoverDialog extends StatelessWidget {
                       const Icon(
                         Icons.info_outline_rounded,
                         size: 20,
-                        color: _handoverTeal,
+                        color: PosTokens.blue,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -2121,7 +2070,7 @@ class _RecordHandoverDialog extends StatelessWidget {
                           style: GoogleFonts.outfit(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: _handoverInk,
+                            color: PosTokens.ink1,
                             height: 1.35,
                           ),
                         ),
@@ -2165,7 +2114,7 @@ class _RecordHandoverDialog extends StatelessWidget {
                           ),
                         ),
                         style: FilledButton.styleFrom(
-                          backgroundColor: _handoverTeal,
+                          backgroundColor: PosTokens.blue,
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -2214,20 +2163,7 @@ class _DeleteTicketDialog extends StatelessWidget {
             color: Colors.white,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(color: PosTokens.line),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x33103240),
-                offset: Offset(0, 24),
-                blurRadius: 48,
-                spreadRadius: -18,
-              ),
-              BoxShadow(
-                color: Color(0x14103240),
-                offset: Offset(0, 8),
-                blurRadius: 18,
-                spreadRadius: -8,
-              ),
-            ],
+            boxShadow: PosTokens.shadow2,
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
@@ -2317,16 +2253,18 @@ class _DeleteTicketDialog extends StatelessWidget {
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFF7ED),
+                    color: PosTokens.warnTint,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFFED7AA)),
+                    border: Border.all(
+                      color: PosTokens.warnAmber.withValues(alpha: 0.35),
+                    ),
                   ),
                   child: Row(
                     children: [
                       const Icon(
                         Icons.warning_amber_rounded,
                         size: 20,
-                        color: Color(0xFFC2410C),
+                        color: PosTokens.warnInk,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -2335,7 +2273,7 @@ class _DeleteTicketDialog extends StatelessWidget {
                           style: GoogleFonts.outfit(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: const Color(0xFF9A3412),
+                            color: PosTokens.warnInk,
                           ),
                         ),
                       ),
@@ -2440,20 +2378,14 @@ class _TicketListEntry {
   const _TicketListEntry._({
     required this.isHeader,
     this.sectionTitle,
-    this.accentColor,
     this.sectionCount,
     this.ticket,
   });
 
-  factory _TicketListEntry.header({
-    required String title,
-    required Color accentColor,
-    required int count,
-  }) {
+  factory _TicketListEntry.header({required String title, required int count}) {
     return _TicketListEntry._(
       isHeader: true,
       sectionTitle: title,
-      accentColor: accentColor,
       sectionCount: count,
     );
   }
@@ -2464,7 +2396,6 @@ class _TicketListEntry {
 
   final bool isHeader;
   final String? sectionTitle;
-  final Color? accentColor;
   final int? sectionCount;
   final ITransaction? ticket;
 }
@@ -2612,7 +2543,7 @@ class TicketCard extends StatelessWidget {
             key: ValueKey('kitchen_served_tag_${ticket.id}'),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
-              color: const Color(0xFFE8F5E9),
+              color: PosTokens.gainTint,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
@@ -2621,7 +2552,7 @@ class TicketCard extends StatelessWidget {
                 const Icon(
                   Icons.check_circle_rounded,
                   size: 13,
-                  color: _kRegularGreen,
+                  color: PosTokens.gainInk,
                 ),
                 const SizedBox(width: 6),
                 Text(
@@ -2629,7 +2560,7 @@ class TicketCard extends StatelessWidget {
                   style: GoogleFonts.outfit(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: _kRegularGreen,
+                    color: PosTokens.gainInk,
                   ),
                 ),
               ],
@@ -2641,23 +2572,24 @@ class TicketCard extends StatelessWidget {
       );
     }
     if (stage != null) {
+      final (stageFg, stageBg) = _kitchenStageColors(stage);
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: stage.color.withValues(alpha: 0.12),
+          color: stageBg,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.restaurant_rounded, size: 13, color: stage.color),
+            Icon(Icons.restaurant_rounded, size: 13, color: stageFg),
             const SizedBox(width: 6),
             Text(
               l10n.ticketInKitchenStage(stage.labelOf(l10n)),
               style: GoogleFonts.outfit(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: stage.color,
+                color: stageFg,
               ),
             ),
           ],
@@ -2667,6 +2599,14 @@ class TicketCard extends StatelessWidget {
     return _sendToKitchenButton(l10n.ticketSendToKitchen);
   }
 
+  /// Token colors for the kitchen pill. The Kitchen Display has its own.
+  (Color, Color) _kitchenStageColors(KitchenStage stage) => switch (stage) {
+    KitchenStage.incoming => (PosTokens.warnInk, PosTokens.warnTint),
+    KitchenStage.inProgress => (PosTokens.blue, PosTokens.blueTint),
+    KitchenStage.ready => (PosTokens.gainInk, PosTokens.gainTint),
+    KitchenStage.served => (PosTokens.ink2, PosTokens.surface2),
+  };
+
   Widget _sendToKitchenButton(String label) {
     return OutlinedButton.icon(
       key: ValueKey('send_to_kitchen_${ticket.id}'),
@@ -2675,7 +2615,10 @@ class TicketCard extends StatelessWidget {
           ? const SizedBox(
               width: 12,
               height: 12,
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: PosTokens.blue,
+              ),
             )
           : const Icon(Icons.restaurant_rounded, size: 14),
       label: Text(
@@ -2683,6 +2626,8 @@ class TicketCard extends StatelessWidget {
         style: GoogleFonts.outfit(fontSize: 12, fontWeight: FontWeight.w600),
       ),
       style: OutlinedButton.styleFrom(
+        foregroundColor: PosTokens.blue,
+        side: const BorderSide(color: PosTokens.lineStrong),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         minimumSize: Size.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -2692,21 +2637,15 @@ class TicketCard extends StatelessWidget {
     );
   }
 
-  Color _leftAccent() {
-    if (ticket.isLoan != true) return _kAccentBlue;
-    return _isLayawayTicket(ticket) ? _kLayawayTeal : _kLoanPurple;
-  }
-
   Widget _typePill(BuildContext context) {
     if (ticket.isLoan != true) return const SizedBox.shrink();
     final layaway = _isLayawayTicket(ticket);
-    final fg = layaway ? _kLayawayTeal : _kLoanPurple;
-    final bg = layaway ? const Color(0xFFE0F2F1) : const Color(0xFFF3E5F5);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: bg,
+        color: PosTokens.surface2,
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: PosTokens.line),
       ),
       child: Text(
         layaway
@@ -2715,7 +2654,7 @@ class TicketCard extends StatelessWidget {
         style: GoogleFonts.outfit(
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          color: fg,
+          color: PosTokens.ink2,
         ),
       ),
     );
@@ -2746,22 +2685,21 @@ class TicketCard extends StatelessWidget {
 
     final progress = total <= 0 ? 0.0 : (paid / total).clamp(0.0, 1.0);
     final fullyPaid = total > 0 && (remClamped <= 0 || progress >= 1.0 - 1e-9);
-    final progressColor = fullyPaid ? _kRegularGreen : _kProgressOrange;
+    final progressColor = fullyPaid ? PosTokens.gain : PosTokens.warnAmber;
     final deleteBlockedByReview = isTicketDeleteBlockedByReviewWorkflow(
       ticket.status,
     );
 
-    const whatsAppPickerGreen = Color(0xFF16A34A);
     final cardBg = isWhatsAppPickerActive
-        ? const Color(0xFFF0FDF4)
+        ? PosTokens.gainTint
         : isSelected
-        ? const Color(0xFFE8F1FF)
-        : Colors.white;
+        ? PosTokens.blueTint
+        : PosTokens.surface;
     final cardBorder = isWhatsAppPickerActive
-        ? whatsAppPickerGreen
+        ? PosTokens.gain
         : isSelected
-        ? _kAccentBlue
-        : Colors.grey[300]!;
+        ? PosTokens.blue
+        : PosTokens.line;
     final cardBorderWidth = isWhatsAppPickerActive || isSelected ? 1.5 : 1.0;
 
     return Material(
@@ -2781,7 +2719,7 @@ class TicketCard extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(width: 4, color: _leftAccent()),
+                  Container(width: 4, color: PosTokens.blue),
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(10, 12, 12, 10),
@@ -2794,6 +2732,7 @@ class TicketCard extends StatelessWidget {
                             children: [
                               if (canManage)
                                 Checkbox(
+                                  activeColor: PosTokens.blue,
                                   value: isSelected,
                                   onChanged: (v) =>
                                       onSelectionChanged(v ?? false),
@@ -2810,7 +2749,7 @@ class TicketCard extends StatelessWidget {
                                   style: GoogleFonts.outfit(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 14,
-                                    color: Colors.black87,
+                                    color: PosTokens.ink1,
                                   ),
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -2866,7 +2805,7 @@ class TicketCard extends StatelessWidget {
                               style: GoogleFonts.outfit(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
-                                color: Colors.grey[700],
+                                color: PosTokens.ink2,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -2881,7 +2820,7 @@ class TicketCard extends StatelessWidget {
                                 Icon(
                                   Icons.note_alt_outlined,
                                   size: 14,
-                                  color: Colors.grey[600],
+                                  color: PosTokens.ink3,
                                 ),
                                 const SizedBox(width: 6),
                                 Expanded(
@@ -2889,7 +2828,7 @@ class TicketCard extends StatelessWidget {
                                     ticket.note!,
                                     style: GoogleFonts.outfit(
                                       fontSize: 12,
-                                      color: Colors.grey[800],
+                                      color: PosTokens.ink2,
                                       height: 1.35,
                                     ),
                                     maxLines: 2,
@@ -2910,7 +2849,7 @@ class TicketCard extends StatelessWidget {
                             children: [
                               CircleAvatar(
                                 radius: 18,
-                                backgroundColor: _leftAccent(),
+                                backgroundColor: PosTokens.blue,
                                 child: Text(
                                   _customerInitials(ticket),
                                   style: GoogleFonts.outfit(
@@ -2927,7 +2866,7 @@ class TicketCard extends StatelessWidget {
                                   style: GoogleFonts.outfit(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w600,
-                                    color: _kAccentBlue,
+                                    color: PosTokens.blue,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -2940,14 +2879,14 @@ class TicketCard extends StatelessWidget {
                                     Icon(
                                       Icons.phone,
                                       size: 15,
-                                      color: Colors.grey[600],
+                                      color: PosTokens.ink3,
                                     ),
                                     const SizedBox(width: 4),
                                     Text(
                                       phone,
                                       style: GoogleFonts.outfit(
                                         fontSize: 12,
-                                        color: Colors.grey[700],
+                                        color: PosTokens.ink2,
                                       ),
                                     ),
                                   ],
@@ -2961,7 +2900,7 @@ class TicketCard extends StatelessWidget {
                                 child: _moneyCol(
                                   context.flipperL10n.ticketTotal.toUpperCase(),
                                   (ticket.subTotal ?? 0).toCurrencyFormatted(),
-                                  valueColor: Colors.black87,
+                                  valueColor: PosTokens.ink1,
                                   emphasize: true,
                                 ),
                               ),
@@ -2971,8 +2910,8 @@ class TicketCard extends StatelessWidget {
                                       .toUpperCase(),
                                   paid.toCurrencyFormatted(),
                                   valueColor: paid > 0
-                                      ? const Color(0xFF2E7D32)
-                                      : Colors.grey.shade400,
+                                      ? PosTokens.gainInk
+                                      : PosTokens.ink4,
                                   emphasize: paid > 0,
                                 ),
                               ),
@@ -2982,8 +2921,8 @@ class TicketCard extends StatelessWidget {
                                       .toUpperCase(),
                                   remClamped.toCurrencyFormatted(),
                                   valueColor: remClamped > 0
-                                      ? const Color(0xFFC62828)
-                                      : Colors.grey.shade400,
+                                      ? PosTokens.lossInk
+                                      : PosTokens.ink4,
                                   emphasize: remClamped > 0,
                                 ),
                               ),
@@ -2995,7 +2934,7 @@ class TicketCard extends StatelessWidget {
                             child: LinearProgressIndicator(
                               value: progress.isNaN ? 0 : progress,
                               minHeight: 6,
-                              backgroundColor: Colors.grey[200],
+                              backgroundColor: PosTokens.line,
                               valueColor: AlwaysStoppedAnimation<Color>(
                                 progressColor,
                               ),
@@ -3011,7 +2950,7 @@ class TicketCard extends StatelessWidget {
                                   ),
                                   style: GoogleFonts.outfit(
                                     fontSize: 11,
-                                    color: Colors.grey[600],
+                                    color: PosTokens.ink2,
                                   ),
                                 ),
                               ),
@@ -3021,7 +2960,7 @@ class TicketCard extends StatelessWidget {
                                 TextButton(
                                   onPressed: onMarkReviewed,
                                   style: TextButton.styleFrom(
-                                    backgroundColor: const Color(0xFF7C3AED),
+                                    backgroundColor: PosTokens.blue,
                                     foregroundColor: Colors.white,
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 12,
@@ -3053,7 +2992,7 @@ class TicketCard extends StatelessWidget {
                                 TextButton(
                                   onPressed: onRecordHandover,
                                   style: TextButton.styleFrom(
-                                    backgroundColor: const Color(0xFF0D9488),
+                                    backgroundColor: PosTokens.blue,
                                     foregroundColor: Colors.white,
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 12,
@@ -3080,9 +3019,9 @@ class TicketCard extends StatelessWidget {
                                 TextButton(
                                   onPressed: isCollecting ? null : onCollect,
                                   style: TextButton.styleFrom(
-                                    backgroundColor: _kCollectBlue,
+                                    backgroundColor: PosTokens.blue,
                                     foregroundColor: Colors.white,
-                                    disabledBackgroundColor: _kCollectBlue
+                                    disabledBackgroundColor: PosTokens.blue
                                         .withValues(alpha: 0.7),
                                     disabledForegroundColor: Colors.white,
                                     padding: const EdgeInsets.symmetric(
@@ -3140,9 +3079,9 @@ class TicketCard extends StatelessWidget {
                                 TextButton(
                                   onPressed: isCollecting ? null : onComplete,
                                   style: TextButton.styleFrom(
-                                    backgroundColor: _kRegularGreen,
+                                    backgroundColor: PosTokens.blue,
                                     foregroundColor: Colors.white,
-                                    disabledBackgroundColor: _kRegularGreen
+                                    disabledBackgroundColor: PosTokens.blue
                                         .withValues(alpha: 0.7),
                                     disabledForegroundColor: Colors.white,
                                     padding: const EdgeInsets.symmetric(
@@ -3197,7 +3136,7 @@ class TicketCard extends StatelessWidget {
                               ] else if (showResume) ...[
                                 _squareIconBtn(
                                   icon: Icons.play_arrow,
-                                  color: _kAccentBlue,
+                                  color: PosTokens.blue,
                                   onPressed: onTap,
                                   tooltip:
                                       context.flipperL10n.ticketResumeOrder,
@@ -3207,7 +3146,7 @@ class TicketCard extends StatelessWidget {
                               if (onPrint != null) ...[
                                 _squareIconBtn(
                                   icon: Icons.print_outlined,
-                                  color: _kAccentBlue,
+                                  color: PosTokens.blue,
                                   onPressed: isPrintingOrderForm
                                       ? null
                                       : onPrint,
@@ -3219,7 +3158,7 @@ class TicketCard extends StatelessWidget {
                               if (canManage && !deleteBlockedByReview)
                                 _squareIconBtn(
                                   icon: Icons.delete_outline,
-                                  color: Colors.red[700]!,
+                                  color: PosTokens.lossInk,
                                   onPressed: onDelete,
                                   tooltip:
                                       context.flipperL10n.ticketDeleteTitle,
@@ -3249,7 +3188,7 @@ class TicketCard extends StatelessWidget {
         onMarkReviewed != null) {
       return _TicketPrimaryAction(
         label: markReviewedLabel ?? l10n.ticketMarkAsReviewed,
-        color: const Color(0xFF7C3AED),
+        color: PosTokens.blue,
         onPressed: onMarkReviewed,
       );
     }
@@ -3258,7 +3197,7 @@ class TicketCard extends StatelessWidget {
         onRecordHandover != null) {
       return _TicketPrimaryAction(
         label: l10n.ticketRecordHandover,
-        color: const Color(0xFF0D9488),
+        color: PosTokens.blue,
         onPressed: onRecordHandover,
       );
     }
@@ -3267,7 +3206,7 @@ class TicketCard extends StatelessWidget {
         label: isCollecting
             ? l10n.ticketCollecting
             : (collectLabel ?? l10n.ticketCollect),
-        color: _kCollectBlue,
+        color: PosTokens.blue,
         onPressed: isCollecting ? null : onCollect,
         busy: isCollecting,
       );
@@ -3275,7 +3214,7 @@ class TicketCard extends StatelessWidget {
     if (showComplete && onComplete != null) {
       return _TicketPrimaryAction(
         label: isCollecting ? l10n.ticketCompleting : l10n.ticketComplete,
-        color: _kRegularGreen,
+        color: PosTokens.blue,
         onPressed: isCollecting ? null : onComplete,
         busy: isCollecting,
       );
@@ -3283,7 +3222,7 @@ class TicketCard extends StatelessWidget {
     if (showResume) {
       return _TicketPrimaryAction(
         label: l10n.ticketResumeOrder,
-        color: _kAccentBlue,
+        color: PosTokens.blue,
         onPressed: onTap,
         icon: Icons.play_arrow_rounded,
       );
@@ -3396,7 +3335,6 @@ class TicketCard extends StatelessWidget {
     final primary = _primaryAction(context);
     final canDelete =
         canManage && !isTicketDeleteBlockedByReviewWorkflow(ticket.status);
-    final accent = _leftAccent();
     final subtitle = [
       l10n.ticketNumberRef(_ticketDisplayRef(ticket)),
       _formatDate(ticket.createdAt),
@@ -3409,7 +3347,7 @@ class TicketCard extends StatelessWidget {
     final note = ticket.note?.trim() ?? '';
 
     final cardBg = isWhatsAppPickerActive
-        ? const Color(0xFFF0FDF4)
+        ? PosTokens.gainTint
         : isSelected
         ? PosTokens.blueTint
         : PosTokens.surface;
@@ -3443,7 +3381,7 @@ class TicketCard extends StatelessWidget {
                 children: [
                   CircleAvatar(
                     radius: 21,
-                    backgroundColor: isSelected ? PosTokens.blue : accent,
+                    backgroundColor: PosTokens.blue,
                     child: isSelected
                         ? const Icon(
                             Icons.check_rounded,
@@ -3573,7 +3511,7 @@ class TicketCard extends StatelessWidget {
                     minHeight: 6,
                     backgroundColor: PosTokens.line,
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      fullyPaid ? _kRegularGreen : _kProgressOrange,
+                      fullyPaid ? PosTokens.gain : PosTokens.warnAmber,
                     ),
                   ),
                 ),
@@ -3687,22 +3625,22 @@ class TicketCard extends StatelessWidget {
     if (paid > 0 && remaining > 0) {
       return (
         context.flipperL10n.ticketStatusPartial,
-        const Color(0xFFC62828),
-        const Color(0xFFFFEBEE),
+        PosTokens.lossInk,
+        PosTokens.lossTint,
       );
     }
     switch (resumedPlace) {
       case ResumedTicketPlace.thisTill:
         return (
           context.flipperL10n.ticketStatusInYourCart,
-          _kCollectBlue,
-          _kCollectBlue.withValues(alpha: 0.12),
+          PosTokens.blue,
+          PosTokens.blueTint,
         );
       case ResumedTicketPlace.otherTill:
         return (
           context.flipperL10n.ticketStatusOpenOnAnotherTill,
-          const Color(0xFFB45309),
-          const Color(0xFFFFF7ED),
+          PosTokens.warnInk,
+          PosTokens.warnTint,
         );
       case ResumedTicketPlace.queued:
         break;
@@ -3710,16 +3648,12 @@ class TicketCard extends StatelessWidget {
     if ((ticket.status ?? '').toLowerCase() == PARKED) {
       return (
         context.flipperL10n.ticketStatusAwaitingPayment,
-        _kAwaitingFg,
-        _kAwaitingBg,
+        PosTokens.warnInk,
+        PosTokens.warnTint,
       );
     }
     final statusExt = TicketStatusExtension.fromString(ticket.status ?? PARKED);
-    return (
-      statusExt.displayName,
-      statusExt.color,
-      statusExt.color.withValues(alpha: 0.15),
-    );
+    return (statusExt.displayName, statusExt.color, statusExt.tint);
   }
 
   Widget _moneyCol(
@@ -3738,7 +3672,7 @@ class TicketCard extends StatelessWidget {
             fontSize: 10,
             fontWeight: FontWeight.w500,
             letterSpacing: 0.4,
-            color: Colors.grey[600],
+            color: PosTokens.ink2,
           ),
         ),
         const SizedBox(height: 2),
@@ -3765,7 +3699,7 @@ class TicketCard extends StatelessWidget {
       key: key,
       message: tooltip,
       child: Material(
-        color: Colors.grey[100],
+        color: PosTokens.surface2,
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
           onTap: onPressed,
@@ -3775,7 +3709,7 @@ class TicketCard extends StatelessWidget {
             height: 36,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.grey[300]!),
+              border: Border.all(color: PosTokens.lineStrong),
             ),
             alignment: Alignment.center,
             child: Icon(icon, size: 20, color: color),
@@ -3813,8 +3747,8 @@ class _ReviewToOrderFormStepper extends StatelessWidget {
   final bool isSendingWhatsApp;
   final bool whatsAppSent;
 
-  static const Color _accent = Color(0xFF0D9488);
-  static const Color _whatsapp = Color(0xFF16A34A);
+  static const Color _accent = PosTokens.blue;
+  static const Color _whatsapp = PosTokens.gain;
 
   @override
   Widget build(BuildContext context) {
