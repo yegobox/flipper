@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flipper_models/helperModels/talker.dart';
 import 'package:flipper_models/secrets.dart';
 import 'package:flipper_services/proxy.dart';
@@ -100,8 +101,17 @@ class SupabaseSessionService {
       talker.warning('supabase session: unexpected error: $e\n$s');
     }
 
-    return client.auth.currentSession?.accessToken;
+    // Only a token that is still good. Handing back an expired one (what a
+    // failed refresh on a flaky morning network leaves behind) just sends the
+    // request to PostgREST to be rejected with "JWT expired"; null lets the
+    // transport hold it and retry once the session can be refreshed.
+    return validAccessTokenOrNull(client.auth.currentSession);
   }
+
+  /// [session]'s access token if it is not about to expire, else `null`.
+  @visibleForTesting
+  static String? validAccessTokenOrNull(Session? session) =>
+      _sessionLooksValid(session) ? session!.accessToken : null;
 
   /// Same as [ensureAccessToken] but throws if no token (for callers that require auth).
   static Future<String> requireAccessToken() async {

@@ -6,6 +6,9 @@ import 'package:flipper_services/log_service.dart';
 import 'package:flipper_services/supabase_realtime_utils.dart';
 import 'package:flutter/foundation.dart' hide Category;
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+import 'package:supabase_models/brick/repository/auth_refreshing_client.dart'
+    show supabaseUnreachableCode;
 
 class GlobalErrorHandler {
   static final LogService _logService = LogService();
@@ -35,6 +38,21 @@ class GlobalErrorHandler {
     String type, {
     Map<String, Object?> properties = const {},
   }) {
+    final unreachable = supabaseUnreachableProperties(error);
+    if (unreachable != null) {
+      // No network is a condition, not a bug: an event counts it by table
+      // without filling error tracking.
+      final target = analyticsOverride ?? FlipperAnalytics.maybeInstance;
+      unawaited(
+        target
+            ?.track(
+              'supabase_unreachable',
+              properties: {...properties, ...unreachable, 'error_type': type},
+            )
+            .catchError((Object _) {}),
+      );
+      return;
+    }
     reportException(
       error,
       stackTrace,
@@ -42,6 +60,24 @@ class GlobalErrorHandler {
       properties: properties,
       analytics: analyticsOverride,
     );
+  }
+
+  /// Method, table and exception type of a PostgREST call that never got an
+  /// answer (`AuthRefreshingClient`'s [supabaseUnreachableCode] reply), or
+  /// `null` for any other error.
+  @visibleForTesting
+  static Map<String, Object?>? supabaseUnreachableProperties(Object error) {
+    if (error is! PostgrestException || error.code != supabaseUnreachableCode) {
+      return null;
+    }
+    final match = RegExp(
+      r'\((\w+)\) for (\w+) /rest/v1/([^/?\s]+)',
+    ).firstMatch(error.message);
+    return {
+      'exception_type': match?.group(1),
+      'method': match?.group(2),
+      'table': match?.group(3),
+    };
   }
 
   /// Some framework assertions latch and then fire ONCE PER FRAME for the rest

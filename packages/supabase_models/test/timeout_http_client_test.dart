@@ -32,6 +32,9 @@ class _SignedIn implements AccessTokenSource {
   @override
   Future<QueuedAuth?> current() async =>
       (accessToken: 'token', userId: 'user-a');
+
+  @override
+  Future<QueuedAuth?> refreshAfterRejection() async => current();
 }
 
 class _FastServer extends http.BaseClient {
@@ -141,7 +144,27 @@ void main() {
       requestTimeout: const Duration(milliseconds: 20),
     );
 
-    await expectLater(client.get(api), throwsA(isA<TimeoutException>()));
+    // The wait still ends. A PostgREST call answers with a retryable
+    // "unreachable" reply instead of throwing, so the offline queue keeps
+    // the job exactly as it did when the timeout reached it.
+    final response = await client.get(api);
+    expect(response.statusCode, 503);
+    expect(response.body, contains(supabaseUnreachableCode));
+    expect(response.body, contains('TimeoutException'));
+
+    // Storage and Functions keep throwing.
+    final upload = AuthRefreshingClient(
+      _SilentServer(),
+      anonKey: 'anon-key',
+      tokenSource: _SignedIn(),
+      requestTimeout: const Duration(milliseconds: 20),
+    );
+    await expectLater(
+      upload.get(Uri.parse(
+        'https://example.supabase.co/functions/v1/hello',
+      )),
+      throwsA(isA<TimeoutException>()),
+    );
   });
 
   test('close closes the wrapped client', () {
