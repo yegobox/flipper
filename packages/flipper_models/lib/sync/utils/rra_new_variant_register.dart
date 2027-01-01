@@ -325,7 +325,10 @@ Future<RwApiResponse> _rraOnce(
 ///
 /// [trigger] is what started the run (`save`, `retry_60s`, `pay`,
 /// `after_sale`, `sweep`). [itemOnly] stops after `saveItems` (Pay).
-Future<void> registerVariantWithRraForAdd({
+/// With [skipIfBusy] it returns false at once, sending nothing, when another
+/// registration of the variant is running; otherwise it waits its turn and
+/// returns true.
+Future<bool> registerVariantWithRraForAdd({
   required Repository repository,
   required String branchId,
   required Variant variantToSave,
@@ -341,6 +344,7 @@ Future<void> registerVariantWithRraForAdd({
   String trigger = 'save',
   double? openingQtyOverride,
   bool itemOnly = false,
+  bool skipIfBusy = false,
 }) async {
   final run = _RraRegistration(
     repository: repository,
@@ -358,10 +362,11 @@ Future<void> registerVariantWithRraForAdd({
     openingQtyOverride: openingQtyOverride,
     itemOnly: itemOnly,
   );
-  await withRraVariantLock<void>(
-    variantToSave.id,
-    trackRegState ? run.tracked : run.untracked,
-  );
+  final ran = await withRraVariantLock<bool>(variantToSave.id, () async {
+    await (trackRegState ? run.tracked() : run.untracked());
+    return true;
+  }, skipIfBusy: skipIfBusy);
+  return ran ?? false;
 }
 
 class _RraRegistration {

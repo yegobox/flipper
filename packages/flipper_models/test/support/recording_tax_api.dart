@@ -11,7 +11,8 @@ RwApiResponse noReply() => RwApiResponse.fromJson(<String, dynamic>{});
 /// [TaxApi] fake that records the order and arguments of the RRA item
 /// registration calls (saveItems, saveStockItems, saveStockMaster). Each
 /// call answers with the next queued reply, or the last one once the queue
-/// is down to one. A queued [Object] that is not a reply is thrown.
+/// is down to one. A queued `Future<RwApiResponse>` is the answer when it
+/// completes; any other queued [Object] that is not a reply is thrown.
 /// Everything else falls through to [Mock.noSuchMethod].
 class RecordingTaxApi extends Mock implements TaxApi {
   RecordingTaxApi([List<String>? order]) : order = order ?? [];
@@ -33,6 +34,7 @@ class RecordingTaxApi extends Mock implements TaxApi {
   Future<RwApiResponse> _answer(List<Object> replies) async {
     final next = replies.length > 1 ? replies.removeAt(0) : replies.first;
     if (next is RwApiResponse) return next;
+    if (next is Future<RwApiResponse>) return next;
     throw next;
   }
 

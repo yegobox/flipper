@@ -9,7 +9,7 @@ A new item reaches RRA in four steps: `saveItems`, a branch SAR number, the open
 - **What resumes it** (`trigger` on `rra_item_failed` / `rra_item_resumed`):
   - `save`: a user save resends `saveItems` even for `itemSaved`, since the name or price may have changed;
   - `retry_60s`: one resume 60 s after a no-reply save;
-  - `pay`: POS Pay sends `saveItems` for a `pending` item before signing;
+  - `pay`: POS Pay sends `saveItems` for a `pending` item before signing, within the sale's own 20 s limit. No answer in time, or a background run busy with the item, fails Pay as an outage (cart stays open). A real refusal does not stop the sale: it goes to `saveSales` as before, and the item is not retried at Pay until the app restarts;
   - `after_sale`: an `itemSaved` item just sold;
   - `sweep`: `rra_resume_sweep.dart`, 30 s after first paint and every 15 min, at most 20 items, stopping at the first no-reply.
 - **One run per variant:** `withRraVariantLock` inside one till. Save and Pay wait for it; the sweep and after-sale skip a busy one.

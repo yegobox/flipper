@@ -1,6 +1,7 @@
+import 'dart:async';
+
 import 'package:flipper_models/helperModels/RwApiResponse.dart';
 import 'package:flipper_models/helpers/request_outcome.dart';
-import 'package:flipper_models/sync/utils/rra_item_telemetry.dart';
 import 'package:flipper_models/sync/utils/rra_new_variant_register.dart';
 import 'package:flipper_models/sync/utils/rra_sale_pre_register.dart';
 import 'package:flipper_services/locator.dart' as services_locator;
@@ -79,6 +80,7 @@ void main() {
   setUp(() async {
     await services_locator.getIt.reset();
     resetRraRegisterState();
+    resetPayPreRegister();
     LocalMode.debugSet(false);
     order = [];
     tax = RecordingTaxApi(order);
@@ -232,18 +234,57 @@ void main() {
     );
   });
 
-  test('a real refusal stays an RRA registration error', () async {
+  for (final (what, refusal) in <(String, Object Function())>[
+    ('a code', () => RwApiResponse(resultCd: '910', resultMsg: 'bad class')),
+    ('the server', () => RequestRefusedException('400')),
+  ]) {
+    test('an item RRA refuses ($what) does not stop the sale, and is not '
+        'sent again at Pay', () async {
+      tax.itemReplies
+        ..clear()
+        ..add(refusal())
+        ..add(ok());
+      final refused = _goods('1', state: RraRegState.pending);
+      final fine = _goods('2', state: RraRegState.pending);
+      await preRegister([refused, fine]);
+      expect(tax.savedItems.map((v) => v.id), ['1', '2']);
+      expect(store.state('2'), RraRegState.itemSaved);
+
+      await preRegister([refused]);
+      expect(tax.itemCount, 2, reason: 'not sent again in this launch');
+      expect(store.state('1'), RraRegState.pending);
+    });
+  }
+
+  test('a background run registering the item: Pay does not wait for it, '
+      'it fails as in an outage', () async {
+    final release = Completer<void>();
+    final running = withRraVariantLock<void>('1', () => release.future);
+    final thrown = await preRegister([
+      _goods('1', state: RraRegState.pending),
+    ]).then<Object?>((_) => null, onError: (Object e) => e);
+    expect(thrown, isA<RequestOutcomeUnknownException>());
+    expect(tax.itemCount, 0);
+    release.complete();
+    await running;
+  });
+
+  test('RRA slower than the sale\'s own limit: Pay stops waiting, fails as '
+      'in an outage, and the registration finishes on its own', () async {
+    rraPayRegisterBudget = const Duration(milliseconds: 10);
+    final answer = Completer<RwApiResponse>();
     tax.itemReplies
       ..clear()
-      ..add(RwApiResponse(resultCd: '910', resultMsg: 'bad class'));
-    await expectLater(
-      preRegister([_goods('1', state: RraRegState.pending)]),
-      throwsA(
-        isA<RraRegistrationException>()
-            .having((e) => e.resultCd, 'resultCd', '910')
-            .having((e) => e, 'type', isNot(isA<RraNotAnsweringException>())),
-      ),
-    );
+      ..add(answer.future);
+    final thrown = await preRegister([
+      _goods('1', state: RraRegState.pending),
+    ]).then<Object?>((_) => null, onError: (Object e) => e);
+    expect(thrown, isA<RequestOutcomeUnknownException>());
+    expect(store.state('1'), RraRegState.pending);
+
+    answer.complete(ok());
+    await pumpEventQueue();
+    expect(store.state('1'), RraRegState.itemSaved);
   });
 
   test('local mode: nothing', () async {

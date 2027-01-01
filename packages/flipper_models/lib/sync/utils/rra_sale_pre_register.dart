@@ -5,6 +5,23 @@ import 'package:flipper_models/sync/utils/rra_new_variant_register.dart';
 import 'package:flipper_services/constants.dart'
     show pickTaxServerUrl, vsdcIsRemote;
 import 'package:flipper_web/core/local_mode/local_mode.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
+/// How long Pay waits for RRA to take an item: the sale's own signing limit.
+/// saveItems on its own may wait 120 s for an answer.
+@visibleForTesting
+Duration rraPayRegisterBudget = const Duration(seconds: 20);
+
+/// Items RRA refused at Pay in this launch: not sent again at every sale.
+final Set<String> _refusedAtPay = {};
+
+@visibleForTesting
+void resetPayPreRegister() {
+  _refusedAtPay.clear();
+  rraPayRegisterBudget = const Duration(seconds: 20);
+}
+
+const _notAnsweringInTime = 'RRA did not answer in time. Try again.';
 
 /// POS Pay, before the sale goes to RRA: registers (`saveItems` only) every
 /// cart variant whose registration never got past `pending`, so the sale
@@ -17,7 +34,14 @@ import 'package:flipper_web/core/local_mode/local_mode.dart';
 /// When RRA does not answer, this throws what a silent `saveSales` throws
 /// (the request's own error, else [RequestOutcomeUnknownException]), so Pay
 /// fails as in any RRA outage: the cart stays open and nothing is deducted.
-/// A real refusal is thrown as the [RraRegistrationException] it is.
+/// The same when RRA takes longer than [rraPayRegisterBudget], or when a
+/// background run is registering the item right now: Pay never queues
+/// behind it.
+///
+/// A real refusal does not stop the sale: it goes to `saveSales` as it did
+/// before items were registered at Pay, the refusal is reported (as
+/// `rra_item_failed`, trigger `pay`) and the item is not sent again at Pay
+/// until the app restarts.
 Future<void> preRegisterPendingSaleVariants({
   required Iterable<Variant> variants,
   Map<String, double> preSaleLevels = const {},
@@ -45,6 +69,43 @@ Future<void> preRegisterPendingSaleVariants({
 
   try {
     for (final v in pending.values) {
+      if (_refusedAtPay.contains(v.id)) continue;
+      try {
+        await _registerWithinBudget(
+          v,
+          branchId,
+          serverUrl,
+          ebm,
+          d,
+          preSaleLevels,
+        );
+      } on RraNotAnsweringException {
+        rethrow;
+      } on RraRegistrationException {
+        _refusedAtPay.add(v.id);
+      } on RequestRefusedException {
+        _refusedAtPay.add(v.id);
+      }
+    }
+  } on RraNotAnsweringException catch (e, s) {
+    final cause = e.cause;
+    if (cause is RequestNotSentException ||
+        cause is RequestOutcomeUnknownException) {
+      Error.throwWithStackTrace(cause!, s);
+    }
+    Error.throwWithStackTrace(RequestOutcomeUnknownException(e.resultMsg), s);
+  }
+}
+
+Future<void> _registerWithinBudget(
+  Variant v,
+  String branchId,
+  String serverUrl,
+  Ebm ebm,
+  RraRegisterDeps d,
+  Map<String, double> preSaleLevels,
+) async {
+  final ran =
       await registerVariantWithRraForAdd(
         repository: d.repository,
         branchId: branchId,
@@ -60,14 +121,11 @@ Future<void> preRegisterPendingSaleVariants({
         trigger: 'pay',
         itemOnly: true,
         openingQtyOverride: preSaleLevels[v.stockId] ?? v.stock?.currentStock,
+        skipIfBusy: true,
+      ).timeout(
+        rraPayRegisterBudget,
+        onTimeout: () =>
+            throw RequestOutcomeUnknownException(_notAnsweringInTime),
       );
-    }
-  } on RraNotAnsweringException catch (e, s) {
-    final cause = e.cause;
-    if (cause is RequestNotSentException ||
-        cause is RequestOutcomeUnknownException) {
-      Error.throwWithStackTrace(cause!, s);
-    }
-    Error.throwWithStackTrace(RequestOutcomeUnknownException(e.resultMsg), s);
-  }
+  if (!ran) throw RequestOutcomeUnknownException(_notAnsweringInTime);
 }
