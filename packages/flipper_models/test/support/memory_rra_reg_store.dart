@@ -36,6 +36,8 @@ class MemoryRraRegStore implements RraRegStateStore {
     bool? ebmSynced,
     bool? stockSynchronized,
     String? stockIn,
+    int? tin,
+    String? bhfId,
   }) async {
     final values = <String, Object?>{
       'rraRegState': ?state,
@@ -44,6 +46,8 @@ class MemoryRraRegStore implements RraRegStateStore {
       'ebmSynced': ?ebmSynced,
       'stockSynchronized': ?stockSynchronized,
       'rraStockIn': ?stockIn,
+      'tin': ?tin,
+      'bhfId': ?bhfId,
     };
     writes.add((variantId, values));
     for (final key in values.keys) {

@@ -422,6 +422,7 @@ void main() {
         'write:rraOpeningQty',
         'item:v1',
         'write:rraRegState',
+        'write:stockSynchronized',
         'sar:101',
         'write:rraSarNo',
         'write:rraStockIn',
@@ -628,6 +629,38 @@ void main() {
       expect(store.state('v1'), RraRegState.done);
     });
 
+    test('a background run writes only what registration changed, never '
+        'the whole variant it read back', () async {
+      store.seed('v1', {'rraRegState': RraRegState.itemSaved});
+      // Read back with the wrong branch ID and no TIN.
+      variants['v1'] = _goods()
+        ..tin = null
+        ..bhfId = '00';
+      expect(await resume('v1'), RraResumeOutcome.done);
+      verifyNever(() => repo.upsert<Variant>(any()));
+      expect(store.docs['v1']!['tin'], 122010961);
+      expect(store.docs['v1']!['bhfId'], '04');
+      expect(store.state('v1'), RraRegState.done);
+      expect(
+        store.writes.where((w) => w.$2.containsKey('tin')),
+        hasLength(1),
+        reason: 'once is enough',
+      );
+    });
+
+    test(
+      'a background run with the right identity writes no identity',
+      () async {
+        store.seed('v1', {'rraRegState': RraRegState.itemSaved});
+        variants['v1'] = _goods()
+          ..tin = 122010961
+          ..bhfId = '04';
+        expect(await resume('v1'), RraResumeOutcome.done);
+        verifyNever(() => repo.upsert<Variant>(any()));
+        expect(store.writes.where((w) => w.$2.containsKey('tin')), isEmpty);
+      },
+    );
+
     test(
       'a pending item in the background gets the whole registration',
       () async {
@@ -648,6 +681,8 @@ void main() {
         'rraRegState': RraRegState.done,
         'ebmSynced': true,
         'stockSynchronized': true,
+        'tin': 122010961,
+        'bhfId': '04',
       });
     });
 

@@ -152,7 +152,13 @@ void main() {
       'write:rraOpeningQty',
       'item:1',
       'write:rraRegState',
+      'write:stockSynchronized',
+      // Only what registration changed: the branch's TIN and branch ID.
+      'write:tin',
+      'write:bhfId',
     ]);
+    // Pay's copy came back from Ditto: never rewrite the whole variant.
+    verifyNever(() => repo.upsert<Variant>(any()));
     expect(tax.ioCount, 0);
     expect(tax.masterCount, 0);
     expect(store.state('1'), RraRegState.itemSaved);

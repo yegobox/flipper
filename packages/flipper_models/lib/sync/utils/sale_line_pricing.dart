@@ -41,7 +41,7 @@ class SaleLinePricing {
   /// Prefer persisted [dcAmt]; falls back to [dcRt] when dcAmt is null.
   static double cartNetSubtotal(
     Iterable<({double unitPrice, double qty, double? dcAmt, double? dcRt})>
-        lines,
+    lines,
   ) {
     var total = 0.0;
     for (final line in lines) {

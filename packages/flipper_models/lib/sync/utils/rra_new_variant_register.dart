@@ -352,6 +352,15 @@ class _RraRegistration {
   /// Where the opening stock-in stands ([RraStockIn]), from the document.
   String? _stockIn;
 
+  /// The branch's TIN or branch ID replaced what the variant carried.
+  var _identityChanged = false;
+
+  /// Only a user's save holds the whole variant. A background run or Pay
+  /// has a copy read back from Ditto, which lacks fields `Variant.fromJson`
+  /// never reads (purchase and import status among them), so it writes only
+  /// what registration changed.
+  bool get _fullUpsert => trigger == 'save';
+
   Variant get v => variantToSave;
 
   /// Hotel rooms: the sequence as it was before registration states.
@@ -464,7 +473,7 @@ class _RraRegistration {
   /// Returns false when it stopped early on purpose ([itemOnly]).
   Future<bool> _trackedSteps(bool resume, {required bool legacy}) async {
     final stockQty = _applyStockQty();
-    applyBranchEbmIdentity(v, ebm);
+    _identityChanged = applyBranchEbmIdentity(v, ebm);
 
     if (!resume) {
       // Nothing has reached RRA yet, so the opening quantity is today's.
@@ -486,7 +495,11 @@ class _RraRegistration {
       );
       v.stockSynchronized = false;
       v.rraRegState = RraRegState.itemSaved;
-      await store.write(v.id, state: RraRegState.itemSaved);
+      await store.write(
+        v.id,
+        state: RraRegState.itemSaved,
+        stockSynchronized: false,
+      );
       await _persist();
     }
 
@@ -596,7 +609,13 @@ class _RraRegistration {
 
   Future<void> _persist() async {
     _mirrorRraProgress(v, variantInput);
-    await repository.upsert<Variant>(v);
+    if (_fullUpsert) {
+      await repository.upsert<Variant>(v);
+      return;
+    }
+    if (!_identityChanged) return;
+    _identityChanged = false;
+    await store.write(v.id, tin: v.tin, bhfId: v.bhfId);
   }
 
   Future<RwApiResponse> _sendStockIn(int sarNo, double qty) {

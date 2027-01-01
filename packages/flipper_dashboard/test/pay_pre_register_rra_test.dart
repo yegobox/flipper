@@ -91,6 +91,9 @@ class _Store implements RraRegStateStore {
     int? sarNo,
     bool? ebmSynced,
     bool? stockSynchronized,
+    String? stockIn,
+    int? tin,
+    String? bhfId,
   }) async {
     if (state != null) states[variantId] = state;
   }

@@ -73,7 +73,8 @@ class CartLineDocCache {
     required Map<String, dynamic> row,
   }) {
     if (transactionId.isEmpty || variantId.isEmpty) return;
-    final lines = _linesByCart[transactionId] ?? <String, Map<String, dynamic>>{};
+    final lines =
+        _linesByCart[transactionId] ?? <String, Map<String, dynamic>>{};
     lines[variantId] = Map<String, dynamic>.from(row);
     _touch(transactionId, lines);
   }

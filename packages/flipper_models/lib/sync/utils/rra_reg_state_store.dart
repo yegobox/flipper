@@ -97,7 +97,8 @@ class RraRegSnapshot {
 abstract interface class RraRegStateStore {
   Future<RraRegSnapshot?> read(String variantId);
 
-  /// Sets only the keys that are not null.
+  /// Sets only the keys that are not null. [tin] and [bhfId] are for a
+  /// background run, which must not rewrite the whole document.
   Future<void> write(
     String variantId, {
     String? state,
@@ -106,6 +107,8 @@ abstract interface class RraRegStateStore {
     bool? ebmSynced,
     bool? stockSynchronized,
     String? stockIn,
+    int? tin,
+    String? bhfId,
   });
 
   /// Variants of [branchId] with a registration to finish: a `pending` or
@@ -156,6 +159,8 @@ class DittoRraRegStateStore implements RraRegStateStore {
     bool? ebmSynced,
     bool? stockSynchronized,
     String? stockIn,
+    int? tin,
+    String? bhfId,
   }) async {
     final d = ditto;
     if (d == null) return;
@@ -168,6 +173,8 @@ class DittoRraRegStateStore implements RraRegStateStore {
       'ebmSynced': ?ebmSynced,
       'stockSynchronized': ?stockSynchronized,
       'rraStockIn': ?stockIn,
+      'tin': ?tin,
+      'bhfId': ?bhfId,
     };
     if (values.isEmpty) return;
     final set = values.keys.map((k) => '$k = :$k').join(', ');

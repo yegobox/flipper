@@ -12,8 +12,7 @@
 /// rather than corrupting a receipt — the same exposure the previous
 /// read-then-write had.
 class CartLineSeqCache {
-  CartLineSeqCache({this.maxTrackedCarts = 32})
-      : assert(maxTrackedCarts > 0);
+  CartLineSeqCache({this.maxTrackedCarts = 32}) : assert(maxTrackedCarts > 0);
 
   /// Carts are short-lived, so a small bound keeps completed ones from
   /// accumulating for the life of the process.
