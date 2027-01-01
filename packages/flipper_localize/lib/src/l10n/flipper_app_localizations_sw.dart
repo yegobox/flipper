@@ -25269,6 +25269,27 @@ class FlipperAppLocalizationsSw extends FlipperAppLocalizations {
   String get booksNoPhoneOnFile => 'Hakuna nambari ya simu iliyohifadhiwa';
 
   @override
+  String booksDocNotDeleted(String id) {
+    return '$id haijafutwa';
+  }
+
+  @override
+  String get booksDocHasPayments =>
+      'Kuna malipo yaliyorekodiwa kwake, kwa hiyo haiwezi kufutwa.';
+
+  @override
+  String get booksBillFromPurchase =>
+      'Imetokana na ununuzi, kwa hiyo haiwezi kufutwa ndani ya Books.';
+
+  @override
+  String get booksEntryNotSynced =>
+      'Ingizo lake la leja bado halijafika kwenye kompyuta hii. Jaribu tena baada ya muda mfupi.';
+
+  @override
+  String get booksDeletePostedDocBody =>
+      'Kiasi chake kinaondolewa kwenye leja. Kitendo hiki hakiwezi kutenduliwa.';
+
+  @override
   String booksDeleteNamed(String name) {
     return 'Futa $name?';
   }

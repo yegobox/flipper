@@ -13,7 +13,6 @@ import 'package:flipper_web/modules/accounting/data/accounting_document_poster.d
 import 'package:flipper_web/modules/accounting/data/accounting_providers.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_models.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_v3_providers.dart';
-import 'package:flipper_web/modules/accounting/data/repository/accounting_documents_repository.dart';
 import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
 import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flipper_web/modules/accounting/widgets/accounting_icon.dart';
@@ -46,6 +45,16 @@ class AccountingBillingPanelHost extends ConsumerWidget {
         : accountingBillsProvider;
     final docs = ref.watch(docsProvider);
     final repo = ref.read(accountingDocumentsRepositoryProvider);
+
+    // Deleted meanwhile, maybe on another computer: it must not be paid.
+    ref.listen(docsProvider, (before, now) {
+      final id = (ui.preview ?? ui.paying)?.uuid;
+      bool has(List<AccountingDocument>? docs) =>
+          docs?.any((d) => d.uuid == id) ?? false;
+      if (id != null && has(before) && !has(now)) {
+        ref.read(billingUiProvider.notifier).state = null;
+      }
+    });
 
     // A panel is opened with the row as it was then; a payment since may have
     // changed what is left to pay.
@@ -309,9 +318,6 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
   List<AccountingDocument> get _docs => _isInvoice
       ? ref.watch(accountingInvoicesProvider)
       : ref.watch(accountingBillsProvider);
-
-  AccountingDocumentsRepository get _repo =>
-      ref.read(accountingDocumentsRepositoryProvider);
 
   void _openBilling(BillingUiState state) {
     ref.read(billingUiProvider.notifier).state = state;
@@ -726,18 +732,95 @@ class _AccountingDocListViewState extends ConsumerState<AccountingDocListView> {
   Future<void> _deleteDoc(AccountingDocument doc) async {
     final businessId = ref.read(accountingBusinessIdProvider);
     if (businessId.isEmpty) return;
-    await _repo.deleteDocument(
-      businessId: businessId,
-      kind: widget.kind,
-      docNumber: doc.id,
-      docId: doc.uuid,
+    final l10n = context.flipperL10n;
+    // Its entry and its stock belong to the purchase.
+    if (doc.source != null || doc.purchaseId != null) {
+      showFlipperMessage(
+        context,
+        l10n.booksDocNotDeleted(doc.id),
+        detail: l10n.booksBillFromPurchase,
+        tone: FlipperMessageTone.warning,
+      );
+      return;
+    }
+    if (docHasPayments(doc)) {
+      showDocNotDeleted(context, doc.id, const DocumentHasPaymentsException());
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.booksDeleteNamed(doc.id)),
+        content: Text(
+          doc.status == DocStatus.draft
+              ? l10n.actionCannotBeUndone
+              : l10n.booksDeletePostedDocBody,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(l10n.delete),
+          ),
+        ],
+      ),
     );
+    if (confirmed != true || !mounted) return;
+
+    // Prepared now: the page may be gone by the time it is deleted.
+    final recordDeleted = prepareAuditLog(
+      ref,
+      action: 'deleted',
+      target: doc.id,
+      detail:
+          '${_isInvoice ? 'Invoice to' : 'Bill from'} ${doc.who} '
+          '(${ref.read(accountingCurrencyProvider)} '
+          '${money(docGrandTotal(doc))})',
+      iconName: 'Receipt',
+      tone: AuditTone.amber,
+    );
+    try {
+      await DocumentJournalPoster(
+        ref.read(accountingLedgerRepositoryProvider),
+        ref.read(accountingAccountsProvider),
+      ).deleteDocument(
+        businessId: businessId,
+        kind: widget.kind,
+        // As it is now: it may have been paid while the question was up.
+        doc: _current(doc),
+      );
+    } catch (e) {
+      if (mounted) showDocNotDeleted(context, doc.id, e);
+      return;
+    }
+    recordDeleted();
     if (!mounted) return;
+    final open = ref.read(billingUiProvider);
+    if ([
+      open?.editing,
+      open?.preview,
+      open?.paying,
+    ].any((d) => d != null && d.uuid == doc.uuid)) {
+      ref.read(billingUiProvider.notifier).state = null;
+    }
     showFlipperMessage(
       context,
-      context.flipperL10n.booksDeleted,
+      l10n.booksDeleted,
       detail: doc.id,
       tone: FlipperMessageTone.success,
     );
   }
+
+  AccountingDocument _current(AccountingDocument doc) =>
+      ref
+          .read(
+            _isInvoice ? accountingInvoicesProvider : accountingBillsProvider,
+          )
+          .where((d) => d.uuid != null && d.uuid == doc.uuid)
+          .firstOrNull ??
+      doc;
 }

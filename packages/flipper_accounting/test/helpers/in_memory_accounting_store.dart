@@ -184,6 +184,35 @@ class InMemoryAccountingStore implements AccountingDittoStore {
     'businessId': businessId,
   });
 
+  /// Makes [executeTogether] fail, with nothing written.
+  Object? transactionError;
+
+  static final _write = RegExp(
+    r'^(?:UPDATE|DELETE FROM) (\w+)(?: SET (.+))? WHERE (\w+) = :(\w+)$',
+  );
+
+  @override
+  Future<void> executeTogether(List<DittoWrite> writes) async {
+    if (transactionError case final error?) throw error;
+    for (final (:dql, :args) in writes) {
+      final m = _write.firstMatch(dql)!;
+      final ids = [
+        for (final MapEntry(key: id, value: row) in _col(m[1]!).entries)
+          if (row[m[3]] == args[m[4]]) id,
+      ];
+      for (final id in ids) {
+        if (m[2] case final fields?) {
+          _upsert(m[1]!, id, {
+            for (final field in fields.split(', '))
+              field.split(' = :').first: args[field.split(' = :').last],
+          });
+        } else {
+          _col(m[1]!).remove(id);
+        }
+      }
+    }
+  }
+
   @override
   Future<void> upsertAccountingContact(
     String businessId,

@@ -28,6 +28,7 @@ import 'package:flipper_web/modules/accounting/data/repository/supabase_party_re
 import 'package:flipper_web/modules/accounting/routing/accounting_route.dart';
 import 'package:flipper_web/modules/accounting/theme/accounting_tokens.dart';
 import 'package:flipper_web/services/ditto_service.dart';
+import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:intl/intl.dart';
@@ -631,44 +632,67 @@ void appendAuditLog(
   required String detail,
   String iconName = 'Check',
   AuditTone tone = AuditTone.green,
+}) => prepareAuditLog(
+  ref,
+  action: action,
+  target: target,
+  detail: detail,
+  iconName: iconName,
+  tone: tone,
+)();
+
+/// [appendAuditLog] for later: the returned call records the entry even when
+/// the page behind [ref] is gone.
+VoidCallback prepareAuditLog(
+  WidgetRef ref, {
+  required String action,
+  required String target,
+  required String detail,
+  String iconName = 'Check',
+  AuditTone tone = AuditTone.green,
 }) {
   final user = ref.read(accountingUserNameProvider);
   final role = ref.read(accountingUserRoleProvider);
-  final now = DateTime.now();
-  final ts = DateFormat('d MMM y · HH:mm').format(now);
-  final id = 'audit_ui_${now.toUtc().microsecondsSinceEpoch}';
-  final entry = AuditEntry(
-    id: id,
-    ts: ts,
-    user: user.isNotEmpty ? user : '—',
-    role: role.isNotEmpty ? role : 'User',
-    action: action,
-    target: target,
-    detail: detail,
-    iconName: iconName,
-    tone: tone,
-  );
-  ref.read(auditLogProvider.notifier).update((log) => [entry, ...log]);
-
-  // Persist so the trail survives restarts and syncs across devices.
+  final log = ref.read(auditLogProvider.notifier);
   final businessId = ref.read(accountingBusinessIdProvider);
-  if (businessId.isNotEmpty) {
-    unawaited(
-      AuditTrailRecorder(ref.read(dittoServiceProvider)).record(
-        businessId: businessId,
-        id: id,
-        action: action,
-        target: target,
-        detail: detail,
-        user: entry.user,
-        role: entry.role,
-        tone: tone.name,
-        iconName: iconName,
-        src: 'Books',
-        at: now.toUtc(),
-      ),
+  final recorder = businessId.isEmpty
+      ? null
+      : AuditTrailRecorder(ref.read(dittoServiceProvider));
+
+  return () {
+    final now = DateTime.now();
+    final entry = AuditEntry(
+      id: 'audit_ui_${now.toUtc().microsecondsSinceEpoch}',
+      ts: DateFormat('d MMM y · HH:mm').format(now),
+      user: user.isNotEmpty ? user : '—',
+      role: role.isNotEmpty ? role : 'User',
+      action: action,
+      target: target,
+      detail: detail,
+      iconName: iconName,
+      tone: tone,
     );
-  }
+    if (log.mounted) log.update((entries) => [entry, ...entries]);
+
+    // Persist so the trail survives restarts and syncs across devices.
+    if (recorder != null) {
+      unawaited(
+        recorder.record(
+          businessId: businessId,
+          id: entry.id,
+          action: action,
+          target: target,
+          detail: detail,
+          user: entry.user,
+          role: entry.role,
+          tone: tone.name,
+          iconName: iconName,
+          src: 'Books',
+          at: now.toUtc(),
+        ),
+      );
+    }
+  };
 }
 
 AccountingView? closeTaskView(String goView) => AccountingViewX.fromKey(goView);

@@ -1,5 +1,8 @@
 import 'package:flipper_accounting/accounting_models.dart';
 
+/// One statement of [AccountingDittoStore.executeTogether].
+typedef DittoWrite = ({String dql, Map<String, dynamic> args});
+
 /// Minimal Ditto-store contract the accounting ledger needs.
 ///
 /// flipper_web's `DittoService` implements this (via its accounting mixin),
@@ -93,6 +96,9 @@ abstract class AccountingDittoStore {
     Map<String, dynamic> data,
     String docId,
   );
+
+  /// Runs [writes] as one transaction: all of them, or none.
+  Future<void> executeTogether(List<DittoWrite> writes);
 
   Future<void> upsertAccountingContact(
     String businessId,

@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:ditto_live/ditto_live.dart' show Ditto;
+import 'package:flipper_accounting/accounting_ditto_store.dart' show DittoWrite;
+import 'package:flipper_web/core/ditto/ditto_cloud_write.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
 import 'package:flipper_web/modules/accounting/data/mapper/ledger_row_mapper.dart';
 import 'package:flipper_web/modules/accounting/data/repository/coalesced_rows.dart';
@@ -79,10 +82,26 @@ mixin AccountingMixin on DittoCore {
     });
   }
 
-  Future<void> deleteAccountingDocument(String docId) async {
-    if (dittoInstance == null)
-      return handleNotInitialized('deleteAccountingDocument');
-    await executeRemove('accounting_documents', docId);
+  /// What [executeTogether] writes to; a test puts a fake here, because
+  /// [Ditto] is final.
+  @visibleForTesting
+  dynamic get transactionTarget => dittoInstance;
+
+  /// The web store is in memory: what it could not send is gone on reload.
+  @visibleForTesting
+  bool get inMemory => kIsWeb;
+
+  /// Runs [writes] as one transaction. A `DELETE` here is for every device;
+  /// [executeRemove] only evicts from this one, and sync brings it back.
+  Future<void> executeTogether(List<DittoWrite> writes) async {
+    final target = transactionTarget;
+    if (target == null) throw StateError('Ditto not initialized');
+    if (inMemory && target is Ditto) await ensureDittoCloudWriteReady(target);
+    await target.store.transaction((dynamic txn) async {
+      for (final write in writes) {
+        await txn.execute(write.dql, arguments: write.args);
+      }
+    });
   }
 
   Future<void> upsertRecurringSchedule(

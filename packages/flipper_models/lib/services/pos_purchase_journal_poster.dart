@@ -113,8 +113,8 @@ class PosPurchaseJournalPoster {
     }
   }
 
-  /// A declined purchase leaves nothing to pay: drop its draft bill.
-  /// Never throws.
+  /// A declined purchase leaves nothing to pay: drop its draft bill. Throws
+  /// when that fails, so the decline is not shown as done and can be repeated.
   static Future<void> discardPurchase({required Purchase purchase}) async {
     try {
       final businessId = ProxyService.box.getBusinessId();
@@ -128,6 +128,7 @@ class PosPurchaseJournalPoster {
       );
     } catch (e, s) {
       _talker.error('[PosPurchaseJournalPoster] discard failed: $e', s);
+      rethrow;
     }
   }
 }

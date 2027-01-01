@@ -25374,6 +25374,27 @@ class FlipperAppLocalizationsRw extends FlipperAppLocalizations {
   String get booksNoPhoneOnFile => 'Nta telefoni yanditswe';
 
   @override
+  String booksDocNotDeleted(String id) {
+    return '$id ntiyasibwe';
+  }
+
+  @override
+  String get booksDocHasPayments =>
+      'Hari ubwishyu bwayanditsweho, ntishobora gusibwa.';
+
+  @override
+  String get booksBillFromPurchase =>
+      'Yavuye ku byaguzwe, ntishobora gusibirwa muri Books.';
+
+  @override
+  String get booksEntryNotSynced =>
+      'Inyandiko yayo y\'ibaruramari ntiragera kuri iyi mudasobwa. Ongera ugerageze mu kanya.';
+
+  @override
+  String get booksDeletePostedDocBody =>
+      'Amafaranga yayo avanwa mu gitabo cy\'ibaruramari. Iki gikorwa ntigisubizwa inyuma.';
+
+  @override
   String booksDeleteNamed(String name) {
     return 'Gusiba $name?';
   }

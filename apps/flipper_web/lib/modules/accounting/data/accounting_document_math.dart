@@ -50,6 +50,10 @@ bool docIsOpen(AccountingDocument doc) =>
 bool docCanBePaid(AccountingDocument doc) =>
     doc.status != DocStatus.paid && doc.status != DocStatus.draft;
 
+/// Whether money was recorded on [doc].
+bool docHasPayments(AccountingDocument doc) =>
+    doc.status == DocStatus.paid || doc.amountPaid > 0;
+
 /// What is paid on [doc] (null: a new one) once its total is [total] and
 /// [received] more has come in. A document marked paid before the amount was
 /// kept counts as paid in full, so raising its total leaves only the rest.

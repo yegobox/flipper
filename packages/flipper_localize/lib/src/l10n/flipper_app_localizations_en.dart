@@ -25129,6 +25129,27 @@ class FlipperAppLocalizationsEn extends FlipperAppLocalizations {
   String get booksNoPhoneOnFile => 'No phone on file';
 
   @override
+  String booksDocNotDeleted(String id) {
+    return '$id was not deleted';
+  }
+
+  @override
+  String get booksDocHasPayments =>
+      'Payments are recorded on it, so it cannot be deleted.';
+
+  @override
+  String get booksBillFromPurchase =>
+      'It comes from a purchase, so it cannot be deleted in Books.';
+
+  @override
+  String get booksEntryNotSynced =>
+      'Its ledger entry has not reached this computer yet. Try again in a moment.';
+
+  @override
+  String get booksDeletePostedDocBody =>
+      'Its amount is taken out of the ledger. This cannot be undone.';
+
+  @override
   String booksDeleteNamed(String name) {
     return 'Delete $name?';
   }

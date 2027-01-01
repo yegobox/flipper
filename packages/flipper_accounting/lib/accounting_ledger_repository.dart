@@ -63,6 +63,28 @@ abstract class AccountingLedgerRepository {
     bool totalOnly = false,
   });
 
+  /// Deletes the invoice or bill [documentId], and takes the entries [source]
+  /// posted for it under [transactionId] out of the books. On Ditto it is all
+  /// or nothing.
+  ///
+  /// The entries stay in the journal without amounts and give up their key, so
+  /// a new document with the same number gets an entry of its own. When the
+  /// document was [posted] but its entry is not here, or not all of it, this is
+  /// an [EntryNotSyncedException]: it would come in later with its amounts.
+  Future<void> deleteDocument({
+    required String businessId,
+    required String documentId,
+    required String transactionId,
+    required String source,
+    required bool posted,
+  });
+
+  /// Transaction ids of the entries that carry [reference].
+  Future<List<String>> transactionIdsByReference({
+    required String businessId,
+    required String reference,
+  });
+
   /// Runs a save's [writes] (create, post, audit…) as one unit for anything
   /// watching the ledger: on Ditto the journal is read again once, after the
   /// last write, instead of after each one. [perfLabel] names the save in the
@@ -109,3 +131,17 @@ abstract class AccountingLedgerRepository {
   /// Sum of inventory value (supply_price × current_stock) for a branch.
   Future<int> fetchInventoryValue({required String branchId});
 }
+
+/// The entry of a document has not reached this device yet.
+class EntryNotSyncedException implements Exception {
+  const EntryNotSyncedException();
+}
+
+/// Memo and key of an entry taken out by
+/// [AccountingLedgerRepository.deleteDocument].
+({String memo, String transactionId}) cancelledEntry({
+  required String entryId,
+  required String memo,
+  required String transactionId,
+}) =>
+    (memo: 'Deleted · $memo', transactionId: '$transactionId-deleted-$entryId');

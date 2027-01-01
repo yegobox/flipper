@@ -19434,6 +19434,18 @@
     "booksCallContact": "Call contact",
     "booksStatementSent": "Statement sent",
     "booksNoPhoneOnFile": "No phone on file",
+    "booksDocNotDeleted": "{id} was not deleted",
+    "@booksDocNotDeleted": {
+        "placeholders": {
+            "id": {
+                "type": "String"
+            }
+        }
+    },
+    "booksDocHasPayments": "Payments are recorded on it, so it cannot be deleted.",
+    "booksBillFromPurchase": "It comes from a purchase, so it cannot be deleted in Books.",
+    "booksEntryNotSynced": "Its ledger entry has not reached this computer yet. Try again in a moment.",
+    "booksDeletePostedDocBody": "Its amount is taken out of the ledger. This cannot be undone.",
     "booksDeleteNamed": "Delete {name}?",
     "@booksDeleteNamed": {
         "placeholders": {

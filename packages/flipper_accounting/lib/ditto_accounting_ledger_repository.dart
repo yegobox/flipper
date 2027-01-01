@@ -617,6 +617,94 @@ class DittoAccountingLedgerRepository implements AccountingLedgerRepository {
   }
 
   @override
+  Future<void> deleteDocument({
+    required String businessId,
+    required String documentId,
+    required String transactionId,
+    required String source,
+    required bool posted,
+  }) async {
+    final headers = await _ditto.queryCollection(
+      'journal_entries',
+      'SELECT * FROM journal_entries WHERE businessId = :businessId '
+          'AND transactionId = :transactionId AND source = :source',
+      {
+        'businessId': businessId,
+        'transactionId': transactionId,
+        'source': source,
+      },
+    );
+    if (posted && headers.isEmpty) throw const EntryNotSyncedException();
+
+    final periods = await _closedPeriods(businessId);
+    final writes = <DittoWrite>[];
+    for (final row in headers) {
+      periods.check(_parseEntryRowDate(row['entry_date'] ?? row['entryDate']));
+      final entryId = (row['id'] ?? row['_id']).toString();
+      final lines = await _ditto.queryCollection(
+        'journal_lines',
+        'SELECT * FROM journal_lines WHERE journalEntryId = :entryId',
+        {'entryId': entryId},
+      );
+      // Headers and lines sync apart.
+      var net = 0;
+      for (final line in lines.map(LedgerRowMapper.lineFromRow)) {
+        net += line.dr - line.cr;
+      }
+      if (lines.isEmpty || net != 0) throw const EntryNotSyncedException();
+
+      final cancelled = cancelledEntry(
+        entryId: entryId,
+        memo: '${row['memo']}',
+        transactionId: transactionId,
+      );
+      writes
+        ..add((
+          dql:
+              'UPDATE journal_lines SET debit = :zero, credit = :zero '
+              'WHERE journalEntryId = :entryId',
+          args: {'zero': 0, 'entryId': entryId},
+        ))
+        ..add((
+          dql:
+              'UPDATE journal_entries SET memo = :memo, '
+              'transactionId = :key, transaction_id = :key '
+              'WHERE _id = :entryId',
+          args: {
+            'memo': cancelled.memo,
+            'key': cancelled.transactionId,
+            'entryId': entryId,
+          },
+        ));
+    }
+    await batchWrites(
+      businessId: businessId,
+      perfLabel: 'books.delete_doc',
+      writes: () => _ditto.executeTogether([
+        ...writes,
+        (
+          dql: 'DELETE FROM accounting_documents WHERE _id = :id',
+          args: {'id': documentId},
+        ),
+      ]),
+    );
+  }
+
+  @override
+  Future<List<String>> transactionIdsByReference({
+    required String businessId,
+    required String reference,
+  }) async {
+    final rows = await _ditto.queryCollection(
+      'journal_entries',
+      'SELECT * FROM journal_entries WHERE businessId = :businessId '
+          'AND reference = :reference',
+      {'businessId': businessId, 'reference': reference},
+    );
+    return [for (final row in rows) '${row['transactionId']}'];
+  }
+
+  @override
   Future<bool> postJournalEntry({
     required String businessId,
     required String entryId,

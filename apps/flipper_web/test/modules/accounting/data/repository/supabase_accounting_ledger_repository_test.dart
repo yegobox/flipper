@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flipper_accounting/accounting_ledger_repository.dart'
+    show EntryNotSyncedException;
 import 'package:flipper_accounting/bill_payments.dart' show BillBalance;
 import 'package:flipper_web/modules/accounting/data/accounting_balances.dart';
 import 'package:flipper_web/modules/accounting/data/accounting_models.dart';
@@ -883,6 +885,70 @@ void main() {
       expect(
         server.calls.indexOf(insert),
         lessThan(server.calls.indexOf(delete)),
+      );
+    });
+
+    test('a deleted document goes, and its entry frees its number', () async {
+      Future<void> delete() => repo.deleteDocument(
+        businessId: 'biz',
+        documentId: 'doc-7',
+        transactionId: 'INV-7',
+        source: 'Invoice',
+        posted: true,
+      );
+      server.on(
+        'GET',
+        'journal_entries',
+        (_) => [
+          {'id': 'je-7', 'memo': 'Invoice INV-7'},
+        ],
+      );
+      await delete();
+      final find = server.callsTo('GET', 'journal_entries').single;
+      expect(find.param('transaction_id'), 'eq.INV-7');
+      expect(find.param('source'), 'eq.Invoice');
+      expect(
+        server
+            .callsTo('DELETE', 'journal_lines')
+            .single
+            .param('journal_entry_id'),
+        'eq.je-7',
+      );
+      expect(server.callsTo('PATCH', 'journal_entries').single.body, {
+        'memo': 'Deleted · Invoice INV-7',
+        'transaction_id': 'INV-7-deleted-je-7',
+      });
+      // The document last: after a failure it is still there to delete again.
+      final gone = server.calls.last;
+      expect((gone.method, gone.table), ('DELETE', 'accounting_documents'));
+      expect(gone.param('id'), 'eq.doc-7');
+      expect(gone.param('business_id'), 'eq.biz');
+
+      // Trying again after one finds no entry left.
+      server.on('GET', 'journal_entries', (_) => const []);
+      await delete();
+      expect(server.callsTo('DELETE', 'accounting_documents'), hasLength(2));
+      expect(server.callsTo('PATCH', 'journal_entries'), hasLength(1));
+    });
+
+    test('entries are found by their reference', () async {
+      server.on(
+        'GET',
+        'journal_entries',
+        (_) => [
+          {'transaction_id': 'INV-7-pay-1'},
+        ],
+      );
+      expect(
+        await repo.transactionIdsByReference(
+          businessId: 'biz',
+          reference: 'RCT-INV-7',
+        ),
+        ['INV-7-pay-1'],
+      );
+      expect(
+        server.callsTo('GET', 'journal_entries').single.param('reference'),
+        'eq.RCT-INV-7',
       );
     });
 

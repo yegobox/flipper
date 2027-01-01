@@ -195,7 +195,12 @@ class PurchaseJournalPoster {
       invoiceNo: invoiceNo,
     );
     if (row == null || row['status'] != 'draft') return;
-    await _ditto.deletePartyDoc('accounting_documents', docUuid);
+    await _ditto.executeTogether([
+      (
+        dql: 'DELETE FROM accounting_documents WHERE _id = :id',
+        args: {'id': docUuid},
+      ),
+    ]);
   }
 
   /// The purchase's bill: its own id, else a legacy invoice-keyed bill that

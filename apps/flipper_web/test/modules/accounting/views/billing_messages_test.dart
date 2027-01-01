@@ -176,13 +176,6 @@ void main() {
     });
   });
 
-  testWidgets('a deleted invoice', (tester) async {
-    await pump(tester, const AccountingInvoicesView());
-    await tapAndSettle(tester, find.byType(PopupMenuButton<String>));
-    await tapAndSettle(tester, find.text(booksEn.delete));
-    expectMessage(tester, booksEn.booksDeleted, detail: 'INV-7');
-  });
-
   for (final kind in ['ar', 'ap']) {
     testWidgets('aging $kind: a row', (tester) async {
       const rows = [

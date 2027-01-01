@@ -61,18 +61,6 @@ class FakeAccountingDocumentsRepository
       _documents.singleWhere((d) => d.id == id);
 
   @override
-  Future<void> deleteDocument({
-    required String businessId,
-    required DocKind kind,
-    required String docNumber,
-    String? docId,
-  }) async {
-    _documents.removeWhere(
-      (d) => docId != null ? d.uuid == docId : d.id == docNumber,
-    );
-  }
-
-  @override
   Stream<List<AccountingContact>> watchContacts({
     required String businessId,
     required bool isCustomer,
