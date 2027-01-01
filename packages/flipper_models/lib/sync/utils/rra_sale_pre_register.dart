@@ -34,9 +34,9 @@ const _notAnsweringInTime = 'RRA did not answer in time. Try again.';
 /// When RRA does not answer, this throws what a silent `saveSales` throws
 /// (the request's own error, else [RequestOutcomeUnknownException]), so Pay
 /// fails as in any RRA outage: the cart stays open and nothing is deducted.
-/// The same when RRA takes longer than [rraPayRegisterBudget], or when a
-/// background run is registering the item right now: Pay never queues
-/// behind it.
+/// The same when the whole of it, [willSign] and the EBM lookup included,
+/// takes longer than [rraPayRegisterBudget], or when a background run is
+/// registering the item right now: Pay never queues behind it.
 ///
 /// A real refusal does not stop the sale: it goes to `saveSales` as it did
 /// before items were registered at Pay, the refusal is reported (as
@@ -55,11 +55,23 @@ Future<void> preRegisterPendingSaleVariants({
   }
   if (pending.isEmpty) return;
   if (LocalMode.isOn) return;
-  if (willSign != null && !await willSign()) return;
+
+  // One limit for the lot, started before the first await.
+  final elapsed = Stopwatch()..start();
+  Future<R> inBudget<R>(Future<R> work) {
+    final left = rraPayRegisterBudget - elapsed.elapsed;
+    return work.timeout(
+      left.isNegative ? Duration.zero : left,
+      onTimeout: () =>
+          throw RequestOutcomeUnknownException(_notAnsweringInTime),
+    );
+  }
+
+  if (willSign != null && !await inBudget(willSign())) return;
 
   final d = deps ?? rraRegisterDeps();
   final branchId = pending.values.first.branchId;
-  final ebm = await d.loadEbm(branchId);
+  final ebm = await inBudget(d.loadEbm(branchId));
   final serverUrl = pickTaxServerUrl(
     ebm?.taxServerUrl,
     ebm?.remoteServerUrl,
@@ -71,13 +83,14 @@ Future<void> preRegisterPendingSaleVariants({
     for (final v in pending.values) {
       if (_refusedAtPay.contains(v.id)) continue;
       try {
-        await _registerWithinBudget(
+        await _register(
           v,
           branchId,
           serverUrl,
           ebm,
           d,
           preSaleLevels,
+          inBudget,
         );
       } on RraNotAnsweringException {
         rethrow;
@@ -97,35 +110,33 @@ Future<void> preRegisterPendingSaleVariants({
   }
 }
 
-Future<void> _registerWithinBudget(
+Future<void> _register(
   Variant v,
   String branchId,
   String serverUrl,
   Ebm ebm,
   RraRegisterDeps d,
   Map<String, double> preSaleLevels,
+  Future<bool> Function(Future<bool>) inBudget,
 ) async {
-  final ran =
-      await registerVariantWithRraForAdd(
-        repository: d.repository,
-        branchId: branchId,
-        variantToSave: v,
-        variantInput: v,
-        serverUrl: serverUrl,
-        ebm: ebm,
-        ditto: d.ditto,
-        tax: d.tax,
-        store: d.store,
-        getStock: d.getStock,
-        trackRegState: true,
-        trigger: 'pay',
-        itemOnly: true,
-        openingQtyOverride: preSaleLevels[v.stockId] ?? v.stock?.currentStock,
-        skipIfBusy: true,
-      ).timeout(
-        rraPayRegisterBudget,
-        onTimeout: () =>
-            throw RequestOutcomeUnknownException(_notAnsweringInTime),
-      );
+  final ran = await inBudget(
+    registerVariantWithRraForAdd(
+      repository: d.repository,
+      branchId: branchId,
+      variantToSave: v,
+      variantInput: v,
+      serverUrl: serverUrl,
+      ebm: ebm,
+      ditto: d.ditto,
+      tax: d.tax,
+      store: d.store,
+      getStock: d.getStock,
+      trackRegState: true,
+      trigger: 'pay',
+      itemOnly: true,
+      openingQtyOverride: preSaleLevels[v.stockId] ?? v.stock?.currentStock,
+      skipIfBusy: true,
+    ),
+  );
   if (!ran) throw RequestOutcomeUnknownException(_notAnsweringInTime);
 }

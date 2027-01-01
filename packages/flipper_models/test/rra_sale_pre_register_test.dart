@@ -72,6 +72,8 @@ void main() {
   late int ebmLoads;
   late int willSignCalls;
   late Ebm? ebm;
+  late Future<void> Function() willSignDelay;
+  late Future<void> Function() ebmDelay;
 
   setUpAll(() {
     registerFallbackValue(Variant(id: 'fb', name: 'fb', branchId: 'b1'));
@@ -92,6 +94,8 @@ void main() {
     ebmLoads = 0;
     willSignCalls = 0;
     ebm = _ebm;
+    willSignDelay = () async {};
+    ebmDelay = () async {};
   });
 
   tearDown(() async {
@@ -106,6 +110,7 @@ void main() {
     store: store,
     loadEbm: (_) async {
       ebmLoads++;
+      await ebmDelay();
       return ebm;
     },
     getVariant: (_) async => null,
@@ -123,6 +128,7 @@ void main() {
     preSaleLevels: levels,
     willSign: () async {
       willSignCalls++;
+      await willSignDelay();
       return signs;
     },
     deps: deps(),
@@ -285,6 +291,34 @@ void main() {
     answer.complete(ok());
     await pumpEventQueue();
     expect(store.state('1'), RraRegState.itemSaved);
+  });
+
+  test('the sign check and the EBM lookup count in the same limit: slow '
+      'together, Pay fails as in an outage before any call', () async {
+    rraPayRegisterBudget = const Duration(milliseconds: 60);
+    willSignDelay = () =>
+        Future<void>.delayed(const Duration(milliseconds: 40));
+    ebmDelay = () => Future<void>.delayed(const Duration(milliseconds: 40));
+    final thrown = await preRegister([
+      _goods('1', state: RraRegState.pending),
+    ]).then<Object?>((_) => null, onError: (Object e) => e);
+    expect(thrown, isA<RequestOutcomeUnknownException>());
+    expect(willSignCalls, 1);
+    expect(ebmLoads, 1);
+    expect(tax.itemCount, 0);
+    expect(order, isEmpty);
+  });
+
+  test('a sign check that never answers fails Pay within the limit', () async {
+    rraPayRegisterBudget = const Duration(milliseconds: 10);
+    final never = Completer<void>();
+    willSignDelay = () => never.future;
+    final thrown = await preRegister([
+      _goods('1', state: RraRegState.pending),
+    ]).then<Object?>((_) => null, onError: (Object e) => e);
+    expect(thrown, isA<RequestOutcomeUnknownException>());
+    expect(ebmLoads, 0);
+    expect(order, isEmpty);
   });
 
   test('local mode: nothing', () async {
