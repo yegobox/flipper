@@ -15,6 +15,22 @@ import 'package:flutter/foundation.dart' hide Category;
 
 part 'variant.model.ditto_sync_adapter.g.dart';
 
+/// The only values [Variant.rraRegState] may hold, exact and case-sensitive.
+/// Supabase check `variants_rra_reg_state_check` rejects anything else, and
+/// data-connector then stops syncing that variant. Every writer uses these.
+abstract final class RraRegState {
+  /// Registration started; `saveItems` has not been accepted yet.
+  static const pending = 'pending';
+
+  /// RRA accepted `saveItems`; the opening stock-in and master are still due.
+  static const itemSaved = 'itemSaved';
+
+  /// Item, opening stock-in and stock master all accepted.
+  static const done = 'done';
+
+  static const values = {pending, itemSaved, done};
+}
+
 @ConnectOfflineFirstWithSupabase(
   supabaseConfig: SupabaseSerializable(tableName: 'variants'),
 )
@@ -233,6 +249,25 @@ class Variant extends OfflineFirstWithSupabaseModel {
   @Supabase(defaultValue: "true")
   bool? stockSynchronized;
 
+  /// How far RRA registration got: one of [RraRegState.values].
+  /// Null = registered before 2027-01 (never re-registered). Ditto-only;
+  /// written only by targeted Ditto UPDATEs, never through [toFlipperJson].
+  @Sqlite(ignore: true)
+  @Supabase(ignore: true)
+  String? rraRegState;
+
+  /// Opening quantity taken when registration started (the 06 stock-in).
+  /// Ditto-only.
+  @Sqlite(ignore: true)
+  @Supabase(ignore: true)
+  double? rraOpeningQty;
+
+  /// SAR number of the latest opening stock-in attempt, for support and
+  /// tracing. Ditto-only.
+  @Sqlite(ignore: true)
+  @Supabase(ignore: true)
+  int? rraSarNo;
+
   Variant({
     String? id,
     this.pchsSttsCd,
@@ -324,6 +359,9 @@ class Variant extends OfflineFirstWithSupabaseModel {
     this.taxAmt,
     bool? assigned,
     this.stockSynchronized,
+    this.rraRegState,
+    this.rraOpeningQty,
+    this.rraSarNo,
     this.dcAmt = 0.0,
   })  : id = id ?? const Uuid().v4(),
         assigned = assigned ?? false,
@@ -491,6 +529,14 @@ class Variant extends OfflineFirstWithSupabaseModel {
         taxblAmt: (parseNum(json['taxblAmt']) ?? 0.0).toDouble(),
         taxAmt: (parseNum(json['taxAmt']) ?? 0.0).toDouble(),
         dcAmt: (parseNum(json['dcAmt']) ?? 0.0).toDouble(),
+        rraRegState:
+            optionalString(json['rraRegState'] ?? json['rra_reg_state']),
+        // Ditto returns whole numbers as doubles: never `as int`.
+        rraOpeningQty: (parseNum(json['rraOpeningQty']) ??
+                parseNum(json['rra_opening_qty']))
+            ?.toDouble(),
+        rraSarNo: (parseNum(json['rraSarNo']) ?? parseNum(json['rra_sar_no']))
+            ?.toInt(),
       );
     } catch (e, s) {
       debugPrint('Error parsing Variant JSON: $e');
@@ -500,6 +546,12 @@ class Variant extends OfflineFirstWithSupabaseModel {
   }
 
   // toJson() method
+  //
+  // Never add rraRegState / rraOpeningQty / rraSarNo here. This map is the RRA
+  // payload (saveItems, saveStockMaster, purchases, imports) and the full
+  // document of `INSERT … ON ID CONFLICT DO UPDATE` writes, so a stale copy
+  // would clobber the registration state. They are written only by targeted
+  // Ditto UPDATEs.
   Map<String, dynamic> toFlipperJson() {
     return {
       '_id': id,
@@ -605,6 +657,9 @@ class Variant extends OfflineFirstWithSupabaseModel {
     String? sku,
     bool? skuPending,
     bool? skuConflict,
+    String? rraRegState,
+    double? rraOpeningQty,
+    int? rraSarNo,
     String? productId,
     String? unit,
     String? productName,
@@ -693,6 +748,9 @@ class Variant extends OfflineFirstWithSupabaseModel {
       sku: sku ?? this.sku,
       skuPending: skuPending ?? this.skuPending,
       skuConflict: skuConflict ?? this.skuConflict,
+      rraRegState: rraRegState ?? this.rraRegState,
+      rraOpeningQty: rraOpeningQty ?? this.rraOpeningQty,
+      rraSarNo: rraSarNo ?? this.rraSarNo,
       productId: productId ?? this.productId,
       unit: unit ?? this.unit,
       productName: productName ?? this.productName,
